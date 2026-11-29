@@ -8,6 +8,7 @@
 //! 由桌面端 `cargo test parity` 守住。
 
 mod apply;
+mod catalog;
 mod lookup;
 mod types;
 
@@ -16,6 +17,7 @@ pub use apply::{
     CostAttribution, PricedCost, PricedUsage, PricingBasis, CACHE_CREATE_1H_MULTIPLIER,
     LONG_CONTEXT_THRESHOLD,
 };
+pub use catalog::{merge_preferred, sanitize_entries, MAX_SNAPSHOT_PRICE_PER_TOKEN};
 pub use lookup::{
     find_price, find_price_by_signature, model_lookup_keys, resolve_entry, PriceCache, PriceIndex,
 };
