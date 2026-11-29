@@ -17,20 +17,10 @@ pub fn capture_secret_at(
     root: &Path,
     now: DateTime<Utc>,
 ) -> Result<AccountSecret, String> {
-    match provider {
-        OfficialQuotaProvider::Claude => claude(root, now),
-        OfficialQuotaProvider::Codex => codex(root),
-        OfficialQuotaProvider::Cursor => cursor(root),
-        OfficialQuotaProvider::Grok => grok_secret(root, now),
-        OfficialQuotaProvider::Droid => droid_secret(root),
-        OfficialQuotaProvider::Antigravity => antigravity_secret(root),
-        OfficialQuotaProvider::OpenCode => opencode_secret(root),
-        OfficialQuotaProvider::Copilot => copilot_secret(root),
-        OfficialQuotaProvider::Devin => devin_secret(root),
-    }
+    (crate::official_quota::builtin::builtin(provider).capture)(root, now)
 }
 
-fn claude(root: &Path, now: DateTime<Utc>) -> Result<AccountSecret, String> {
+pub(crate) fn claude(root: &Path, now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let path = file_or_join(root, ".credentials.json");
     let access_token = claude_usage::load_access_token_at(&path, now)?;
     let refresh_token = std::fs::read_to_string(&path)
@@ -51,7 +41,7 @@ fn claude(root: &Path, now: DateTime<Utc>) -> Result<AccountSecret, String> {
     })
 }
 
-fn codex(root: &Path) -> Result<AccountSecret, String> {
+pub(crate) fn codex(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let path = file_or_join(root, "auth.json");
     let auth = codex_usage::load_auth(&path)?;
     let refresh_token = std::fs::read_to_string(&path)
@@ -73,7 +63,7 @@ fn codex(root: &Path) -> Result<AccountSecret, String> {
     })
 }
 
-fn cursor(root: &Path) -> Result<AccountSecret, String> {
+pub(crate) fn cursor(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let credential = crate::cursor_credentials::read_credential_at(vscode_storage_dir(root))?
         .ok_or_else(|| "未找到 Cursor 登录态".to_string())?;
     Ok(AccountSecret {
@@ -82,7 +72,7 @@ fn cursor(root: &Path) -> Result<AccountSecret, String> {
     })
 }
 
-fn grok_secret(root: &Path, now: DateTime<Utc>) -> Result<AccountSecret, String> {
+pub(crate) fn grok_secret(root: &Path, now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let session = grok::load_session_at(root, now)?;
     let refresh = session.refresh;
     Ok(AccountSecret {
@@ -96,7 +86,7 @@ fn grok_secret(root: &Path, now: DateTime<Utc>) -> Result<AccountSecret, String>
     })
 }
 
-fn droid_secret(root: &Path) -> Result<AccountSecret, String> {
+pub(crate) fn droid_secret(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let plain = droid::read_auth_plaintext_at(root)?
         .ok_or_else(|| "尚未登录 Droid，请先运行 droid 并登录 app.factory.ai".to_string())?;
     droid_secret_from_plaintext(&plain)
@@ -125,7 +115,10 @@ pub(crate) fn droid_secret_from_plaintext(plain: &str) -> Result<AccountSecret, 
     })
 }
 
-fn antigravity_secret(root: &Path) -> Result<AccountSecret, String> {
+pub(crate) fn antigravity_secret(
+    root: &Path,
+    _now: DateTime<Utc>,
+) -> Result<AccountSecret, String> {
     antigravity_secret_from_tokens(&antigravity::read_local_tokens_at(vscode_storage_dir(
         root,
     ))?)
@@ -175,7 +168,7 @@ pub(crate) fn capture_default_in(
     }
 }
 
-fn opencode_secret(root: &Path) -> Result<AccountSecret, String> {
+pub(crate) fn opencode_secret(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let key = opencode::load_api_key(&file_or_join(root, "auth.json"))?
         .ok_or_else(|| "尚未登录 OpenCode Zen，请先运行 opencode 并登录".to_string())?;
     Ok(AccountSecret {
@@ -184,7 +177,7 @@ fn opencode_secret(root: &Path) -> Result<AccountSecret, String> {
     })
 }
 
-fn copilot_secret(root: &Path) -> Result<AccountSecret, String> {
+pub(crate) fn copilot_secret(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let login = copilot::load_login_at(root).ok_or_else(|| {
         "未找到 GitHub Copilot 登录态，请先在编辑器里登录 Copilot 或运行 gh auth login".to_string()
     })?;
@@ -195,7 +188,7 @@ fn copilot_secret(root: &Path) -> Result<AccountSecret, String> {
     })
 }
 
-fn devin_secret(root: &Path) -> Result<AccountSecret, String> {
+pub(crate) fn devin_secret(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let key = devin::read_api_key_at(vscode_storage_dir(root))?
         .ok_or_else(|| "尚未登录 Devin / Windsurf，请先打开客户端并登录".to_string())?;
     Ok(AccountSecret {
