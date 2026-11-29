@@ -36,20 +36,10 @@ pub fn read_identity_at(
     root: &Path,
     now: DateTime<Utc>,
 ) -> Result<QuotaIdentity, String> {
-    match provider {
-        OfficialQuotaProvider::Claude => claude(root),
-        OfficialQuotaProvider::Codex => codex(root),
-        OfficialQuotaProvider::Cursor => cursor(root),
-        OfficialQuotaProvider::Grok => grok_identity(root, now),
-        OfficialQuotaProvider::Droid => droid_identity(root),
-        OfficialQuotaProvider::Antigravity => antigravity_identity(root),
-        OfficialQuotaProvider::OpenCode => opencode_identity(root),
-        OfficialQuotaProvider::Copilot => copilot_identity(root),
-        OfficialQuotaProvider::Devin => devin_identity(root),
-    }
+    (super::builtin::builtin(provider).identity)(root, now)
 }
 
-fn claude(root: &Path) -> Result<QuotaIdentity, String> {
+pub(crate) fn claude(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
     let path = file_or_join(root, ".credentials.json");
     let raw = read_text(&path, "未找到 Claude Code 登录态，请先运行 claude 并登录")?;
     let value: Value = serde_json::from_str(&raw)
@@ -68,7 +58,7 @@ fn claude(root: &Path) -> Result<QuotaIdentity, String> {
     Ok(login_identity(token, refresh, account, email))
 }
 
-fn codex(root: &Path) -> Result<QuotaIdentity, String> {
+pub(crate) fn codex(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
     let auth = codex_usage::load_auth(&file_or_join(root, "auth.json"))?;
     if let Some(account_id) = nonempty(auth.account_id.as_deref()) {
         return Ok(stable_identity(
@@ -80,7 +70,7 @@ fn codex(root: &Path) -> Result<QuotaIdentity, String> {
     Ok(opaque_identity(&auth.access_token))
 }
 
-fn cursor(root: &Path) -> Result<QuotaIdentity, String> {
+pub(crate) fn cursor(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
     let credential = cursor_credentials::read_credential_at(vscode_storage_dir(root))?
         .ok_or_else(|| "未找到 Cursor 登录态".to_string())?;
     let user_id = credential
@@ -96,7 +86,7 @@ fn cursor(root: &Path) -> Result<QuotaIdentity, String> {
     ))
 }
 
-fn grok_identity(root: &Path, now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
+pub(crate) fn grok_identity(root: &Path, now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
     // 身份只认文件里已经写着的 user_id。缺了就摘要 token，不去打 `/v1/user`。
     let session = grok::load_session_at(root, now)?;
     if let Some(user_id) = nonempty(session.user_id.as_deref()) {
@@ -105,7 +95,7 @@ fn grok_identity(root: &Path, now: DateTime<Utc>) -> Result<QuotaIdentity, Strin
     Ok(opaque_identity(&session.token))
 }
 
-fn droid_identity(root: &Path) -> Result<QuotaIdentity, String> {
+pub(crate) fn droid_identity(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
     let plain = droid::read_auth_plaintext_at(root)?
         .ok_or_else(|| "尚未登录 Droid，请先运行 droid 并登录 app.factory.ai".to_string())?;
     identity_from_droid_plaintext(&plain)
@@ -125,7 +115,10 @@ pub(crate) fn identity_from_droid_plaintext(plain: &str) -> Result<QuotaIdentity
     Ok(opaque_identity(token))
 }
 
-fn antigravity_identity(root: &Path) -> Result<QuotaIdentity, String> {
+pub(crate) fn antigravity_identity(
+    root: &Path,
+    _now: DateTime<Utc>,
+) -> Result<QuotaIdentity, String> {
     let tokens = antigravity::read_local_tokens_at(vscode_storage_dir(root))?;
     identity_from_antigravity_tokens(&tokens)
 }
@@ -144,13 +137,13 @@ pub(crate) fn identity_from_antigravity_tokens(
     Ok(login_identity(access, refresh, email, email))
 }
 
-fn opencode_identity(root: &Path) -> Result<QuotaIdentity, String> {
+pub(crate) fn opencode_identity(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
     let key = opencode::load_api_key(&file_or_join(root, "auth.json"))?
         .ok_or_else(|| "尚未登录 OpenCode Zen，请先运行 opencode 并登录".to_string())?;
     Ok(opaque_identity(&key))
 }
 
-fn copilot_identity(root: &Path) -> Result<QuotaIdentity, String> {
+pub(crate) fn copilot_identity(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
     let login = copilot::load_login_at(root).ok_or_else(|| {
         "未找到 GitHub Copilot 登录态，请先在编辑器里登录 Copilot 或运行 gh auth login".to_string()
     })?;
@@ -160,7 +153,7 @@ fn copilot_identity(root: &Path) -> Result<QuotaIdentity, String> {
     Ok(opaque_identity(&login.token))
 }
 
-fn devin_identity(root: &Path) -> Result<QuotaIdentity, String> {
+pub(crate) fn devin_identity(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
     let key = devin::read_api_key_at(vscode_storage_dir(root))?
         .ok_or_else(|| "尚未登录 Devin / Windsurf，请先打开客户端并登录".to_string())?;
     Ok(opaque_identity(&key))

@@ -18,10 +18,7 @@ use super::{
     MISSING_SECRET_TODO,
 };
 use crate::domain::OfficialQuotaProvider;
-use crate::official_quota::{
-    antigravity, claude_usage, codex_usage, copilot, cursor, devin, droid, grok, opencode,
-    QuotaEnv, QuotaPaths, QuotaSnapshot,
-};
+use crate::official_quota::{builtin, QuotaEnv, QuotaPaths, QuotaSnapshot};
 
 /// 一次账号取数要带上的材料。`refresh` 只在已分离快照上有值。
 #[derive(Debug, Clone)]
@@ -418,25 +415,5 @@ fn dispatch_in(
     token: &str,
     account_id: Option<&str>,
 ) -> Result<QuotaSnapshot, String> {
-    match provider {
-        OfficialQuotaProvider::Claude => {
-            claude_usage::fetch_with_access_token_in(env, token).map(Into::into)
-        }
-        OfficialQuotaProvider::Codex => {
-            let auth = codex_usage::CodexAuth {
-                access_token: token.to_string(),
-                account_id: account_id.map(str::to_string),
-            };
-            codex_usage::fetch_with_access_token_in(env, &auth)
-        }
-        OfficialQuotaProvider::Cursor => cursor::fetch_with_session_token_in(env, token),
-        OfficialQuotaProvider::Grok => grok::fetch_with_access_token_in(env, token, account_id),
-        OfficialQuotaProvider::Droid => droid::fetch_with_access_token_in(env, token),
-        OfficialQuotaProvider::Antigravity => antigravity::fetch_with_access_token_in(env, token),
-        OfficialQuotaProvider::OpenCode => {
-            opencode::fetch_with_access_token_in(env, token).map(Into::into)
-        }
-        OfficialQuotaProvider::Copilot => copilot::fetch_with_access_token_in(env, token),
-        OfficialQuotaProvider::Devin => devin::fetch_with_access_token_in(env, token),
-    }
+    (builtin::builtin(provider).fetch_with_token)(env, token, account_id)
 }
