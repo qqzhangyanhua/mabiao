@@ -1,0 +1,27 @@
+src-tauri/src/litellm.rs
+  s_b7ecb4c8f366cc::t_3f6a4533acd7b2 15-16,38-39,46,55,129,148,155
+  s_b7ecb4c8f366cc::t_9989ee82bf6de6 130-131,133
+crates/pricing/src/catalog.rs
+  s_b7ecb4c8f366cc::t_f1aeafafb03bec 1-4,7-8,12,38,42,63-64,68,90-201
+  s_b7ecb4c8f366cc::t_941e6e9f17f543 5-6,9-11,13-37,39-41,43-62,65-67,69-89
+server/src/team_pricing.rs
+  s_b7ecb4c8f366cc::t_c8082be0793660 12-13,45-48,56
+crates/pricing/src/lib.rs
+  s_b7ecb4c8f366cc::t_7157148aeff5b7 11,20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "32a0348cd9fadd8b57f518c508d0d3cf9bb7a667",
+  "prompts": {},
+  "sessions": {
+    "s_b7ecb4c8f366cc": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a22697-4d79-72b0-a5f1-01a468e4be87",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
