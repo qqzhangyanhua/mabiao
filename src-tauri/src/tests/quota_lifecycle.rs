@@ -117,6 +117,7 @@ fn concurrent_patch_config_calls_do_not_clobber_disjoint_fields() {
 mod quota_env_tests {
     use std::collections::BTreeMap;
     use std::path::Path;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
     use base64::Engine;
@@ -253,6 +254,100 @@ mod quota_env_tests {
         }
     }
 
+    fn planted_login<'a>(
+        provider: OfficialQuotaProvider,
+        cursor_token: &'a str,
+        droid_token: &'a str,
+    ) -> (&'a str, Option<&'a str>) {
+        match provider {
+            OfficialQuotaProvider::Claude => ("claude-tok", None),
+            OfficialQuotaProvider::Codex => ("codex-tok", Some("acct_codex_1")),
+            OfficialQuotaProvider::Cursor => (cursor_token, None),
+            OfficialQuotaProvider::Grok => ("grok-tok", Some("uid-grok")),
+            OfficialQuotaProvider::Droid => (droid_token, None),
+            OfficialQuotaProvider::Antigravity => ("ya29.agy-tok", None),
+            OfficialQuotaProvider::OpenCode => ("oc-key", None),
+            OfficialQuotaProvider::Copilot => ("ghu_copilot_tok", None),
+            OfficialQuotaProvider::Devin => ("devin-key", None),
+        }
+    }
+
+    struct RejectingTransport {
+        urls: Mutex<Vec<String>>,
+        authorizations: Mutex<Vec<(String, String)>>,
+        app_server_calls: AtomicUsize,
+        app_server_body: Option<String>,
+    }
+
+    impl RejectingTransport {
+        fn new() -> Self {
+            Self::with_app_server_body(None)
+        }
+
+        fn with_app_server(body: &str) -> Self {
+            Self::with_app_server_body(Some(body.to_string()))
+        }
+
+        fn with_app_server_body(body: Option<String>) -> Self {
+            Self {
+                urls: Mutex::new(Vec::new()),
+                authorizations: Mutex::new(Vec::new()),
+                app_server_calls: AtomicUsize::new(0),
+                app_server_body: body,
+            }
+        }
+
+        fn saw_url(&self, needle: &str) -> bool {
+            self.urls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|url| url.contains(needle))
+        }
+
+        fn app_server_calls(&self) -> usize {
+            self.app_server_calls.load(Ordering::SeqCst)
+        }
+
+        fn authorization_for(&self, needle: &str) -> Option<String> {
+            self.authorizations
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(url, _)| url.contains(needle))
+                .map(|(_, header)| header.clone())
+        }
+    }
+
+    impl QuotaTransport for RejectingTransport {
+        fn http(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+            self.urls.lock().unwrap().push(request.url.clone());
+            if let Some(header) = request
+                .headers
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case("Authorization"))
+                .map(|(_, value)| value.clone())
+            {
+                self.authorizations
+                    .lock()
+                    .unwrap()
+                    .push((request.url.clone(), header));
+            }
+            Ok(HttpResponse {
+                status: 401,
+                headers: Vec::new(),
+                body: Vec::new(),
+            })
+        }
+
+        fn codex_app_server_rate_limits(&self) -> Result<String, String> {
+            self.app_server_calls.fetch_add(1, Ordering::SeqCst);
+            self.app_server_body
+                .clone()
+                .ok_or_else(|| "未找到 Codex CLI，或无法启动 app-server".to_string())
+        }
+    }
+
     #[test]
     fn quota_env_detects_and_fetches_all_nine_builtin_providers_in_isolated_tempdir() {
         let dir = tempfile::tempdir().unwrap();
@@ -345,12 +440,10 @@ mod quota_env_tests {
             &config_dir.join("Windsurf/User/globalStorage"),
             &[("windsurfAuthStatus", r#"{"apiKey":"devin-key"}"#)],
         );
+        let droid_token = fake_jwt(r#"{"external_org_id":"org_123"}"#);
         write_file(
             &home.join(".factory/auth.json"),
-            &format!(
-                r#"{{"access_token":"{}"}}"#,
-                fake_jwt(r#"{"external_org_id":"org_123"}"#)
-            ),
+            &format!(r#"{{"access_token":"{droid_token}"}}"#),
         );
         write_file(
             &home.join(".config/github-copilot/apps.json"),
@@ -379,7 +472,8 @@ mod quota_env_tests {
                 "expected credentials detected for {}",
                 provider.as_str()
             );
-            let snapshot = official_quota::fetch_provider_in(&env, provider)
+            let row = official_quota::builtin::builtin(provider);
+            let snapshot = (row.fetch_default)(&env)
                 .unwrap_or_else(|e| panic!("{} failed: {e}", provider.as_str()));
             assert!(
                 !snapshot.windows.is_empty(),
@@ -387,6 +481,16 @@ mod quota_env_tests {
                 provider.as_str()
             );
             assert_eq!(snapshot.captured_at, fixed_time().to_rfc3339());
+            let (token, account_id) = planted_login(provider, &cursor_token, &droid_token);
+            let via_token = (row.fetch_with_token)(&env, token, account_id)
+                .unwrap_or_else(|e| panic!("{} token fetch failed: {e}", provider.as_str()));
+            assert_eq!(
+                via_token.windows,
+                snapshot.windows,
+                "{} token fetch drifted from the default path",
+                provider.as_str()
+            );
+            assert_eq!(via_token.captured_at, snapshot.captured_at);
         }
 
         // Verify ScanEnv credentials & Grok metadata version reached HTTP transport.
@@ -433,10 +537,124 @@ mod quota_env_tests {
         )
         .with_transport(Arc::new(transport));
 
-        let snap = official_quota::fetch_provider_in(&env, OfficialQuotaProvider::Codex).unwrap();
+        let snap =
+            (official_quota::builtin::builtin(OfficialQuotaProvider::Codex).fetch_default)(&env)
+                .unwrap();
         assert_eq!(snap.windows.len(), 1);
         assert_eq!(snap.windows[0].used_percent, Some(44.0));
         assert_eq!(snap.captured_at, fixed_time().to_rfc3339());
+    }
+
+    #[test]
+    fn claude_default_fetch_falls_back_to_statusline_after_the_usage_api_rejects() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let app_data = dir.path().join("app_data");
+        write_file(
+            &home.join(".claude/.credentials.json"),
+            r#"{"claudeAiOauth":{"accessToken":"claude-tok","scopes":["user:profile"],"expiresAt":0}}"#,
+        );
+        let paths = QuotaPaths::in_dir(&app_data);
+        write_file(
+            &paths.claude_capture,
+            r#"{"rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":1738425600},"seven_day":{"used_percentage":41.2,"resets_at":1738857600}}}"#,
+        );
+        let transport = Arc::new(RejectingTransport::new());
+        let env = QuotaEnv::isolated(ScanEnv::new(&home), paths, fixed_time())
+            .with_transport(transport.clone());
+
+        let snap =
+            (official_quota::builtin::builtin(OfficialQuotaProvider::Claude).fetch_default)(&env)
+                .unwrap();
+        assert_eq!(snap.windows[0].kind, "session_5h");
+        assert_eq!(snap.windows[0].used_percent, Some(23.5));
+        assert_eq!(snap.windows[1].kind, "weekly");
+        assert_eq!(snap.windows[1].used_percent, Some(41.2));
+        assert!(
+            transport.saw_url("/api/oauth/usage"),
+            "statusline is the fallback, not the first read"
+        );
+        assert_eq!(transport.app_server_calls(), 0);
+    }
+
+    #[test]
+    fn codex_default_fetch_keeps_the_usage_error_when_app_server_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let app_data = dir.path().join("app_data");
+        write_file(
+            &home.join(".codex/auth.json"),
+            r#"{"OPENAI_API_KEY":"sk-x"}"#,
+        );
+        let env = QuotaEnv::isolated(
+            ScanEnv::new(&home),
+            QuotaPaths::in_dir(&app_data),
+            fixed_time(),
+        );
+
+        let error =
+            (official_quota::builtin::builtin(OfficialQuotaProvider::Codex).fetch_default)(&env)
+                .unwrap_err();
+        assert!(
+            error.contains("API key"),
+            "missing CLI must keep the usage error, got {error}"
+        );
+        assert!(
+            !error.contains("app-server"),
+            "missing CLI must not surface the app-server error, got {error}"
+        );
+    }
+
+    #[test]
+    fn token_fetch_does_not_read_statusline_or_app_server_when_the_token_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let app_data = dir.path().join("app_data");
+        let paths = QuotaPaths::in_dir(&app_data);
+        write_file(
+            &paths.claude_capture,
+            r#"{"rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":1738425600}}}"#,
+        );
+        write_file(
+            &home.join(".codex/auth.json"),
+            r#"{"tokens":{"access_token":"local-codex","account_id":"acct_local"}}"#,
+        );
+        let transport = Arc::new(RejectingTransport::with_app_server(
+            r#"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":44.0,"windowDurationMins":300,"resetsAt":1789059600}}}}"#,
+        ));
+        let env = QuotaEnv::isolated(ScanEnv::new(&home), paths, fixed_time())
+            .with_transport(transport.clone());
+
+        let claude = (official_quota::builtin::builtin(OfficialQuotaProvider::Claude)
+            .fetch_with_token)(&env, "rejected-claude", None)
+        .unwrap_err();
+        assert!(
+            claude.contains("登录已失效"),
+            "token path must stay on the usage API, got {claude}"
+        );
+        assert!(
+            !claude.contains("statusline"),
+            "rejected token must not fall back to statusline, got {claude}"
+        );
+
+        let codex = (official_quota::builtin::builtin(OfficialQuotaProvider::Codex)
+            .fetch_with_token)(&env, "rejected-codex", Some("acct_other"))
+        .unwrap_err();
+        assert!(
+            codex.contains("登录已失效"),
+            "token path must stay on the usage API, got {codex}"
+        );
+        assert_eq!(
+            transport.app_server_calls(),
+            0,
+            "rejected token must not start app-server"
+        );
+        assert!(
+            transport
+                .authorization_for("/backend-api/wham/usage")
+                .is_some_and(|header| header == "Bearer rejected-codex"),
+            "token path must send the given token, not the local auth.json"
+        );
     }
 
     #[test]

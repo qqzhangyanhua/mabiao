@@ -8,11 +8,12 @@ use crate::adapters::project::decode_url_dir;
 use crate::adapters::{finish, i64_field, parse_jsonl_values, text_field};
 use crate::domain::{Source, UsageRecord};
 use crate::ingest;
+use crate::session_files;
 
 pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for root in roots {
-        for path in ingest::walk_files(root, "jsonl")? {
+        for path in session_files::walk_files(root, "jsonl")? {
             if path.file_name().and_then(|name| name.to_str()) == Some("updates.jsonl") {
                 paths.push(path);
             }
@@ -29,7 +30,7 @@ pub(crate) fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, S
     let model = current_model(path)?;
     let bytes = fs::read(path).map_err(|error| error.to_string())?;
     let content = std::str::from_utf8(&bytes).map_err(|error| error.to_string())?;
-    ingest::validate_jsonl(content)?;
+    session_files::validate_jsonl(content)?;
     Ok(parse_grok_updates(content, &path.to_string_lossy(), &model))
 }
 

@@ -65,7 +65,7 @@ pub(crate) fn sqlite_sidecar_path(path: &Path, suffix: &str) -> PathBuf {
 /// 不算 `-shm`：它只是 WAL 索引，内容完全由主库与 `-wal` 决定；而每次只读打开都会
 /// 刷新它的 mtime，算进来的话摄取自己的读取就会让下一轮判定为已变化，每轮整份重解析。
 pub(crate) fn wal_fingerprint(path: &Path) -> String {
-    crate::ingest::metadata_fingerprint(&sqlite_sidecar_path(path, "-wal"))
+    crate::session_files::metadata_fingerprint(&sqlite_sidecar_path(path, "-wal"))
 }
 
 /// WAL 模式 SQLite 源的对话记录修订号：`main + -wal`（永不算 `-shm`）。
@@ -76,7 +76,7 @@ pub(crate) fn wal_source_revision(path: &Path, label: &str) -> Result<String, St
     std::fs::metadata(path).map_err(|error| format!("读取 {label} 数据库元数据失败：{error}"))?;
     Ok(format!(
         "{}|{}",
-        crate::ingest::metadata_fingerprint(path),
+        crate::session_files::metadata_fingerprint(path),
         wal_fingerprint(path),
     ))
 }

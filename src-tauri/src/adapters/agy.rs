@@ -27,8 +27,8 @@ use std::path::{Path, PathBuf};
 use crate::adapters::finish;
 use crate::adapters::project::session_id_from_source_file;
 use crate::domain::{Source, UsageRecord};
-use crate::ingest;
 use crate::proto_wire;
+use crate::session_files;
 use crate::source_sqlite;
 
 /// `CortexStepMetadata` 字段号（agy 二进制 Go protobuf tag）。
@@ -61,7 +61,7 @@ const WORKSPACE_URI: u32 = 1;
 pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for root in roots {
-        paths.extend(ingest::walk_files(root, "db")?);
+        paths.extend(session_files::walk_files(root, "db")?);
     }
     Ok(paths)
 }
@@ -70,7 +70,7 @@ pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 /// 目录存在或只有加密 `.pb` 都不算检测到。
 pub(crate) fn detected(dirs: &[PathBuf]) -> bool {
     dirs.iter().any(|root| {
-        ingest::walk_files(root, "db")
+        session_files::walk_files(root, "db")
             .map(|files| !files.is_empty())
             .unwrap_or(false)
     })
