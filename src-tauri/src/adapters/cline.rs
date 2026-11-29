@@ -6,7 +6,7 @@ use crate::adapters::{
     discover_suffix, finish, has_billable_tokens, i64_field, parse_whole_json, text_field,
 };
 use crate::domain::{Source, UsageRecord};
-use crate::ingest;
+use crate::session_files;
 
 pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     discover_suffix(roots, ".messages.json")
@@ -14,7 +14,7 @@ pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 
 pub(crate) fn sidecar_fingerprint(path: &Path, _dirs: &[PathBuf]) -> String {
     match manifest_beside(path) {
-        Some(manifest) => ingest::metadata_fingerprint(&manifest),
+        Some(manifest) => session_files::metadata_fingerprint(&manifest),
         None => String::new(),
     }
 }

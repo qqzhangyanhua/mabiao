@@ -7,11 +7,12 @@ use serde_json::Value;
 use crate::adapters::{finish, i64_field, parse_jsonl_values, text_field};
 use crate::domain::{Source, UsageRecord};
 use crate::ingest;
+use crate::session_files;
 
 pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for root in roots {
-        for path in ingest::walk_files(&root.join("sessions"), "jsonl")? {
+        for path in session_files::walk_files(&root.join("sessions"), "jsonl")? {
             if path.file_name().and_then(|name| name.to_str()) == Some("wire.jsonl") {
                 paths.push(path);
             }
@@ -67,7 +68,7 @@ pub(crate) fn parse(path: &Path, scan_dir: &Path) -> Result<Vec<UsageRecord>, St
     let fork = state.as_ref().and_then(fork_from_state);
     let bytes = fs::read(path).map_err(|error| error.to_string())?;
     let content = std::str::from_utf8(&bytes).map_err(|error| error.to_string())?;
-    ingest::validate_jsonl(content)?;
+    session_files::validate_jsonl(content)?;
     Ok(parse_kimi_wire_inner(
         content,
         &path.to_string_lossy(),

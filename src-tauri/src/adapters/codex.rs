@@ -7,17 +7,17 @@ use crate::adapters::{
     text_field, LineFactory,
 };
 use crate::domain::{Source, UsageRecord};
-use crate::ingest;
+use crate::session_files;
 
 pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for root in roots {
         let mut plain = std::collections::BTreeSet::new();
-        for path in ingest::walk_files(root, "jsonl")? {
+        for path in session_files::walk_files(root, "jsonl")? {
             plain.insert(path.clone());
             paths.push(path);
         }
-        for path in ingest::walk_suffix(root, ".jsonl.zst")? {
+        for path in session_files::walk_suffix(root, ".jsonl.zst")? {
             let Some(stem) = path.file_stem() else {
                 continue;
             };
