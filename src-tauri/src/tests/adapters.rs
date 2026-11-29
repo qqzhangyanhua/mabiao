@@ -1306,7 +1306,7 @@ fn cursor_agent_adapter_maps_result_usage_per_turn() {
     assert_eq!(records.len(), 2);
     assert_eq!(records[0].source, Source::CursorAgent);
     assert_eq!(records[0].model, "Cursor Grok 4.6 High Fast");
-    assert_eq!(records[0].provider, "");
+    assert_eq!(records[0].provider, "xai");
     assert_eq!(records[0].project, "/Users/dev/project");
     assert_eq!(
         records[0].session_id,
@@ -1412,7 +1412,7 @@ fn copilot_adapter_only_uses_the_last_shutdown_snapshot_per_session() {
     assert_eq!(records[0].cache_read_tokens, 40_000);
 
     assert_eq!(records[1].model, "claude-sonnet-4.5");
-    assert_eq!(records[1].provider, "");
+    assert_eq!(records[1].provider, "anthropic");
     assert_eq!(records[1].project, "/Users/dev/ai-usage-stats");
     assert_eq!(
         records[1].session_id,
@@ -2339,7 +2339,7 @@ fn hermes_adapter_defaults_missing_columns_instead_of_failing() {
     assert_eq!(records[0].cache_creation_tokens, 0);
     assert_eq!(records[0].reasoning_tokens, 0);
     assert_eq!(records[0].total_tokens, 48);
-    assert_eq!(records[0].provider, "");
+    assert_eq!(records[0].provider, "openai");
     assert_eq!(records[0].project, "");
     assert_eq!(records[0].native_cost, None);
 }
@@ -2484,7 +2484,7 @@ fn agy_adapter_maps_six_token_fields_and_output_equals_thinking_plus_response() 
     assert_eq!(row.source, Source::Agy);
     assert_eq!(row.session_id, "sess-six");
     assert_eq!(row.model, "claude-sonnet-4-6");
-    assert_eq!(row.provider, "");
+    assert_eq!(row.provider, "anthropic");
     assert_eq!(row.project, "");
     assert_eq!(row.native_cost, None);
     assert_eq!(row.occurred_at, "2026-04-05T08:00:00+00:00");
