@@ -209,6 +209,7 @@ fn push_usage_round_trip() {
         native_cost,
         cost_snapshot,
         pricing_source,
+        cache_creation_1h_tokens: None,
     };
     let request = PushUsageRequest {
         protocol_version: PROTOCOL_VERSION,

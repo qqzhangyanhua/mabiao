@@ -260,6 +260,7 @@ struct UsageForPricing {
     output_tokens: i64,
     cache_read_tokens: i64,
     cache_creation_tokens: i64,
+    cache_creation_1h_tokens: i64,
     native_cost: Option<f64>,
 }
 
@@ -279,7 +280,7 @@ pub async fn recompute(
     loop {
         let rows: Vec<UsageForPricing> = sqlx::query_as(
             "SELECT id, model, provider, input_tokens, output_tokens, cache_read_tokens,
-                    cache_creation_tokens, native_cost
+                    cache_creation_tokens, cache_creation_1h_tokens, native_cost
              FROM usage_records
              WHERE id > $1
                AND ($2::text IS NULL OR lower(model) = lower($2))
@@ -310,7 +311,7 @@ pub async fn recompute(
                     output_tokens: row.output_tokens,
                     cache_read_tokens: row.cache_read_tokens,
                     cache_creation_tokens: row.cache_creation_tokens,
-                    cache_creation_1h_tokens: 0,
+                    cache_creation_1h_tokens: row.cache_creation_1h_tokens,
                     native_cost: row.native_cost,
                 },
             );

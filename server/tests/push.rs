@@ -103,6 +103,7 @@ fn usage(file: &str, at: &str, input: i64, project: &str) -> UsageRecordPayload 
         native_cost: None,
         cost_snapshot: Some(0.25),
         pricing_source: PricingSource::Exact,
+        cache_creation_1h_tokens: None,
     }
 }
 
@@ -432,6 +433,82 @@ async fn client_cost_snapshot_and_pricing_source_are_stored_verbatim(pool: PgPoo
             (None, Some(7.5), "fallback".to_string()),
         ]
     );
+}
+
+#[sqlx::test]
+async fn omitted_one_hour_key_inserts_zero_and_a_conflict_keeps_the_stored_split(pool: PgPool) {
+    seed_member(&pool, "alice").await;
+    let app = app(&pool);
+    let token = token_of(&app, "alice").await;
+    let d = device("d1");
+
+    let mut with_split = usage("/a", "2026-03-01T01:00:00Z", 10, "/p");
+    with_split.cache_creation_1h_tokens = Some(40);
+    with_split.cost_snapshot = Some(1.11);
+    let (status, first) = push_usage(&app, &token, &d, vec![with_split.clone()]).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+
+    let mut again = serde_json::to_value(PushUsageRequest {
+        protocol_version: PROTOCOL_VERSION,
+        device: d,
+        records: vec![with_split],
+    })
+    .unwrap();
+    let record = again["records"][0].as_object_mut().unwrap();
+    record.remove("cache_creation_1h_tokens");
+    record.insert("cost_snapshot".into(), json!(2.22));
+    assert!(again["records"][0]
+        .get("cache_creation_1h_tokens")
+        .is_none());
+
+    let (status, second) = call(
+        &app,
+        Method::POST,
+        "/api/v1/push/usage",
+        Some(&token),
+        Some(again),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(second, json!({"inserted": 0, "duplicates": 1}));
+
+    let (split, snapshot, pricing, creation, input): (i64, f64, String, i64, i64) = sqlx::query_as(
+        "SELECT cache_creation_1h_tokens, cost_snapshot, pricing_source, cache_creation_tokens,
+                input_tokens
+         FROM usage_records",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(split, 40, "缺键冲突不改已存拆分");
+    assert_eq!(snapshot, 1.11, "冲突不改本机费用快照");
+    assert_eq!(pricing, "exact");
+    assert_eq!((creation, input), (0, 10));
+
+    let omitted = usage("/b", "2026-03-01T02:00:00Z", 11, "/p");
+    let wire = serde_json::to_value(PushUsageRequest {
+        protocol_version: PROTOCOL_VERSION,
+        device: device("d1"),
+        records: vec![omitted],
+    })
+    .unwrap();
+    assert!(wire["records"][0].get("cache_creation_1h_tokens").is_none());
+    let (status, body) = call(
+        &app,
+        Method::POST,
+        "/api/v1/push/usage",
+        Some(&token),
+        Some(wire),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let hours: Vec<i64> = sqlx::query_scalar(
+        "SELECT cache_creation_1h_tokens FROM usage_records ORDER BY source_file",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(hours, vec![40, 0]);
 }
 
 #[sqlx::test]

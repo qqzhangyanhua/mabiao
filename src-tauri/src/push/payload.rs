@@ -266,6 +266,7 @@ pub fn build_usage(records: &[UsageRecord], prices: &PriceTable) -> BuiltUsage {
             native_cost: record.native_cost,
             cost_snapshot: priced.derived.amount,
             pricing_source: pricing_source(priced.basis),
+            cache_creation_1h_tokens: Some(record.cache_creation_1h_tokens),
         });
     }
     BuiltUsage {
