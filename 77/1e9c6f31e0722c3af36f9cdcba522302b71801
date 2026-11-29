@@ -1,0 +1,42 @@
+src-tauri/src/model_family.rs
+  s_eb18c30d9c86a1::t_9e5e92a2e1d1bc 1-121
+  s_eb18c30d9c86a1::t_dc72dfefaacac9 122
+src-tauri/src/tests/mod.rs
+  s_eb18c30d9c86a1::t_f6a4434eebac4e 60
+src-tauri/src/tests/model_family.rs
+  s_eb18c30d9c86a1::t_9e5e92a2e1d1bc 1-2,4-132,155,170,181-202,204-216
+  s_eb18c30d9c86a1::t_4a8358c684b7b5 3,133-154,156-169,171-180,203,217
+src-tauri/src/lib.rs
+  s_eb18c30d9c86a1::t_e0d0913e750ff2 23
+src-tauri/src/adapters/mod.rs
+  s_eb18c30d9c86a1::t_b65ee9fbe85d35 46
+  s_eb18c30d9c86a1::t_01d03e9117bf7c 635,638
+src/lib/modelVendor.test.ts
+  s_d6f0e398bc3765::t_629850db660698 1-24
+src/lib/modelVendor.ts
+  s_d6f0e398bc3765::t_cf8e7657da1339 1-9,24-26,28-30,32-33,36-48,53-54,58-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "771e9c6f31e0722c3af36f9cdcba522302b71801",
+  "prompts": {},
+  "sessions": {
+    "s_d6f0e398bc3765": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a2268b-819d-7263-ad6d-afe6ebf1719e",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_eb18c30d9c86a1": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a22697-4d7a-7482-a5c3-37a96bff9649",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
