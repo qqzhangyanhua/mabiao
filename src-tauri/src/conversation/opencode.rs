@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::normalize::ParsedConversation;
 use super::{ConversationIndexBatch, ConversationIndexIssue};
-use crate::ingest;
+use crate::session_files;
 
 #[cfg(test)]
 #[path = "opencode_test.rs"]
@@ -92,15 +92,15 @@ const INDEX_REVISION: &str = "opencode-index-1";
 pub(super) fn source_revision(path: &Path) -> Result<String, String> {
     if crate::adapters::opencode::is_legacy_session(path) {
         fs::metadata(path).map_err(|error| format!("读取 OpenCode 会话文件元数据失败：{error}"))?;
-        let main = ingest::metadata_fingerprint(path);
+        let main = session_files::metadata_fingerprint(path);
         let extra = crate::adapters::opencode::legacy_sidecar(path);
         return Ok(format!("{main}|{extra}|{INDEX_REVISION}"));
     }
     fs::metadata(path).map_err(|error| format!("读取 OpenCode 数据库元数据失败：{error}"))?;
-    let main = ingest::metadata_fingerprint(path);
+    let main = session_files::metadata_fingerprint(path);
     let wal_path = crate::source_sqlite::sqlite_sidecar_path(path, "-wal");
     let wal = match fs::metadata(&wal_path) {
-        Ok(_) => ingest::metadata_fingerprint(&wal_path),
+        Ok(_) => session_files::metadata_fingerprint(&wal_path),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => "missing".to_string(),
         Err(error) => return Err(format!("读取 OpenCode WAL 元数据失败：{error}")),
     };

@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use crate::adapters::{finish, has_billable_tokens, i64_field, text_field};
 use crate::domain::{Source, UsageRecord};
-use crate::ingest;
+use crate::session_files;
 use crate::source_sqlite::{self, column_exists, open_plain_readonly, table_exists};
 
 /// 有 `opencode.db` / `opencode-*.db`（或 `OPENCODE_DB`）就只读库。库不在时才读
@@ -368,7 +368,7 @@ fn collect_json_fingerprints(dir: &Path, prints: &mut Vec<String>) {
         .collect();
     files.sort();
     for file in files {
-        prints.push(ingest::metadata_fingerprint(&file));
+        prints.push(session_files::metadata_fingerprint(&file));
     }
 }
 

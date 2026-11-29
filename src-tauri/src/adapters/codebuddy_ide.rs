@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::adapters::{finish, has_billable_tokens};
 use crate::domain::{Source, UsageRecord};
-use crate::ingest;
+use crate::session_files;
 
 const MAX_WALK_DEPTH: usize = 12;
 const WORKSPACE_FOLDER_PREFIX: &str = "Workspace Folder:";
@@ -82,7 +82,7 @@ fn fingerprint_messages(conversation: &Path) -> String {
     };
     let mut parts: Vec<String> = files
         .by_ref()
-        .map(|path| ingest::metadata_fingerprint(&path))
+        .map(|path| session_files::metadata_fingerprint(&path))
         .collect();
     parts.sort();
     parts.join("|")

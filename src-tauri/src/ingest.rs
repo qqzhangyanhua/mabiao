@@ -5,7 +5,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{BufRead, BufReader};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, UNIX_EPOCH};
@@ -21,9 +20,7 @@ use crate::domain::{
 use crate::scan_paths::ScanEnv;
 use crate::store;
 
-pub fn default_home() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"))
-}
+pub use crate::session_files::default_home;
 
 /// 环境变量覆盖表：键为环境变量名，值为解析后的根目录列表。
 /// 新代码与测试请优先直接构造 [`ScanEnv`] 快照。
@@ -451,7 +448,10 @@ struct WatchedInput {
 }
 
 fn cache_key(path: &Path, extra_fingerprint: &str) -> String {
-    format!("{}|{extra_fingerprint}", metadata_fingerprint(path))
+    format!(
+        "{}|{extra_fingerprint}",
+        crate::session_files::metadata_fingerprint(path)
+    )
 }
 
 fn list_watched_inputs(env: &ScanEnv) -> Result<Vec<WatchedInput>, String> {
@@ -830,45 +830,6 @@ fn is_append_log_source(source: Source) -> bool {
     usage_adapter(source).append_log
 }
 
-pub(crate) fn validate_jsonl(content: &str) -> Result<(), String> {
-    for (index, line) in content.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        // 只校验语法，不建 `Value` 树——正文随后由适配器逐行解析，这里没必要留下整份堆表示。
-        serde_json::from_str::<serde::de::IgnoredAny>(line)
-            .map_err(|error| format!("第 {} 行 JSON 无效：{error}", index + 1))?;
-    }
-    Ok(())
-}
-
-/// `validate_jsonl` 的磁盘流式版本：按行读取校验，不把整份文件读进内存。
-/// 供流式 jsonl 适配器使用；只读一遍磁盘（内容随后交给适配器再读一遍，
-/// 这时文件通常已经在 OS page cache 里，重复读盘的代价远小于把整份文件留在内存里）。
-pub fn validate_jsonl_file(path: &Path) -> Result<(), String> {
-    let file = fs::File::open(path).map_err(|error| error.to_string())?;
-    for (index, line) in BufReader::new(file).lines().enumerate() {
-        let line = line.map_err(|error| format!("第 {} 行读取失败：{error}", index + 1))?;
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        serde_json::from_str::<serde::de::IgnoredAny>(line)
-            .map_err(|error| format!("第 {} 行 JSON 无效：{error}", index + 1))?;
-    }
-    Ok(())
-}
-
-/// 打开文件并按行流式产出内容；打开失败时返回空迭代器——调用方已经在
-/// `validate_jsonl_file` 里对同一个 `path` 做过一次可读性检查，这里理论上不会失败。
-pub(crate) fn open_jsonl_lines(path: &Path) -> Box<dyn Iterator<Item = String>> {
-    match fs::File::open(path) {
-        Ok(file) => Box::new(BufReader::new(file).lines().map_while(Result::ok)),
-        Err(_) => Box::new(std::iter::empty()),
-    }
-}
-
 /// 发现、比指纹、解析、对账。怎么读文件由适配器自己决定。
 fn ingest_from_adapter(
     conn: &Connection,
@@ -986,97 +947,4 @@ pub(crate) fn content_fingerprint(path: &Path) -> String {
         hash = hash.wrapping_mul(0x100000001b3);
     }
     format!("{}:{hash:016x}", bytes.len())
-}
-
-pub(crate) fn metadata_fingerprint(path: &Path) -> String {
-    let Ok(meta) = fs::metadata(path) else {
-        return "missing".to_string();
-    };
-    let modified = meta
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map(|duration| duration.as_nanos())
-        .unwrap_or(0);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        format!(
-            "{}:{modified}:{}:{}:{}",
-            meta.len(),
-            meta.ino(),
-            meta.ctime(),
-            meta.ctime_nsec()
-        )
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        format!(
-            "{}:{modified}:{}:{}",
-            meta.len(),
-            meta.creation_time(),
-            meta.file_attributes()
-        )
-    }
-    #[cfg(not(any(unix, windows)))]
-    format!("{}:{modified}", meta.len())
-}
-
-pub(crate) fn walk_files(root: &Path, extension: &str) -> Result<Vec<PathBuf>, String> {
-    walk_matching(root, |path| {
-        path.extension()
-            .and_then(|value| value.to_str())
-            .map(|value| value.eq_ignore_ascii_case(extension))
-            .unwrap_or(false)
-    })
-}
-
-pub(crate) fn walk_suffix(root: &Path, suffix: &str) -> Result<Vec<PathBuf>, String> {
-    walk_matching(root, |path| {
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .map(|name| name.ends_with(suffix))
-            .unwrap_or(false)
-    })
-}
-
-fn walk_matching(root: &Path, matches: impl Fn(&Path) -> bool) -> Result<Vec<PathBuf>, String> {
-    if !root.exists() {
-        return Ok(Vec::new());
-    }
-    let entries =
-        fs::read_dir(root).map_err(|error| format!("扫描目录 {} 失败：{error}", root.display()))?;
-    let mut output = Vec::new();
-    let mut stack = entries
-        .map(|entry| {
-            entry
-                .map(|entry| entry.path())
-                .map_err(|error| format!("扫描目录 {} 失败：{error}", root.display()))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    while let Some(path) = stack.pop() {
-        let file_type = fs::symlink_metadata(&path)
-            .map_err(|error| format!("扫描目录 {} 失败：{error}", path.display()))?
-            .file_type();
-        if file_type.is_symlink() {
-            continue;
-        }
-        if file_type.is_dir() {
-            let entries = fs::read_dir(&path)
-                .map_err(|error| format!("扫描目录 {} 失败：{error}", path.display()))?;
-            stack.extend(
-                entries
-                    .map(|entry| {
-                        entry
-                            .map(|entry| entry.path())
-                            .map_err(|error| format!("扫描目录 {} 失败：{error}", path.display()))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
-            );
-        } else if file_type.is_file() && matches(&path) {
-            output.push(path);
-        }
-    }
-    Ok(output)
 }

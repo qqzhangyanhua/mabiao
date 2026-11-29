@@ -6,7 +6,7 @@ use crate::adapters::{
     text_field, LineFactory,
 };
 use crate::domain::{Source, UsageRecord};
-use crate::ingest;
+use crate::session_files;
 
 pub(crate) fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, String> {
     let mut records = parse_streaming_jsonl(path, parse_omp_jsonl)?;
@@ -34,7 +34,7 @@ pub(crate) fn parent_session_id(path: &Path) -> Option<String> {
 
 pub(crate) fn sidecar_fingerprint(path: &Path, _dirs: &[PathBuf]) -> String {
     match parent_jsonl_candidate(path) {
-        Some(parent) => ingest::metadata_fingerprint(&parent),
+        Some(parent) => session_files::metadata_fingerprint(&parent),
         None => String::new(),
     }
 }

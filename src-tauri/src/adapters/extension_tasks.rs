@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::adapters::{finish, has_billable_tokens, i64_field, text_field};
 use crate::domain::{Source, UsageRecord};
-use crate::ingest;
+use crate::session_files;
 
 pub(crate) const UI_MESSAGES: &str = "ui_messages.json";
 pub(crate) const API_HISTORY: &str = "api_conversation_history.json";
@@ -37,7 +37,7 @@ pub(crate) fn sidecar_fingerprint(path: &Path, _dirs: &[PathBuf]) -> String {
             let sidecar = parent.join(name);
             sidecar
                 .exists()
-                .then(|| ingest::metadata_fingerprint(&sidecar))
+                .then(|| session_files::metadata_fingerprint(&sidecar))
         })
         .collect::<Vec<_>>()
         .join("|")

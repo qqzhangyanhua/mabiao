@@ -525,7 +525,7 @@ pub(crate) fn usage_adapters() -> &'static [UsageAdapter] {
 pub(crate) fn discover_jsonl(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for root in roots {
-        paths.extend(crate::ingest::walk_files(root, "jsonl")?);
+        paths.extend(crate::session_files::walk_files(root, "jsonl")?);
     }
     Ok(paths)
 }
@@ -534,7 +534,7 @@ pub(crate) fn discover_jsonl(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> 
 pub(crate) fn discover_suffix(roots: &[PathBuf], suffix: &str) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for root in roots {
-        paths.extend(crate::ingest::walk_suffix(root, suffix)?);
+        paths.extend(crate::session_files::walk_suffix(root, suffix)?);
     }
     Ok(paths)
 }
@@ -563,9 +563,9 @@ pub(crate) fn parse_streaming_jsonl(
     path: &Path,
     parse: fn(&LineFactory<'_>, &str) -> Vec<UsageRecord>,
 ) -> Result<Vec<UsageRecord>, String> {
-    crate::ingest::validate_jsonl_file(path)?;
+    crate::session_files::validate_jsonl_file(path)?;
     let loc = path.to_string_lossy();
-    let factory: &LineFactory<'_> = &|| crate::ingest::open_jsonl_lines(path);
+    let factory: &LineFactory<'_> = &|| crate::session_files::open_jsonl_lines(path);
     Ok(parse(factory, loc.as_ref()))
 }
 
