@@ -1,0 +1,21 @@
+src-tauri/src/official_quota/antigravity.rs
+  s_857a975b37283a::t_2ec572f6e3f738 46-62,68,96-108,114-122,134-141,144-148,151-152,167-172,174,177-203,210-261,334-336,798-799,801-804,806-808,810-814,816-818,831,833,851-853,858,860-870,873
+src-tauri/src/tests/antigravity_quota.rs
+  s_857a975b37283a::t_04e26b8ad9e00f 1-8,133,137,146-395
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "e725fbea856e6d29abb106e3b6c92a2dec2929cd",
+  "prompts": {},
+  "sessions": {
+    "s_857a975b37283a": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a22697-4d79-72b0-a5f1-01b82a4ede66",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
