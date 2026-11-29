@@ -1,0 +1,25 @@
+src-tauri/src/conversation/mod.rs
+  s_780a46d1de8f2e::t_1118d3f0bd5eb5 236
+crates/pricing/src/sql_frag.rs
+  s_780a46d1de8f2e::t_c16b401c53af4c 70-71,113
+src-tauri/src/conversation/refresh.rs
+  s_780a46d1de8f2e::t_91455451c43a5e 252-253
+src-tauri/src/adapters/codex.rs
+  s_780a46d1de8f2e::t_d935b4db601f72 1,13-23,27,33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "d9d02b4143faf5b7a51da4da3743433168ffaf8f",
+  "prompts": {},
+  "sessions": {
+    "s_780a46d1de8f2e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a226c7-0297-7bc0-a803-90c5233e640b",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
