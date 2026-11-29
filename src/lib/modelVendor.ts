@@ -1,14 +1,12 @@
-export type ModelVendor =
-  | "openai"
-  | "anthropic"
-  | "google"
-  | "xai"
-  | "deepseek"
-  | "moonshot"
-  | "qwen"
-  | "meta"
-  | "mistral"
-  | "unknown";
+import {
+  MODEL_FAMILY_REJECT_CONTAINS,
+  MODEL_FAMILY_REJECT_EQUALS,
+  MODEL_FAMILY_RULES,
+  type ModelFamilyPattern,
+  type ModelFamilyProvider,
+} from "../generated/modelFamily";
+
+export type ModelVendor = ModelFamilyProvider | "unknown";
 
 const VENDOR_LABELS: Record<ModelVendor, string> = {
   openai: "OpenAI",
@@ -23,84 +21,43 @@ const VENDOR_LABELS: Record<ModelVendor, string> = {
   unknown: "未知供应商",
 };
 
-type VendorRule = {
-  vendor: ModelVendor;
-  test: (normalized: string) => boolean;
-};
-
-const FAMILY_RULES: VendorRule[] = [
-  {
-    vendor: "anthropic",
-    test: (n) => n.includes("claude") || n.includes("anthropic"),
-  },
-  {
-    vendor: "xai",
-    test: (n) => n.includes("grok") || n.includes("xai"),
-  },
-  {
-    vendor: "deepseek",
-    test: (n) => n.includes("deepseek"),
-  },
-  {
-    vendor: "moonshot",
-    test: (n) => n.includes("kimi") || n.includes("moonshot"),
-  },
-  {
-    vendor: "qwen",
-    test: (n) => n.includes("qwen") || n.includes("qwq"),
-  },
-  {
-    vendor: "google",
-    test: (n) => n.includes("gemini") || n.includes("gemma") || n === "google",
-  },
-  {
-    vendor: "meta",
-    test: (n) => n.includes("llama") || n.includes("meta"),
-  },
-  {
-    vendor: "mistral",
-    test: (n) => n.includes("mistral") || n.includes("mixtral") || n.includes("codestral"),
-  },
-  {
-    vendor: "openai",
-    test: isOpenAiName,
-  },
-];
-
-function isOpenAiName(normalized: string): boolean {
-  if (
-    normalized.includes("openai") ||
-    normalized.includes("chatgpt") ||
-    normalized.includes("gpt-") ||
-    normalized.startsWith("gpt") ||
-    normalized.includes("dall-e") ||
-    normalized.includes("dalle") ||
-    normalized.includes("whisper")
-  ) {
-    return true;
-  }
-  if (/^o[1-4]([.-]|$)/.test(normalized)) {
-    return true;
-  }
-  return normalized.includes("codex") && !normalized.includes("claude");
-}
-
 function normalizeVendorInput(value: string): string {
   return value.trim().toLowerCase();
 }
 
+function anchoredBoundary(normalized: string, text: string): boolean {
+  if (!normalized.startsWith(text)) {
+    return false;
+  }
+  const rest = normalized.slice(text.length);
+  return rest.length === 0 || rest.startsWith(".") || rest.startsWith("-");
+}
+
+function patternMatches(normalized: string, pattern: ModelFamilyPattern): boolean {
+  switch (pattern.kind) {
+    case "contains":
+      return normalized.includes(pattern.text);
+    case "equals":
+      return normalized === pattern.text;
+    case "startsWith":
+      return normalized.startsWith(pattern.text);
+    case "anchoredBoundary":
+      return anchoredBoundary(normalized, pattern.text);
+    case "containsUnless":
+      return normalized.includes(pattern.needle) && !normalized.includes(pattern.unless);
+  }
+}
+
 function matchVendor(normalized: string): ModelVendor {
   if (
-    !normalized ||
-    normalized === "其他" ||
-    normalized.includes("未知") ||
-    normalized.includes("未标注")
+    MODEL_FAMILY_REJECT_EQUALS.some((item) => normalized === item) ||
+    MODEL_FAMILY_REJECT_CONTAINS.some((item) => normalized.includes(item))
   ) {
     return "unknown";
   }
-  for (const rule of FAMILY_RULES) {
-    if (rule.test(normalized)) {
-      return rule.vendor;
+  for (const rule of MODEL_FAMILY_RULES) {
+    if (rule.any.some((pattern) => patternMatches(normalized, pattern))) {
+      return rule.provider;
     }
   }
   return "unknown";

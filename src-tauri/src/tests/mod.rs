@@ -57,6 +57,7 @@ mod kilo_conversation;
 mod kimi_grok_conversation;
 mod litellm;
 mod low_cache_hit;
+mod model_family;
 mod net;
 mod official_quota;
 mod openclaw_conversation;
