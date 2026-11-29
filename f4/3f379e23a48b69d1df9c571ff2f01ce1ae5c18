@@ -1,0 +1,47 @@
+src-tauri/src/official_quota/accounts/capture.rs
+  s_487b68ebbc0f31::t_e0f641e220ca71 20,23,44,66,75,89,118-121,171,180,191
+src-tauri/src/official_quota/accounts/fetch_row.rs
+  s_7b94a63377fb38::t_cd8de1241cb4e1 21,418
+src-tauri/src/official_quota/accounts/mod.rs
+  s_7b94a63377fb38::t_07d75ab1b1f789 7
+src-tauri/src/official_quota/builtin.rs
+  s_eb18c30d9c86a1::t_5553cd49eeb552 1-201
+src-tauri/src/official_quota/fetch.rs
+  s_7b94a63377fb38::t_0643a6652e19a7 13-14,192,210,232
+src-tauri/src/official_quota/identity.rs
+  s_487b68ebbc0f31::t_92bbc2eef26e20 39,42,61,73,89,98,118-121,140,146,156
+src-tauri/src/tests/quota_lifecycle.rs
+  s_487b68ebbc0f31::t_52167e2db9c7f3 120,257-350,443,446,475-476,484-493,540-542,548-659
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "f43f379e23a48b69d1df9c571ff2f01ce1ae5c18",
+  "prompts": {},
+  "sessions": {
+    "s_487b68ebbc0f31": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a22697-4d7a-7482-a5c3-37b3482836ad",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_7b94a63377fb38": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a22697-4d79-72b0-a5f1-01821e6f89f9",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_eb18c30d9c86a1": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a22697-4d7a-7482-a5c3-37a96bff9649",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
