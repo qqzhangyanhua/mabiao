@@ -1,0 +1,66 @@
+src-tauri/src/adapters/codex.rs
+  s_498acca5a14c51::t_89c9a20c1062cf 10,16,20
+src-tauri/src/lib.rs
+  s_498acca5a14c51::t_a91a0502ec0475 34
+src-tauri/src/bin/bench_ingest.rs
+  s_498acca5a14c51::t_274da6cd303b9e 98
+src-tauri/src/adapters/claude.rs
+  s_498acca5a14c51::t_18b5f5ce6f4eca 12,16,223,261
+src-tauri/src/adapters/factory.rs
+  s_498acca5a14c51::t_80fea0d7ccc95d 11,18,160
+src-tauri/src/conversation/opencode.rs
+  s_498acca5a14c51::t_8caf94ea2202ef 8,95,100,103
+src-tauri/src/ingest.rs
+  s_498acca5a14c51::t_bb5ff1905f26aa 23,451-454
+src-tauri/src/adapters/gemini.rs
+  s_498acca5a14c51::t_ec9648357aa669 11,17
+src-tauri/src/adapters/cline.rs
+  s_498acca5a14c51::t_1657a0d8276b90 9,17
+src-tauri/src/adapters/agy.rs
+  s_498acca5a14c51::t_529865a48a32ca 64,73
+  s_498acca5a14c51::t_580093e0b3c942 31
+src-tauri/src/adapters/opencode.rs
+  s_498acca5a14c51::t_d995f2b0a98457 11,371
+src-tauri/src/adapters/qwen.rs
+  s_498acca5a14c51::t_880415cec2e9e6 11,16,21
+src-tauri/src/session_files.rs
+  s_498acca5a14c51::t_580093e0b3c942 164-167,187-190
+  s_498acca5a14c51::t_857e30d9f4be23 1-4,7,9-10,12-13,25-26,42-43,51-52,86-87,104-105,144-163,168-186,191-277
+  s_498acca5a14c51::t_8486c9f4e84059 5-6,8,11,14-24,27-41,44-50,53-85,88-103,106-143
+src-tauri/src/source_sqlite.rs
+  s_498acca5a14c51::t_9176adb20e87d8 68,79
+src-tauri/src/adapters/codebuddy_ide.rs
+  s_498acca5a14c51::t_c15956132caa17 8,85
+src-tauri/src/adapters/grok.rs
+  s_498acca5a14c51::t_1e08880f50ee0f 11,16,33
+src-tauri/src/conversation/discover.rs
+  s_498acca5a14c51::t_63098c49472d20 4,16
+src-tauri/src/adapters/windsurf.rs
+  s_498acca5a14c51::t_9e7d3dee7bd9c8 10,21
+src-tauri/src/adapters/mod.rs
+  s_498acca5a14c51::t_65fcbdf2c30abf 528,537,566,568
+src-tauri/src/adapters/buddy_jsonl.rs
+  s_498acca5a14c51::t_e500883171e3d6 16,35
+src-tauri/src/adapters/omp.rs
+  s_498acca5a14c51::t_1d4f85306f9736 9,37
+src-tauri/src/adapters/extension_tasks.rs
+  s_498acca5a14c51::t_d37eaa3781ebdb 20,40
+src-tauri/src/adapters/kimi.rs
+  s_498acca5a14c51::t_5ba9e40e1189a0 10,15,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "39261591df2d87211022de2c74bf39019d4bcc32",
+  "prompts": {},
+  "sessions": {
+    "s_498acca5a14c51": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a22697-4d79-72b0-a5f1-0172399c9019",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
