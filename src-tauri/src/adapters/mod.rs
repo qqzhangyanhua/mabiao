@@ -43,6 +43,7 @@ pub mod zed;
 use std::path::{Path, PathBuf};
 
 use crate::domain::{Source, UsageRecord};
+use crate::model_family::provider_for_model;
 
 type UsageDiscoverFn = fn(&[PathBuf]) -> Result<Vec<PathBuf>, String>;
 type UsageSidecarFn = fn(&Path, &[PathBuf]) -> String;
@@ -525,7 +526,7 @@ pub(crate) fn usage_adapters() -> &'static [UsageAdapter] {
 pub(crate) fn discover_jsonl(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for root in roots {
-        paths.extend(crate::ingest::walk_files(root, "jsonl")?);
+        paths.extend(crate::session_files::walk_files(root, "jsonl")?);
     }
     Ok(paths)
 }
@@ -534,7 +535,7 @@ pub(crate) fn discover_jsonl(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> 
 pub(crate) fn discover_suffix(roots: &[PathBuf], suffix: &str) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for root in roots {
-        paths.extend(crate::ingest::walk_suffix(root, suffix)?);
+        paths.extend(crate::session_files::walk_suffix(root, suffix)?);
     }
     Ok(paths)
 }
@@ -563,9 +564,9 @@ pub(crate) fn parse_streaming_jsonl(
     path: &Path,
     parse: fn(&LineFactory<'_>, &str) -> Vec<UsageRecord>,
 ) -> Result<Vec<UsageRecord>, String> {
-    crate::ingest::validate_jsonl_file(path)?;
+    crate::session_files::validate_jsonl_file(path)?;
     let loc = path.to_string_lossy();
-    let factory: &LineFactory<'_> = &|| crate::ingest::open_jsonl_lines(path);
+    let factory: &LineFactory<'_> = &|| crate::session_files::open_jsonl_lines(path);
     Ok(parse(factory, loc.as_ref()))
 }
 
@@ -631,114 +632,14 @@ pub fn text_field(value: &serde_json::Value, keys: &[&str]) -> String {
     String::new()
 }
 
+/// 日志没写接口名时，用模型族补一次。已有接口名不改。
 pub fn finish(mut record: UsageRecord) -> UsageRecord {
     if record.provider.is_empty() {
-        if let Some(provider) = provider_from_model(&record.model) {
+        if let Some(provider) = provider_for_model(&record.model) {
             record.provider = provider.to_string();
         }
     }
     record.with_total()
-}
-
-/// 日志没写接口名时，用模型族补。已有接口名不改。认不出的模型保持空。
-/// 规则与前端 `modelVendor` 的厂商判断一致。
-pub(crate) fn provider_from_model(model: &str) -> Option<&'static str> {
-    let name = model.trim().to_ascii_lowercase();
-    if name.is_empty() || name == "其他" || name.contains("未知") || name.contains("未标注")
-    {
-        return None;
-    }
-    if name.contains("claude") || name.contains("anthropic") {
-        return Some("anthropic");
-    }
-    if name.contains("grok") || name.contains("xai") {
-        return Some("xai");
-    }
-    if name.contains("deepseek") {
-        return Some("deepseek");
-    }
-    if name.contains("kimi") || name.contains("moonshot") {
-        return Some("moonshot");
-    }
-    if name.contains("qwen") || name.contains("qwq") {
-        return Some("qwen");
-    }
-    if name.contains("gemini") || name.contains("gemma") || name == "google" {
-        return Some("google");
-    }
-    if name.contains("llama") || name.contains("meta") {
-        return Some("meta");
-    }
-    if name.contains("mistral") || name.contains("mixtral") || name.contains("codestral") {
-        return Some("mistral");
-    }
-    if is_openai_model(&name) {
-        return Some("openai");
-    }
-    None
-}
-
-fn is_openai_model(name: &str) -> bool {
-    if name.contains("openai")
-        || name.contains("chatgpt")
-        || name.contains("gpt-")
-        || name.starts_with("gpt")
-        || name.contains("dall-e")
-        || name.contains("dalle")
-        || name.contains("whisper")
-    {
-        return true;
-    }
-    let bytes = name.as_bytes();
-    if bytes.len() >= 2 && bytes[0] == b'o' && matches!(bytes[1], b'1' | b'2' | b'3' | b'4') {
-        if bytes.len() == 2 || bytes[2] == b'.' || bytes[2] == b'-' {
-            return true;
-        }
-    }
-    name.contains("codex") && !name.contains("claude")
-}
-
-#[cfg(test)]
-mod provider_from_model_tests {
-    use super::{finish, provider_from_model};
-    use crate::domain::{Source, UsageRecord};
-
-    fn record(model: &str, provider: &str) -> UsageRecord {
-        UsageRecord {
-            occurred_at: "2026-01-01T00:00:00Z".into(),
-            source: Source::Agy,
-            model: model.into(),
-            provider: provider.into(),
-            project: String::new(),
-            session_id: "s".into(),
-            source_file: "f".into(),
-            input_tokens: 1,
-            output_tokens: 0,
-            cache_read_tokens: 0,
-            cache_creation_tokens: 0,
-            cache_creation_1h_tokens: 0,
-            reasoning_tokens: 0,
-            total_tokens: 0,
-            native_cost: None,
-        }
-    }
-
-    #[test]
-    fn fills_empty_provider_from_model_and_keeps_logged_provider() {
-        assert_eq!(provider_from_model("gemini-4-neon"), Some("google"));
-        assert_eq!(provider_from_model("Grok-4.7-build-fast"), Some("xai"));
-        assert_eq!(provider_from_model("claude-opus-4"), Some("anthropic"));
-        assert_eq!(provider_from_model("gpt-5.4"), Some("openai"));
-        assert_eq!(provider_from_model("o3-mini"), Some("openai"));
-        assert_eq!(provider_from_model("deepseek-v4-flash"), Some("deepseek"));
-        assert_eq!(provider_from_model("default-model"), None);
-        assert_eq!(provider_from_model(""), None);
-        assert_eq!(finish(record("gemini-4-neon", "")).provider, "google");
-        assert_eq!(
-            finish(record("gpt-5", "codex_local_access")).provider,
-            "codex_local_access"
-        );
-    }
 }
 
 pub fn has_billable_tokens(record: &UsageRecord) -> bool {

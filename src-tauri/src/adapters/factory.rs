@@ -8,14 +8,14 @@ use crate::adapters::{
     discover_suffix, finish, has_billable_tokens, i64_field, parse_jsonl_value_lines, text_field,
 };
 use crate::domain::{Source, UsageRecord};
-use crate::ingest;
+use crate::session_files;
 
 pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     discover_suffix(roots, ".settings.json")
 }
 
 pub(crate) fn sidecar_fingerprint(path: &Path, _dirs: &[PathBuf]) -> String {
-    ingest::metadata_fingerprint(&jsonl_sibling(path))
+    session_files::metadata_fingerprint(&jsonl_sibling(path))
 }
 
 pub(crate) fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, String> {
@@ -157,7 +157,7 @@ fn jsonl_sibling(settings_path: &Path) -> PathBuf {
 
 fn scan_jsonl(path: &Path) -> JsonlScan {
     let mut scan = JsonlScan::default();
-    for value in parse_jsonl_value_lines(ingest::open_jsonl_lines(path)) {
+    for value in parse_jsonl_value_lines(session_files::open_jsonl_lines(path)) {
         if scan.calling_session_id.is_none()
             && value.get("type").and_then(Value::as_str) == Some("session_start")
         {

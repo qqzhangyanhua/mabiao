@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::ingest;
+use crate::session_files;
 
 use super::normalize::ParsedConversation;
 use super::trusted_path::metadata_revision;
@@ -13,7 +13,7 @@ pub(crate) fn discover_extension(
 ) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for root in roots {
-        paths.extend(ingest::walk_files(root, extension)?);
+        paths.extend(session_files::walk_files(root, extension)?);
     }
     paths.sort();
     paths.dedup();

@@ -95,7 +95,7 @@ fn run_micro() -> Result<(), String> {
     // 1) 用量：流式校验 + 解析
     let rss0 = rss_mb();
     let started = Instant::now();
-    let validate = mabiao_lib::ingest::validate_jsonl_file(path);
+    let validate = mabiao_lib::session_files::validate_jsonl_file(path);
     let validate_ms = started.elapsed().as_millis();
     println!(
         "usage_validate_ms={}  ok={}  rss_mb={:?}",

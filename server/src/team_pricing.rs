@@ -9,8 +9,8 @@ use std::sync::OnceLock;
 
 use chrono::{DateTime, Utc};
 use pricing::{
-    price_usage_cached, CostSource, PriceCache, PriceEntry, PriceOrigin, PriceTable, PricedUsage,
-    PricingBasis,
+    merge_preferred, price_usage_cached, sanitize_entries, CostSource, PriceCache, PriceEntry,
+    PriceOrigin, PriceTable, PricedUsage, PricingBasis,
 };
 use push_protocol::PricingSource;
 use serde::{Deserialize, Serialize};
@@ -42,7 +42,10 @@ pub struct Snapshot {
 pub fn builtin_snapshot() -> &'static Snapshot {
     static SNAPSHOT: OnceLock<Snapshot> = OnceLock::new();
     SNAPSHOT.get_or_init(|| {
-        serde_json::from_str(BUNDLED_JSON).expect("内置 LiteLLM 快照应该能解析（由单测守住）")
+        let mut snapshot: Snapshot =
+            serde_json::from_str(BUNDLED_JSON).expect("内置 LiteLLM 快照应该能解析（由单测守住）");
+        snapshot.entries = sanitize_entries(snapshot.entries);
+        snapshot
     })
 }
 
@@ -50,25 +53,7 @@ pub fn builtin_snapshot() -> &'static Snapshot {
 /// 完全没配过的模型（不分 ASCII 大小写）；团队只要给某模型配了任意单价（精确或按模型），
 /// 该模型就不再引入快照兜底。
 pub fn effective_table(team: &[PriceEntry], snapshot: &[PriceEntry]) -> PriceTable {
-    let mut seen_models: std::collections::HashSet<String> =
-        team.iter().map(|p| p.model.to_ascii_lowercase()).collect();
-    let mut prices: Vec<PriceEntry> = team
-        .iter()
-        .cloned()
-        .map(|mut entry| {
-            entry.origin = PriceOrigin::User;
-            entry
-        })
-        .collect();
-    for entry in snapshot {
-        if !seen_models.insert(entry.model.to_ascii_lowercase()) {
-            continue;
-        }
-        let mut fallback = entry.clone();
-        fallback.origin = PriceOrigin::Snapshot;
-        prices.push(fallback);
-    }
-    PriceTable { prices }
+    merge_preferred(team, snapshot)
 }
 
 /// 一条消耗记录的统一费用。

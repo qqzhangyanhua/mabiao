@@ -13,7 +13,7 @@ use crate::adapters::{
     finish, has_billable_tokens, i64_field, parse_jsonl_value_lines, text_field, LineFactory,
 };
 use crate::domain::{Source, UsageRecord};
-use crate::ingest;
+use crate::session_files;
 
 pub(crate) struct BuddyUsageProfile {
     pub source: Source,
@@ -32,7 +32,7 @@ pub(crate) struct BuddyUsageProfile {
 
 pub(crate) fn sidecar_fingerprint(path: &Path) -> String {
     match meta_beside(path) {
-        Some(meta) if meta.exists() => ingest::metadata_fingerprint(&meta),
+        Some(meta) if meta.exists() => session_files::metadata_fingerprint(&meta),
         _ => String::new(),
     }
 }
