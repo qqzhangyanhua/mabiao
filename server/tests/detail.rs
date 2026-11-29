@@ -128,6 +128,7 @@ fn usage(session_id: &str, project: &str, at: &str, input: i64, cost: f64) -> Us
         native_cost: None,
         cost_snapshot: Some(cost),
         pricing_source: PricingSource::Exact,
+        cache_creation_1h_tokens: None,
     }
 }
 

@@ -901,6 +901,50 @@ fn usage_payload_carries_fingerprint_cost_snapshot_and_pricing_source() {
 }
 
 #[test]
+fn usage_payload_sends_one_hour_split_without_putting_it_in_the_fingerprint() {
+    let prices = diverse_prices();
+    let mut with_split = usage_row("2026-09-01T00:00:00Z", "s1", 1000);
+    with_split.cache_creation_tokens = 100;
+    with_split.cache_creation_1h_tokens = 40;
+    with_split.total_tokens = 1100;
+    let mut explicit_zero = with_split.clone();
+    explicit_zero.cache_creation_1h_tokens = 0;
+
+    let collapsed = build_usage(&[with_split.clone(), explicit_zero], &prices);
+    assert_eq!(
+        collapsed.records.len(),
+        1,
+        "只差 1 小时拆分时指纹相同，本机先去重"
+    );
+    assert_eq!(collapsed.records[0].cache_creation_1h_tokens, Some(40));
+
+    let mut only_zero = with_split.clone();
+    only_zero.occurred_at = "2026-09-01T00:01:00Z".into();
+    only_zero.cache_creation_1h_tokens = 0;
+    let sent = build_usage(&[only_zero], &prices);
+    assert_eq!(sent.records[0].cache_creation_1h_tokens, Some(0));
+
+    let tokens = UsageTokens {
+        input: 1000,
+        output: 0,
+        cache_read: 0,
+        cache_creation: 100,
+        reasoning: 0,
+        total: 1100,
+    };
+    assert_eq!(
+        collapsed.records[0].fingerprint,
+        usage_fingerprint(
+            "codex",
+            &with_split.source_file,
+            &with_split.occurred_at,
+            "gpt-5.5",
+            &tokens
+        )
+    );
+}
+
+#[test]
 fn usage_with_unparseable_time_is_dropped_locally_and_duplicates_collapse() {
     let prices = diverse_prices();
     let good = usage_row("2026-09-01T00:00:00Z", "s1", 5);

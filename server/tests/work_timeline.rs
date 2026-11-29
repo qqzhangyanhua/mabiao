@@ -113,6 +113,7 @@ async fn push_usage(
         native_cost: None,
         cost_snapshot: Some(cost),
         pricing_source: PricingSource::Exact,
+        cache_creation_1h_tokens: None,
     };
     let (status, body) = call(
         app,
