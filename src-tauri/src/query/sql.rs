@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use pricing::PriceIndex;
 use rusqlite::{params, params_from_iter, types::Value, Connection};
@@ -32,117 +33,72 @@ macro_rules! p0 {
 
 macro_rules! one_h_rate {
     () => {
-        concat!(
-            "(CASE WHEN ",
-            p0!(cache_creation_1h),
-            " > 0 THEN ",
-            p!(cache_creation_1h),
-            " ELSE ",
-            p!(input),
-            " * 2.0 END)"
-        )
+        &pricing::one_hour_rate_sql(p0!(cache_creation_1h), p!(input))
     };
 }
 macro_rules! one_h_above_rate {
     () => {
-        concat!(
-            "(CASE WHEN ",
-            p0!(cache_creation_1h_above_200k),
-            " > 0 THEN ",
-            p!(cache_creation_1h_above_200k),
-            " ELSE ",
-            p0!(input_above_200k),
-            " * 2.0 END)"
-        )
+        &pricing::one_hour_above_rate_sql(p0!(cache_creation_1h_above_200k), p0!(input_above_200k))
     };
 }
 
-/// 与 `rollup_source::RAW_ONE_H` / `RAW_FIVE_M` 同文，给 concat! 用字面量。
 macro_rules! raw_one_h {
     () => {
-        "MIN(MAX(r.cache_creation_1h_tokens, 0), MAX(r.cache_creation_tokens, 0))"
+        &pricing::one_hour_tokens_sql("r.cache_creation_1h_tokens", "r.cache_creation_tokens")
     };
 }
 macro_rules! raw_five_m {
     () => {
-        "(MAX(r.cache_creation_tokens, 0) - MIN(MAX(r.cache_creation_1h_tokens, 0), MAX(r.cache_creation_tokens, 0)))"
+        &pricing::five_minute_tokens_sql("r.cache_creation_1h_tokens", "r.cache_creation_tokens")
     };
 }
 
-/// 逐行分层：未配置 above 单价时整段走基价。阈值与 `pricing::LONG_CONTEXT_THRESHOLD` 同步。
 macro_rules! tiered_raw {
     ($tokens:expr, $base:expr, $above:expr) => {
-        concat!(
-            "(CASE WHEN (",
-            $above,
-            ") > 0 AND (",
-            $tokens,
-            ") > 200000 THEN 200000.0 * (",
-            $base,
-            ") + ((",
-            $tokens,
-            ") - 200000) * (",
-            $above,
-            ") ELSE (",
-            $base,
-            ") * (",
-            $tokens,
-            ") END)"
-        )
+        pricing::tiered_sql($tokens, $base, $above)
     };
 }
 
-/// 预聚合分层：`above_tokens` 已是逐行 `max(0, tokens-200k)` 的和，与逐行计价等价。
+/// 预聚合分层：`above_tokens` 已是逐行超出阈值部分的和。
 macro_rules! tiered_split {
     ($tokens:expr, $above_tokens:expr, $base:expr, $above:expr) => {
-        concat!(
-            "(CASE WHEN (",
-            $above,
-            ") > 0 THEN (",
-            $base,
-            ") * ((",
-            $tokens,
-            ") - (",
-            $above_tokens,
-            ")) + (",
-            $above,
-            ") * (",
-            $above_tokens,
-            ") ELSE (",
-            $base,
-            ") * (",
-            $tokens,
-            ") END)"
-        )
+        pricing::tiered_preaggregated_sql($tokens, $above_tokens, $base, $above)
     };
 }
 
-pub(crate) const COST_EXPR: &str = concat!(
-    "
+pub(crate) struct SqlText(LazyLock<String>);
+
+impl std::fmt::Display for SqlText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+fn build_cost_expr() -> String {
+    format!(
+        "
     CASE
         WHEN r.native_cost IS NOT NULL THEN r.native_cost
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN ",
-    tiered_raw!("r.input_tokens", p!(input), p0!(input_above_200k)),
-    " + ",
-    tiered_raw!("r.output_tokens", p!(output), p0!(output_above_200k)),
-    " + ",
-    tiered_raw!(
-        "r.cache_read_tokens",
-        p!(cache_read),
-        p0!(cache_read_above_200k)
-    ),
-    " + ",
-    tiered_raw!(
-        raw_five_m!(),
-        p!(cache_creation),
-        p0!(cache_creation_above_200k)
-    ),
-    " + ",
-    tiered_raw!(raw_one_h!(), one_h_rate!(), one_h_above_rate!()),
-    "
+        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN {input} + {output} + {cache_read} + {five_m} + {one_h}
         ELSE NULL
-    END"
-);
+    END",
+        input = tiered_raw!("r.input_tokens", p!(input), p0!(input_above_200k)),
+        output = tiered_raw!("r.output_tokens", p!(output), p0!(output_above_200k)),
+        cache_read = tiered_raw!(
+            "r.cache_read_tokens",
+            p!(cache_read),
+            p0!(cache_read_above_200k)
+        ),
+        five_m = tiered_raw!(
+            raw_five_m!(),
+            p!(cache_creation),
+            p0!(cache_creation_above_200k)
+        ),
+        one_h = tiered_raw!(raw_one_h!(), one_h_rate!(), one_h_above_rate!()),
+    )
+}
+
+pub(crate) static COST_EXPR: SqlText = SqlText(LazyLock::new(build_cost_expr));
 
 /// 未定价标志（每行 0/1）。
 pub(crate) const UNPRICED_EXPR: &str = "
@@ -366,49 +322,57 @@ pub(crate) fn ratio(numerator: i64, denominator: i64) -> Option<f64> {
 /// 「每行乘完单价再相加」。数学上等价，浮点下不是——实测两者的费用差在 1e-14 量级
 /// （token 数与占比完全一致）。金额以美元计，这个差比一分钱的十亿分之一还小，
 /// 界面上取不到；但比对两条路径的测试得用容差，不能要求 f64 逐位相等。
-pub(crate) const ROLLUP_COST_EXPR: &str = concat!(
-    "
+fn rollup_case(native: &str, body: String) -> String {
+    format!(
+        "
     CASE
-        WHEN d.has_native = 1 THEN d.native_cost
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN ",
-    tiered_split!(
-        "d.input_tokens",
-        "d.input_tokens_above_200k",
-        p!(input),
-        p0!(input_above_200k)
-    ),
-    " + ",
-    tiered_split!(
-        "d.output_tokens",
-        "d.output_tokens_above_200k",
-        p!(output),
-        p0!(output_above_200k)
-    ),
-    " + ",
-    tiered_split!(
-        "d.cache_read_tokens",
-        "d.cache_read_tokens_above_200k",
-        p!(cache_read),
-        p0!(cache_read_above_200k)
-    ),
-    " + ",
-    tiered_split!(
-        "(MAX(d.cache_creation_tokens, 0) - MAX(d.cache_creation_1h_tokens, 0))",
-        "d.cache_creation_tokens_above_200k",
-        p!(cache_creation),
-        p0!(cache_creation_above_200k)
-    ),
-    " + ",
-    tiered_split!(
-        "MAX(d.cache_creation_1h_tokens, 0)",
-        "d.cache_creation_1h_tokens_above_200k",
-        one_h_rate!(),
-        one_h_above_rate!()
-    ),
-    "
+        WHEN d.has_native = 1 THEN {native}
+        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN {body}
         ELSE NULL
     END"
-);
+    )
+}
+
+fn build_rollup_cost_expr() -> String {
+    rollup_case(
+        "d.native_cost",
+        format!(
+            "{} + {} + {} + {} + {}",
+            tiered_split!(
+                "d.input_tokens",
+                "d.input_tokens_above_200k",
+                p!(input),
+                p0!(input_above_200k)
+            ),
+            tiered_split!(
+                "d.output_tokens",
+                "d.output_tokens_above_200k",
+                p!(output),
+                p0!(output_above_200k)
+            ),
+            tiered_split!(
+                "d.cache_read_tokens",
+                "d.cache_read_tokens_above_200k",
+                p!(cache_read),
+                p0!(cache_read_above_200k)
+            ),
+            tiered_split!(
+                "(MAX(d.cache_creation_tokens, 0) - MAX(d.cache_creation_1h_tokens, 0))",
+                "d.cache_creation_tokens_above_200k",
+                p!(cache_creation),
+                p0!(cache_creation_above_200k)
+            ),
+            tiered_split!(
+                "MAX(d.cache_creation_1h_tokens, 0)",
+                "d.cache_creation_1h_tokens_above_200k",
+                one_h_rate!(),
+                one_h_above_rate!()
+            ),
+        ),
+    )
+}
+
+pub(crate) static ROLLUP_COST_EXPR: SqlText = SqlText(LazyLock::new(build_rollup_cost_expr));
 
 /// 未定价计数。逐行版每行贡献 0/1，聚合版一组贡献 `record_count`，求和结果一致。
 pub(crate) const ROLLUP_UNPRICED_EXPR: &str = "
@@ -432,76 +396,71 @@ pub(crate) const ROLLUP_COST_SOURCE_EXPR: &str = "
     END";
 
 /// 用户单价 / 快照按口径拆出的费用。native 整笔不进这四档。
-pub(crate) const ROLLUP_COST_INPUT_EXPR: &str = concat!(
-    "
-    CASE
-        WHEN d.has_native = 1 THEN NULL
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN ",
-    tiered_split!(
-        "d.input_tokens",
-        "d.input_tokens_above_200k",
-        p!(input),
-        p0!(input_above_200k)
-    ),
-    "
-        ELSE NULL
-    END"
-);
+fn build_rollup_cost_input_expr() -> String {
+    rollup_case(
+        "NULL",
+        tiered_split!(
+            "d.input_tokens",
+            "d.input_tokens_above_200k",
+            p!(input),
+            p0!(input_above_200k)
+        ),
+    )
+}
 
-pub(crate) const ROLLUP_COST_OUTPUT_EXPR: &str = concat!(
-    "
-    CASE
-        WHEN d.has_native = 1 THEN NULL
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN ",
-    tiered_split!(
-        "d.output_tokens",
-        "d.output_tokens_above_200k",
-        p!(output),
-        p0!(output_above_200k)
-    ),
-    "
-        ELSE NULL
-    END"
-);
+fn build_rollup_cost_output_expr() -> String {
+    rollup_case(
+        "NULL",
+        tiered_split!(
+            "d.output_tokens",
+            "d.output_tokens_above_200k",
+            p!(output),
+            p0!(output_above_200k)
+        ),
+    )
+}
 
-pub(crate) const ROLLUP_COST_CACHE_READ_EXPR: &str = concat!(
-    "
-    CASE
-        WHEN d.has_native = 1 THEN NULL
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN ",
-    tiered_split!(
-        "d.cache_read_tokens",
-        "d.cache_read_tokens_above_200k",
-        p!(cache_read),
-        p0!(cache_read_above_200k)
-    ),
-    "
-        ELSE NULL
-    END"
-);
+fn build_rollup_cost_cache_read_expr() -> String {
+    rollup_case(
+        "NULL",
+        tiered_split!(
+            "d.cache_read_tokens",
+            "d.cache_read_tokens_above_200k",
+            p!(cache_read),
+            p0!(cache_read_above_200k)
+        ),
+    )
+}
 
-pub(crate) const ROLLUP_COST_CACHE_CREATION_EXPR: &str = concat!(
-    "
-    CASE
-        WHEN d.has_native = 1 THEN NULL
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN ",
-    tiered_split!(
-        "(MAX(d.cache_creation_tokens, 0) - MAX(d.cache_creation_1h_tokens, 0))",
-        "d.cache_creation_tokens_above_200k",
-        p!(cache_creation),
-        p0!(cache_creation_above_200k)
-    ),
-    " + ",
-    tiered_split!(
-        "MAX(d.cache_creation_1h_tokens, 0)",
-        "d.cache_creation_1h_tokens_above_200k",
-        one_h_rate!(),
-        one_h_above_rate!()
-    ),
-    "
-        ELSE NULL
-    END"
-);
+fn build_rollup_cost_cache_creation_expr() -> String {
+    rollup_case(
+        "NULL",
+        format!(
+            "{} + {}",
+            tiered_split!(
+                "(MAX(d.cache_creation_tokens, 0) - MAX(d.cache_creation_1h_tokens, 0))",
+                "d.cache_creation_tokens_above_200k",
+                p!(cache_creation),
+                p0!(cache_creation_above_200k)
+            ),
+            tiered_split!(
+                "MAX(d.cache_creation_1h_tokens, 0)",
+                "d.cache_creation_1h_tokens_above_200k",
+                one_h_rate!(),
+                one_h_above_rate!()
+            ),
+        ),
+    )
+}
+
+pub(crate) static ROLLUP_COST_INPUT_EXPR: SqlText =
+    SqlText(LazyLock::new(build_rollup_cost_input_expr));
+pub(crate) static ROLLUP_COST_OUTPUT_EXPR: SqlText =
+    SqlText(LazyLock::new(build_rollup_cost_output_expr));
+pub(crate) static ROLLUP_COST_CACHE_READ_EXPR: SqlText =
+    SqlText(LazyLock::new(build_rollup_cost_cache_read_expr));
+pub(crate) static ROLLUP_COST_CACHE_CREATION_EXPR: SqlText =
+    SqlText(LazyLock::new(build_rollup_cost_cache_creation_expr));
 
 pub(crate) fn bucket_expr(grain: &str) -> &'static str {
     match grain {

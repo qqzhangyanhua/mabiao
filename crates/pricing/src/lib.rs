@@ -9,6 +9,7 @@
 
 mod apply;
 mod lookup;
+mod sql_frag;
 mod types;
 
 pub use apply::{
@@ -18,5 +19,10 @@ pub use apply::{
 };
 pub use lookup::{
     find_price, find_price_by_signature, model_lookup_keys, resolve_entry, PriceCache, PriceIndex,
+};
+pub use sql_frag::{
+    cache_create_1h_multiplier, five_minute_tokens_sql, long_context_threshold,
+    one_hour_above_rate_sql, one_hour_rate_sql, one_hour_tokens_sql, tiered_preaggregated_sql,
+    tiered_sql,
 };
 pub use types::{CostSource, DerivedCost, PriceEntry, PriceOrigin, PriceTable};
