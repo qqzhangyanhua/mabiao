@@ -43,16 +43,29 @@ const OAUTH_TOKEN_KEY: &str = "antigravityUnifiedStateSync.oauthToken";
 pub(crate) const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 /// 必须带 `Antigravity/` 标记，否则 cloudcode-pa 直接 403。
 const USER_AGENT: &str = "vscode/1.X.X (Antigravity/4.3.0)";
-/// prod 已验证可用；daily / sandbox 是 Antigravity 自己也会走的备用环境。
-const SUMMARY_URLS: [&str; 3] = [
-    "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
-    "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
-    "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:retrieveUserQuotaSummary",
+/// Antigravity 消费级账号（Free / Google AI Pro / Ultra）实际落在 `daily-cloudcode-pa`；
+/// `cloudcode-pa` 仅对应 GCP ToS / 企业账号。消费级账号打 `cloudcode-pa` 也会回 200，
+/// 但全是 `remainingFraction: 1`（0% 已用）与随请求漂移的假 `resetTime`。
+const DAILY_CLOUDCODE_BASE: &str = "https://daily-cloudcode-pa.googleapis.com";
+const PROD_CLOUDCODE_BASE: &str = "https://cloudcode-pa.googleapis.com";
+const SANDBOX_CLOUDCODE_BASE: &str = "https://daily-cloudcode-pa.sandbox.googleapis.com";
+const SUMMARY_PATH: &str = "/v1internal:retrieveUserQuotaSummary";
+const CODE_ASSIST_PATH: &str = "/v1internal:loadCodeAssist";
+const CONSUMER_BASES: [&str; 3] = [
+    DAILY_CLOUDCODE_BASE,
+    PROD_CLOUDCODE_BASE,
+    SANDBOX_CLOUDCODE_BASE,
+];
+const GCP_TOS_BASES: [&str; 3] = [
+    PROD_CLOUDCODE_BASE,
+    DAILY_CLOUDCODE_BASE,
+    SANDBOX_CLOUDCODE_BASE,
 ];
 /// Gemini CLI / Antigravity 都认这组枚举；`ideType: ANTIGRAVITY` 不在协议里，会空响应。
 const CODE_ASSIST_BODY: &str = r#"{"metadata":{"ideType":"IDE_UNSPECIFIED","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}"#;
 const TIMEOUT: Duration = Duration::from_secs(15);
 const NOT_SIGNED_IN: &str = "尚未登录 Antigravity，请先打开 Antigravity 客户端并登录 Google 账号";
+const LOGIN_EXPIRED: &str = "Antigravity 登录已失效，请重新打开客户端登录";
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct LocalTokens {
@@ -80,21 +93,33 @@ enum SummaryError {
     Other(String),
 }
 
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct CodeAssistMeta {
+    plan: Option<String>,
+    uses_gcp_tos: bool,
+    project: Option<String>,
+}
+
+enum CodeAssistResult {
+    Ok(String),
+    Unauthorized,
+    Unavailable,
+}
+
 pub fn fetch_rate_limits() -> Result<QuotaSnapshot, String> {
     fetch_rate_limits_in(&QuotaEnv::live(QuotaPaths::app_data()))
 }
 
 pub fn fetch_rate_limits_in(env: &QuotaEnv) -> Result<QuotaSnapshot, String> {
-    let (raw, token) = fetch_summary_in(env)?;
-    let windows = parse_quota_summary(&raw)?;
-    let plan = parse_code_assist_tier(&raw).or_else(|| {
-        if env.quota_base.is_some() {
-            None
-        } else {
-            fetch_plan_via(env.transport.as_ref(), &token)
-        }
-    });
-    Ok(QuotaSnapshot::new(windows, env.now().to_rfc3339()).with_plan(plan))
+    let now = env.now().to_rfc3339();
+    with_local_token_in(env, |token| {
+        fetch_snapshot_with_token_via(
+            env.transport.as_ref(),
+            token,
+            env.quota_base.as_deref(),
+            &now,
+        )
+    })
 }
 
 /// 只用 access token 取摘要。401 直接报登录失效，不走 refresh。
@@ -106,32 +131,25 @@ pub(crate) fn fetch_with_access_token_in(
     if token.is_empty() {
         return Err(NOT_SIGNED_IN.to_string());
     }
-    let transport = env.transport.as_ref();
-    let quota_base = env.quota_base.as_deref();
-    let raw =
-        request_summary_at_via(transport, token, quota_base).map_err(|error| match error {
-            SummaryError::Unauthorized => {
-                "Antigravity 登录已失效，请重新打开客户端登录".to_string()
-            }
-            SummaryError::Other(message) => message,
-        })?;
-    let windows = parse_quota_summary(&raw)?;
-    // 桩只回答摘要。套餐档在摘要里就用，没有也不再打生产环境。
-    let plan = parse_code_assist_tier(&raw).or_else(|| {
-        if quota_base.is_some() {
-            None
-        } else {
-            fetch_plan_via(transport, token)
-        }
-    });
-    Ok(QuotaSnapshot::new(windows, env.now().to_rfc3339()).with_plan(plan))
+    let now = env.now().to_rfc3339();
+    fetch_snapshot_with_token_via(
+        env.transport.as_ref(),
+        token,
+        env.quota_base.as_deref(),
+        &now,
+    )
+    .map_err(summary_error_message)
 }
 
-fn fetch_summary_in(env: &QuotaEnv) -> Result<(String, String), String> {
+/// 用本机登录态执行请求：先试现成 access token，401/403 时再用 refresh token 现刷一次。
+fn with_local_token_in<T>(
+    env: &QuotaEnv,
+    call: impl Fn(&str) -> Result<T, SummaryError>,
+) -> Result<T, String> {
     let tokens = load_local_tokens_in(env)?;
     if let Some(token) = tokens.access_token.as_deref() {
-        match request_summary_at_via(env.transport.as_ref(), token, env.quota_base.as_deref()) {
-            Ok(raw) => return Ok((raw, token.to_string())),
+        match call(token) {
+            Ok(value) => return Ok(value),
             Err(SummaryError::Other(error)) => return Err(error),
             Err(SummaryError::Unauthorized) => {}
         }
@@ -146,31 +164,101 @@ fn fetch_summary_in(env: &QuotaEnv) -> Result<(String, String), String> {
         &refresh_token,
         &clients,
     )?;
-    let raw = request_summary_at_via(
-        env.transport.as_ref(),
-        &access_token,
-        env.quota_base.as_deref(),
-    )
-    .map_err(|error| match error {
-        SummaryError::Unauthorized => "Antigravity 登录已失效，请重新打开客户端登录".to_string(),
-        SummaryError::Other(message) => message,
-    })?;
-    Ok((raw, access_token))
+    call(&access_token).map_err(summary_error_message)
 }
 
-/// `POST loadCodeAssist` 的 `currentTier.id`。失败不影响额度窗口。
-fn fetch_plan_via(transport: &dyn QuotaTransport, access_token: &str) -> Option<String> {
-    let raw = request_code_assist_via(transport, access_token)?;
-    parse_code_assist_tier(&raw)
+fn summary_error_message(error: SummaryError) -> String {
+    match error {
+        SummaryError::Unauthorized => LOGIN_EXPIRED.to_string(),
+        SummaryError::Other(message) => message,
+    }
+}
+
+fn fetch_snapshot_with_token_via(
+    transport: &dyn QuotaTransport,
+    access_token: &str,
+    quota_base: Option<&str>,
+    now: &str,
+) -> Result<QuotaSnapshot, SummaryError> {
+    let quota_base = quota_base.map(str::trim).filter(|value| !value.is_empty());
+    // 桩只回答摘要：不打生产 loadCodeAssist，套餐档若在摘要里就直接读。
+    let meta = if quota_base.is_some() {
+        CodeAssistMeta::default()
+    } else {
+        match request_code_assist_via(transport, access_token) {
+            CodeAssistResult::Ok(raw) => parse_code_assist_meta(&raw),
+            CodeAssistResult::Unauthorized => return Err(SummaryError::Unauthorized),
+            CodeAssistResult::Unavailable => CodeAssistMeta::default(),
+        }
+    };
+    let raw = request_summary_at_via(
+        transport,
+        access_token,
+        quota_base,
+        meta.uses_gcp_tos,
+        meta.project.as_deref(),
+    )?;
+    let windows = parse_quota_summary(&raw).map_err(SummaryError::Other)?;
+    let plan = parse_code_assist_tier(&raw).or(meta.plan);
+    Ok(QuotaSnapshot::new(windows, now).with_plan(plan))
 }
 
 /// 诊断用：吐出 `loadCodeAssist` 的原始 JSON，核对套餐档位字段到底叫什么。
 /// 不进生产取数路径，只给 `antigravity_debug_dump_plan_fields` 那个忽略测试用。
 pub fn debug_fetch_code_assist_raw() -> Result<String, String> {
     let env = QuotaEnv::live(QuotaPaths::app_data());
-    let (_, token) = fetch_summary_in(&env)?;
-    request_code_assist_via(env.transport.as_ref(), &token)
-        .ok_or_else(|| "loadCodeAssist 没有返回内容，或者鉴权失败".to_string())
+    with_local_token_in(&env, |token| {
+        match request_code_assist_via(env.transport.as_ref(), token) {
+            CodeAssistResult::Ok(raw) => Ok(raw),
+            CodeAssistResult::Unauthorized => Err(SummaryError::Unauthorized),
+            CodeAssistResult::Unavailable => Err(SummaryError::Other(
+                "loadCodeAssist 没有返回内容，或者鉴权失败".to_string(),
+            )),
+        }
+    })
+}
+
+fn parse_code_assist_meta(raw: &str) -> CodeAssistMeta {
+    let plan = parse_code_assist_tier(raw);
+    let Ok(value) = serde_json::from_str::<Value>(raw) else {
+        return CodeAssistMeta {
+            plan,
+            ..Default::default()
+        };
+    };
+    let root = value.get("response").unwrap_or(&value);
+    CodeAssistMeta {
+        plan,
+        uses_gcp_tos: parse_uses_gcp_tos(root),
+        project: json_string(root, "cloudaicompanionProject")
+            .or_else(|| json_string(root, "cloudaicompanion_project")),
+    }
+}
+
+/// 判定该账号是否走 GCP ToS（`cloudcode-pa.googleapis.com`）；消费级账号返回 `false`
+/// （走 `daily-cloudcode-pa.googleapis.com`）。对齐 Antigravity IDE 的 `paidTier?.usesGcpTos ?? false`，
+/// 无 `paidTier` 时再看 `currentTier.usesGcpTos`。
+pub fn parse_code_assist_uses_gcp_tos(raw: &str) -> bool {
+    let Ok(value) = serde_json::from_str::<Value>(raw) else {
+        return false;
+    };
+    let root = value.get("response").unwrap_or(&value);
+    parse_uses_gcp_tos(root)
+}
+
+fn parse_uses_gcp_tos(root: &Value) -> bool {
+    let active_tier = non_null(root.get("paidTier"))
+        .or_else(|| non_null(root.get("paid_tier")))
+        .or_else(|| non_null(root.get("currentTier")))
+        .or_else(|| non_null(root.get("current_tier")));
+    active_tier
+        .and_then(|tier| tier.get("usesGcpTos").or_else(|| tier.get("uses_gcp_tos")))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+fn non_null(node: Option<&Value>) -> Option<&Value> {
+    node.filter(|value| !value.is_null())
 }
 
 pub fn parse_code_assist_tier(raw: &str) -> Option<String> {
@@ -243,6 +331,9 @@ pub fn parse_quota_summary(raw: &str) -> Result<Vec<OfficialQuotaWindow>, String
             .and_then(Value::as_array)
             .unwrap_or(&Vec::new())
         {
+            if bucket.get("disabled").and_then(Value::as_bool) == Some(true) {
+                continue;
+            }
             let Some(percent) = bucket
                 .get("remainingFraction")
                 .and_then(Value::as_f64)
@@ -704,14 +795,27 @@ fn request_summary_at_via(
     transport: &dyn QuotaTransport,
     access_token: &str,
     quota_base: Option<&str>,
+    uses_gcp_tos: bool,
+    project: Option<&str>,
 ) -> Result<String, SummaryError> {
+    let body = match project.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(project) => serde_json::json!({ "project": project }).to_string(),
+        None => "{}".to_string(),
+    };
     if let Some(base) = quota_base.map(str::trim).filter(|value| !value.is_empty()) {
-        let url = super::rebase_quota_url(SUMMARY_URLS[0], Some(base));
-        return request_summary_url_via(transport, access_token, &url);
+        let default_url = format!("{DAILY_CLOUDCODE_BASE}{SUMMARY_PATH}");
+        let url = super::rebase_quota_url(&default_url, Some(base));
+        return request_summary_url_via(transport, access_token, &url, &body);
     }
+    let bases = if uses_gcp_tos {
+        GCP_TOS_BASES
+    } else {
+        CONSUMER_BASES
+    };
     let mut last = SummaryError::Other("无法连接 Antigravity 限额接口，请检查网络后重试".into());
-    for url in SUMMARY_URLS {
-        match request_summary_url_via(transport, access_token, url) {
+    for base in bases {
+        let url = format!("{base}{SUMMARY_PATH}");
+        match request_summary_url_via(transport, access_token, &url, &body) {
             Ok(raw) => return Ok(raw),
             Err(SummaryError::Unauthorized) => return Err(SummaryError::Unauthorized),
             Err(error) => last = error,
@@ -724,8 +828,9 @@ fn request_summary_url_via(
     transport: &dyn QuotaTransport,
     access_token: &str,
     url: &str,
+    body: &str,
 ) -> Result<String, SummaryError> {
-    let request = HttpRequest::post_text(url, "{}", TIMEOUT)
+    let request = HttpRequest::post_text(url, body, TIMEOUT)
         .header("Authorization", format!("Bearer {access_token}"))
         .header("User-Agent", USER_AGENT)
         .header("Content-Type", "application/json");
@@ -743,22 +848,27 @@ fn request_summary_url_via(
     }
 }
 
-fn request_code_assist_via(transport: &dyn QuotaTransport, access_token: &str) -> Option<String> {
-    for url in SUMMARY_URLS {
-        let url = url.replace("retrieveUserQuotaSummary", "loadCodeAssist");
+fn request_code_assist_via(transport: &dyn QuotaTransport, access_token: &str) -> CodeAssistResult {
+    for base in [DAILY_CLOUDCODE_BASE, PROD_CLOUDCODE_BASE] {
+        let url = format!("{base}{CODE_ASSIST_PATH}");
         let request = HttpRequest::post_text(&url, CODE_ASSIST_BODY, TIMEOUT)
             .header("Authorization", format!("Bearer {access_token}"))
             .header("User-Agent", USER_AGENT)
             .header("Content-Type", "application/json")
-            .header(
-                "Client-Metadata",
-                r#"{"ideType":"IDE_UNSPECIFIED","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}"#,
-            );
+            .header("Client-Metadata", CODE_ASSIST_BODY);
         match transport.http(&request) {
-            Ok(response) if response.is_success() => return response.body_string().ok(),
-            Ok(response) if matches!(response.status, 401 | 403) => return None,
-            _ => {}
+            Ok(response) if response.is_success() => {
+                if let Ok(body) = response.body_string() {
+                    return CodeAssistResult::Ok(body);
+                }
+            }
+            // 401 说明 access token 过期，立即走 refresh；
+            // 403/5xx 可能是环境差异（如 GCP 账号被 daily 拒），切到 prod 再试。
+            Ok(response) if response.status == 401 => return CodeAssistResult::Unauthorized,
+            Ok(_) => {}
+            // 断网 / 超时不继续逐个超时，交回主摘要请求统一报错。
+            Err(_) => break,
         }
     }
-    None
+    CodeAssistResult::Unavailable
 }

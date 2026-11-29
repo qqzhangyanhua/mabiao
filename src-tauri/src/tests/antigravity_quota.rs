@@ -1,4 +1,11 @@
-use crate::official_quota::antigravity;
+use std::sync::{Arc, Mutex};
+
+use chrono::{TimeZone, Utc};
+
+use crate::official_quota::{
+    antigravity, HttpBody, HttpRequest, HttpResponse, QuotaEnv, QuotaPaths, QuotaTransport,
+};
+use crate::scan_paths::ScanEnv;
 
 /// 真机响应的形状：两个模型组，各有 weekly + 5h 两个桶。
 const LIVE_SHAPE: &str = r#"{
@@ -123,16 +130,267 @@ fn antigravity_quota_skips_bad_buckets_and_reports_structure_change() {
     assert!(antigravity::parse_quota_summary(r#"{"ok":true}"#).is_err());
     assert!(antigravity::parse_quota_summary(r#"{"groups":[]}"#).is_err());
 
-    // 缺 remainingFraction 或 bucketId 的桶跳过，不当成 0%。
+    // 缺 remainingFraction、缺 bucketId 或 disabled=true 的桶跳过，不当成 0%。
     let partial = r#"{"groups":[{"displayName":"G","buckets":[
         {"bucketId":"a","window":"weekly"},
         {"window":"5h","remainingFraction":0.5},
+        {"bucketId":"off","window":"weekly","remainingFraction":0.5,"disabled":true},
         {"bucketId":"good","window":"5h","remainingFraction":0.25}
     ]}]}"#;
     let windows = antigravity::parse_quota_summary(partial).unwrap();
     assert_eq!(windows.len(), 1);
     assert_eq!(windows[0].kind, "good");
     assert_eq!(windows[0].used_percent, Some(75.0));
+}
+
+#[test]
+fn antigravity_code_assist_detects_gcp_tos_vs_consumer() {
+    // Google AI Pro 消费级账号：allowedTiers 里虽有 standard-tier(usesGcpTos=true)，
+    // 但生效的 paidTier 不是 GCP ToS，必须走 daily-cloudcode-pa。
+    assert!(!antigravity::parse_code_assist_uses_gcp_tos(
+        LIVE_PRO_ACCOUNT_CODE_ASSIST
+    ));
+    assert!(!antigravity::parse_code_assist_uses_gcp_tos(
+        r#"{"currentTier":{"id":"free-tier","name":"Antigravity"}}"#
+    ));
+    assert!(!antigravity::parse_code_assist_uses_gcp_tos(
+        r#"{"paidTier":{"id":"g1-ultra-tier","usesGcpTos":false},"currentTier":{"id":"standard-tier","usesGcpTos":true}}"#
+    ));
+    assert!(antigravity::parse_code_assist_uses_gcp_tos(
+        r#"{"paidTier":{"id":"standard-tier","usesGcpTos":true}}"#
+    ));
+    assert!(antigravity::parse_code_assist_uses_gcp_tos(
+        r#"{"paidTier":null,"currentTier":{"id":"standard-tier","usesGcpTos":true}}"#
+    ));
+    assert!(antigravity::parse_code_assist_uses_gcp_tos(
+        r#"{"response":{"current_tier":{"id":"standard-tier","uses_gcp_tos":true}}}"#
+    ));
+}
+
+type HttpHandler = Box<dyn Fn(&HttpRequest) -> Result<HttpResponse, String> + Send + Sync>;
+
+struct MockAntigravityTransport {
+    keychain: Option<String>,
+    oauth_clients: Vec<(String, String)>,
+    requests: Mutex<Vec<HttpRequest>>,
+    handler: HttpHandler,
+}
+
+impl QuotaTransport for MockAntigravityTransport {
+    fn http(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+        self.requests.lock().unwrap().push(request.clone());
+        (self.handler)(request)
+    }
+
+    fn antigravity_keychain_blob(&self) -> Option<String> {
+        self.keychain.clone()
+    }
+
+    fn antigravity_oauth_clients(&self) -> Result<Vec<(String, String)>, String> {
+        if self.oauth_clients.is_empty() {
+            Err("missing stub oauth clients".to_string())
+        } else {
+            Ok(self.oauth_clients.clone())
+        }
+    }
+}
+
+fn json_response(status: u16, body: &str) -> HttpResponse {
+    HttpResponse {
+        status,
+        headers: Vec::new(),
+        body: body.as_bytes().to_vec(),
+    }
+}
+
+fn test_env(transport: Arc<MockAntigravityTransport>) -> (tempfile::TempDir, QuotaEnv) {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let app_data = dir.path().join("app_data");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&app_data).unwrap();
+    let now = Utc.with_ymd_and_hms(2026, 11, 29, 8, 30, 0).unwrap();
+    let env = QuotaEnv::isolated(ScanEnv::new(&home), QuotaPaths::in_dir(&app_data), now)
+        .with_transport(transport);
+    (dir, env)
+}
+
+#[test]
+fn antigravity_consumer_fetch_routes_summary_to_daily_cloudcode_with_project() {
+    let keychain = r#"{"token":{"access_token":"ya29.consumer-live","refresh_token":"1//r"},"auth_method":"consumer"}"#.to_string();
+    let transport = Arc::new(MockAntigravityTransport {
+        keychain: Some(keychain),
+        oauth_clients: Vec::new(),
+        requests: Mutex::new(Vec::new()),
+        handler: Box::new(|req| {
+            if req.url.contains("loadCodeAssist") {
+                return Ok(json_response(200, LIVE_PRO_ACCOUNT_CODE_ASSIST));
+            }
+            if req.url.starts_with(
+                "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
+            ) {
+                return Ok(json_response(
+                    200,
+                    r#"{"groups":[{"displayName":"Gemini Models","buckets":[
+                        {"bucketId":"gemini-5h","window":"5h","remainingFraction":0.85,"resetTime":"2026-11-29T13:17:32Z"}
+                    ]}]}"#,
+                ));
+            }
+            // prod 端点对消费级账号也会返回 200 和全 0%（remainingFraction: 1），不得命它。
+            if req.url.starts_with(
+                "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
+            ) {
+                return Ok(json_response(
+                    200,
+                    r#"{"groups":[{"displayName":"Gemini Models","buckets":[
+                        {"bucketId":"gemini-5h","window":"5h","remainingFraction":1.0,"resetTime":"2026-11-29T13:30:00Z"}
+                    ]}]}"#,
+                ));
+            }
+            Err(format!("unexpected url: {}", req.url))
+        }),
+    });
+    let (_dir, env) = test_env(transport.clone());
+
+    let builtin = antigravity::fetch_rate_limits_in(&env).unwrap();
+    assert_eq!(builtin.plan.as_deref(), Some("Pro"));
+    assert!((builtin.windows[0].used_percent.unwrap() - 15.0).abs() < 1e-6);
+    assert_eq!(
+        builtin.windows[0].resets_at.as_deref(),
+        Some("2026-11-29T13:17:32Z")
+    );
+
+    let managed = antigravity::fetch_with_access_token_in(&env, "ya29.consumer-live").unwrap();
+    assert_eq!(managed.plan.as_deref(), Some("Pro"));
+    assert!((managed.windows[0].used_percent.unwrap() - 15.0).abs() < 1e-6);
+
+    let requests = transport.requests.lock().unwrap();
+    let summaries: Vec<&HttpRequest> = requests
+        .iter()
+        .filter(|req| req.url.contains("retrieveUserQuotaSummary"))
+        .collect();
+    assert_eq!(summaries.len(), 2);
+    for req in summaries {
+        assert!(
+            req.url
+                .starts_with("https://daily-cloudcode-pa.googleapis.com/"),
+            "消费级账号应打 daily-cloudcode-pa，实际：{}",
+            req.url
+        );
+        assert_eq!(
+            req.body,
+            HttpBody::Text(r#"{"project":"redacted-project"}"#.to_string())
+        );
+    }
+}
+
+#[test]
+fn antigravity_gcp_tos_fetch_routes_summary_to_prod_cloudcode() {
+    let keychain = r#"{"token":{"access_token":"ya29.gcp-live"}}"#.to_string();
+    let transport = Arc::new(MockAntigravityTransport {
+        keychain: Some(keychain),
+        oauth_clients: Vec::new(),
+        requests: Mutex::new(Vec::new()),
+        handler: Box::new(|req| {
+            if req
+                .url
+                .starts_with("https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist")
+            {
+                return Ok(json_response(403, "gcp-only"));
+            }
+            if req
+                .url
+                .starts_with("https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist")
+            {
+                return Ok(json_response(
+                    200,
+                    r#"{"paidTier":{"id":"standard-tier","name":"Antigravity","usesGcpTos":true},"cloudaicompanionProject":"corp-proj"}"#,
+                ));
+            }
+            if req.url.starts_with(
+                "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
+            ) {
+                return Ok(json_response(
+                    200,
+                    r#"{"groups":[{"displayName":"Gemini Models","buckets":[
+                        {"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.6,"resetTime":"2026-12-06T00:00:00Z"}
+                    ]}]}"#,
+                ));
+            }
+            Err(format!("unexpected url: {}", req.url))
+        }),
+    });
+    let (_dir, env) = test_env(transport.clone());
+
+    let snapshot = antigravity::fetch_rate_limits_in(&env).unwrap();
+    assert_eq!(snapshot.plan.as_deref(), Some("Standard"));
+    assert!((snapshot.windows[0].used_percent.unwrap() - 40.0).abs() < 1e-6);
+
+    let requests = transport.requests.lock().unwrap();
+    let summary = requests
+        .iter()
+        .find(|req| req.url.contains("retrieveUserQuotaSummary"))
+        .unwrap();
+    assert!(summary
+        .url
+        .starts_with("https://cloudcode-pa.googleapis.com/"));
+    assert_eq!(
+        summary.body,
+        HttpBody::Text(r#"{"project":"corp-proj"}"#.to_string())
+    );
+}
+
+#[test]
+fn antigravity_401_on_load_code_assist_triggers_refresh_before_summary() {
+    let keychain =
+        r#"{"token":{"access_token":"ya29.expired","refresh_token":"1//refresh-ok"}}"#.to_string();
+    let transport = Arc::new(MockAntigravityTransport {
+        keychain: Some(keychain),
+        oauth_clients: vec![("stub-client-id".into(), "stub-client-secret".into())],
+        requests: Mutex::new(Vec::new()),
+        handler: Box::new(|req| {
+            if req.url == antigravity::TOKEN_URL {
+                return Ok(json_response(200, r#"{"access_token":"ya29.fresh"}"#));
+            }
+            let auth = req
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+                .map(|(_, v)| v.as_str());
+            if auth == Some("Bearer ya29.expired") {
+                return Ok(json_response(401, "expired"));
+            }
+            if req.url.contains("loadCodeAssist") {
+                return Ok(json_response(200, LIVE_PRO_ACCOUNT_CODE_ASSIST));
+            }
+            if req.url.starts_with(
+                "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
+            ) {
+                return Ok(json_response(
+                    200,
+                    r#"{"groups":[{"displayName":"Gemini Models","buckets":[
+                        {"bucketId":"gemini-5h","window":"5h","remainingFraction":0.7,"resetTime":"2026-11-29T13:17:32Z"}
+                    ]}]}"#,
+                ));
+            }
+            Err(format!("unexpected url: {}", req.url))
+        }),
+    });
+    let (_dir, env) = test_env(transport.clone());
+
+    let snapshot = antigravity::fetch_rate_limits_in(&env).unwrap();
+    assert_eq!(snapshot.plan.as_deref(), Some("Pro"));
+    assert!((snapshot.windows[0].used_percent.unwrap() - 30.0).abs() < 1e-6);
+
+    let requests = transport.requests.lock().unwrap();
+    assert!(requests.iter().any(|req| req.url == antigravity::TOKEN_URL));
+    assert!(requests
+        .iter()
+        .filter(|req| req.url.contains("retrieveUserQuotaSummary"))
+        .all(|req| req
+            .headers
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("authorization") && v == "Bearer ya29.fresh")));
 }
 
 #[test]
