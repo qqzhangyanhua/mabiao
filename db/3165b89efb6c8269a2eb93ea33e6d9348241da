@@ -1,0 +1,26 @@
+src-tauri/src/tests/adapters.rs
+  s_1f1bf7a98f4108::t_9a5e6eb5ebeabf 1309,1415,2342,2487
+src-tauri/src/store.rs
+  s_1f1bf7a98f4108::t_90675f1c43360a 1
+src-tauri/src/adapters/mod.rs
+  s_1f1bf7a98f4108::t_149a9e53ff6520 699,701-743
+  s_1f1bf7a98f4108::t_01bcd4c313a9d4 634-639,643-646,649-698
+  s_1f1bf7a98f4108::t_059f5b3e939adc 647-648
+  s_1f1bf7a98f4108::t_5336d2bb701592 700
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "db3165b89efb6c8269a2eb93ea33e6d9348241da",
+  "prompts": {},
+  "sessions": {
+    "s_1f1bf7a98f4108": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a22653-5961-78c0-970f-5e52a7be53a8",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
