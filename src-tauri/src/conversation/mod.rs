@@ -233,7 +233,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
     },
     ConversationAdapter {
         source: Source::Kimi,
-        discover: kimi::discover,
+        discover: crate::adapters::kimi::discover,
         index: kimi::index,
         index_suffix: None,
         detail: kimi::detail,

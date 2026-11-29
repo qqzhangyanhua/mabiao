@@ -59,10 +59,6 @@ pub(super) fn source_revision(path: &Path) -> Result<String, String> {
     Ok(revision)
 }
 
-pub(super) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
-    crate::adapters::kimi::discover(roots)
-}
-
 fn parse(
     path: &Path,
     include_deferred_content: bool,

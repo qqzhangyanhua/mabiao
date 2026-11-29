@@ -67,18 +67,9 @@ fn sql_f64(value: f64) -> String {
 mod tests {
     use super::{
         cache_create_1h_multiplier, five_minute_tokens_sql, long_context_threshold,
-        one_hour_above_rate_sql, one_hour_rate_sql, one_hour_tokens_sql, tiered_preaggregated_sql,
-        tiered_sql,
+        one_hour_above_rate_sql, one_hour_rate_sql, one_hour_tokens_sql, sql_f64,
+        tiered_preaggregated_sql, tiered_sql,
     };
-
-    fn render_multiplier(value: f64) -> String {
-        let text = value.to_string();
-        if text.contains('.') || text.contains('e') || text.contains('E') {
-            text
-        } else {
-            format!("{text}.0")
-        }
-    }
 
     #[test]
     fn accessors_publish_the_apply_constants() {
@@ -119,7 +110,7 @@ mod tests {
 
     #[test]
     fn one_hour_rates_fall_back_to_the_apply_multiplier() {
-        let multiplier = render_multiplier(crate::CACHE_CREATE_1H_MULTIPLIER);
+        let multiplier = sql_f64(crate::CACHE_CREATE_1H_MULTIPLIER);
         assert_eq!(
             one_hour_rate_sql("configured", "input_rate"),
             format!(

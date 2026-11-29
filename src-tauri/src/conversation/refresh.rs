@@ -249,7 +249,8 @@ fn refresh_with_mode(
             .collect::<BTreeSet<_>>();
         // 同目录明文已扫到时，压缩孪生是故意跳过，不是源文件丢失。
         let lost_real_file = indexed_paths.iter().any(|path| {
-            !scanned_paths.contains(path) && !skipped_compressed_twin(path, scanned_paths)
+            !scanned_paths.contains(path)
+                && !crate::adapters::codex::skipped_compressed_twin(path, scanned_paths)
         });
         if !indexed_paths.is_empty() && lost_real_file {
             let scanned_paths = scanned_paths.iter().cloned().collect::<Vec<_>>();
@@ -379,17 +380,4 @@ fn refresh_with_mode(
         sync_cursor_hash_models(conn)?;
     }
     Ok(issues)
-}
-
-fn skipped_compressed_twin(path: &Path, scanned: &BTreeSet<PathBuf>) -> bool {
-    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-        return false;
-    };
-    let Some(plain_name) = name.strip_suffix(".zst") else {
-        return false;
-    };
-    if !plain_name.ends_with(".jsonl") {
-        return false;
-    }
-    scanned.contains(&path.with_file_name(plain_name))
 }
