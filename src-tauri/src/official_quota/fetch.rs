@@ -10,8 +10,8 @@ use chrono::{DateTime, Utc};
 use rusqlite::Connection;
 
 use super::{
-    accounts, antigravity, backoff, claude, claude_usage, codex, codex_usage, copilot, cursor,
-    custom, detect, devin, droid, grok, opencode, QuotaEnv, QuotaPaths,
+    accounts, backoff, builtin, claude, claude_usage, codex, codex_usage, custom, detect, QuotaEnv,
+    QuotaPaths,
 };
 use crate::domain::{OfficialQuotaProvider, OfficialQuotaWindow};
 use crate::store;
@@ -189,7 +189,7 @@ pub fn custom_targets_for_fetch(custom: &[custom::ResolvedProvider]) -> Vec<Fetc
 
 /// 先打 ChatGPT 的用量接口（不依赖 CLI 装没装），读不到再拉起 `codex app-server`。
 /// 两条都失败时报接口那条：多数人应该走的是它。
-fn fetch_codex_in(env: &QuotaEnv) -> ProviderFetch {
+pub(crate) fn fetch_codex_in(env: &QuotaEnv) -> ProviderFetch {
     match codex_usage::fetch_usage_in(env) {
         Ok(result) => Ok(result),
         Err(error) => codex::fetch_rate_limits_in(env)
@@ -207,7 +207,7 @@ fn fetch_codex_in(env: &QuotaEnv) -> ProviderFetch {
 /// 先问官方用量接口（零配置），读不到再回落到 statusline 捕获文件——后者是老路径，
 /// 装了 hook 的用户和走第三方代理的用户都还得靠它。两条都没有才报错，
 /// 错误信息取自动接口那条，因为那是多数人应该走的路。
-fn fetch_claude_in(env: &QuotaEnv) -> ProviderFetch {
+pub(crate) fn fetch_claude_in(env: &QuotaEnv) -> ProviderFetch {
     match claude_usage::fetch_usage_in(env) {
         Ok(result) => Ok(result.into()),
         Err(error) => claude::refresh_from_capture(&env.paths.claude_capture)
@@ -224,26 +224,12 @@ fn fetch_claude_in(env: &QuotaEnv) -> ProviderFetch {
     }
 }
 
-fn snapshot(result: Result<(Vec<OfficialQuotaWindow>, String), String>) -> ProviderFetch {
-    result.map(QuotaSnapshot::from)
-}
-
 pub fn fetch_provider(provider: OfficialQuotaProvider) -> ProviderFetch {
     fetch_provider_in(&QuotaEnv::live(QuotaPaths::app_data()), provider)
 }
 
 pub fn fetch_provider_in(env: &QuotaEnv, provider: OfficialQuotaProvider) -> ProviderFetch {
-    match provider {
-        OfficialQuotaProvider::Claude => fetch_claude_in(env),
-        OfficialQuotaProvider::Codex => fetch_codex_in(env),
-        OfficialQuotaProvider::Cursor => cursor::fetch_usage_summary_in(env),
-        OfficialQuotaProvider::Grok => grok::fetch_rate_limits_in(env),
-        OfficialQuotaProvider::Droid => droid::fetch_rate_limits_in(env),
-        OfficialQuotaProvider::Antigravity => antigravity::fetch_rate_limits_in(env),
-        OfficialQuotaProvider::OpenCode => snapshot(opencode::fetch_usage_in(env)),
-        OfficialQuotaProvider::Copilot => copilot::fetch_usage_in(env),
-        OfficialQuotaProvider::Devin => devin::fetch_usage_in(env),
-    }
+    (builtin::builtin(provider).fetch_default)(env)
 }
 
 pub fn fetch_target(target: &FetchTarget) -> ProviderFetch {

@@ -4,7 +4,7 @@
 //! 0600，也不进备份——备份白名单是另一件事。界面和命令只拿掩码，拿不到原文。
 //! 隔离目录不把长期密钥复制进凭证文件。已分离快照的续期只写这份凭证文件。
 
-mod capture;
+pub(crate) mod capture;
 mod codex_pkce;
 mod copilot_device;
 mod fetch_row;
