@@ -20,6 +20,7 @@ pub mod ingest;
 pub mod instructions;
 pub mod litellm;
 pub mod memory;
+pub mod model_family;
 pub mod net;
 pub mod official_quota;
 pub mod paths;
