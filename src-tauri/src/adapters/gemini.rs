@@ -8,13 +8,13 @@ use crate::adapters::{
     parse_whole_json, text_field, LineFactory,
 };
 use crate::domain::{Source, UsageRecord};
-use crate::ingest;
+use crate::session_files;
 
 pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for root in roots {
         for extension in ["json", "jsonl"] {
-            for path in ingest::walk_files(root, extension)? {
+            for path in session_files::walk_files(root, extension)? {
                 if path
                     .file_name()
                     .and_then(|name| name.to_str())

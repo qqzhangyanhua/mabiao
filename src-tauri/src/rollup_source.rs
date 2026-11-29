@@ -5,6 +5,8 @@
 //! 每个 SELECT 分支先绑时间条件、再绑维度（source / model / project / provider）。
 //! 切分形态先整天预聚合，再把两端 partial 以 OR 并进同一条明细 SELECT。
 
+use std::sync::LazyLock;
+
 use rusqlite::types::Value;
 
 use crate::domain::Filter;
@@ -17,14 +19,17 @@ pub struct RollupSource {
     pub params: Vec<Value>,
 }
 
-/// 与 `pricing::LONG_CONTEXT_THRESHOLD` 同步；`sql.rs` 有对账测试。
-pub(crate) const LONG_CONTEXT_SQL: i64 = 200_000;
+/// 与 `pricing::long_context_threshold` 同一数字；`sql.rs` 有对账测试。
+pub(crate) const LONG_CONTEXT_SQL: i64 = pricing::long_context_threshold();
 
 /// 单行 1h 缓存创建（夹在 cache_creation 总额内）。
-pub(crate) const RAW_ONE_H: &str =
-    "MIN(MAX(r.cache_creation_1h_tokens, 0), MAX(r.cache_creation_tokens, 0))";
-pub(crate) const RAW_FIVE_M: &str =
-    "(MAX(r.cache_creation_tokens, 0) - MIN(MAX(r.cache_creation_1h_tokens, 0), MAX(r.cache_creation_tokens, 0)))";
+pub(crate) static RAW_ONE_H: LazyLock<String> = LazyLock::new(|| {
+    pricing::one_hour_tokens_sql("r.cache_creation_1h_tokens", "r.cache_creation_tokens")
+});
+
+fn raw_five_m() -> String {
+    pricing::five_minute_tokens_sql("r.cache_creation_1h_tokens", "r.cache_creation_tokens")
+}
 
 pub(crate) fn above_200k_sql(tokens: &str) -> String {
     format!(
@@ -42,14 +47,15 @@ pub(crate) fn raw_cache_read_above() -> String {
     above_200k_sql("r.cache_read_tokens")
 }
 pub(crate) fn raw_cache_creation_above() -> String {
-    above_200k_sql(RAW_FIVE_M)
+    above_200k_sql(&raw_five_m())
 }
 pub(crate) fn raw_cache_creation_1h_above() -> String {
-    above_200k_sql(RAW_ONE_H)
+    above_200k_sql(&RAW_ONE_H)
 }
 
 /// 明细一行一记录的重命名投影，列顺序与 `usage_rollup` 建表一致。
 fn raw_projection() -> String {
+    let one_h: &str = &RAW_ONE_H;
     format!(
         "
     substr(r.occurred_at, 1, 10) AS day,
@@ -63,7 +69,7 @@ fn raw_projection() -> String {
     r.output_tokens AS output_tokens,
     r.cache_read_tokens AS cache_read_tokens,
     r.cache_creation_tokens AS cache_creation_tokens,
-    {RAW_ONE_H} AS cache_creation_1h_tokens,
+    {one_h} AS cache_creation_1h_tokens,
     {input_above} AS input_tokens_above_200k,
     {output_above} AS output_tokens_above_200k,
     {cache_read_above} AS cache_read_tokens_above_200k,

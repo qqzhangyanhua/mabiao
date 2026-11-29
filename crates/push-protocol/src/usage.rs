@@ -41,6 +41,10 @@ pub struct UsageRecordPayload {
     /// 推送当时本机算出的费用；未定价时为空。
     pub cost_snapshot: Option<f64>,
     pub pricing_source: PricingSource,
+    /// 缓存写里的 1 小时拆分，不是第六个 Token 口径，不进入 [`usage_fingerprint`]。
+    /// 缺键是旧客户端；显式 0 才是「没有 1 小时缓存」。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_creation_1h_tokens: Option<i64>,
 }
 
 const FINGERPRINT_TAG: &[u8] = b"mabiao.usage.fingerprint.v1";
@@ -225,6 +229,77 @@ mod tests {
         let t = tokens();
         assert_ne!(fp("ab", "c", "t", "m", &t), fp("a", "bc", "t", "m", &t));
         assert_ne!(fp("a", "b", "t", "m", &t), fp("a", "", "bt", "m", &t));
+    }
+
+    fn payload_json(one_hour: Option<i64>) -> serde_json::Value {
+        let mut value = serde_json::json!({
+            "fingerprint": "abc",
+            "occurred_at": "2026-01-01T00:00:00Z",
+            "source": "codex",
+            "model": "gpt-5",
+            "provider": "openai",
+            "project": "/p",
+            "session_id": "s",
+            "source_file": "/a.jsonl",
+            "tokens": tokens(),
+            "native_cost": null,
+            "cost_snapshot": 1.0,
+            "pricing_source": "exact"
+        });
+        if let Some(split) = one_hour {
+            value["cache_creation_1h_tokens"] = serde_json::json!(split);
+        }
+        value
+    }
+
+    #[test]
+    fn omitted_one_hour_key_is_absent_and_explicit_zero_is_present() {
+        let omitted: UsageRecordPayload = serde_json::from_value(payload_json(None)).unwrap();
+        assert_eq!(omitted.cache_creation_1h_tokens, None);
+        assert!(serde_json::to_value(&omitted)
+            .unwrap()
+            .get("cache_creation_1h_tokens")
+            .is_none());
+
+        let zero: UsageRecordPayload = serde_json::from_value(payload_json(Some(0))).unwrap();
+        assert_eq!(zero.cache_creation_1h_tokens, Some(0));
+        assert_eq!(
+            serde_json::to_value(&zero).unwrap()["cache_creation_1h_tokens"],
+            0
+        );
+
+        let split: UsageRecordPayload = serde_json::from_value(payload_json(Some(40))).unwrap();
+        assert_eq!(split.cache_creation_1h_tokens, Some(40));
+        assert_eq!(split.fingerprint, omitted.fingerprint);
+        assert_eq!(split.tokens, omitted.tokens);
+    }
+
+    #[test]
+    fn one_hour_split_is_not_a_token_bucket_or_fingerprint_input() {
+        let json = serde_json::to_value(tokens()).unwrap();
+        let mut keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "cache_creation",
+                "cache_read",
+                "input",
+                "output",
+                "reasoning",
+                "total",
+            ]
+        );
+        assert_eq!(
+            fp(
+                "codex",
+                "/a.jsonl",
+                "2026-01-01T00:00:00Z",
+                "gpt-5",
+                &tokens()
+            ),
+            "16dd737050410e368ff1eb42ddfb725e954f148971f7f0e55fe58babacc958ff"
+        );
     }
 
     #[test]

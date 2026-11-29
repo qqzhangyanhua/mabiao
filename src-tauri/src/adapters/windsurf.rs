@@ -7,7 +7,7 @@ use crate::adapters::{
     text_field, LineFactory,
 };
 use crate::domain::{Source, UsageRecord};
-use crate::ingest;
+use crate::session_files;
 
 pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
@@ -18,7 +18,7 @@ pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
             }
             continue;
         }
-        for path in ingest::walk_files(root, "ndjson")? {
+        for path in session_files::walk_files(root, "ndjson")? {
             if !paths.contains(&path) {
                 paths.push(path);
             }

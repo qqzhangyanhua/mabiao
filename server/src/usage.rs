@@ -6,7 +6,7 @@ use sqlx::{PgConnection, QueryBuilder};
 use crate::error::AppError;
 use crate::team_pricing::{unify, UnifiedCost};
 
-/// 一次 INSERT 的行数。每行 23 个绑定参数，远低于 PostgreSQL 的 65535 上限。
+/// 一次 INSERT 的行数。每行 24 个绑定参数，远低于 PostgreSQL 的 65535 上限。
 const ROWS_PER_STATEMENT: usize = 1000;
 
 pub fn pricing_source_str(source: PricingSource) -> &'static str {
@@ -27,9 +27,9 @@ pub struct PreparedUsage<'a> {
 
 /// 按（账号, 设备, 指纹）去重插入，返回真正新增的行数。
 ///
-/// 费用快照、`native_cost` 与定价来源原样入库，不改写；另按 `table`（团队价目 + 内置快照）
-/// 算出统一费用一并写入。请求内部与库里已有的重复指纹都被 `DO NOTHING` 跳过，所以重复推送
-/// 不会重复计数。
+/// 费用快照、`native_cost`、定价来源和各口径 token 原样入库，不改写；另按 `table`
+/// 算出统一费用一并写入。1 小时拆分缺键时新行写 0，冲突不改已存拆分；键存在时（含 0）
+/// 只更新该列并重算统一费用三列。重复指纹不计入新增。
 pub async fn insert_new(
     conn: &mut PgConnection,
     account_id: i64,
@@ -40,11 +40,12 @@ pub async fn insert_new(
     let mut inserted = 0;
     let mut cache = PriceCache::new(table);
     for chunk in rows.chunks(ROWS_PER_STATEMENT) {
-        let unified: Vec<UnifiedCost> = chunk
+        let priced: Vec<(Option<i64>, UnifiedCost)> = chunk
             .iter()
             .map(|item| {
                 let r = item.record;
-                unify(
+                let one_hour = r.cache_creation_1h_tokens;
+                let unified = unify(
                     &mut cache,
                     PricedUsage {
                         model: &r.model,
@@ -53,10 +54,11 @@ pub async fn insert_new(
                         output_tokens: r.tokens.output,
                         cache_read_tokens: r.tokens.cache_read,
                         cache_creation_tokens: r.tokens.cache_creation,
-                        cache_creation_1h_tokens: 0,
+                        cache_creation_1h_tokens: one_hour.unwrap_or(0),
                         native_cost: r.native_cost,
                     },
-                )
+                );
+                (one_hour, unified)
             })
             .collect();
         let mut query = QueryBuilder::new(
@@ -65,9 +67,10 @@ pub async fn insert_new(
                  project_path, project_id, session_id, source_file,
                  input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                  reasoning_tokens, total_tokens, native_cost, cost_snapshot, pricing_source,
+                 cache_creation_1h_tokens,
                  unified_cost, unified_pricing_source, unified_cost_source) ",
         );
-        query.push_values(chunk.iter().zip(&unified), |mut row, (item, unified)| {
+        query.push_values(chunk.iter().zip(&priced), |mut row, (item, priced_row)| {
             let r = item.record;
             row.push_bind(account_id)
                 .push_bind(device_pk)
@@ -89,14 +92,70 @@ pub async fn insert_new(
                 .push_bind(r.native_cost)
                 .push_bind(r.cost_snapshot)
                 .push_bind(pricing_source_str(r.pricing_source))
-                .push_bind(unified.cost)
-                .push_bind(pricing_source_str(unified.pricing_source))
-                .push_bind(unified.cost_source);
+                .push_bind(priced_row.0.unwrap_or(0))
+                .push_bind(priced_row.1.cost)
+                .push_bind(pricing_source_str(priced_row.1.pricing_source))
+                .push_bind(priced_row.1.cost_source);
         });
         query.push(" ON CONFLICT (account_id, device_pk, fingerprint) DO NOTHING");
         inserted += query.build().execute(&mut *conn).await?.rows_affected();
+        store_present_one_hour_splits(&mut *conn, account_id, device_pk, chunk, &priced).await?;
     }
     Ok(inserted)
+}
+
+/// 键存在的行（含显式 0）覆盖已存拆分并重算统一费用。缺键的行不进这次更新。
+async fn store_present_one_hour_splits(
+    conn: &mut PgConnection,
+    account_id: i64,
+    device_pk: i64,
+    chunk: &[PreparedUsage<'_>],
+    priced: &[(Option<i64>, UnifiedCost)],
+) -> Result<(), AppError> {
+    let mut seen = std::collections::HashSet::new();
+    let mut fingerprints = Vec::new();
+    let mut splits = Vec::new();
+    let mut costs = Vec::new();
+    let mut sources = Vec::new();
+    let mut origins = Vec::new();
+    for (item, (one_hour, unified)) in chunk.iter().zip(priced).rev() {
+        let Some(one_hour) = *one_hour else {
+            continue;
+        };
+        if !seen.insert(item.record.fingerprint.as_str()) {
+            continue;
+        }
+        fingerprints.push(item.record.fingerprint.clone());
+        splits.push(one_hour);
+        costs.push(unified.cost);
+        sources.push(pricing_source_str(unified.pricing_source));
+        origins.push(unified.cost_source);
+    }
+    if fingerprints.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE usage_records AS u SET
+             cache_creation_1h_tokens = v.one_h,
+             unified_cost = v.cost,
+             unified_pricing_source = v.source,
+             unified_cost_source = v.origin
+         FROM UNNEST($3::text[], $4::bigint[], $5::float8[], $6::text[], $7::text[])
+              AS v(fingerprint, one_h, cost, source, origin)
+         WHERE u.account_id = $1
+           AND u.device_pk = $2
+           AND u.fingerprint = v.fingerprint",
+    )
+    .bind(account_id)
+    .bind(device_pk)
+    .bind(&fingerprints)
+    .bind(&splits)
+    .bind(&costs)
+    .bind(&sources)
+    .bind(&origins)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 #[cfg(test)]

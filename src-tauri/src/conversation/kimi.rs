@@ -11,8 +11,8 @@ use super::normalize::{
     ConversationFinishPrep, NativeEventIdPrep, ParsedConversation,
 };
 use super::{
-    diagnostic_detail, diagnostic_index, discover_jsonl, regular_source_revision,
-    ConversationIndexBatch, ConversationIndexIssue,
+    diagnostic_detail, diagnostic_index, regular_source_revision, ConversationIndexBatch,
+    ConversationIndexIssue,
 };
 use crate::domain::{
     ConversationEventActor as EventActor, ConversationEventKind as EventKind, Source,
@@ -57,13 +57,6 @@ pub(super) fn source_revision(path: &Path) -> Result<String, String> {
     // 不递增 CONVERSATION_ADAPTER_VERSION，避免其它来源整库重索引。
     revision.push_str(":wire-v2");
     Ok(revision)
-}
-
-pub(super) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
-    Ok(discover_jsonl(roots)?
-        .into_iter()
-        .filter(|path| path.file_name().and_then(|name| name.to_str()) == Some("wire.jsonl"))
-        .collect())
 }
 
 fn parse(

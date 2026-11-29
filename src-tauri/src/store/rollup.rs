@@ -41,7 +41,7 @@ const ROLLUP_INSERT_HEAD: &str = r#"
 
 fn rollup_insert_select() -> String {
     ROLLUP_INSERT_HEAD
-        .replace("{one_h}", RAW_ONE_H)
+        .replace("{one_h}", &RAW_ONE_H)
         .replace("{input_above}", &raw_input_above())
         .replace("{output_above}", &raw_output_above())
         .replace("{cache_read_above}", &raw_cache_read_above())

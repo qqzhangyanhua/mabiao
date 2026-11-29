@@ -32,6 +32,8 @@ struct Spec<'a> {
     provider: &'a str,
     input: i64,
     output: i64,
+    cache_creation: i64,
+    one_hour: Option<i64>,
     native_cost: Option<f64>,
     client_cost: Option<f64>,
     client_source: PricingSource,
@@ -45,6 +47,8 @@ impl<'a> Spec<'a> {
             provider: "",
             input: 1000,
             output: 500,
+            cache_creation: 0,
+            one_hour: None,
             native_cost: None,
             client_cost: Some(9.99),
             client_source: PricingSource::Exact,
@@ -57,9 +61,9 @@ impl<'a> Spec<'a> {
             input: self.input,
             output: self.output,
             cache_read: 0,
-            cache_creation: 0,
+            cache_creation: self.cache_creation,
             reasoning: 0,
-            total: self.input + self.output,
+            total: self.input + self.output + self.cache_creation,
         };
         UsageRecordPayload {
             fingerprint: usage_fingerprint("codex", self.file, at, self.model, &tokens),
@@ -74,11 +78,12 @@ impl<'a> Spec<'a> {
             native_cost: self.native_cost,
             cost_snapshot: self.client_cost,
             pricing_source: self.client_source,
+            cache_creation_1h_tokens: self.one_hour,
         }
     }
 }
 
-async fn push(app: &Router, token: &str, records: Vec<UsageRecordPayload>) {
+async fn push(app: &Router, token: &str, records: Vec<UsageRecordPayload>) -> Value {
     let (status, body) = call(
         app,
         Method::POST,
@@ -95,6 +100,7 @@ async fn push(app: &Router, token: &str, records: Vec<UsageRecordPayload>) {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    body
 }
 
 async fn set_price(app: &Router, token: &str, price: Value) -> (StatusCode, Value) {
@@ -292,6 +298,96 @@ async fn unknown_model_is_unpriced_and_has_no_unified_cost(pool: PgPool) {
     assert_eq!(body["records"][0]["unified_pricing_source"], "unpriced");
     assert_eq!(body["totals"]["unified_unpriced_count"], 1);
     close(&body["totals"]["unified_cost_total"], 0.0);
+}
+
+/// 未配 1 小时单价。40 个 1 小时 token 按 2×1e-6，其余 60 个缓存写按 3e-6。
+const WITH_ONE_HOUR_SPLIT: f64 = 0.00026;
+/// 拆分为 0 时，100 个缓存写都按 3e-6。
+const WITHOUT_ONE_HOUR_SPLIT: f64 = 0.0003;
+
+fn hour_price() -> Value {
+    json!({
+        "model": "hour-model",
+        "provider": null,
+        "input": 1e-6,
+        "output": 0.0,
+        "cache_read": 0.0,
+        "cache_creation": 3e-6,
+    })
+}
+
+fn hour_record(file: &str, one_hour: Option<i64>, snapshot: f64) -> UsageRecordPayload {
+    let mut spec = Spec::new(file, "hour-model");
+    spec.input = 0;
+    spec.output = 0;
+    spec.cache_creation = 100;
+    spec.one_hour = one_hour;
+    spec.client_cost = Some(snapshot);
+    spec.record()
+}
+
+#[sqlx::test]
+async fn explicit_one_hour_split_prices_the_tier_and_zero_rewrites_it_without_the_snapshot(
+    pool: PgPool,
+) {
+    let (app, admin, alice) = setup(&pool).await;
+    let (status, body) = set_price(&app, &admin, hour_price()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    push(&app, &alice, vec![hour_record("/a.jsonl", Some(40), 1.11)]).await;
+
+    let record = &all_records(&app, &alice).await[0];
+    close(&record["unified_cost"], WITH_ONE_HOUR_SPLIT);
+    assert_eq!(record["unified_pricing_source"], "fallback");
+    assert_eq!(record["unified_cost_source"], "team");
+    close(&record["cost_snapshot"], 1.11);
+
+    let second = push(&app, &alice, vec![hour_record("/a.jsonl", Some(0), 2.22)]).await;
+    assert_eq!(second, json!({"inserted": 0, "duplicates": 1}));
+
+    let record = &all_records(&app, &alice).await[0];
+    close(&record["unified_cost"], WITHOUT_ONE_HOUR_SPLIT);
+    assert_eq!(record["unified_pricing_source"], "fallback");
+    assert_eq!(record["unified_cost_source"], "team");
+    close(&record["cost_snapshot"], 1.11);
+    let (split, creation, input, pricing): (i64, i64, i64, String) = sqlx::query_as(
+        "SELECT cache_creation_1h_tokens, cache_creation_tokens, input_tokens, pricing_source
+         FROM usage_records",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(split, 0);
+    assert_eq!((creation, input, pricing.as_str()), (100, 0, "exact"));
+}
+
+#[sqlx::test]
+async fn recompute_uses_the_stored_one_hour_split(pool: PgPool) {
+    let (app, admin, alice) = setup(&pool).await;
+    set_price(&app, &admin, hour_price()).await;
+    push(&app, &alice, vec![hour_record("/a.jsonl", Some(40), 1.11)]).await;
+    sqlx::query(
+        "UPDATE usage_records SET unified_cost = NULL, unified_pricing_source = NULL,
+                                  unified_cost_source = NULL",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/pricing/recompute",
+        Some(&admin),
+        None,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let record = &all_records(&app, &alice).await[0];
+    close(&record["unified_cost"], WITH_ONE_HOUR_SPLIT);
+    assert_eq!(record["unified_pricing_source"], "fallback");
+    assert_eq!(record["unified_cost_source"], "team");
+    close(&record["cost_snapshot"], 1.11);
 }
 
 // ---------- 价目变更后重算 ----------

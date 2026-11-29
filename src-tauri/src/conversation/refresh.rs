@@ -247,7 +247,12 @@ fn refresh_with_mode(
         let indexed_paths = load_session_files(conn, source.as_str(), session_id)?
             .into_iter()
             .collect::<BTreeSet<_>>();
-        if !indexed_paths.is_empty() && !indexed_paths.is_subset(scanned_paths) {
+        // 同目录明文已扫到时，压缩孪生是故意跳过，不是源文件丢失。
+        let lost_real_file = indexed_paths.iter().any(|path| {
+            !scanned_paths.contains(path)
+                && !crate::adapters::codex::skipped_compressed_twin(path, scanned_paths)
+        });
+        if !indexed_paths.is_empty() && lost_real_file {
             let scanned_paths = scanned_paths.iter().cloned().collect::<Vec<_>>();
             update_session_files(conn, source, session_id, &scanned_paths, false)?;
             mark_session_unavailable(conn, source, session_id)?;

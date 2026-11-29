@@ -3686,6 +3686,23 @@ fn codex_skips_zst_when_plain_jsonl_exists() {
 }
 
 #[test]
+fn kimi_discover_returns_wire_jsonl_under_sessions_and_ignores_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let inside = root.join("sessions/hash/sess-1/wire.jsonl");
+    let outside = root.join("wire.jsonl");
+    let nested_outside = root.join("backup/sessions/hash/sess-2/wire.jsonl");
+    let other = root.join("sessions/hash/sess-1/other.jsonl");
+    for path in [&inside, &outside, &nested_outside, &other] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "{}\n").unwrap();
+    }
+
+    let found = crate::adapters::kimi::discover(std::slice::from_ref(&root.to_path_buf())).unwrap();
+    assert_eq!(found, vec![inside]);
+}
+
+#[test]
 fn factory_empty_model_falls_back_to_droid() {
     let records = factory::parse_factory_settings(
         r#"{"tokenUsage":{"inputTokens":1,"outputTokens":2,"cacheReadTokens":0,"cacheCreationTokens":0,"thinkingTokens":0}}"#,

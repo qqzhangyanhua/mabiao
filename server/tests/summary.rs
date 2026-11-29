@@ -56,6 +56,7 @@ impl<'a> Row<'a> {
             native_cost: None,
             cost_snapshot: Some(self.client_cost),
             pricing_source: PricingSource::Exact,
+            cache_creation_1h_tokens: None,
         }
     }
 }
