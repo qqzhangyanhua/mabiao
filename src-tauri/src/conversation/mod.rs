@@ -178,7 +178,7 @@ pub(crate) struct ConversationAdapter {
 pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
     ConversationAdapter {
         source: Source::Codex,
-        discover: discover_codex,
+        discover: crate::adapters::codex::discover,
         index: codex::index,
         index_suffix: Some(codex::index_suffix),
         detail: codex::detail,
