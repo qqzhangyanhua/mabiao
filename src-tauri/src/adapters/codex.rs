@@ -132,6 +132,8 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
     let mut model = String::new();
     let mut last_usage: Option<(i64, i64, i64, i64, i64, i64)> = None;
     let mut total_high_water: Option<CodexUsage> = None;
+    let mut trigger_ms: Option<i64> = None;
+    let mut first_delta_ms: Option<i64> = None;
     let mut records = Vec::new();
 
     for value in parse_jsonl_value_lines(lines()) {
@@ -155,9 +157,37 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
                     project = cwd;
                 }
             }
+            "response_item" => {
+                if is_trigger_response_item(&payload) {
+                    trigger_ms = parse_rfc3339_ms(&timestamp);
+                    first_delta_ms = None;
+                }
+            }
+            "message"
+            | "function_call_output"
+            | "custom_tool_call_output"
+            | "tool_search_output" => {
+                if is_trigger_response_item(&value) {
+                    trigger_ms = parse_rfc3339_ms(&timestamp);
+                    first_delta_ms = None;
+                }
+            }
             "event_msg" => {
-                if payload.get("type").and_then(|v| v.as_str()) != Some("token_count") {
-                    continue;
+                let event_type = payload.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                match event_type {
+                    "user_message" | "task_started" => {
+                        trigger_ms = parse_rfc3339_ms(&timestamp);
+                        first_delta_ms = None;
+                        continue;
+                    }
+                    kind if is_streaming_delta_event(kind) => {
+                        if first_delta_ms.is_none() {
+                            first_delta_ms = parse_rfc3339_ms(&timestamp);
+                        }
+                        continue;
+                    }
+                    "token_count" => {}
+                    _ => continue,
                 }
                 let info = payload.get("info").cloned().unwrap_or(Value::Null);
                 if info.is_null() {
@@ -197,6 +227,9 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
                     continue;
                 }
                 last_usage = Some(fingerprint);
+                let snapshot_ms = parse_rfc3339_ms(&timestamp);
+                let (ttft_ms, decode_ms) =
+                    compute_turn_timing(trigger_ms, first_delta_ms, snapshot_ms);
                 let record = finish(UsageRecord {
                     occurred_at: timestamp,
                     source: Source::Codex,
@@ -213,12 +246,14 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
                     reasoning_tokens: usage.reasoning,
                     total_tokens: usage.total,
                     native_cost: None,
-                    ttft_ms: None,
-                    decode_ms: None,
+                    ttft_ms,
+                    decode_ms,
                 });
                 if !has_billable_tokens(&record) {
                     continue;
                 }
+                trigger_ms = None;
+                first_delta_ms = None;
                 records.push(record);
             }
             _ => {}
@@ -226,6 +261,49 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
     }
 
     records
+}
+
+fn parse_rfc3339_ms(timestamp: &str) -> Option<i64> {
+    chrono::DateTime::parse_from_rfc3339(timestamp)
+        .ok()
+        .map(|dt| dt.timestamp_millis())
+}
+
+fn is_trigger_response_item(item: &Value) -> bool {
+    match item.get("type").and_then(Value::as_str).unwrap_or("") {
+        "message" => item.get("role").and_then(Value::as_str) == Some("user"),
+        "function_call_output" | "custom_tool_call_output" | "tool_search_output" => true,
+        _ => false,
+    }
+}
+
+fn is_streaming_delta_event(event_type: &str) -> bool {
+    matches!(
+        event_type,
+        "agent_message_delta"
+            | "agent_message_content_delta"
+            | "agent_reasoning_delta"
+            | "agent_reasoning_raw_content_delta"
+            | "reasoning_content_delta"
+            | "reasoning_raw_content_delta"
+    )
+}
+
+fn compute_turn_timing(
+    trigger_ms: Option<i64>,
+    first_delta_ms: Option<i64>,
+    snapshot_ms: Option<i64>,
+) -> (Option<i64>, Option<i64>) {
+    let Some(t1) = first_delta_ms else {
+        return (None, None);
+    };
+    let ttft_ms = trigger_ms
+        .filter(|&t0| t0 < t1)
+        .and_then(|t0| t1.checked_sub(t0));
+    let decode_ms = snapshot_ms
+        .filter(|&t2| t1 < t2)
+        .and_then(|t2| t2.checked_sub(t1));
+    (ttft_ms, decode_ms)
 }
 
 fn parse_codex_usage(value: Option<&Value>) -> Option<CodexUsage> {
