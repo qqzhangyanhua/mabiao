@@ -1,0 +1,40 @@
+CONTEXT.md
+  h_4132837b09b7e7 64
+docs/adr/0029-quota-accounts.md
+  h_4132837b09b7e7 9
+src-tauri/src/cursor_account.rs
+  h_4132837b09b7e7 135,137-141
+src-tauri/src/cursor_credentials.rs
+  h_4132837b09b7e7 1,3-9,14,17-18,29,33-43,77-102,105-184,197-305
+src-tauri/src/official_quota/accounts/capture.rs
+  h_4132837b09b7e7 69-76,78,162-165
+src-tauri/src/official_quota/accounts/mod.rs
+  h_4132837b09b7e7 447-460,679-689
+src-tauri/src/official_quota/cursor.rs
+  h_4132837b09b7e7 20-39,41
+src-tauri/src/official_quota/env.rs
+  h_4132837b09b7e7 169-172,199-202,416-423
+src-tauri/src/official_quota/identity.rs
+  h_4132837b09b7e7 76-81
+src-tauri/src/tests/cursor_credentials.rs
+  h_4132837b09b7e7 6-7,134-221
+src-tauri/src/tests/cursor_quota.rs
+  h_4132837b09b7e7 105-225
+src/components/QuotaAccountCard.tsx
+  h_4132837b09b7e7 81-85,182-185,187,189,257-260
+src/components/QuotaAccountPanel.hook.test.tsx
+  h_4132837b09b7e7 532-563
+src/styles/views/quota-account-cards.css
+  h_4132837b09b7e7 176-181,316-319
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "c24fa316236ae37c8eb8ef98d9ef2df618fc8583",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
