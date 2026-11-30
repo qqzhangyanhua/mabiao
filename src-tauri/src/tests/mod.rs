@@ -93,6 +93,7 @@ mod report;
 mod response_timing;
 mod response_timing_claude;
 mod response_timing_codex;
+mod response_timing_opencode;
 mod rollup;
 mod rollup_source;
 mod rollup_split;

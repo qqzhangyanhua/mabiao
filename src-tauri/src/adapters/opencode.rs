@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -81,11 +81,21 @@ pub(crate) fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, S
         let skip = v1_session_ids_to_skip(&source_db)?;
         messages.extend(read_v1_messages(&source_db, &loc, &skip)?);
     }
-    Ok(parse_opencode_messages(&messages))
+    Ok(parse_opencode_entries(&messages))
 }
 
 pub fn parse_opencode_messages(rows: &[OpencodeMessage]) -> Vec<UsageRecord> {
-    rows.iter().filter_map(parse_one).collect()
+    rows.iter()
+        .filter_map(|row| parse_one_with_timing(row, None, None))
+        .collect()
+}
+
+fn parse_opencode_entries(rows: &[OpencodeMessageEntry]) -> Vec<UsageRecord> {
+    rows.iter()
+        .filter_map(|entry| {
+            parse_one_with_timing(&entry.message, entry.time_created, entry.first_part_ms)
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -95,7 +105,18 @@ pub struct OpencodeMessage {
     pub data: Value,
 }
 
-fn parse_one(row: &OpencodeMessage) -> Option<UsageRecord> {
+#[derive(Debug, Clone)]
+struct OpencodeMessageEntry {
+    message: OpencodeMessage,
+    time_created: Option<i64>,
+    first_part_ms: Option<i64>,
+}
+
+fn parse_one_with_timing(
+    row: &OpencodeMessage,
+    message_time_created: Option<i64>,
+    first_part_ms: Option<i64>,
+) -> Option<UsageRecord> {
     let role = row.data.get("role").and_then(|v| v.as_str());
     let compaction = row.data.get("type").and_then(|v| v.as_str()) == Some("compaction");
     if role != Some("assistant") && !compaction {
@@ -131,11 +152,23 @@ fn parse_one(row: &OpencodeMessage) -> Option<UsageRecord> {
             id
         }
     };
-    let occurred = time
-        .get("created")
-        .and_then(|v| v.as_i64())
-        .map(millis_to_rfc3339)
-        .unwrap_or_default();
+    let created_ms = time.get("created").and_then(|v| v.as_i64());
+    let completed_ms = time.get("completed").and_then(|v| v.as_i64());
+    let occurred = created_ms.map(millis_to_rfc3339).unwrap_or_default();
+    let (ttft_ms, decode_ms) = if role == Some("assistant") && !compaction {
+        match (
+            created_ms.or(message_time_created),
+            first_part_ms,
+            completed_ms,
+        ) {
+            (Some(t0), Some(t1), Some(t2)) if t0 < t1 && t1 < t2 => {
+                (t1.checked_sub(t0), t2.checked_sub(t1))
+            }
+            _ => (None, None),
+        }
+    } else {
+        (None, None)
+    };
     let native_cost = row
         .data
         .get("cost")
@@ -161,43 +194,181 @@ fn parse_one(row: &OpencodeMessage) -> Option<UsageRecord> {
         reasoning_tokens: i64_field(&tokens, &["reasoning"]),
         total_tokens: 0,
         native_cost,
-        ttft_ms: None,
-        decode_ms: None,
+        ttft_ms,
+        decode_ms,
     });
     has_billable_tokens(&record).then_some(record)
+}
+
+fn substantive_part_timestamp_ms(data: &Value, sql_time_created: Option<i64>) -> Option<i64> {
+    if data.get("synthetic").and_then(Value::as_bool) == Some(true)
+        || data.get("ignored").and_then(Value::as_bool) == Some(true)
+    {
+        return None;
+    }
+    let kind = data.get("type").and_then(Value::as_str)?;
+    if !matches!(kind, "text" | "reasoning" | "tool" | "tool-invocation") {
+        return None;
+    }
+    data.get("time")
+        .and_then(|t| t.get("start").or_else(|| t.get("created")))
+        .and_then(Value::as_i64)
+        .or_else(|| {
+            data.get("state")
+                .and_then(|s| s.get("time"))
+                .and_then(|t| t.get("start").or_else(|| t.get("created")))
+                .and_then(Value::as_i64)
+        })
+        .or(sql_time_created)
+}
+
+fn record_earliest_timestamp(slot: &mut Option<i64>, candidate: i64) {
+    *slot = Some(slot.map_or(candidate, |existing| existing.min(candidate)));
+}
+
+struct V1PartIndex {
+    keyed_by_session: bool,
+    earliest: HashMap<(Option<String>, String), i64>,
+}
+
+impl V1PartIndex {
+    fn empty() -> Self {
+        Self {
+            keyed_by_session: false,
+            earliest: HashMap::new(),
+        }
+    }
+
+    fn first_part_ms(&self, session_id: &str, message_id: &str) -> Option<i64> {
+        let key = (
+            self.keyed_by_session.then(|| session_id.to_string()),
+            message_id.to_string(),
+        );
+        self.earliest.get(&key).copied()
+    }
+}
+
+fn read_v1_first_part_times(
+    db: &Connection,
+    skip: &HashSet<String>,
+) -> Result<V1PartIndex, String> {
+    if !table_exists(db, "part")
+        || !column_exists(db, "part", "message_id")
+        || !column_exists(db, "part", "data")
+    {
+        return Ok(V1PartIndex::empty());
+    }
+    let has_session_id = column_exists(db, "part", "session_id");
+    let has_time_created = column_exists(db, "part", "time_created");
+    let sql = format!(
+        "SELECT message_id, {}, {}, data FROM part",
+        if has_session_id { "session_id" } else { "NULL" },
+        if has_time_created {
+            "time_created"
+        } else {
+            "NULL"
+        },
+    );
+    let mut stmt = db.prepare(&sql).map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<i64>>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut earliest = HashMap::<(Option<String>, String), i64>::new();
+    for row in rows {
+        let (message_id, session_id, time_created, raw) = row.map_err(|e| e.to_string())?;
+        let Some(message_id) = message_id.filter(|id| !id.is_empty()) else {
+            continue;
+        };
+        if has_session_id {
+            if let Some(sid) = session_id.as_deref() {
+                if skip.contains(sid) {
+                    continue;
+                }
+            }
+        }
+        let Ok(data) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let Some(ts) = substantive_part_timestamp_ms(&data, time_created) else {
+            continue;
+        };
+        let key = (if has_session_id { session_id } else { None }, message_id);
+        earliest
+            .entry(key)
+            .and_modify(|existing| *existing = (*existing).min(ts))
+            .or_insert(ts);
+    }
+    Ok(V1PartIndex {
+        keyed_by_session: has_session_id,
+        earliest,
+    })
 }
 
 fn read_v1_messages(
     db: &Connection,
     loc: &str,
     skip: &HashSet<String>,
-) -> Result<Vec<OpencodeMessage>, String> {
-    let mut stmt = db
-        .prepare("SELECT session_id, data FROM message")
-        .map_err(|e| e.to_string())?;
+) -> Result<Vec<OpencodeMessageEntry>, String> {
+    let has_id = column_exists(db, "message", "id");
+    let has_time_created = column_exists(db, "message", "time_created");
+    let part_index = if has_id {
+        read_v1_first_part_times(db, skip)?
+    } else {
+        V1PartIndex::empty()
+    };
+    let sql = format!(
+        "SELECT {}, session_id, {}, data FROM message",
+        if has_id { "id" } else { "NULL" },
+        if has_time_created {
+            "time_created"
+        } else {
+            "NULL"
+        },
+    );
+    let mut stmt = db.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<i64>>(2)?,
+                row.get::<_, String>(3)?,
+            ))
         })
         .map_err(|e| e.to_string())?;
     let mut messages = Vec::new();
     for row in rows {
-        let (session_id, data) = row.map_err(|e| e.to_string())?;
+        let (msg_id, session_id, time_created, data) = row.map_err(|e| e.to_string())?;
         if skip.contains(&session_id) {
             continue;
         }
         let data = serde_json::from_str(&data)
             .map_err(|error| format!("OpenCode message JSON 无效：{error}"))?;
-        messages.push(OpencodeMessage {
-            session_id,
-            source_file: loc.to_string(),
-            data,
+        let first_part_ms = msg_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .and_then(|id| part_index.first_part_ms(&session_id, id));
+        messages.push(OpencodeMessageEntry {
+            message: OpencodeMessage {
+                session_id,
+                source_file: loc.to_string(),
+                data,
+            },
+            time_created,
+            first_part_ms,
         });
     }
     Ok(messages)
 }
 
-fn read_v2_messages(db: &Connection, loc: &str) -> Result<Vec<OpencodeMessage>, String> {
+fn read_v2_messages(db: &Connection, loc: &str) -> Result<Vec<OpencodeMessageEntry>, String> {
     let has_session_v2 = table_exists(db, "session_v2");
     let has_seq = column_exists(db, "session_message", "seq");
     let has_fork = has_session_v2
@@ -252,10 +423,14 @@ fn read_v2_messages(db: &Connection, loc: &str) -> Result<Vec<OpencodeMessage>, 
                 );
             }
         }
-        messages.push(OpencodeMessage {
-            session_id,
-            source_file: loc.to_string(),
-            data,
+        messages.push(OpencodeMessageEntry {
+            message: OpencodeMessage {
+                session_id,
+                source_file: loc.to_string(),
+                data,
+            },
+            time_created: None,
+            first_part_ms: None,
         });
     }
     Ok(messages)
@@ -406,13 +581,46 @@ fn parse_legacy_session(path: &Path) -> Result<Vec<UsageRecord>, String> {
         if file.extension() != Some(OsStr::new("json")) {
             continue;
         }
-        messages.push(OpencodeMessage {
-            session_id: session_id.clone(),
-            source_file: loc.clone(),
-            data: read_json(&file)?,
+        let data = read_json(&file)?;
+        let first_part_ms = if data.get("role").and_then(Value::as_str) == Some("assistant")
+            && data.get("time").and_then(|t| t.get("completed")).is_some()
+        {
+            file.file_stem()
+                .and_then(|name| name.to_str())
+                .and_then(|msg_id| read_legacy_first_part_ms(&storage, msg_id))
+        } else {
+            None
+        };
+        messages.push(OpencodeMessageEntry {
+            message: OpencodeMessage {
+                session_id: session_id.clone(),
+                source_file: loc.clone(),
+                data,
+            },
+            time_created: None,
+            first_part_ms,
         });
     }
-    Ok(parse_opencode_messages(&messages))
+    Ok(parse_opencode_entries(&messages))
+}
+
+fn read_legacy_first_part_ms(storage: &Path, message_id: &str) -> Option<i64> {
+    let part_dir = storage.join("part").join(message_id);
+    let entries = fs::read_dir(&part_dir).ok()?;
+    let mut earliest = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension() != Some(OsStr::new("json")) {
+            continue;
+        }
+        let Ok(data) = read_json(&path) else {
+            continue;
+        };
+        if let Some(ts) = substantive_part_timestamp_ms(&data, None) {
+            record_earliest_timestamp(&mut earliest, ts);
+        }
+    }
+    earliest
 }
 
 fn read_json(path: &Path) -> Result<Value, String> {
