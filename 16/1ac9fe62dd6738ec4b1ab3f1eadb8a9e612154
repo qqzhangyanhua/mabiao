@@ -1,0 +1,18 @@
+src-tauri/src/adapters/codex.rs
+  h_4132837b09b7e7 135-136,160-174,176-190,230-232,249-250,255-256,266-308
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 94
+src-tauri/src/tests/response_timing_codex.rs
+  h_4132837b09b7e7 1-472
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "161ac9fe62dd6738ec4b1ab3f1eadb8a9e612154",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
