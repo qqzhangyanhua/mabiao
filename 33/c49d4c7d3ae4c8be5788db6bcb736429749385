@@ -1,0 +1,68 @@
+CONTEXT.md
+  h_4132837b09b7e7 64
+docs/adr/0010-writing-user-owned-files.md
+  h_4132837b09b7e7 30
+docs/adr/0029-quota-accounts.md
+  h_4132837b09b7e7 11,13,18
+src-tauri/src/commands/quota.rs
+  h_4132837b09b7e7 415-421,430-468,788-956
+src-tauri/src/cursor_credentials.rs
+  h_4132837b09b7e7 308-358
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 452-453,463-467
+src-tauri/src/official_quota/accounts/antigravity_oauth.rs
+  h_4132837b09b7e7 1-724
+src-tauri/src/official_quota/accounts/capture.rs
+  h_4132837b09b7e7 26-39,42-48,52-53,97-102,111,116-156
+src-tauri/src/official_quota/accounts/mod.rs
+  h_4132837b09b7e7 7,16,18-22,35-38,123-125
+src-tauri/src/official_quota/accounts/paste.rs
+  h_4132837b09b7e7 259-265,276-277,424,426,445
+src-tauri/src/official_quota/accounts/switch.rs
+  h_4132837b09b7e7 1-608
+src-tauri/src/official_quota/antigravity.rs
+  h_4132837b09b7e7 433-435,443-520,583-633,727-728,730-759,762-765,771-787,790-844,846,848-856
+src-tauri/src/official_quota/env.rs
+  h_4132837b09b7e7 169-175,180-183,210-213,218-221
+src-tauri/src/tests/antigravity_quota.rs
+  h_4132837b09b7e7 480-493,499,507-525
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 79,82
+src-tauri/src/tests/quota_account_switch.rs
+  h_4132837b09b7e7 1-625
+src-tauri/src/tests/quota_antigravity_oauth.rs
+  h_4132837b09b7e7 1-246
+src-tauri/src/user_files.rs
+  h_4132837b09b7e7 12,31-57,128,136,138,146-161,200,205-212,217-230,257,259-260,274-288
+src/components/QuotaAccountAddDialog.tsx
+  h_4132837b09b7e7 39-41,49,53-54,63-95,131,139,142,156-157,345,347,355,358-360,363,366,369,375,377-380,384,392,405-406,413,415,419-421,427,433,435,449,460,595,597,600-602,605-610,617,619,623,627,632-635,638,640,646,652
+src/components/QuotaAccountCard.tsx
+  h_4132837b09b7e7 12-18,36-38,49-51,63-65,76-78,104-118,122,139,211-240,327-343
+src/components/QuotaAccountPanel.hook.test.tsx
+  h_4132837b09b7e7 1,564-791
+src/components/QuotaAccountPanel.tsx
+  h_4132837b09b7e7 2,10,12-14,17,19,22,71,73-77,90-97,107-118,120-121,174-226,287-297,370-446,477,479-481,520-522
+src/lib/quotaAccountCards.test.ts
+  h_4132837b09b7e7 6-7,10,12,14,19,119-267
+src/lib/quotaAccountCards.ts
+  h_4132837b09b7e7 6-7,36-51,175-332
+src/lib/quotaAccountMeta.test.ts
+  h_4132837b09b7e7 4,10-11,21,24,27,33-36
+src/lib/quotaAccountMeta.ts
+  h_4132837b09b7e7 8,32-44,61-133,151,164
+src/styles/views/quota-account-cards.css
+  h_4132837b09b7e7 30-34,90-94,172-186
+src/styles/views/quota-accounts.css
+  h_4132837b09b7e7 49-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "33c49d4c7d3ae4c8be5788db6bcb736429749385",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
