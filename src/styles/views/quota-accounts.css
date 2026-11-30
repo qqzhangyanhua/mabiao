@@ -46,6 +46,55 @@
   border-color: var(--purple);
 }
 
+.quota-board-sort {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--field-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.quota-recommend-list {
+  display: grid;
+  gap: 8px;
+}
+
+.quota-recommend-banner,
+.quota-switch-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.quota-recommend-banner {
+  border: 1px solid rgba(34, 197, 94, 0.36);
+  background: rgba(34, 197, 94, 0.08);
+  color: var(--text);
+}
+
+.quota-recommend-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.quota-switch-banner {
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  background: rgba(139, 92, 246, 0.08);
+  color: var(--text);
+}
+
 .quota-board-actions {
   display: flex;
   flex-wrap: wrap;

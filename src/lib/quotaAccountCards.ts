@@ -3,6 +3,8 @@ import {
   accountSourceLabel,
   builtinQuotaProviderOf,
   QUOTA_ACCOUNT_PROVIDER_ORDER,
+  supportsInPlaceSwitch,
+  supportsIsolatedIdeLaunch,
   type QuotaAccountDto,
 } from "./quotaAccountMeta";
 import type { OfficialQuotaRow } from "../types";
@@ -30,6 +32,22 @@ export type QuotaPlatformFacet = {
 };
 
 export type QuotaBarTone = "ok" | "warn" | "danger";
+
+export type QuotaCardSortMode = "default" | "headroom_desc" | "used_desc" | "reset_asc";
+
+export type QuotaSwitchRecommendation = {
+  provider: OfficialQuotaProviderId;
+  providerLabel: string;
+  currentCard: QuotaCardItem;
+  recommendedCard: QuotaCardItem;
+  currentRemaining: number | null;
+  recommendedRemaining: number;
+  actionKind: "switch" | "launch";
+};
+
+const TIGHT_REMAINING_THRESHOLD = 20;
+const MIN_RECOMMENDED_REMAINING = 10;
+const MIN_HEADROOM_GAIN = 15;
 
 export function quotaBarTone(usedPercent: number): QuotaBarTone {
   if (usedPercent >= 90) return "danger";
@@ -153,4 +171,162 @@ export function filterQuotaAccountCards(
       .toLowerCase();
     return haystack.includes(keyword);
   });
+}
+
+/** 取卡片最紧窗口的已用百分比（忽略无百分比的纯金额余额窗）。 */
+export function cardTightestUsedPercent(card: QuotaCardItem): number | null {
+  const windows = card.row?.windows ?? [];
+  let maxUsed: number | null = null;
+  for (const window of windows) {
+    if (window.used_percent == null || Number.isNaN(window.used_percent)) continue;
+    if (maxUsed == null || window.used_percent > maxUsed) {
+      maxUsed = window.used_percent;
+    }
+  }
+  return maxUsed;
+}
+
+/** 剩余可用余量（按最紧窗口 `100 - used_percent` 估算）。 */
+export function cardRemainingPercent(card: QuotaCardItem): number | null {
+  const used = cardTightestUsedPercent(card);
+  if (used == null) return null;
+  return Math.max(0, Math.min(100, 100 - used));
+}
+
+/** 所有带重置时刻的窗口中最早一次重置的 epoch 毫秒。 */
+export function cardEarliestResetMs(card: QuotaCardItem): number | null {
+  const windows = card.row?.windows ?? [];
+  let earliest: number | null = null;
+  for (const window of windows) {
+    if (!window.resets_at) continue;
+    const ms = Date.parse(window.resets_at);
+    if (Number.isNaN(ms)) continue;
+    if (earliest == null || ms < earliest) {
+      earliest = ms;
+    }
+  }
+  return earliest;
+}
+
+export function sortQuotaAccountCards(
+  cards: readonly QuotaCardItem[],
+  sortBy: QuotaCardSortMode,
+): QuotaCardItem[] {
+  if (sortBy === "default") {
+    return [...cards];
+  }
+  return [...cards].sort((left, right) => {
+    if (left.enabled !== right.enabled) {
+      return left.enabled ? -1 : 1;
+    }
+    if (sortBy === "headroom_desc") {
+      const leftHealthy = !left.row?.error && !left.row?.todo;
+      const rightHealthy = !right.row?.error && !right.row?.todo;
+      if (leftHealthy !== rightHealthy) return leftHealthy ? -1 : 1;
+      const leftRem = cardRemainingPercent(left);
+      const rightRem = cardRemainingPercent(right);
+      if (leftRem != null && rightRem != null && leftRem !== rightRem) {
+        return rightRem - leftRem;
+      }
+      if (leftRem != null || rightRem != null) {
+        return leftRem != null ? -1 : 1;
+      }
+    } else if (sortBy === "used_desc") {
+      const leftUsed = cardTightestUsedPercent(left);
+      const rightUsed = cardTightestUsedPercent(right);
+      if (leftUsed != null && rightUsed != null && leftUsed !== rightUsed) {
+        return rightUsed - leftUsed;
+      }
+      if (leftUsed != null || rightUsed != null) {
+        return leftUsed != null ? -1 : 1;
+      }
+    } else if (sortBy === "reset_asc") {
+      const leftReset = cardEarliestResetMs(left);
+      const rightReset = cardEarliestResetMs(right);
+      if (leftReset != null && rightReset != null && leftReset !== rightReset) {
+        return leftReset - rightReset;
+      }
+      if (leftReset != null || rightReset != null) {
+        return leftReset != null ? -1 : 1;
+      }
+    }
+    if (left.isCurrent !== right.isCurrent) return left.isCurrent ? -1 : 1;
+    return left.title.localeCompare(right.title, "zh-Hans-CN");
+  });
+}
+
+function candidateSwitchAction(card: QuotaCardItem): "switch" | "launch" | null {
+  if (!card.account || !card.enabled || card.isCurrent) {
+    return null;
+  }
+  if (card.row?.error || card.row?.todo) {
+    return null;
+  }
+  if (supportsIsolatedIdeLaunch(card.provider) && Boolean(card.profileDir)) {
+    return "launch";
+  }
+  if (supportsInPlaceSwitch(card.provider)) {
+    return "switch";
+  }
+  return null;
+}
+
+/**
+ * 为当前账号快打满（余量 ≤ 20%）或取数报错的平台计算推荐切换目标。
+ * 仅提供高亮推荐与一键手动按钮，绝不在后台静默切号。
+ */
+export function computeSwitchRecommendations(
+  cards: readonly QuotaCardItem[],
+): QuotaSwitchRecommendation[] {
+  const byProvider = new Map<OfficialQuotaProviderId, QuotaCardItem[]>();
+  for (const card of cards) {
+    const list = byProvider.get(card.provider);
+    if (list) {
+      list.push(card);
+    } else {
+      byProvider.set(card.provider, [card]);
+    }
+  }
+
+  const recommendations: QuotaSwitchRecommendation[] = [];
+  for (const provider of QUOTA_ACCOUNT_PROVIDER_ORDER) {
+    const group = byProvider.get(provider);
+    if (!group || group.length < 2) continue;
+    const currentCard = group.find((card) => card.isCurrent && card.enabled);
+    if (!currentCard) continue;
+
+    const currentRemaining = cardRemainingPercent(currentCard);
+    const currentErrored = Boolean(currentCard.row?.error);
+    const currentTight = currentRemaining != null && currentRemaining <= TIGHT_REMAINING_THRESHOLD;
+    if (!currentErrored && !currentTight) continue;
+
+    let best: { card: QuotaCardItem; remaining: number; actionKind: "switch" | "launch" } | null =
+      null;
+    for (const candidate of group) {
+      if (candidate.key === currentCard.key) continue;
+      const actionKind = candidateSwitchAction(candidate);
+      if (!actionKind) continue;
+      const remaining = cardRemainingPercent(candidate);
+      if (remaining == null || remaining <= MIN_RECOMMENDED_REMAINING) continue;
+      if (!currentErrored && currentRemaining != null) {
+        if (remaining < currentRemaining + MIN_HEADROOM_GAIN) continue;
+      }
+      if (!best || remaining > best.remaining) {
+        best = { card: candidate, remaining, actionKind };
+      }
+    }
+
+    if (best) {
+      recommendations.push({
+        provider,
+        providerLabel: currentCard.providerLabel,
+        currentCard,
+        recommendedCard: best.card,
+        currentRemaining,
+        recommendedRemaining: best.remaining,
+        actionKind: best.actionKind,
+      });
+    }
+  }
+  return recommendations;
 }

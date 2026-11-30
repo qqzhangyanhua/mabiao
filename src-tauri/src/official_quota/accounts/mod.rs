@@ -4,6 +4,7 @@
 //! 0600，也不进备份——备份白名单是另一件事。界面和命令只拿掩码，拿不到原文。
 //! 隔离目录不把长期密钥复制进凭证文件。已分离快照的续期只写这份凭证文件。
 
+mod antigravity_oauth;
 pub(crate) mod capture;
 mod codex_pkce;
 mod copilot_device;
@@ -12,7 +13,13 @@ mod paste;
 pub(crate) mod plan;
 mod refresh;
 mod storage;
+mod switch;
 
+pub use antigravity_oauth::{
+    open_antigravity_authorize, poll_antigravity_oauth_login, start_antigravity_oauth_login,
+    submit_antigravity_oauth_callback, AntigravityOauthEndpoints, AntigravityOauthLogin,
+    AntigravityOauthPoll, AntigravityOauthStartDto,
+};
 pub use codex_pkce::{
     open_codex_authorize, poll_codex_pkce_login, start_codex_pkce_login,
     submit_codex_pkce_callback, CodexPkceEndpoints, CodexPkceLogin, CodexPkcePoll,
@@ -24,6 +31,10 @@ pub use copilot_device::{
 };
 pub use paste::{
     apply_optional_name, import_pasted, import_pasted_at, import_path_at, PastedImportOutcome,
+};
+pub use switch::{
+    isolated_launch_spec, launch_isolated_instance, switch_account_in, IsolatedLaunchSpec,
+    SwitchAccountResultDto,
 };
 
 use std::path::{Path, PathBuf};
@@ -109,6 +120,9 @@ pub struct AccountSecret {
     /// access token 的过期时刻（RFC3339）。没有就不靠它判断过期。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access_expires_at: Option<String>,
+    /// 原地切换 CLI 凭证时保留的非敏感元数据（如 Claude 的 `scopes`/`subscriptionType`、Grok 的 `scope`），绝不存令牌原文。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth_metadata: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

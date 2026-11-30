@@ -23,20 +23,34 @@ pub fn capture_secret_at(
 pub(crate) fn claude(root: &Path, now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let path = file_or_join(root, ".credentials.json");
     let access_token = claude_usage::load_access_token_at(&path, now)?;
-    let refresh_token = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+    let raw = std::fs::read_to_string(&path).ok();
+    let parsed = raw
+        .as_deref()
+        .and_then(|text| serde_json::from_str::<Value>(text).ok());
+    let refresh_token = parsed.as_ref().and_then(|value| {
+        value
+            .pointer("/claudeAiOauth/refreshToken")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|token| !token.is_empty())
+            .map(str::to_string)
+    });
+    let access_expires_at = parsed
+        .as_ref()
         .and_then(|value| {
             value
-                .pointer("/claudeAiOauth/refreshToken")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|token| !token.is_empty())
-                .map(str::to_string)
-        });
+                .pointer("/claudeAiOauth/expiresAt")
+                .and_then(Value::as_i64)
+        })
+        .filter(|ms| *ms > 0)
+        .and_then(DateTime::from_timestamp_millis)
+        .map(|dt| dt.to_rfc3339());
+    let auth_metadata = parsed.as_ref().and_then(claude_non_secret_metadata);
     Ok(AccountSecret {
         access_token,
         refresh_token,
+        access_expires_at,
+        auth_metadata,
         ..AccountSecret::default()
     })
 }
@@ -80,6 +94,12 @@ pub(crate) fn cursor_secret_from_credential(
 
 pub(crate) fn grok_secret(root: &Path, now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let session = grok::load_session_at(root, now)?;
+    let file = file_or_join(root, "auth.json");
+    let auth_metadata = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .as_ref()
+        .and_then(grok_non_secret_metadata);
     let refresh = session.refresh;
     Ok(AccountSecret {
         access_token: session.token,
@@ -88,8 +108,50 @@ pub(crate) fn grok_secret(root: &Path, now: DateTime<Utc>) -> Result<AccountSecr
         refresh_client_id: refresh.as_ref().map(|item| item.client_id.clone()),
         account_id: session.user_id,
         access_expires_at: session.expires_at,
+        auth_metadata,
         ..AccountSecret::default()
     })
+}
+
+/// 提取 Claude 凭证里的非敏感元数据（权限范围、套餐档位），绝不保留任何令牌字段。
+pub(crate) fn claude_non_secret_metadata(value: &Value) -> Option<Value> {
+    let scope = value
+        .get("claudeAiOauth")
+        .filter(|node| node.is_object())
+        .unwrap_or(value);
+    let mut meta = serde_json::Map::new();
+    for key in ["scopes", "subscriptionType", "rateLimitTier"] {
+        if let Some(item) = scope.get(key) {
+            meta.insert(key.to_string(), item.clone());
+        }
+    }
+    (!meta.is_empty()).then_some(Value::Object(meta))
+}
+
+/// 提取 Grok `auth.json` 的非敏感 scope 键与字段习惯，绝不保留令牌原文。
+pub(crate) fn grok_non_secret_metadata(value: &Value) -> Option<Value> {
+    let obj = value.as_object()?;
+    let valid_scopes: Vec<(&String, &serde_json::Map<String, Value>)> = obj
+        .iter()
+        .filter_map(|(scope, node)| {
+            let entry = node.as_object()?;
+            let is_api_key = scope == "xai::api_key"
+                || entry.get("auth_mode").and_then(Value::as_str) == Some("api_key");
+            let is_blocked = matches!(
+                entry.get("auth_mode").and_then(Value::as_str),
+                Some("web_login" | "grok")
+            );
+            (!is_api_key && !is_blocked).then_some((scope, entry))
+        })
+        .collect();
+    let (scope, entry) = valid_scopes
+        .iter()
+        .find(|(scope, _)| scope.starts_with("https://auth.x.ai"))
+        .or_else(|| valid_scopes.first())?;
+    Some(serde_json::json!({
+        "scope": scope,
+        "uses_key_field": entry.contains_key("key"),
+    }))
 }
 
 pub(crate) fn droid_secret(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, String> {

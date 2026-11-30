@@ -9,6 +9,7 @@ use crate::domain::WriteUserFileResult;
 
 const BACKUP_KEEP: usize = 5;
 const INSTRUCTION_BACKUP_DIR: &str = "instruction-backups";
+pub const QUOTA_AUTH_BACKUP_DIR: &str = "quota-auth-backups";
 
 pub fn write(
     home: &Path,
@@ -27,6 +28,33 @@ pub fn write(
         content.as_bytes(),
         expected_mtime,
         INSTRUCTION_BACKUP_DIR,
+        false,
+    )
+}
+
+/// 额度账号切换专用的受保护写入入口（ADR 0010）：
+/// 只允许写入显式白名单的纯 JSON CLI 凭证文件（`auth.json` / `.credentials.json`），
+/// 严格禁止第三方数据库（`state.vscdb` / sqlite 等）；写前做 mtime 校验与 0600 备份，
+/// 并以 0600 临时文件原子替换。
+pub fn write_quota_auth_file(
+    home: &Path,
+    data_dir: &Path,
+    allowed_target: &Path,
+    path: &Path,
+    content: &[u8],
+    expected_mtime: Option<&str>,
+) -> Result<WriteUserFileResult, String> {
+    if path != allowed_target || !is_allowed_quota_auth_path(path) {
+        return Err("该凭证路径不在可写名单中（禁止写入第三方数据库或未知路径）".into());
+    }
+    write_protected(
+        home,
+        data_dir,
+        path,
+        content,
+        expected_mtime,
+        QUOTA_AUTH_BACKUP_DIR,
+        true,
     )
 }
 
@@ -97,6 +125,7 @@ fn write_protected(
     content: &[u8],
     expected_mtime: Option<&str>,
     backup_dir: &str,
+    private: bool,
 ) -> Result<WriteUserFileResult, String> {
     let exists = path.is_file();
     let current_mtime = if exists { observe_mtime(path)? } else { None };
@@ -104,14 +133,30 @@ fn write_protected(
         return Err("该文件在外部被修改过".into());
     }
     if exists {
-        backup_original(data_dir, home, path, backup_dir)?;
+        backup_original(data_dir, home, path, backup_dir, private)?;
     }
-    atomic_write(path, content)?;
+    atomic_write(path, content, private)?;
     let meta = fs::metadata(path).map_err(|e| format!("写入后读取失败：{e}"))?;
     Ok(WriteUserFileResult {
         modified_at: mtime_rfc3339(&meta),
         byte_size: meta.len(),
     })
+}
+
+pub fn is_allowed_quota_auth_path(path: &Path) -> bool {
+    if !path.is_absolute() {
+        return false;
+    }
+    if path
+        .components()
+        .any(|component| matches!(component, std::path::Component::ParentDir))
+    {
+        return false;
+    }
+    matches!(
+        path.file_name().and_then(|name| name.to_str()),
+        Some("auth.json" | ".credentials.json")
+    )
 }
 
 pub fn is_allowed(home: &Path, path: &Path) -> bool {
@@ -152,15 +197,35 @@ fn backup_original(
     home: &Path,
     path: &Path,
     backup_dir: &str,
+    private: bool,
 ) -> Result<(), String> {
     let original = fs::read(path).map_err(|e| format!("备份前读取失败：{e}"))?;
     let dir = backup_dir_for(data_dir, home, path, backup_dir);
     fs::create_dir_all(&dir).map_err(|e| format!("创建备份目录失败：{e}"))?;
-    let stamp = Utc::now().format("%Y%m%dT%H%M%S%.3fZ").to_string();
-    let dest = dir.join(format!("{stamp}.bak"));
-    fs::write(&dest, original).map_err(|e| format!("写入备份失败：{e}"))?;
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+    }
+    let stamp = Utc::now().format("%Y%m%dT%H%M%S%.9fZ").to_string();
+    let dest = unique_backup_path(&dir, &stamp);
+    write_new_file(&dest, &original, private).map_err(|e| format!("写入备份失败：{e}"))?;
     prune_backups(&dir)?;
     Ok(())
+}
+
+fn unique_backup_path(dir: &Path, stamp: &str) -> PathBuf {
+    let primary = dir.join(format!("{stamp}.bak"));
+    if !primary.exists() {
+        return primary;
+    }
+    for index in 1..=999 {
+        let candidate = dir.join(format!("{stamp}-{index:03}.bak"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    primary
 }
 
 fn backup_dir_for(data_dir: &Path, home: &Path, path: &Path, backup_dir: &str) -> PathBuf {
@@ -189,9 +254,10 @@ fn prune_backups(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn atomic_write(path: &Path, content: &[u8]) -> Result<(), String> {
+fn atomic_write(path: &Path, content: &[u8], private: bool) -> Result<(), String> {
     let tmp = temporary_path(path)?;
-    let write_result = fs::write(&tmp, content).map_err(|e| format!("写入临时文件失败：{e}"));
+    let write_result =
+        write_new_file(&tmp, content, private).map_err(|e| format!("写入临时文件失败：{e}"));
     if write_result.is_err() {
         let _ = fs::remove_file(&tmp);
         return write_result;
@@ -203,6 +269,21 @@ fn atomic_write(path: &Path, content: &[u8]) -> Result<(), String> {
             Err(format!("替换目标文件失败：{error}"))
         }
     }
+}
+
+fn write_new_file(path: &Path, content: &[u8], private: bool) -> std::io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    let mut file = options.open(path)?;
+    file.write_all(content)?;
+    file.sync_all()
 }
 
 fn temporary_path(path: &Path) -> Result<PathBuf, String> {

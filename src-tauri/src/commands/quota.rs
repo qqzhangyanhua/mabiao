@@ -412,12 +412,58 @@ pub async fn save_quota_account(
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SwitchQuotaAccountDto {
+    #[serde(flatten)]
+    pub result: official_quota::accounts::SwitchAccountResultDto,
+    pub quota: OfficialQuotaDto,
+}
+
 #[tauri::command]
 pub fn delete_quota_account(
     state: tauri::State<AppState>,
     id: String,
 ) -> Result<official_quota::accounts::QuotaAccountPanelDto, String> {
     official_quota::accounts::delete_account(&state.quota_paths.accounts, &id)
+}
+
+#[tauri::command]
+pub async fn switch_quota_account(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<SwitchQuotaAccountDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let env = live_quota_env(&state);
+        let data_dir = state
+            .quota_paths
+            .config
+            .parent()
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_else(crate::paths::app_data_dir);
+        let result = official_quota::accounts::switch_account_in(&env, &data_dir, &id)?;
+        let conn = state.lock_read()?;
+        let quota = official_quota::snapshot(&conn, &env);
+        drop(conn);
+        emit_quota_updated(&app, &quota);
+        let _ = crate::tray::refresh(&app);
+        Ok(SwitchQuotaAccountDto { result, quota })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn launch_quota_account_instance(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        official_quota::accounts::launch_isolated_instance(&state.quota_paths.accounts, &id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn copilot_device_sessions(
@@ -738,4 +784,173 @@ fn codex_pkce_retryable(error: &str) -> bool {
             | "回调链接里没有状态参数，没有保存额度账号"
             | "正在完成授权，请稍候"
     )
+}
+
+fn antigravity_oauth_sessions(
+) -> &'static Mutex<HashMap<String, official_quota::accounts::AntigravityOauthLogin>> {
+    static SESSIONS: std::sync::LazyLock<
+        Mutex<HashMap<String, official_quota::accounts::AntigravityOauthLogin>>,
+    > = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+    &SESSIONS
+}
+
+fn antigravity_oauth_dto(
+    session_id: String,
+    login: &official_quota::accounts::AntigravityOauthLogin,
+) -> official_quota::accounts::AntigravityOauthStartDto {
+    official_quota::accounts::AntigravityOauthStartDto {
+        session_id,
+        authorize_url: login.authorize_url().to_string(),
+        redirect_uri: login.redirect_uri().to_string(),
+        listening: login.listening(),
+        paste_hint: login.paste_hint().map(str::to_string),
+    }
+}
+
+/// 发起 Antigravity Google 浏览器 OAuth：运行时从本机 Antigravity 安装扫客户端，不内嵌 secret。
+#[tauri::command]
+pub async fn start_antigravity_oauth_login(
+) -> Result<official_quota::accounts::AntigravityOauthStartDto, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let clients = official_quota::antigravity::local_oauth_clients()?;
+        let login = official_quota::accounts::start_antigravity_oauth_login(
+            &official_quota::accounts::AntigravityOauthEndpoints::google(),
+            &clients,
+        )?;
+        let mut sessions = antigravity_oauth_sessions()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let session_id = device_session_id(&sessions);
+        let dto = antigravity_oauth_dto(session_id.clone(), &login);
+        sessions.insert(session_id, login);
+        Ok(dto)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn poll_antigravity_oauth_login(
+    app: tauri::AppHandle,
+    session_id: String,
+) -> Result<official_quota::accounts::AntigravityOauthPoll, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let login = {
+            let sessions = antigravity_oauth_sessions()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            sessions
+                .get(&session_id)
+                .cloned()
+                .ok_or_else(|| "这次 Google 浏览器授权已经结束，请重新发起".to_string())?
+        };
+        let state = app.state::<AppState>();
+        let polled = official_quota::accounts::poll_antigravity_oauth_login(
+            &login,
+            &codex_pkce_agent(),
+            &state.quota_paths.accounts,
+            &state.quota_paths.backoff,
+        );
+        match polled {
+            Ok(official_quota::accounts::AntigravityOauthPoll::Pending) => {
+                Ok(official_quota::accounts::AntigravityOauthPoll::Pending)
+            }
+            Ok(official_quota::accounts::AntigravityOauthPoll::Authorized { saved }) => {
+                antigravity_oauth_sessions()
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&session_id);
+                if saved.enabled {
+                    refresh_saved_account(&app, &saved.saved_id);
+                }
+                Ok(official_quota::accounts::AntigravityOauthPoll::Authorized { saved })
+            }
+            Err(error) => {
+                if !codex_pkce_retryable(&error) {
+                    antigravity_oauth_sessions()
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .remove(&session_id);
+                }
+                Err(error)
+            }
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn submit_antigravity_oauth_callback(
+    app: tauri::AppHandle,
+    session_id: String,
+    callback_url: String,
+) -> Result<official_quota::accounts::SavedQuotaAccountDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let login = {
+            let sessions = antigravity_oauth_sessions()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            sessions
+                .get(&session_id)
+                .cloned()
+                .ok_or_else(|| "这次 Google 浏览器授权已经结束，请重新发起".to_string())?
+        };
+        let state = app.state::<AppState>();
+        let submitted = official_quota::accounts::submit_antigravity_oauth_callback(
+            &login,
+            &codex_pkce_agent(),
+            &callback_url,
+            &state.quota_paths.accounts,
+            &state.quota_paths.backoff,
+        );
+        match submitted {
+            Ok(saved) => {
+                antigravity_oauth_sessions()
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&session_id);
+                if saved.enabled {
+                    refresh_saved_account(&app, &saved.saved_id);
+                }
+                Ok(saved)
+            }
+            Err(error) => {
+                if !codex_pkce_retryable(&error) {
+                    antigravity_oauth_sessions()
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .remove(&session_id);
+                }
+                Err(error)
+            }
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub fn cancel_antigravity_oauth_login(session_id: String) -> Result<(), String> {
+    let mut sessions = antigravity_oauth_sessions()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if let Some(login) = sessions.remove(&session_id) {
+        login.cancel();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn open_antigravity_oauth_login(session_id: String) -> Result<(), String> {
+    let url = {
+        let sessions = antigravity_oauth_sessions()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        sessions
+            .get(&session_id)
+            .map(|login| login.authorize_url().to_string())
+            .ok_or_else(|| "这次 Google 浏览器授权已经结束，请重新发起".to_string())?
+    };
+    official_quota::accounts::open_antigravity_authorize(&url)
 }

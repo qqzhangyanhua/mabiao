@@ -27,6 +27,7 @@
 - 白名单随 Source 版本变化；扩名单是显式决策，不是实现细节。
 - 2026-08-23：扩 `~/.grok/` 下 Grok 官方候选指令文件名（`AGENTS.md` / `Agents.md` / `AGENT.md` / `CLAUDE.md` / `Claude.md` / `CLAUDE.local.md`）。这些是用户手写全局指令，本应用已扫描展示，编辑权与 Claude / Codex / Gemini 同源。不包含 `config.toml`、`sessions`、`auth.json`。
 - 同日再扩 `~/.grok/rules/*.md`。Grok 会加载该目录下的 markdown，与候选文件名同源、用户手写。可写标志由 `is_allowed` 在扫描时写入 DTO，前端不再维护第二份路径表。
+- 2026-11-30：为额度账号显式手动切换新增专用入口 `user_files::write_quota_auth_file`，仅允许覆盖纯 JSON CLI 凭证文件（Codex `auth.json`、Claude `.credentials.json`、Grok `auth.json`、OpenCode `auth.json` 局部合并 `opencode-go`、Cursor CLI `auth.json`），走同一套 mtime 校验、0600 写前备份（`quota-auth-backups/`，不进用户备份包）与 0600 原子 rename；第三方数据库（Cursor / Antigravity / Windsurf 的 `state.vscdb`、sqlite、leveldb 等）维持严格禁止写入，IDE 平台多账号通过 `--user-data-dir` 隔离目录多开支持。
 - mtime 校验挡不住并发写，只挡「打开后外部已改、再保存覆盖」。
 - 备份目录会增长；按文件保留最近若干份，不进 git，不进本机用量备份包的语义（除非后续修订本 ADR）。
 - 只读打开、跳到外部编辑器，不属于本 ADR 的写入，不受白名单限制。

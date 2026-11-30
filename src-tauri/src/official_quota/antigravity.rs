@@ -430,12 +430,92 @@ pub fn parse_keyring_blob(raw: &str) -> Option<LocalTokens> {
     if access_token.is_none() && refresh_token.is_none() {
         return None;
     }
-    let email = json_string(token, "email").or_else(|| json_string(&value, "email"));
+    let email = json_string(token, "email")
+        .or_else(|| json_string(&value, "email"))
+        .or_else(|| json_string(&value, "id_token_email"));
     Some(LocalTokens {
         access_token,
         refresh_token,
         email,
     })
+}
+
+/// 按 AGY / 2.7+ 的 `go-keyring-base64:` JSON 格式拼装要写入 macOS 钥匙串的凭证。
+pub(crate) fn encode_keyring_blob(
+    existing_raw: Option<&str>,
+    access_token: &str,
+    refresh_token: Option<&str>,
+    email: Option<&str>,
+    expires_at: Option<&str>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<String, String> {
+    let mut root = existing_raw
+        .and_then(parse_keyring_json)
+        .and_then(|value| match value {
+            Value::Object(map) => Some(map),
+            _ => None,
+        })
+        .unwrap_or_default();
+
+    let expiry_dt = expires_at
+        .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
+        .map(|dt| dt.with_timezone(&chrono::Utc))
+        .unwrap_or_else(|| now + chrono::Duration::seconds(3599));
+    let expires_in = (expiry_dt - now).num_seconds().max(0);
+
+    let mut token = serde_json::Map::new();
+    token.insert(
+        "access_token".to_string(),
+        Value::String(access_token.trim().to_string()),
+    );
+    token.insert(
+        "token_type".to_string(),
+        Value::String("Bearer".to_string()),
+    );
+    if let Some(refresh) = refresh_token
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        token.insert(
+            "refresh_token".to_string(),
+            Value::String(refresh.to_string()),
+        );
+    }
+    token.insert("expiry".to_string(), Value::String(expiry_dt.to_rfc3339()));
+    token.insert("expires_in".to_string(), Value::from(expires_in));
+
+    root.insert("token".to_string(), Value::Object(token));
+    root.entry("auth_method".to_string())
+        .or_insert_with(|| Value::String("oauth-personal".to_string()));
+    root.entry("writer_id".to_string())
+        .or_insert_with(|| Value::String("mabiao".to_string()));
+    root.remove("email");
+    if let Some(email) = email.map(str::trim).filter(|value| !value.is_empty()) {
+        root.insert(
+            "id_token_email".to_string(),
+            Value::String(email.to_string()),
+        );
+    } else {
+        root.remove("id_token_email");
+    }
+
+    let json_bytes = serde_json::to_vec(&Value::Object(root))
+        .map_err(|error| format!("序列化 AGY 凭证失败：{error}"))?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(json_bytes);
+    Ok(format!("go-keyring-base64:{encoded}"))
+}
+
+fn parse_keyring_json(raw: &str) -> Option<Value> {
+    let raw = raw.trim();
+    if let Some(encoded) = raw.strip_prefix("go-keyring-base64:") {
+        let bytes = decode_base64(encoded)?;
+        serde_json::from_slice(&bytes).ok()
+    } else if raw.starts_with('{') {
+        serde_json::from_str(raw).ok()
+    } else {
+        let bytes = decode_base64(raw)?;
+        serde_json::from_slice(&bytes).ok()
+    }
 }
 
 fn json_string(value: &Value, key: &str) -> Option<String> {
@@ -498,6 +578,57 @@ pub(crate) fn macos_keychain_password() -> Option<String> {
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn macos_keychain_password() -> Option<String> {
     None
+}
+
+/// 显式切换 AGY / 2.7+ 账号时更新 macOS 登录钥匙串的 `service="gemini"` / `account="antigravity"` 条目。
+/// 经 `/usr/bin/security -i` 标准输入传值，不暴露令牌到进程参数，也不触碰 `state.vscdb`。
+#[cfg(target_os = "macos")]
+pub(crate) fn write_macos_keychain_password(blob: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let blob = blob.trim();
+    if !blob.starts_with("go-keyring-base64:")
+        || !blob.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'=' | b':' | b'-')
+        })
+    {
+        return Err("AGY 钥匙串凭证编码格式无效".to_string());
+    }
+
+    let mut child = std::process::Command::new("/usr/bin/security")
+        .arg("-i")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("启动钥匙串工具失败：{error}"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let line = format!(
+            "add-generic-password -U -a {KEYCHAIN_ACCOUNT} -s {KEYCHAIN_SERVICE} -w {blob}\n"
+        );
+        stdin
+            .write_all(line.as_bytes())
+            .map_err(|error| format!("写入钥匙串命令失败：{error}"))?;
+    }
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(child.wait());
+    });
+
+    match rx.recv_timeout(KEYCHAIN_TIMEOUT) {
+        Ok(Ok(status)) if status.success() => Ok(()),
+        Ok(Ok(_)) => Err("更新 Antigravity 钥匙串失败，请确认登录钥匙串已解锁".to_string()),
+        Ok(Err(error)) => Err(format!("等待钥匙串工具失败：{error}")),
+        Err(_) => Err("更新 Antigravity 钥匙串超时，请确认登录钥匙串已解锁".to_string()),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn write_macos_keychain_password(_blob: &str) -> Result<(), String> {
+    Err("AGY 钥匙串一键切号目前仅支持 macOS；请使用隔离目录账号并点击「启动实例」多开".to_string())
 }
 
 /// 探针：本机有没有 Antigravity 的登录态（access token 或 refresh token 任一即可）。
@@ -593,46 +724,136 @@ pub fn parse_oauth_clients(source: &str) -> Vec<(String, String)> {
     parse_oauth_clients_bytes(source.as_bytes())
 }
 
-/// 文本和二进制都能扫：macOS 2.7+ 的客户端在 `language_server` 里，不是 UTF-8。
+/// 文本和二进制都能扫：兼容 `out/main.js`（有引号分隔）和 macOS 2.7+ 的 Go `language_server`
+/// 二进制（`.rodata` 字符串首尾紧贴、无 NUL 截断）。优先保留源码中相邻的 `(id, secret)` 配对。
 pub fn parse_oauth_clients_bytes(source: &[u8]) -> Vec<(String, String)> {
-    let ids = scan_bytes(source, |window| {
-        window.ends_with(".apps.googleusercontent.com")
-    });
-    let secrets = scan_bytes(source, |window| window.starts_with("GOCSPX-"));
-    let mut pairs = Vec::new();
+    const ID_SUFFIX: &[u8] = b".apps.googleusercontent.com";
+    const SECRET_PREFIX: &[u8] = b"GOCSPX-";
+    const GOOGLE_SECRET_LEN: usize = 35;
+
+    let id_hits = find_client_ids(source, ID_SUFFIX);
+    let secret_hits = find_client_secrets(source, SECRET_PREFIX, GOOGLE_SECRET_LEN);
+    if id_hits.is_empty() || secret_hits.is_empty() {
+        return Vec::new();
+    }
+
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    // 1. 若 id 和 secret 在源码里紧邻出现（如 JS 里的 `clientId:"...",clientSecret:"..."`），优先排在前面。
+    for (id_end, id) in &id_hits {
+        for (secret_start, secret) in &secret_hits {
+            if *secret_start >= *id_end && secret_start - id_end <= 80 {
+                let pair = (id.clone(), secret.clone());
+                if !pairs.contains(&pair) {
+                    pairs.push(pair);
+                }
+            }
+        }
+    }
+
+    // 2. 其余按排序去重后的 id / secret 做兜底笛卡尔积（Go 二进制里两者不在相邻偏移）。
+    let mut ids: Vec<String> = id_hits.into_iter().map(|(_, id)| id).collect();
+    ids.sort();
+    ids.dedup();
+    let mut secrets: Vec<String> = secret_hits.into_iter().map(|(_, secret)| secret).collect();
+    secrets.sort();
+    secrets.dedup();
     for id in &ids {
         for secret in &secrets {
-            pairs.push((id.clone(), secret.clone()));
+            let pair = (id.clone(), secret.clone());
+            if !pairs.contains(&pair) {
+                pairs.push(pair);
+            }
         }
     }
     pairs
 }
 
-/// 不引正则依赖：按「凭证允许出现的字符」切分，再筛出形状对的片段。
-fn scan_bytes(source: &[u8], keep: impl Fn(&str) -> bool) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut start = None;
-    for (index, byte) in source.iter().copied().chain(std::iter::once(0)).enumerate() {
-        let allowed = byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.');
-        if allowed {
-            if start.is_none() {
-                start = Some(index);
-            }
+fn find_client_ids(source: &[u8], suffix: &[u8]) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut offset = 0;
+    while offset + suffix.len() <= source.len() {
+        let Some(rel) = find_subslice(&source[offset..], suffix) else {
+            break;
+        };
+        let suffix_start = offset + rel;
+        let suffix_end = suffix_start + suffix.len();
+        offset = suffix_end;
+
+        // 从 `.apps.googleusercontent.com` 向前扫 `[a-z0-9]`、单个 `-`、以及 8..=15 位项目数字。
+        let mut cursor = suffix_start;
+        while cursor > 0 && is_client_id_hash_byte(source[cursor - 1]) {
+            cursor -= 1;
+        }
+        if suffix_start - cursor < 12 || cursor == 0 || source[cursor - 1] != b'-' {
             continue;
         }
-        if let Some(from) = start.take() {
-            if index - from >= 20 {
-                if let Ok(token) = std::str::from_utf8(&source[from..index]) {
-                    if keep(token) {
-                        found.push(token.to_string());
-                    }
-                }
-            }
+        let dash_pos = cursor - 1;
+        let mut digits_start = dash_pos;
+        while digits_start > 0 && source[digits_start - 1].is_ascii_digit() {
+            digits_start -= 1;
+        }
+        let digit_len = dash_pos - digits_start;
+        if !(8..=15).contains(&digit_len) {
+            continue;
+        }
+        if let Ok(id) = std::str::from_utf8(&source[digits_start..suffix_end]) {
+            out.push((suffix_end, id.to_string()));
         }
     }
-    found.sort();
-    found.dedup();
-    found
+    out
+}
+
+fn find_client_secrets(source: &[u8], prefix: &[u8], fixed_len: usize) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut offset = 0;
+    while offset + prefix.len() <= source.len() {
+        let Some(rel) = find_subslice(&source[offset..], prefix) else {
+            break;
+        };
+        let start = offset + rel;
+        let mut end = start + prefix.len();
+        while end < source.len() && is_secret_byte(source[end]) {
+            end += 1;
+        }
+        offset = start + prefix.len();
+        let run_len = end - start;
+        if run_len < 14 {
+            continue;
+        }
+        let slice_end = if run_len >= fixed_len {
+            start + fixed_len
+        } else {
+            end
+        };
+        if let Ok(secret) = std::str::from_utf8(&source[start..slice_end]) {
+            out.push((start, secret.to_string()));
+        }
+    }
+    out
+}
+
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || needle.len() > haystack.len() {
+        return None;
+    }
+    let first = needle[0];
+    let mut i = 0;
+    let limit = haystack.len() - needle.len();
+    while i <= limit {
+        if haystack[i] == first && &haystack[i..i + needle.len()] == needle {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+fn is_client_id_hash_byte(byte: u8) -> bool {
+    byte.is_ascii_lowercase() || byte.is_ascii_digit()
+}
+
+fn is_secret_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
 }
 
 pub(crate) fn local_oauth_clients() -> Result<Vec<(String, String)>, String> {

@@ -5,6 +5,7 @@ import {
   type OfficialQuotaProviderId,
 } from "./overviewLayout";
 import type { SegmentedOption } from "../components/ui/Segmented";
+import type { OfficialQuotaDto } from "../types";
 
 export type QuotaAccountSource = "local_snapshot" | "profile_dir" | "oauth";
 
@@ -28,6 +29,19 @@ export type SavedQuotaAccountDto = {
   panel: QuotaAccountPanelDto;
 };
 
+export type SwitchQuotaAccountDto = {
+  switched_id: string;
+  provider: string;
+  account_name: string;
+  target_path: string;
+  previous_account_id?: string | null;
+  auto_saved_previous: boolean;
+  backed_up_original: boolean;
+  note: string;
+  panel: QuotaAccountPanelDto;
+  quota: OfficialQuotaDto;
+};
+
 export type QuotaAddTab = "oauth" | "local" | "paste" | "profile";
 
 /** 常用多账号提供方排在前面，集合与 `OFFICIAL_QUOTA_PROVIDER_IDS` 完全一致。 */
@@ -44,7 +58,79 @@ export const QUOTA_ACCOUNT_PROVIDER_ORDER: readonly OfficialQuotaProviderId[] = 
 ];
 
 export function supportsOauthAdd(provider: string): boolean {
-  return provider === "codex" || provider === "copilot";
+  return provider === "codex" || provider === "copilot" || provider === "antigravity";
+}
+
+/** 支持一键原地切换当前登录态的提供方（纯 JSON CLI 凭证或 macOS AGY 钥匙串）。 */
+export function supportsInPlaceSwitch(provider: string): boolean {
+  return (
+    provider === "codex" ||
+    provider === "claude" ||
+    provider === "grok" ||
+    provider === "opencode" ||
+    provider === "cursor" ||
+    provider === "antigravity"
+  );
+}
+
+/** 支持基于隔离目录（`--user-data-dir`）直接多开桌面端 IDE 实例的提供方。 */
+export function supportsIsolatedIdeLaunch(provider: string): boolean {
+  return provider === "cursor" || provider === "antigravity" || provider === "devin";
+}
+
+export function switchActionLabel(provider: string): string {
+  if (provider === "cursor") return "切换 CLI";
+  if (provider === "antigravity") return "切换 AGY";
+  return "设为当前";
+}
+
+function shellQuote(value: string): string {
+  if (/^[A-Za-z0-9/._:-]+$/.test(value)) {
+    return value;
+  }
+  return `'${value.replace(/'/g, `'"'"'`)}'`;
+}
+
+function detectMacPlatform(): boolean {
+  if (typeof navigator === "undefined") {
+    return false;
+  }
+  return /mac/i.test(navigator.platform || navigator.userAgent || "");
+}
+
+/** 生成隔离目录对应的可复制启动命令（IDE 走 `--user-data-dir`，CLI 走环境变量）。 */
+export function isolatedLaunchCommand(
+  provider: string,
+  profileDir: string,
+  isMac = detectMacPlatform(),
+): string | null {
+  const dir = profileDir.trim();
+  if (!dir) return null;
+  const quoted = shellQuote(dir);
+  switch (provider) {
+    case "cursor":
+      return isMac
+        ? `open -n -a Cursor --args --user-data-dir ${quoted}`
+        : `cursor --user-data-dir ${quoted}`;
+    case "antigravity":
+      return isMac
+        ? `open -n -a Antigravity --args --user-data-dir ${quoted}`
+        : `antigravity --user-data-dir ${quoted}`;
+    case "devin":
+      return isMac
+        ? `open -n -a Windsurf --args --user-data-dir ${quoted}`
+        : `windsurf --user-data-dir ${quoted}`;
+    case "codex":
+      return `CODEX_HOME=${quoted} codex`;
+    case "claude":
+      return `CLAUDE_CONFIG_DIR=${quoted} claude`;
+    case "grok":
+      return `GROK_HOME=${quoted} grok`;
+    case "opencode":
+      return `OPENCODE_DATA_DIR=${quoted} opencode`;
+    default:
+      return null;
+  }
 }
 
 export function defaultAddTabForProvider(provider: string): QuotaAddTab {
@@ -62,7 +148,7 @@ export function nextAddTabOnProviderChange(currentTab: QuotaAddTab, nextProvider
 }
 
 export function addTabOptionsForProvider(provider: string): SegmentedOption<QuotaAddTab>[] {
-  const oauthLabel = provider === "codex" ? "浏览器登录" : "设备码登录";
+  const oauthLabel = provider === "copilot" ? "设备码登录" : "浏览器登录";
   const base: SegmentedOption<QuotaAddTab>[] = [
     { value: "local", label: "本机 / 文件" },
     { value: "paste", label: "粘贴凭证" },
@@ -75,6 +161,7 @@ export function addTabOptionsForProvider(provider: string): SegmentedOption<Quot
 
 export function accountSourceLabel(source: string, provider: string): string {
   if (source === "oauth" && provider === "codex") return "浏览器授权";
+  if (source === "oauth" && provider === "antigravity") return "Google 授权";
   if (source === "oauth") return "设备码授权";
   if (source === "profile_dir") return "隔离目录";
   if (source === "local_snapshot") return "导入凭证";

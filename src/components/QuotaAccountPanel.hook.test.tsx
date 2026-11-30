@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OfficialQuotaDto, OfficialQuotaWindow } from "../types";
 import { OfficialQuotaSettingsPanel } from "./OfficialQuotaSettingsPanel";
@@ -560,5 +560,233 @@ describe("QuotaAccountPanel and OfficialQuotaSettingsPanel", () => {
     const importBtn = screen.getByRole("button", { name: "导入凭证" });
     fireEvent.click(importBtn);
     expect(screen.getByRole("dialog", { name: "添加 Cursor 额度账号" })).toBeTruthy();
+  });
+
+  it("shows switch recommendation banner when current account is tight and supports one-click switch + undo", async () => {
+    const tightQuota: OfficialQuotaDto = {
+      ...SAMPLE_QUOTA,
+      rows: [
+        {
+          provider: "acct:codex:main",
+          base_provider: "codex",
+          account_label: "主力号",
+          application: "Codex",
+          windows: [makeWindow("session_5h", "5 小时", 92)],
+          freshness: "official",
+          captured_at: "2026-11-30T05:00:00Z",
+          error: null,
+          todo: null,
+          plan: "Plus",
+          is_active_local: true,
+        },
+        {
+          provider: "acct:codex:backup",
+          base_provider: "codex",
+          account_label: "备用号",
+          application: "Codex",
+          windows: [makeWindow("session_5h", "5 小时", 14)],
+          freshness: "official",
+          captured_at: "2026-11-30T05:00:00Z",
+          error: null,
+          todo: null,
+          plan: "Plus",
+          is_active_local: false,
+        },
+      ],
+    };
+    const accounts = [
+      {
+        id: "acct:codex:main",
+        provider: "codex",
+        name: "主力号",
+        hint: "main@example.com",
+        source: "oauth",
+        enabled: true,
+      },
+      {
+        id: "acct:codex:backup",
+        provider: "codex",
+        name: "备用号",
+        hint: "backup@example.com",
+        source: "oauth",
+        enabled: true,
+      },
+    ];
+    const switchedQuota: OfficialQuotaDto = {
+      ...tightQuota,
+      rows: tightQuota.rows.map((row) => ({
+        ...row,
+        is_active_local: row.provider === "acct:codex:backup",
+      })),
+    };
+    const onQuota = vi.fn();
+    invokeMock.mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === "list_quota_accounts") {
+        return Promise.resolve({ accounts });
+      }
+      if (cmd === "switch_quota_account") {
+        const record = args && typeof args === "object" ? (args as Record<string, unknown>) : null;
+        const id = typeof record?.id === "string" ? record.id : "";
+        const backToMain = id === "acct:codex:main";
+        return Promise.resolve({
+          switched_id: id,
+          provider: "codex",
+          account_name: backToMain ? "主力号" : "备用号",
+          target_path: "/tmp/.codex/auth.json",
+          previous_account_id: backToMain ? "acct:codex:backup" : "acct:codex:main",
+          auto_saved_previous: false,
+          backed_up_original: true,
+          note: backToMain
+            ? "已将 Codex 切换到「主力号」；原凭证文件已按 ADR 0010 备份"
+            : "已将 Codex 切换到「备用号」；原凭证文件已按 ADR 0010 备份",
+          panel: { accounts },
+          quota: backToMain ? tightQuota : switchedQuota,
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<QuotaAccountPanel quota={tightQuota} onQuota={onQuota} />);
+
+    // 推荐切号横幅出现，用户手动点击后触发 switch_quota_account。
+    const recommendRegion = await screen.findByRole("region", { name: "推荐切换账号" });
+    expect(recommendRegion.textContent).toContain("剩余 8%");
+    expect(recommendRegion.textContent).toContain("备用号");
+
+    const switchButtons = screen.getAllByRole("button", { name: "设为当前" });
+    fireEvent.click(switchButtons[0]);
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("switch_quota_account", {
+        id: "acct:codex:backup",
+      });
+    });
+    expect(onQuota).toHaveBeenCalledWith(switchedQuota);
+
+    // 切换成功后显示带「切回上一个」撤销入口的状态横幅。
+    const status = await screen.findByRole("status");
+    expect(status.textContent).toContain("已将 Codex 切换到「备用号」");
+    fireEvent.click(screen.getByRole("button", { name: "切回上一个" }));
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("switch_quota_account", {
+        id: "acct:codex:main",
+      });
+    });
+  });
+
+  it("supports sorting cards and launching isolated IDE instances on profile_dir cards", async () => {
+    const accounts = [
+      {
+        id: "acct:antigravity:iso",
+        provider: "antigravity",
+        name: "AG 隔离实例",
+        hint: "ag@example.com",
+        source: "profile_dir",
+        profile_dir: "/tmp/ag-profile",
+        enabled: true,
+      },
+    ];
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "list_quota_accounts") {
+        return Promise.resolve({ accounts });
+      }
+      if (cmd === "launch_quota_account_instance") {
+        return Promise.resolve("已启动 Antigravity 隔离实例（AG 隔离实例）");
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<QuotaAccountPanel quota={null} onQuota={vi.fn()} />);
+
+    const sortSelect = await screen.findByLabelText<HTMLSelectElement>("排序方式");
+    fireEvent.change(sortSelect, { target: { value: "headroom_desc" } });
+    expect(sortSelect.value).toBe("headroom_desc");
+
+    fireEvent.click(screen.getByRole("button", { name: "启动实例" }));
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("launch_quota_account_instance", {
+        id: "acct:antigravity:iso",
+      });
+    });
+    expect((await screen.findByRole("status")).textContent).toContain("已启动 Antigravity 隔离实例");
+  });
+
+  it("supports Antigravity Google browser OAuth login and AGY keychain switch action", async () => {
+    const accounts = [
+      {
+        id: "acct:antigravity:oauth-1",
+        provider: "antigravity",
+        name: "AGY 备用",
+        hint: "alt@gmail.com",
+        source: "oauth",
+        enabled: true,
+      },
+    ];
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "list_quota_accounts") {
+        return Promise.resolve({ accounts });
+      }
+      if (cmd === "start_antigravity_oauth_login") {
+        return Promise.resolve({
+          session_id: "ag-session-1",
+          authorize_url: "https://accounts.google.com/o/oauth2/v2/auth?state=s1",
+          redirect_uri: "http://127.0.0.1:51121/oauth-callback",
+          listening: false,
+          paste_hint: "请粘贴回调链接",
+        });
+      }
+      if (cmd === "open_antigravity_oauth_login" || cmd === "cancel_antigravity_oauth_login") {
+        return Promise.resolve(null);
+      }
+      if (cmd === "switch_quota_account") {
+        return Promise.resolve({
+          switched_id: "acct:antigravity:oauth-1",
+          provider: "antigravity",
+          account_name: "AGY 备用",
+          target_path: "keychain://gemini/antigravity",
+          previous_account_id: null,
+          auto_saved_previous: false,
+          backed_up_original: false,
+          note: "已将 AGY / Antigravity 钥匙串切换到「AGY 备用」（未改动桌面端 state.vscdb）",
+          panel: { accounts },
+          quota: SAMPLE_QUOTA,
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<QuotaAccountPanel quota={null} onQuota={vi.fn()} />);
+
+    // 卡片上直接展示「切换 AGY」按钮。
+    const switchBtn = await screen.findByRole("button", { name: "切换 AGY" });
+    fireEvent.click(switchBtn);
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("switch_quota_account", {
+        id: "acct:antigravity:oauth-1",
+      });
+    });
+    expect((await screen.findByRole("status")).textContent).toContain("AGY / Antigravity 钥匙串");
+
+    // 打开添加弹窗并切到 Antigravity，默认展示 Google 浏览器授权入口。
+    fireEvent.click(screen.getAllByRole("button", { name: "+ 添加账号" })[0]);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Antigravity" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "打开 Google 浏览器授权" }));
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("start_antigravity_oauth_login", undefined);
+      expect(invokeMock).toHaveBeenCalledWith("open_antigravity_oauth_login", {
+        sessionId: "ag-session-1",
+      });
+    });
+    expect(within(dialog).getByLabelText<HTMLInputElement>("授权链接").value).toContain(
+      "accounts.google.com",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("cancel_antigravity_oauth_login", {
+        sessionId: "ag-session-1",
+      });
+    });
   });
 });

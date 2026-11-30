@@ -3,17 +3,20 @@ import type { OfficialQuotaRow, OfficialQuotaWindow } from "../types";
 import {
   buildQuotaAccountCards,
   buildQuotaPlatformFacets,
+  cardRemainingPercent,
+  computeSwitchRecommendations,
   filterQuotaAccountCards,
   quotaBarTone,
+  sortQuotaAccountCards,
 } from "./quotaAccountCards";
-import type { QuotaAccountDto } from "./quotaAccountMeta";
+import { isolatedLaunchCommand, type QuotaAccountDto } from "./quotaAccountMeta";
 
-function win(label: string, usedPercent: number): OfficialQuotaWindow {
+function win(label: string, usedPercent: number, resetsAt: string | null = null): OfficialQuotaWindow {
   return {
     kind: label,
     label,
     used_percent: usedPercent,
-    resets_at: null,
+    resets_at: resetsAt,
     used_amount: null,
     limit_amount: null,
     currency: null,
@@ -112,5 +115,154 @@ describe("quotaAccountCards", () => {
     expect(quotaBarTone(89)).toBe("warn");
     expect(quotaBarTone(90)).toBe("danger");
     expect(quotaBarTone(100)).toBe("danger");
+  });
+
+  it("sorts cards by remaining headroom, tightest usage, and earliest reset", () => {
+    const accounts: QuotaAccountDto[] = [
+      { id: "acct:codex:a", provider: "codex", name: "号 A", hint: "a@x", source: "oauth", enabled: true },
+      { id: "acct:codex:b", provider: "codex", name: "号 B", hint: "b@x", source: "oauth", enabled: true },
+      { id: "acct:codex:c", provider: "codex", name: "号 C", hint: "c@x", source: "oauth", enabled: true },
+    ];
+    const rows: OfficialQuotaRow[] = [
+      {
+        provider: "acct:codex:a",
+        base_provider: "codex",
+        application: "Codex",
+        windows: [win("5 小时", 92, "2026-11-30T08:00:00Z")],
+        freshness: "official",
+        captured_at: "2026-11-30T05:00:00Z",
+        error: null,
+        todo: null,
+        plan: "Plus",
+        is_active_local: true,
+      },
+      {
+        provider: "acct:codex:b",
+        base_provider: "codex",
+        application: "Codex",
+        windows: [win("5 小时", 14, "2026-11-30T10:00:00Z")],
+        freshness: "official",
+        captured_at: "2026-11-30T05:00:00Z",
+        error: null,
+        todo: null,
+        plan: "Plus",
+      },
+      {
+        provider: "acct:codex:c",
+        base_provider: "codex",
+        application: "Codex",
+        windows: [win("5 小时", 50, "2026-11-30T06:00:00Z")],
+        freshness: "official",
+        captured_at: "2026-11-30T05:00:00Z",
+        error: null,
+        todo: null,
+        plan: "Plus",
+      },
+    ];
+    const cards = buildQuotaAccountCards(rows, accounts);
+    expect(cardRemainingPercent(cards[0])).toBe(8);
+    expect(sortQuotaAccountCards(cards, "headroom_desc").map((c) => c.key)).toEqual([
+      "acct:codex:b",
+      "acct:codex:c",
+      "acct:codex:a",
+    ]);
+    expect(sortQuotaAccountCards(cards, "used_desc").map((c) => c.key)).toEqual([
+      "acct:codex:a",
+      "acct:codex:c",
+      "acct:codex:b",
+    ]);
+    expect(sortQuotaAccountCards(cards, "reset_asc").map((c) => c.key)).toEqual([
+      "acct:codex:c",
+      "acct:codex:a",
+      "acct:codex:b",
+    ]);
+  });
+
+  it("recommends the roomiest switchable backup when current account is tight or errored", () => {
+    const accounts: QuotaAccountDto[] = [
+      { id: "acct:codex:cur", provider: "codex", name: "主力", hint: "main@x", source: "oauth", enabled: true },
+      { id: "acct:codex:bak", provider: "codex", name: "备用", hint: "bak@x", source: "oauth", enabled: true },
+      {
+        id: "acct:antigravity:iso",
+        provider: "antigravity",
+        name: "AG 隔离",
+        hint: "ag@x",
+        source: "profile_dir",
+        profile_dir: "/tmp/ag-2",
+        enabled: true,
+      },
+    ];
+    const rows: OfficialQuotaRow[] = [
+      {
+        provider: "acct:codex:cur",
+        base_provider: "codex",
+        application: "Codex",
+        windows: [win("5 小时", 88)],
+        freshness: "official",
+        captured_at: "2026-11-30T05:00:00Z",
+        error: null,
+        todo: null,
+        plan: "Plus",
+        is_active_local: true,
+      },
+      {
+        provider: "acct:codex:bak",
+        base_provider: "codex",
+        application: "Codex",
+        windows: [win("5 小时", 15)],
+        freshness: "official",
+        captured_at: "2026-11-30T05:00:00Z",
+        error: null,
+        todo: null,
+        plan: "Plus",
+      },
+      {
+        provider: "antigravity",
+        application: "Antigravity",
+        windows: [win("模型", 95)],
+        freshness: "official",
+        captured_at: "2026-11-30T05:00:00Z",
+        error: null,
+        todo: null,
+        plan: "Pro",
+        is_active_local: true,
+      },
+      {
+        provider: "acct:antigravity:iso",
+        base_provider: "antigravity",
+        application: "Antigravity",
+        windows: [win("模型", 20)],
+        freshness: "official",
+        captured_at: "2026-11-30T05:00:00Z",
+        error: null,
+        todo: null,
+        plan: "Pro",
+      },
+    ];
+
+    const cards = buildQuotaAccountCards(rows, accounts);
+    const recs = computeSwitchRecommendations(cards);
+    expect(recs).toHaveLength(2);
+    expect(recs[0]).toMatchObject({
+      provider: "codex",
+      currentRemaining: 12,
+      recommendedRemaining: 85,
+      actionKind: "switch",
+    });
+    expect(recs[0]?.recommendedCard.key).toBe("acct:codex:bak");
+    expect(recs[1]).toMatchObject({
+      provider: "antigravity",
+      currentRemaining: 5,
+      recommendedRemaining: 80,
+      actionKind: "launch",
+    });
+
+    // 隔离启动命令安全转义路径空格。
+    expect(isolatedLaunchCommand("cursor", "/tmp/my cursor", true)).toBe(
+      "open -n -a Cursor --args --user-data-dir '/tmp/my cursor'",
+    );
+    expect(isolatedLaunchCommand("codex", "/tmp/codex-alt", true)).toBe(
+      "CODEX_HOME=/tmp/codex-alt codex",
+    );
   });
 });

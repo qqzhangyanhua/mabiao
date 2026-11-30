@@ -477,12 +477,26 @@ fn antigravity_oauth_clients_can_be_scanned_from_binary_blob() {
 
     let pairs = antigravity::parse_oauth_clients_bytes(&blob);
     assert_eq!(pairs, vec![(id, secret)]);
+
+    // 模拟 Go language_server 二进制里 .rodata 紧贴打包（前后均无 NUL，紧接其它 ASCII 词）。
+    let packed_id = format!("1071006060591-tmhssin2h21lcre235vtolojh4g403ep{id_suffix}");
+    let packed_secret = format!("{secret_prefix}ABCDEFGHIJKLMNOPQRSTUVWXYZ01");
+    let mut go_rodata = Vec::new();
+    go_rodata.extend_from_slice(b"runtime");
+    go_rodata.extend_from_slice(packed_id.as_bytes());
+    go_rodata.extend_from_slice(b"nextStringLiteral");
+    go_rodata.extend_from_slice(b"horize");
+    go_rodata.extend_from_slice(packed_secret.as_bytes());
+    go_rodata.extend_from_slice(b"https://cloudcode-pa.googleapis.com");
+
+    let packed_pairs = antigravity::parse_oauth_clients_bytes(&go_rodata);
+    assert_eq!(packed_pairs, vec![(packed_id, packed_secret)]);
 }
 
 #[test]
 fn antigravity_keyring_blob_reads_go_keyring_json() {
     use base64::Engine;
-    let json = r#"{"token":{"access_token":"ya29.example","refresh_token":"1//example","token_type":"Bearer"},"auth_method":"consumer"}"#;
+    let json = r#"{"token":{"access_token":"ya29.example","refresh_token":"1//example","token_type":"Bearer"},"auth_method":"consumer","id_token_email":"agy@example.com"}"#;
     let encoded = format!(
         "go-keyring-base64:{}",
         base64::engine::general_purpose::STANDARD.encode(json.as_bytes())
@@ -490,6 +504,25 @@ fn antigravity_keyring_blob_reads_go_keyring_json() {
     let tokens = antigravity::parse_keyring_blob(&encoded).unwrap();
     assert_eq!(tokens.access_token.as_deref(), Some("ya29.example"));
     assert_eq!(tokens.refresh_token.as_deref(), Some("1//example"));
+    assert_eq!(tokens.email.as_deref(), Some("agy@example.com"));
+
+    // 编码回写后可无损再解出，并保留 auth_method。
+    let now = Utc.with_ymd_and_hms(2026, 11, 30, 5, 0, 0).unwrap();
+    let reencoded = antigravity::encode_keyring_blob(
+        Some(&encoded),
+        "ya29.next",
+        Some("1//next"),
+        Some("next@example.com"),
+        None,
+        now,
+    )
+    .unwrap();
+    assert!(reencoded.starts_with("go-keyring-base64:"));
+    let round_trip = antigravity::parse_keyring_blob(&reencoded).unwrap();
+    assert_eq!(round_trip.access_token.as_deref(), Some("ya29.next"));
+    assert_eq!(round_trip.refresh_token.as_deref(), Some("1//next"));
+    assert_eq!(round_trip.email.as_deref(), Some("next@example.com"));
+
     assert_eq!(
         antigravity::parse_keyring_blob(json)
             .unwrap()

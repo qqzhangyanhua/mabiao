@@ -166,8 +166,19 @@ pub trait QuotaTransport: Send + Sync {
         None
     }
 
+    fn write_antigravity_keychain_blob(&self, _blob: &str) -> Result<(), String> {
+        Err(
+            "AGY 钥匙串一键切号目前仅支持 macOS；请使用隔离目录账号并点击「启动实例」多开"
+                .to_string(),
+        )
+    }
+
     fn cursor_agent_keychain_token(&self) -> Option<String> {
         None
+    }
+
+    fn write_cursor_agent_keychain_token(&self, _token: &str) -> Result<(), String> {
+        Ok(())
     }
 
     fn antigravity_oauth_clients(&self) -> Result<Vec<(String, String)>, String> {
@@ -196,8 +207,16 @@ impl QuotaTransport for LiveQuotaTransport {
         antigravity::macos_keychain_password()
     }
 
+    fn write_antigravity_keychain_blob(&self, blob: &str) -> Result<(), String> {
+        antigravity::write_macos_keychain_password(blob)
+    }
+
     fn cursor_agent_keychain_token(&self) -> Option<String> {
         crate::cursor_credentials::macos_cursor_agent_access_token()
+    }
+
+    fn write_cursor_agent_keychain_token(&self, token: &str) -> Result<(), String> {
+        crate::cursor_credentials::write_macos_cursor_agent_access_token(token)
     }
 
     fn antigravity_oauth_clients(&self) -> Result<Vec<(String, String)>, String> {

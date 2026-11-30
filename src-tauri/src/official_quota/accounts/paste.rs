@@ -256,6 +256,13 @@ fn claude_object(value: &Value) -> Result<(QuotaIdentity, AccountSecret), String
         .or_else(|| first_str(value, &["refreshToken", "refresh_token"]))
         .filter(|token| is_single_token(token))
         .map(str::to_string);
+    let access_expires_at = scope
+        .get("expiresAt")
+        .and_then(Value::as_i64)
+        .filter(|ms| *ms > 0)
+        .and_then(DateTime::from_timestamp_millis)
+        .map(|dt| dt.to_rfc3339());
+    let auth_metadata = capture::claude_non_secret_metadata(value);
     let email = first_str(scope, &["email"]).or_else(|| first_str(value, &["email"]));
     let subject = first_str(scope, &["accountUuid", "accountId", "userId"])
         .or_else(|| first_str(value, &["accountUuid", "accountId", "userId"]))
@@ -266,6 +273,8 @@ fn claude_object(value: &Value) -> Result<(QuotaIdentity, AccountSecret), String
         AccountSecret {
             access_token: access_token.to_string(),
             refresh_token,
+            access_expires_at,
+            auth_metadata,
             ..AccountSecret::default()
         },
     ))
@@ -412,8 +421,9 @@ fn parse_grok(
     raw: &str,
     now: DateTime<Utc>,
 ) -> Result<Vec<(QuotaIdentity, AccountSecret)>, String> {
-    let _: Value =
+    let parsed: Value =
         serde_json::from_str(raw).map_err(|_| "Grok 登录凭证不是合法 JSON".to_string())?;
+    let auth_metadata = capture::grok_non_secret_metadata(&parsed);
     let session = grok::parse_auth_json(raw, now)?;
     let identity = match session
         .user_id
@@ -432,6 +442,7 @@ fn parse_grok(
         refresh_client_id: refresh.as_ref().map(|item| item.client_id.clone()),
         account_id: session.user_id,
         access_expires_at: session.expires_at,
+        auth_metadata,
         ..AccountSecret::default()
     };
     Ok(vec![(identity, secret)])

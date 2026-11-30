@@ -36,7 +36,9 @@ type DevicePrompt = {
   intervalSeconds: number;
 };
 
-type CodexPkceStart = {
+type BrowserOauthKind = "codex" | "antigravity";
+
+type BrowserOauthStart = {
   session_id: string;
   authorize_url: string;
   redirect_uri: string;
@@ -44,11 +46,12 @@ type CodexPkceStart = {
   paste_hint?: string | null;
 };
 
-type CodexPkcePoll =
+type BrowserOauthPoll =
   | { status: "pending" }
   | { status: "authorized"; saved: SavedQuotaAccountDto };
 
-type CodexPrompt = {
+type BrowserOauthPrompt = {
+  kind: BrowserOauthKind;
   sessionId: string;
   authorizeUrl: string;
   listening: boolean;
@@ -57,6 +60,39 @@ type CodexPrompt = {
 
 const CANCELLED = "已取消设备码授权，没有保存额度账号";
 const CODEX_CANCELLED = "已取消浏览器授权，没有保存额度账号";
+const ANTIGRAVITY_CANCELLED = "已取消 Google 浏览器授权，没有保存额度账号";
+
+const BROWSER_OAUTH_COMMANDS: Record<
+  BrowserOauthKind,
+  {
+    start: string;
+    poll: string;
+    submit: string;
+    cancel: string;
+    open: string;
+    cancelledMessage: string;
+    callbackPlaceholder: string;
+  }
+> = {
+  codex: {
+    start: "start_codex_pkce_login",
+    poll: "poll_codex_pkce_login",
+    submit: "submit_codex_pkce_callback",
+    cancel: "cancel_codex_pkce_login",
+    open: "open_codex_pkce_login",
+    cancelledMessage: CODEX_CANCELLED,
+    callbackPlaceholder: "http://localhost:1455/auth/callback?code=…&state=…",
+  },
+  antigravity: {
+    start: "start_antigravity_oauth_login",
+    poll: "poll_antigravity_oauth_login",
+    submit: "submit_antigravity_oauth_callback",
+    cancel: "cancel_antigravity_oauth_login",
+    open: "open_antigravity_oauth_login",
+    cancelledMessage: ANTIGRAVITY_CANCELLED,
+    callbackPlaceholder: "http://127.0.0.1:51121/oauth-callback?code=…&state=…",
+  },
+};
 
 function waitSeconds(seconds: number, stopped: () => boolean): Promise<void> {
   const total = Math.max(0, seconds) * 1000;
@@ -92,7 +128,7 @@ export function QuotaAccountAddDialog({
   const [profileName, setProfileName] = useState("");
   const [profileDir, setProfileDir] = useState("");
   const [device, setDevice] = useState<DevicePrompt | null>(null);
-  const [codex, setCodex] = useState<CodexPrompt | null>(null);
+  const [browserAuth, setBrowserAuth] = useState<BrowserOauthPrompt | null>(null);
   const [callbackUrl, setCallbackUrl] = useState("");
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -100,10 +136,10 @@ export function QuotaAccountAddDialog({
   const mountedRef = useRef(true);
   const stopRef = useRef(false);
   const sessionRef = useRef<string | null>(null);
-  const kindRef = useRef<"copilot" | "codex" | null>(null);
+  const kindRef = useRef<"copilot" | BrowserOauthKind | null>(null);
   const pasteInFlight = useRef(false);
   const closeRef = useRef(onClose);
-  const authActive = device !== null || codex !== null;
+  const authActive = device !== null || browserAuth !== null;
   const occupied = busy || authActive;
 
   useEffect(() => {
@@ -117,8 +153,8 @@ export function QuotaAccountAddDialog({
     sessionRef.current = null;
     kindRef.current = null;
     if (!sessionId) return;
-    if (kind === "codex") {
-      void invoke("cancel_codex_pkce_login", { sessionId });
+    if (kind === "codex" || kind === "antigravity") {
+      void invoke(BROWSER_OAUTH_COMMANDS[kind].cancel, { sessionId });
       return;
     }
     void invoke("cancel_copilot_device_login", { sessionId });
@@ -306,9 +342,9 @@ export function QuotaAccountAddDialog({
     }
   }
 
-  async function openCodex(sessionId: string) {
+  async function openBrowserAuth(kind: BrowserOauthKind, sessionId: string) {
     try {
-      await invoke("open_codex_pkce_login", { sessionId });
+      await invoke(BROWSER_OAUTH_COMMANDS[kind].open, { sessionId });
     } catch (cause) {
       if (mountedRef.current) {
         setError(humanStatus(cause));
@@ -316,30 +352,36 @@ export function QuotaAccountAddDialog({
     }
   }
 
-  async function cancelCodex() {
+  async function cancelBrowserAuth() {
     stopRef.current = true;
     const sessionId = sessionRef.current;
+    const kind = kindRef.current;
+    const authKind: BrowserOauthKind =
+      kind === "antigravity" || browserAuth?.kind === "antigravity" ? "antigravity" : "codex";
     sessionRef.current = null;
     kindRef.current = null;
-    setCodex(null);
+    setBrowserAuth(null);
     setCallbackUrl("");
     setCopiedUrl(false);
-    setError(CODEX_CANCELLED);
+    setError(BROWSER_OAUTH_COMMANDS[authKind].cancelledMessage);
     if (!sessionId) return;
     try {
-      await invoke("cancel_codex_pkce_login", { sessionId });
+      await invoke(BROWSER_OAUTH_COMMANDS[authKind].cancel, { sessionId });
     } catch {
       // 会话已结束视为取消成功。
     }
   }
 
-  async function submitCodexCallback() {
+  async function submitBrowserCallback() {
     const sessionId = sessionRef.current;
-    if (!sessionId || pasteInFlight.current) return;
+    const kind = kindRef.current;
+    if (!sessionId || (kind !== "codex" && kind !== "antigravity") || pasteInFlight.current) {
+      return;
+    }
     pasteInFlight.current = true;
     setError(null);
     try {
-      const saved = await invoke<SavedQuotaAccountDto>("submit_codex_pkce_callback", {
+      const saved = await invoke<SavedQuotaAccountDto>(BROWSER_OAUTH_COMMANDS[kind].submit, {
         sessionId,
         callbackUrl,
       });
@@ -347,7 +389,7 @@ export function QuotaAccountAddDialog({
       sessionRef.current = null;
       kindRef.current = null;
       if (mountedRef.current) {
-        setCodex(null);
+        setBrowserAuth(null);
         setCallbackUrl("");
       }
       await finishSave(saved.panel);
@@ -360,35 +402,37 @@ export function QuotaAccountAddDialog({
     }
   }
 
-  async function beginCodexLogin() {
+  async function beginBrowserLogin(kind: BrowserOauthKind) {
+    const cmds = BROWSER_OAUTH_COMMANDS[kind];
     stopRef.current = false;
     setBusy(true);
     setError(null);
     setCallbackUrl("");
     setCopiedUrl(false);
     try {
-      const started = await invoke<CodexPkceStart>("start_codex_pkce_login");
+      const started = await invoke<BrowserOauthStart>(cmds.start);
       if (stopRef.current || !mountedRef.current) {
-        await invoke("cancel_codex_pkce_login", { sessionId: started.session_id });
+        await invoke(cmds.cancel, { sessionId: started.session_id });
         return;
       }
       sessionRef.current = started.session_id;
-      kindRef.current = "codex";
-      setCodex({
+      kindRef.current = kind;
+      setBrowserAuth({
+        kind,
         sessionId: started.session_id,
         authorizeUrl: started.authorize_url,
         listening: started.listening,
         pasteHint: started.paste_hint ?? null,
       });
-      void openCodex(started.session_id);
+      void openBrowserAuth(kind, started.session_id);
       if (!started.listening) return;
       while (!stopRef.current) {
         await waitSeconds(1, () => stopRef.current);
         if (stopRef.current) return;
         if (pasteInFlight.current) continue;
-        let polled: CodexPkcePoll;
+        let polled: BrowserOauthPoll;
         try {
-          polled = await invoke<CodexPkcePoll>("poll_codex_pkce_login", {
+          polled = await invoke<BrowserOauthPoll>(cmds.poll, {
             sessionId: started.session_id,
           });
         } catch (cause) {
@@ -402,7 +446,7 @@ export function QuotaAccountAddDialog({
           sessionRef.current = null;
           kindRef.current = null;
           if (mountedRef.current) {
-            setCodex(null);
+            setBrowserAuth(null);
             setCallbackUrl("");
           }
           await finishSave(polled.saved.panel);
@@ -413,7 +457,7 @@ export function QuotaAccountAddDialog({
       if (!stopRef.current && mountedRef.current) {
         sessionRef.current = null;
         kindRef.current = null;
-        setCodex(null);
+        setBrowserAuth(null);
         const next = humanStatus(cause);
         setError((current) => (current && next.includes("已经结束") ? current : next));
       }
@@ -548,56 +592,64 @@ export function QuotaAccountAddDialog({
           }}
         />
 
-        {tab === "oauth" && provider === "codex" ? (
+        {tab === "oauth" && (provider === "codex" || provider === "antigravity") ? (
           <div className="quota-add-section">
-            {!codex ? (
+            {!browserAuth ? (
               <>
                 <p className="panel-note">
-                  通过 OpenAI 官方浏览器授权登录新账号，自动保存独立会话并支持自动续期。
-                  添加第 2 个账号时，可在点击后复制授权链接到浏览器无痕窗口登录，避免串号。
+                  {provider === "codex"
+                    ? "通过 OpenAI 官方浏览器授权登录新账号，自动保存独立会话并支持自动续期。添加第 2 个账号时，可在点击后复制授权链接到浏览器无痕窗口登录，避免串号。"
+                    : "使用本机已安装 Antigravity 的 OAuth 客户端发起 Google 浏览器登录，自动保存独立刷新令牌并支持自动续期（不改动桌面端 state.vscdb）。添加多个 Google 账号时可复制授权链接到无痕窗口登录。"}
                 </p>
                 <div className="row-actions">
-                  <Button variant="accent" disabled={occupied} onClick={() => void beginCodexLogin()}>
-                    打开浏览器授权登录
+                  <Button
+                    variant="accent"
+                    disabled={occupied}
+                    onClick={() => void beginBrowserLogin(provider)}
+                  >
+                    {provider === "codex" ? "打开浏览器授权登录" : "打开 Google 浏览器授权"}
                   </Button>
                 </div>
               </>
             ) : (
               <div className="device-login quota-oauth-progress">
                 <p className="panel-note">
-                  {codex.listening
+                  {browserAuth.listening
                     ? "正在等待浏览器完成登录… 授权成功后会自动保存并关闭此窗口。"
-                    : codex.pasteHint}
+                    : browserAuth.pasteHint}
                 </p>
                 <div className="quota-url-copy-row">
                   <input
-                    value={codex.authorizeUrl}
+                    value={browserAuth.authorizeUrl}
                     readOnly
                     aria-label="授权链接"
                   />
-                  <Button onClick={() => void copyText(codex.authorizeUrl, "url")}>
+                  <Button onClick={() => void copyText(browserAuth.authorizeUrl, "url")}>
                     {copiedUrl ? "已复制链接" : "复制链接（无痕窗口用）"}
                   </Button>
                 </div>
                 <div className="row-actions">
-                  <Button variant="accent" onClick={() => void openCodex(codex.sessionId)}>
+                  <Button
+                    variant="accent"
+                    onClick={() => void openBrowserAuth(browserAuth.kind, browserAuth.sessionId)}
+                  >
                     重新打开授权页面
                   </Button>
-                  <Button onClick={() => void cancelCodex()}>取消</Button>
+                  <Button onClick={() => void cancelBrowserAuth()}>取消</Button>
                 </div>
-                <details className="quota-callback-Collapse" open={!codex.listening}>
+                <details className="quota-callback-Collapse" open={!browserAuth.listening}>
                   <summary>浏览器没有自动跳回？手动粘贴回调链接</summary>
                   <div className="quota-callback-body">
                     <input
                       value={callbackUrl}
                       aria-label="回调链接"
-                      placeholder="http://localhost:1455/auth/callback?code=…&state=…"
+                      placeholder={BROWSER_OAUTH_COMMANDS[browserAuth.kind].callbackPlaceholder}
                       onChange={(event) => setCallbackUrl(event.target.value)}
                     />
                     <Button
                       variant="accent"
                       disabled={callbackUrl.trim() === ""}
-                      onClick={() => void submitCodexCallback()}
+                      onClick={() => void submitBrowserCallback()}
                     >
                       使用回调链接
                     </Button>

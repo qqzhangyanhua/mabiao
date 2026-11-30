@@ -9,7 +9,13 @@ import {
 } from "../lib/officialQuotaDisplay";
 import { OFFICIAL_QUOTA_PROVIDER_IDS, officialQuotaProviderLabel } from "../lib/overviewLayout";
 import { quotaBarTone, type QuotaCardItem } from "../lib/quotaAccountCards";
-import { supportsOauthAdd } from "../lib/quotaAccountMeta";
+import {
+  isolatedLaunchCommand,
+  supportsInPlaceSwitch,
+  supportsIsolatedIdeLaunch,
+  supportsOauthAdd,
+  switchActionLabel,
+} from "../lib/quotaAccountMeta";
 import { OfficialQuotaPlanMark } from "./OfficialQuotaPanel";
 import { SourceIcon } from "./SourceIcon";
 import { Button } from "./ui/Button";
@@ -27,6 +33,9 @@ export function QuotaAccountCard({
   nowMs,
   busy,
   refreshing,
+  switching = false,
+  recommended = false,
+  copiedLaunch = false,
   editing,
   pendingDelete,
   draft,
@@ -37,6 +46,9 @@ export function QuotaAccountCard({
   onBrowseDraftDir,
   onToggleEnabled,
   onRefreshCard,
+  onSwitchAccount,
+  onLaunchInstance,
+  onCopyLaunchCommand,
   onRequestDelete,
   onCancelDelete,
   onConfirmDelete,
@@ -48,6 +60,9 @@ export function QuotaAccountCard({
   nowMs: number;
   busy: boolean;
   refreshing: boolean;
+  switching?: boolean;
+  recommended?: boolean;
+  copiedLaunch?: boolean;
   editing: boolean;
   pendingDelete: boolean;
   draft: QuotaCardEditDraft | null;
@@ -58,6 +73,9 @@ export function QuotaAccountCard({
   onBrowseDraftDir: () => void;
   onToggleEnabled: () => void;
   onRefreshCard: () => void;
+  onSwitchAccount?: () => void;
+  onLaunchInstance?: () => void;
+  onCopyLaunchCommand?: () => void;
   onRequestDelete: () => void;
   onCancelDelete: () => void;
   onConfirmDelete: () => void;
@@ -83,9 +101,25 @@ export function QuotaAccountCard({
     supportsOauthAdd(card.provider) ||
     Boolean(row?.todo) ||
     Boolean(row?.error && /登录|凭证|过期|失效|加密/.test(row.error));
+  const canInPlaceSwitch =
+    Boolean(card.account) &&
+    card.enabled &&
+    !card.isCurrent &&
+    !row?.todo &&
+    supportsInPlaceSwitch(card.provider) &&
+    Boolean(onSwitchAccount);
+  const canLaunchIde =
+    Boolean(card.account) &&
+    Boolean(card.profileDir) &&
+    supportsIsolatedIdeLaunch(card.provider) &&
+    Boolean(onLaunchInstance);
+  const launchCmd = card.profileDir
+    ? isolatedLaunchCommand(card.provider, card.profileDir)
+    : null;
   const cardClasses = [
     "quota-card",
     card.isCurrent ? "is-current" : "",
+    recommended ? "is-recommended" : "",
     !card.enabled ? "is-off" : "",
   ]
     .filter(Boolean)
@@ -102,6 +136,7 @@ export function QuotaAccountCard({
         </div>
         <div className="quota-card-badges">
           {card.isCurrent ? <span className="quota-card-pill is-current">当前</span> : null}
+          {recommended ? <span className="quota-card-pill is-recommended">推荐切换</span> : null}
           {card.plan ? <OfficialQuotaPlanMark plan={card.plan} /> : null}
           {!card.enabled ? <span className="quota-card-pill is-off">已停用</span> : null}
           {card.enabled && row?.todo ? <span className="quota-card-pill is-todo">待授权</span> : null}
@@ -173,9 +208,36 @@ export function QuotaAccountCard({
       ) : null}
 
       {card.profileDir && !editing ? (
-        <code className="quota-account-dir" title={card.profileDir}>
-          {card.profileDir}
-        </code>
+        <div className="quota-card-profile-row">
+          <code className="quota-account-dir" title={card.profileDir}>
+            {card.profileDir}
+          </code>
+          {canLaunchIde || (launchCmd && onCopyLaunchCommand) ? (
+            <div className="quota-card-profile-actions">
+              {canLaunchIde ? (
+                <Button
+                  size="sm"
+                  variant={recommended ? "accent" : undefined}
+                  disabled={busy}
+                  onClick={onLaunchInstance}
+                  title={`使用独立目录启动 ${card.providerLabel} 实例（不改动默认配置）`}
+                >
+                  启动实例
+                </Button>
+              ) : null}
+              {launchCmd && onCopyLaunchCommand ? (
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={onCopyLaunchCommand}
+                  title={`复制启动命令：${launchCmd}`}
+                >
+                  {copiedLaunch ? "已复制" : "复制命令"}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       {noticeText && card.enabled ? (
@@ -262,6 +324,23 @@ export function QuotaAccountCard({
           <span>{age ? `${statusLabel} · ${age}` : statusLabel}</span>
         </span>
         <div className="quota-card-actions">
+          {canInPlaceSwitch ? (
+            <Button
+              size="sm"
+              variant={recommended ? "accent" : undefined}
+              disabled={busy || switching}
+              onClick={onSwitchAccount}
+              title={
+                card.provider === "cursor"
+                  ? "切换 cursor-agent CLI 登录态（不改动 Cursor 桌面端 state.vscdb）"
+                  : card.provider === "antigravity"
+                    ? "切换 AGY / Antigravity macOS 钥匙串登录态（不改动桌面端 state.vscdb）"
+                    : `切换 ${card.providerLabel} 当前本机登录态（自动备份原凭证）`
+              }
+            >
+              {switching ? "切换中…" : switchActionLabel(card.provider)}
+            </Button>
+          ) : null}
           {card.account ? (
             <button
               type="button"

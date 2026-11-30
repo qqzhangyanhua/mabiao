@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTickingNow } from "../hooks/useTickingNow";
 import { Icon } from "../icons";
 import { humanStatus } from "../lib/format";
@@ -7,12 +7,19 @@ import { officialQuotaProviderLabel } from "../lib/overviewLayout";
 import {
   buildQuotaAccountCards,
   buildQuotaPlatformFacets,
+  computeSwitchRecommendations,
   filterQuotaAccountCards,
+  sortQuotaAccountCards,
+  type QuotaCardItem,
+  type QuotaCardSortMode,
 } from "../lib/quotaAccountCards";
 import {
+  isolatedLaunchCommand,
   QUOTA_ACCOUNT_PROVIDER_ORDER,
+  switchActionLabel,
   type QuotaAccountPanelDto,
   type SavedQuotaAccountDto,
+  type SwitchQuotaAccountDto,
 } from "../lib/quotaAccountMeta";
 import type { OfficialQuotaDto } from "../types";
 import { QuotaAccountAddDialog } from "./QuotaAccountAddDialog";
@@ -61,7 +68,13 @@ export function QuotaAccountPanel({
   const [addingProvider, setAddingProvider] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
+  const [sortBy, setSortBy] = useState<QuotaCardSortMode>("default");
   const [busy, setBusy] = useState(false);
+  const [switchingId, setSwitchingId] = useState<string | null>(null);
+  const [switchBanner, setSwitchBanner] = useState<SwitchQuotaAccountDto | null>(null);
+  const [launchNotice, setLaunchNotice] = useState<string | null>(null);
+  const [copiedLaunchId, setCopiedLaunchId] = useState<string | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
   const [refreshingCards, setRefreshingCards] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -74,6 +87,14 @@ export function QuotaAccountPanel({
       .catch((cause: unknown) => setError(humanStatus(cause)));
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
+
   const cards = useMemo(
     () => buildQuotaAccountCards(quota?.rows ?? [], panel?.accounts ?? []),
     [quota?.rows, panel?.accounts],
@@ -83,9 +104,21 @@ export function QuotaAccountPanel({
     platformFilter === "all" || facets.some((facet) => facet.provider === platformFilter)
       ? platformFilter
       : "all";
+  const recommendations = useMemo(() => computeSwitchRecommendations(cards), [cards]);
+  const visibleRecommendations = useMemo(
+    () =>
+      activePlatform === "all"
+        ? recommendations
+        : recommendations.filter((item) => item.provider === activePlatform),
+    [recommendations, activePlatform],
+  );
+  const recommendedCardKeys = useMemo(
+    () => new Set(recommendations.map((item) => item.recommendedCard.key)),
+    [recommendations],
+  );
   const visibleCards = useMemo(
-    () => filterQuotaAccountCards(cards, activePlatform, query),
-    [cards, activePlatform, query],
+    () => sortQuotaAccountCards(filterQuotaAccountCards(cards, activePlatform, query), sortBy),
+    [cards, activePlatform, query, sortBy],
   );
   const staleAfterMinutes = quota?.stale_after_minutes ?? DEFAULT_STALE_AFTER_MINUTES;
   const defaultAddProvider =
@@ -136,6 +169,59 @@ export function QuotaAccountPanel({
 
   function remove(id: string) {
     void run(() => invoke<QuotaAccountPanelDto>("delete_quota_account", { id }));
+  }
+
+  async function switchAccount(id: string) {
+    if (switchingId !== null) return;
+    setSwitchingId(id);
+    setError(null);
+    setLaunchNotice(null);
+    try {
+      const outcome = await invoke<SwitchQuotaAccountDto>("switch_quota_account", { id });
+      setPanel(outcome.panel);
+      setPendingDeleteId(null);
+      setDraft(null);
+      setSwitchBanner(outcome);
+      onQuota(outcome.quota);
+    } catch (cause) {
+      setError(humanStatus(cause));
+    } finally {
+      setSwitchingId(null);
+    }
+  }
+
+  async function launchInstance(id: string) {
+    setBusy(true);
+    setError(null);
+    setSwitchBanner(null);
+    try {
+      const message = await invoke<string>("launch_quota_account_instance", { id });
+      setLaunchNotice(message);
+    } catch (cause) {
+      setError(humanStatus(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyLaunchCommand(card: QuotaCardItem) {
+    if (!card.profileDir) return;
+    const command = isolatedLaunchCommand(card.provider, card.profileDir);
+    if (!command) return;
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopiedLaunchId(card.key);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        setCopiedLaunchId(null);
+        copiedTimerRef.current = null;
+      }, 2000);
+    } catch (cause) {
+      setError(humanStatus(cause));
+    }
   }
 
   async function refreshCard(target: string) {
@@ -198,6 +284,17 @@ export function QuotaAccountPanel({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
+        <select
+          className="quota-board-sort"
+          aria-label="排序方式"
+          value={sortBy}
+          onChange={(event) => setSortBy(event.target.value as QuotaCardSortMode)}
+        >
+          <option value="default">默认排序</option>
+          <option value="headroom_desc">剩余额度最充裕</option>
+          <option value="used_desc">已用比例最高</option>
+          <option value="reset_asc">最快重置优先</option>
+        </select>
         <div className="quota-board-actions">
           <Button
             variant="accent"
@@ -270,6 +367,83 @@ export function QuotaAccountPanel({
         </button>
       </div>
 
+      {visibleRecommendations.length > 0 ? (
+        <div className="quota-recommend-list" role="region" aria-label="推荐切换账号">
+          {visibleRecommendations.map((rec) => {
+            const targetId = rec.recommendedCard.account?.id;
+            const currentSummary =
+              rec.currentRemaining != null
+                ? `当前「${rec.currentCard.title}」剩余 ${rec.currentRemaining.toFixed(0)}%`
+                : `当前「${rec.currentCard.title}」取数异常`;
+            return (
+              <div className="quota-recommend-banner" key={rec.provider}>
+                <div className="quota-recommend-copy">
+                  <SourceIcon source={rec.provider} size={14} />
+                  <span>
+                    <strong>{rec.providerLabel}</strong>：{currentSummary}，建议切到「
+                    <strong>{rec.recommendedCard.title}</strong>」（剩余{" "}
+                    {rec.recommendedRemaining.toFixed(0)}%）
+                  </span>
+                </div>
+                {targetId ? (
+                  <Button
+                    size="sm"
+                    variant="accent"
+                    disabled={busy || switchingId !== null}
+                    onClick={() => {
+                      if (rec.actionKind === "switch") {
+                        void switchAccount(targetId);
+                      } else {
+                        void launchInstance(targetId);
+                      }
+                    }}
+                  >
+                    {switchingId === targetId
+                      ? "切换中…"
+                      : rec.actionKind === "switch"
+                        ? switchActionLabel(rec.provider)
+                        : "启动隔离实例"}
+                  </Button>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {switchBanner ? (
+        <div className="quota-switch-banner" role="status">
+          <span>{switchBanner.note}</span>
+          <div className="row-actions">
+            {switchBanner.previous_account_id ? (
+              <Button
+                size="sm"
+                disabled={busy || switchingId !== null}
+                onClick={() => {
+                  if (switchBanner.previous_account_id) {
+                    void switchAccount(switchBanner.previous_account_id);
+                  }
+                }}
+              >
+                切回上一个
+              </Button>
+            ) : null}
+            <Button size="sm" onClick={() => setSwitchBanner(null)}>
+              知道了
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {launchNotice ? (
+        <div className="quota-switch-banner" role="status">
+          <span>{launchNotice}</span>
+          <Button size="sm" onClick={() => setLaunchNotice(null)}>
+            关闭
+          </Button>
+        </div>
+      ) : null}
+
       {error ? <p className="panel-note tone-danger">{error}</p> : null}
 
       {cards.length === 0 ? (
@@ -300,8 +474,11 @@ export function QuotaAccountPanel({
                 card={card}
                 staleAfterMinutes={staleAfterMinutes}
                 nowMs={nowMs}
-                busy={busy}
+                busy={busy || switchingId !== null}
                 refreshing={card.refreshTarget !== null && refreshingCards.has(card.refreshTarget)}
+                switching={acct !== null && switchingId === acct.id}
+                recommended={recommendedCardKeys.has(card.key)}
+                copiedLaunch={copiedLaunchId === card.key}
                 editing={isEditing}
                 pendingDelete={acct !== null && pendingDeleteId === acct.id}
                 draft={isEditing ? draft : null}
@@ -340,6 +517,9 @@ export function QuotaAccountPanel({
                     void refreshCard(card.refreshTarget);
                   }
                 }}
+                onSwitchAccount={acct ? () => void switchAccount(acct.id) : undefined}
+                onLaunchInstance={acct ? () => void launchInstance(acct.id) : undefined}
+                onCopyLaunchCommand={card.profileDir ? () => void copyLaunchCommand(card) : undefined}
                 onRequestDelete={() => {
                   if (!acct) return;
                   setDraft(null);

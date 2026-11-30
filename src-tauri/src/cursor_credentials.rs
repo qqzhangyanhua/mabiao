@@ -305,6 +305,57 @@ pub(crate) fn macos_cursor_agent_access_token() -> Option<String> {
     None
 }
 
+/// 切换 `cursor-agent` CLI 登录态时更新 macOS 登录钥匙串里的 `cursor-access-token` 条目。
+/// 通过 `/usr/bin/security -i` 标准输入传递令牌，不把 JWT 暴露到进程命令行参数，也不碰 Cursor 桌面端条目。
+#[cfg(target_os = "macos")]
+pub(crate) fn write_macos_cursor_agent_access_token(access_token: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let token = access_token.trim();
+    if token.is_empty()
+        || !token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+    {
+        return Err("Cursor CLI 令牌格式无效，无法写入钥匙串".to_string());
+    }
+
+    let mut child = std::process::Command::new("/usr/bin/security")
+        .arg("-i")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("启动钥匙串工具失败：{error}"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let line = format!(
+            "add-generic-password -U -a {CLI_KEYCHAIN_ACCOUNT} -s {CLI_KEYCHAIN_SERVICE} -w {token}\n"
+        );
+        stdin
+            .write_all(line.as_bytes())
+            .map_err(|error| format!("写入钥匙串命令失败：{error}"))?;
+    }
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(child.wait());
+    });
+
+    match rx.recv_timeout(KEYCHAIN_TIMEOUT) {
+        Ok(Ok(status)) if status.success() => Ok(()),
+        Ok(Ok(_)) => Err("更新 cursor-agent 钥匙串失败，请确认登录钥匙串已解锁".to_string()),
+        Ok(Err(error)) => Err(format!("等待钥匙串工具失败：{error}")),
+        Err(_) => Err("更新 cursor-agent 钥匙串超时，请确认登录钥匙串已解锁".to_string()),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn write_macos_cursor_agent_access_token(_access_token: &str) -> Result<(), String> {
+    Ok(())
+}
+
 /// `<userId>%3A%3A<jwt>` —— cursor.com 认的就是这个形状。
 pub fn build_session_token(access_token: &str) -> Result<String, String> {
     let claims = decode_claims(access_token)?;
