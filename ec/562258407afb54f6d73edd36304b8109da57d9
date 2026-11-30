@@ -1,0 +1,60 @@
+CONTEXT.md
+  h_4132837b09b7e7 64
+docs/adr/0029-quota-accounts.md
+  h_4132837b09b7e7 9
+src-tauri/src/commands/quota.rs
+  h_4132837b09b7e7 122-123,131-143,279,286-330,340-372
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 444-446
+src-tauri/src/official_quota/accounts/capture.rs
+  h_4132837b09b7e7 77,129,197
+src-tauri/src/official_quota/accounts/codex_pkce.rs
+  h_4132837b09b7e7 709,718
+src-tauri/src/official_quota/accounts/mod.rs
+  h_4132837b09b7e7 11,25-27
+src-tauri/src/official_quota/accounts/paste.rs
+  h_4132837b09b7e7 1-559
+src-tauri/src/official_quota/identity.rs
+  h_4132837b09b7e7 84,129,164,194,220,235
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 75
+src-tauri/src/tests/quota_account_paste.rs
+  h_4132837b09b7e7 1-542
+src-tauri/src/vscode_state.rs
+  h_4132837b09b7e7 24-28
+src/components/OfficialQuotaSettingsPanel.tsx
+  h_4132837b09b7e7 30,101,103,108-118,120-200
+src/components/QuotaAccountAddDialog.tsx
+  h_4132837b09b7e7 1-756
+src/components/QuotaAccountCard.tsx
+  h_4132837b09b7e7 1-303
+src/components/QuotaAccountPanel.hook.test.tsx
+  h_4132837b09b7e7 1-532
+src/components/QuotaAccountPanel.tsx
+  h_4132837b09b7e7 2-4,6-16,18-20,36,39-41,43-59,61-63,65,68-69,77-93,97,113,115,120,122,127,129-132,141-147,150-154,158-162,167-170,174-175,177-179,183,190-193,195-198,200-201,204-205,207,209-211,213-219,221,223-272,274-361,363-379
+src/lib/quotaAccountCards.test.ts
+  h_4132837b09b7e7 1-116
+src/lib/quotaAccountCards.ts
+  h_4132837b09b7e7 1-156
+src/lib/quotaAccountMeta.test.ts
+  h_4132837b09b7e7 1-52
+src/lib/quotaAccountMeta.ts
+  h_4132837b09b7e7 1-138
+src/styles.css
+  h_4132837b09b7e7 18-19
+src/styles/views/quota-account-cards.css
+  h_4132837b09b7e7 1-337
+src/styles/views/quota-accounts.css
+  h_4132837b09b7e7 1-270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "ec562258407afb54f6d73edd36304b8109da57d9",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
