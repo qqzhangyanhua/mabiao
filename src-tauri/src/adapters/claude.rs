@@ -27,6 +27,9 @@ struct ClaudeTurn {
     record: UsageRecord,
     stop_reason: Option<String>,
     is_sidechain: bool,
+    trigger_ms: Option<i64>,
+    first_chunk_ms: Option<i64>,
+    timed_chunk_count: usize,
 }
 
 /// 下面两轮扫描都通过 `lines()` 重新拿一份新的行迭代器，配合磁盘流式读取场景，
@@ -77,9 +80,17 @@ fn parse_claude_shaped_jsonl_with(
     let mut by_id: HashMap<(String, String), ClaudeTurn> = HashMap::new();
     let mut order: Vec<(String, String)> = Vec::new();
     let mut anonymous = Vec::new();
+    let mut pending_trigger_ms: Option<i64> = None;
 
     for value in parse_jsonl_value_lines(lines()) {
-        if value.get("type").and_then(|v| v.as_str()) != Some("assistant") {
+        let row_type = value.get("type").and_then(|v| v.as_str());
+        if row_type == Some("user") {
+            if is_trigger_user_row(&value) {
+                pending_trigger_ms = parse_timestamp_ms(&text_field(&value, &["timestamp"]));
+            }
+            continue;
+        }
+        if row_type != Some("assistant") {
             continue;
         }
         let message = value.get("message").cloned().unwrap_or_default();
@@ -144,24 +155,68 @@ fn parse_claude_shaped_jsonl_with(
             .filter(|s| !s.is_empty())
             .map(str::to_string);
         if message_id.is_empty() {
+            if !is_sidechain {
+                pending_trigger_ms = None;
+            }
             anonymous.push(record);
             continue;
         }
-        let turn = ClaudeTurn {
-            record,
-            stop_reason,
-            is_sidechain,
-        };
+        let chunk_ts_ms = parse_timestamp_ms(&record.occurred_at);
         let key = (message_id, request_id);
-        let should_replace = match by_id.get(&key) {
-            None => true,
-            Some(existing) => should_replace_claude(existing, &turn),
-        };
-        if should_replace {
-            if !by_id.contains_key(&key) {
+        match by_id.get_mut(&key) {
+            None => {
+                let trigger_ms = if is_sidechain {
+                    None
+                } else {
+                    pending_trigger_ms.take()
+                };
                 order.push(key.clone());
+                by_id.insert(
+                    key,
+                    ClaudeTurn {
+                        record,
+                        stop_reason,
+                        is_sidechain,
+                        trigger_ms,
+                        first_chunk_ms: chunk_ts_ms,
+                        timed_chunk_count: usize::from(chunk_ts_ms.is_some()),
+                    },
+                );
             }
-            by_id.insert(key, turn);
+            Some(existing) => match (existing.is_sidechain, is_sidechain) {
+                // 父条目已存在时，sidechain 回放完全忽略，避免污染父条目的耗时锚点。
+                (false, true) => {}
+                // 非 sidechain 父条目晚于同键 sidechain 回放到达时，重置耗时锚点到父条目自身。
+                (true, false) => {
+                    *existing = ClaudeTurn {
+                        record,
+                        stop_reason,
+                        is_sidechain: false,
+                        trigger_ms: pending_trigger_ms.take(),
+                        first_chunk_ms: chunk_ts_ms,
+                        timed_chunk_count: usize::from(chunk_ts_ms.is_some()),
+                    };
+                }
+                _ => {
+                    if let Some(ts) = chunk_ts_ms {
+                        existing.timed_chunk_count += 1;
+                        existing.first_chunk_ms =
+                            Some(existing.first_chunk_ms.map_or(ts, |prev| prev.min(ts)));
+                    }
+                    let next = ClaudeTurn {
+                        record,
+                        stop_reason,
+                        is_sidechain,
+                        trigger_ms: existing.trigger_ms,
+                        first_chunk_ms: existing.first_chunk_ms,
+                        timed_chunk_count: existing.timed_chunk_count,
+                    };
+                    if should_replace_claude(existing, &next) {
+                        existing.record = next.record;
+                        existing.stop_reason = next.stop_reason;
+                    }
+                }
+            },
         }
     }
 
@@ -176,10 +231,71 @@ fn parse_claude_shaped_jsonl_with(
 
     let mut records: Vec<UsageRecord> = order
         .into_iter()
-        .filter_map(|id| by_id.remove(&id).map(|turn| turn.record))
+        .filter_map(|id| {
+            by_id.remove(&id).map(|mut turn| {
+                let winning_ms = parse_timestamp_ms(&turn.record.occurred_at);
+                let (ttft_ms, decode_ms) = compute_turn_timing(
+                    turn.trigger_ms,
+                    turn.first_chunk_ms,
+                    winning_ms,
+                    turn.timed_chunk_count,
+                );
+                turn.record.ttft_ms = crate::domain::sanitize_ttft_ms(ttft_ms);
+                turn.record.decode_ms = crate::domain::sanitize_decode_ms(decode_ms);
+                turn.record
+            })
+        })
         .collect();
     records.extend(anonymous);
     records
+}
+
+fn is_truthy_flag(value: &serde_json::Value, keys: &[&str]) -> bool {
+    keys.iter()
+        .any(|key| value.get(*key).and_then(|v| v.as_bool()) == Some(true))
+}
+
+fn is_trigger_user_row(value: &serde_json::Value) -> bool {
+    !is_truthy_flag(
+        value,
+        &[
+            "isReplay",
+            "is_replay",
+            "isMeta",
+            "is_meta",
+            "isSidechain",
+            "is_sidechain",
+        ],
+    )
+}
+
+fn parse_timestamp_ms(raw: &str) -> Option<i64> {
+    chrono::DateTime::parse_from_rfc3339(raw)
+        .ok()
+        .map(|dt| dt.timestamp_millis())
+}
+
+fn compute_turn_timing(
+    trigger_ms: Option<i64>,
+    first_chunk_ms: Option<i64>,
+    winning_ms: Option<i64>,
+    timed_chunk_count: usize,
+) -> (Option<i64>, Option<i64>) {
+    if timed_chunk_count < 2 {
+        return (None, None);
+    }
+    let (Some(t1), Some(t2)) = (first_chunk_ms, winning_ms) else {
+        return (None, None);
+    };
+    if t1 >= t2 {
+        return (None, None);
+    }
+    let decode_ms = t2.checked_sub(t1);
+    let ttft_ms = match trigger_ms {
+        Some(t0) if t0 < t1 => t1.checked_sub(t0),
+        _ => None,
+    };
+    (ttft_ms, decode_ms)
 }
 
 /// 同一 `(message.id, requestId)`：有 sidechain 回放时保留非 sidechain 父条目；
