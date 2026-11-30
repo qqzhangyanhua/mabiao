@@ -706,7 +706,7 @@ fn expires_at_from_seconds(seconds: u64) -> Option<String> {
         .map(|time| time.to_rfc3339())
 }
 
-fn account_id_from_jwt(token: &str) -> Option<String> {
+pub(crate) fn account_id_from_jwt(token: &str) -> Option<String> {
     let claims = jwt_claims(token)?;
     string_claim(&claims, "chatgpt_account_id").or_else(|| {
         claims
@@ -715,7 +715,7 @@ fn account_id_from_jwt(token: &str) -> Option<String> {
     })
 }
 
-fn email_from_jwt(token: &str) -> Option<String> {
+pub(crate) fn email_from_jwt(token: &str) -> Option<String> {
     string_claim(&jwt_claims(token)?, "email")
 }
 

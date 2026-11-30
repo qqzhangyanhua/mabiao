@@ -1,31 +1,24 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useTickingNow } from "../hooks/useTickingNow";
+import { Icon } from "../icons";
 import { humanStatus } from "../lib/format";
-import { OFFICIAL_QUOTA_PROVIDER_IDS, officialQuotaProviderLabel } from "../lib/overviewLayout";
+import { officialQuotaProviderLabel } from "../lib/overviewLayout";
+import {
+  buildQuotaAccountCards,
+  buildQuotaPlatformFacets,
+  filterQuotaAccountCards,
+} from "../lib/quotaAccountCards";
+import {
+  QUOTA_ACCOUNT_PROVIDER_ORDER,
+  type QuotaAccountPanelDto,
+  type SavedQuotaAccountDto,
+} from "../lib/quotaAccountMeta";
 import type { OfficialQuotaDto } from "../types";
+import { QuotaAccountAddDialog } from "./QuotaAccountAddDialog";
+import { QuotaAccountCard, type QuotaCardEditDraft } from "./QuotaAccountCard";
+import { SourceIcon } from "./SourceIcon";
 import { Button } from "./ui/Button";
-
-type QuotaAccountSource = "local_snapshot" | "profile_dir" | "oauth";
-
-type QuotaAccountDto = {
-  id: string;
-  provider: string;
-  name: string;
-  hint: string;
-  source: QuotaAccountSource;
-  profile_dir?: string | null;
-  enabled: boolean;
-};
-
-type QuotaAccountPanelDto = {
-  accounts: QuotaAccountDto[];
-};
-
-type SavedQuotaAccountDto = {
-  saved_id: string;
-  enabled: boolean;
-  panel: QuotaAccountPanelDto;
-};
 
 type SaveQuotaAccount = {
   id: string;
@@ -40,117 +33,68 @@ type SaveProfileDirAccount = {
   profile_dir: string;
 };
 
-type CopilotDeviceStart = {
-  session_id: string;
-  user_code: string;
-  verification_url: string;
-  interval_seconds: number;
-};
-
-type CopilotDevicePoll =
-  | { status: "pending"; interval_seconds: number }
-  | { status: "authorized"; saved: SavedQuotaAccountDto };
-
-type DevicePrompt = {
-  sessionId: string;
-  userCode: string;
-  verificationUrl: string;
-  intervalSeconds: number;
-};
-
-type CodexPkceStart = {
-  session_id: string;
-  authorize_url: string;
-  redirect_uri: string;
-  listening: boolean;
-  paste_hint?: string | null;
-};
-
-type CodexPkcePoll =
-  | { status: "pending" }
-  | { status: "authorized"; saved: SavedQuotaAccountDto };
-
-type CodexPrompt = {
-  sessionId: string;
-  authorizeUrl: string;
-  listening: boolean;
-  pasteHint: string | null;
-};
-
-const CANCELLED = "已取消设备码授权，没有保存额度账号";
-const CODEX_CANCELLED = "已取消浏览器授权，没有保存额度账号";
-
-function accountSourceLabel(source: string, provider: string): string {
-  if (source === "oauth" && provider === "codex") return "浏览器授权";
-  if (source === "oauth") return "设备码授权";
-  if (source === "profile_dir") return "隔离目录";
-  if (source === "local_snapshot") return "本机登录";
-  return "额度账号";
-}
-
-function waitSeconds(seconds: number, stopped: () => boolean): Promise<void> {
-  const total = Math.max(0, seconds) * 1000;
-  if (stopped() || total === 0) return Promise.resolve();
-  return new Promise((resolve) => {
-    const started = Date.now();
-    const timer = window.setInterval(() => {
-      if (stopped() || Date.now() - started >= total) {
-        window.clearInterval(timer);
-        resolve();
-      }
-    }, 200);
-  });
-}
+const DEFAULT_STALE_AFTER_MINUTES = 10;
 
 /**
- * 官方额度下面的额度账号。可以导入当前本机登录，登记一个隔离配置目录。
- * Codex 可以走浏览器授权，Copilot 可以走设备码。界面只显示掩码，不拿令牌。
+ * 统一的多账号配额卡片看板：
+ * 顶栏提供搜索、平台胶囊筛选与「+ 添加账号」，主体以多列卡片直接呈现每个账号的
+ * 套餐、当前状态、各额度窗口进度条与单卡操作；添加/授权收进按需弹窗。
  */
-export function QuotaAccountPanel({ onQuota }: { onQuota: (value: OfficialQuotaDto) => void }) {
+export function QuotaAccountPanel({
+  quota,
+  onQuota,
+  onRefreshAll,
+  refreshingAll = false,
+  alertsEnabled = false,
+  settingsDrawerOpen = false,
+  onToggleSettingsDrawer,
+}: {
+  quota?: OfficialQuotaDto | null;
+  onQuota: (value: OfficialQuotaDto) => void;
+  onRefreshAll?: () => void;
+  refreshingAll?: boolean;
+  alertsEnabled?: boolean;
+  settingsDrawerOpen?: boolean;
+  onToggleSettingsDrawer?: () => void;
+}) {
   const [panel, setPanel] = useState<QuotaAccountPanelDto | null>(null);
-  const [provider, setProvider] = useState<string>(OFFICIAL_QUOTA_PROVIDER_IDS[0]);
+  const [addingProvider, setAddingProvider] = useState<string | null>(null);
+  const [platformFilter, setPlatformFilter] = useState<string>("all");
+  const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refreshingCards, setRefreshingCards] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draftName, setDraftName] = useState("");
-  const [draftProvider, setDraftProvider] = useState<string>(OFFICIAL_QUOTA_PROVIDER_IDS[0]);
-  const [draftDir, setDraftDir] = useState("");
-  const [profileName, setProfileName] = useState("");
-  const [profileDir, setProfileDir] = useState("");
-  const [device, setDevice] = useState<DevicePrompt | null>(null);
-  const [codex, setCodex] = useState<CodexPrompt | null>(null);
-  const [callbackUrl, setCallbackUrl] = useState("");
-  const [copied, setCopied] = useState(false);
-  const stopRef = useRef(false);
-  const sessionRef = useRef<string | null>(null);
-  const kindRef = useRef<"copilot" | "codex" | null>(null);
-  const pasteInFlight = useRef(false);
-  const occupied = busy || device !== null || codex !== null;
+  const [draft, setDraft] = useState<QuotaCardEditDraft | null>(null);
+  const nowMs = useTickingNow();
 
   useEffect(() => {
     void invoke<QuotaAccountPanelDto>("list_quota_accounts")
       .then(setPanel)
       .catch((cause: unknown) => setError(humanStatus(cause)));
-    return () => {
-      const sessionId = sessionRef.current;
-      const kind = kindRef.current;
-      if (!sessionId) return;
-      stopRef.current = true;
-      sessionRef.current = null;
-      kindRef.current = null;
-      if (kind === "codex") {
-        void invoke("cancel_codex_pkce_login", { sessionId });
-        return;
-      }
-      void invoke("cancel_copilot_device_login", { sessionId });
-    };
   }, []);
+
+  const cards = useMemo(
+    () => buildQuotaAccountCards(quota?.rows ?? [], panel?.accounts ?? []),
+    [quota?.rows, panel?.accounts],
+  );
+  const facets = useMemo(() => buildQuotaPlatformFacets(cards), [cards]);
+  const activePlatform =
+    platformFilter === "all" || facets.some((facet) => facet.provider === platformFilter)
+      ? platformFilter
+      : "all";
+  const visibleCards = useMemo(
+    () => filterQuotaAccountCards(cards, activePlatform, query),
+    [cards, activePlatform, query],
+  );
+  const staleAfterMinutes = quota?.stale_after_minutes ?? DEFAULT_STALE_AFTER_MINUTES;
+  const defaultAddProvider =
+    activePlatform !== "all" ? activePlatform : QUOTA_ACCOUNT_PROVIDER_ORDER[0];
 
   async function reload(next: QuotaAccountPanelDto) {
     setPanel(next);
     setPendingDeleteId(null);
-    setEditingId(null);
+    setDraft(null);
     onQuota(await invoke<OfficialQuotaDto>("get_official_quota"));
   }
 
@@ -166,13 +110,6 @@ export function QuotaAccountPanel({ onQuota }: { onQuota: (value: OfficialQuotaD
     }
   }
 
-  function importCurrent() {
-    void run(async () => {
-      const saved = await invoke<SavedQuotaAccountDto>("import_local_quota_account", { provider });
-      return saved.panel;
-    });
-  }
-
   function save(request: SaveQuotaAccount) {
     void run(async () => {
       const saved = await invoke<SavedQuotaAccountDto>("save_quota_account", { request });
@@ -183,10 +120,16 @@ export function QuotaAccountPanel({ onQuota }: { onQuota: (value: OfficialQuotaD
   function saveProfile(request: SaveProfileDirAccount) {
     void run(async () => {
       const saved = await invoke<SavedQuotaAccountDto>("save_profile_dir_account", { request });
-      if (request.id == null) {
-        setProfileName("");
-        setProfileDir("");
-      }
+      return saved.panel;
+    });
+  }
+
+  function saveBuiltinLocal(provider: string) {
+    void run(async () => {
+      const saved = await invoke<SavedQuotaAccountDto>("import_local_quota_account", {
+        provider,
+        name: null,
+      });
       return saved.panel;
     });
   }
@@ -195,451 +138,245 @@ export function QuotaAccountPanel({ onQuota }: { onQuota: (value: OfficialQuotaD
     void run(() => invoke<QuotaAccountPanelDto>("delete_quota_account", { id }));
   }
 
-  async function openVerification(sessionId: string) {
-    try {
-      await invoke("open_copilot_device_verification", { sessionId });
-    } catch (cause) {
-      setError(humanStatus(cause));
-    }
-  }
-
-  async function copyCode(code: string) {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-    } catch (cause) {
-      setError(humanStatus(cause));
-    }
-  }
-
-  async function cancelDevice() {
-    stopRef.current = true;
-    const sessionId = sessionRef.current;
-    sessionRef.current = null;
-    kindRef.current = null;
-    setDevice(null);
-    setCopied(false);
-    setError(CANCELLED);
-    if (!sessionId) return;
-    try {
-      await invoke("cancel_copilot_device_login", { sessionId });
-    } catch {
-      // 会话已经结束就当取消成功。
-    }
-  }
-
-  async function openCodex(sessionId: string) {
-    try {
-      await invoke("open_codex_pkce_login", { sessionId });
-    } catch (cause) {
-      setError(humanStatus(cause));
-    }
-  }
-
-  async function cancelCodex() {
-    stopRef.current = true;
-    const sessionId = sessionRef.current;
-    sessionRef.current = null;
-    kindRef.current = null;
-    setCodex(null);
-    setCallbackUrl("");
-    setError(CODEX_CANCELLED);
-    if (!sessionId) return;
-    try {
-      await invoke("cancel_codex_pkce_login", { sessionId });
-    } catch {
-      // 会话已经结束就当取消成功。
-    }
-  }
-
-  async function submitCodexCallback() {
-    const sessionId = sessionRef.current;
-    if (!sessionId || pasteInFlight.current) return;
-    pasteInFlight.current = true;
+  async function refreshCard(target: string) {
+    if (refreshingCards.has(target)) return;
+    setRefreshingCards((prev) => {
+      const next = new Set(prev);
+      next.add(target);
+      return next;
+    });
     setError(null);
     try {
-      const saved = await invoke<SavedQuotaAccountDto>("submit_codex_pkce_callback", {
-        sessionId,
-        callbackUrl,
-      });
-      stopRef.current = true;
-      sessionRef.current = null;
-      kindRef.current = null;
-      setCodex(null);
-      setCallbackUrl("");
-      await reload(saved.panel);
+      onQuota(
+        await invoke<OfficialQuotaDto>("refresh_official_quota_provider_force", {
+          provider: target,
+        }),
+      );
     } catch (cause) {
       setError(humanStatus(cause));
     } finally {
-      pasteInFlight.current = false;
+      setRefreshingCards((prev) => {
+        if (!prev.has(target)) return prev;
+        const next = new Set(prev);
+        next.delete(target);
+        return next;
+      });
     }
   }
 
-  async function beginCodexLogin() {
-    stopRef.current = false;
+  async function browseDraftDir() {
+    if (!draft) return;
+    const targetId = draft.id;
+    const provider = draft.provider;
     setBusy(true);
     setError(null);
-    setCallbackUrl("");
     try {
-      const started = await invoke<CodexPkceStart>("start_codex_pkce_login");
-      if (stopRef.current) {
-        await invoke("cancel_codex_pkce_login", { sessionId: started.session_id });
-        return;
-      }
-      sessionRef.current = started.session_id;
-      kindRef.current = "codex";
-      setCodex({
-        sessionId: started.session_id,
-        authorizeUrl: started.authorize_url,
-        listening: started.listening,
-        pasteHint: started.paste_hint ?? null,
+      const picked = await invoke<string | null>("pick_directory", {
+        title: `选择 ${officialQuotaProviderLabel(provider)} 配置目录`,
       });
-      void openCodex(started.session_id);
-      if (!started.listening) return;
-      while (!stopRef.current) {
-        await waitSeconds(1, () => stopRef.current);
-        if (stopRef.current) return;
-        let polled: CodexPkcePoll;
-        try {
-          polled = await invoke<CodexPkcePoll>("poll_codex_pkce_login", {
-            sessionId: started.session_id,
-          });
-        } catch (cause) {
-          if (stopRef.current || pasteInFlight.current) return;
-          throw cause;
-        }
-        if (stopRef.current || pasteInFlight.current) return;
-        if (polled.status === "authorized") {
-          sessionRef.current = null;
-          kindRef.current = null;
-          setCodex(null);
-          setCallbackUrl("");
-          await reload(polled.saved.panel);
-          return;
-        }
-      }
-    } catch (cause) {
-      if (!stopRef.current) {
-        sessionRef.current = null;
-        kindRef.current = null;
-        setCodex(null);
-        setError(humanStatus(cause));
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function beginDeviceLogin() {
-    stopRef.current = false;
-    setBusy(true);
-    setError(null);
-    setCopied(false);
-    try {
-      const started = await invoke<CopilotDeviceStart>("start_copilot_device_login");
-      if (stopRef.current) {
-        await invoke("cancel_copilot_device_login", { sessionId: started.session_id });
-        return;
-      }
-      sessionRef.current = started.session_id;
-      kindRef.current = "copilot";
-      let interval = started.interval_seconds;
-      setDevice({
-        sessionId: started.session_id,
-        userCode: started.user_code,
-        verificationUrl: started.verification_url,
-        intervalSeconds: interval,
-      });
-      void openVerification(started.session_id);
-      while (!stopRef.current) {
-        await waitSeconds(interval, () => stopRef.current);
-        if (stopRef.current) return;
-        let polled: CopilotDevicePoll;
-        try {
-          polled = await invoke<CopilotDevicePoll>("poll_copilot_device_login", {
-            sessionId: started.session_id,
-          });
-        } catch (cause) {
-          if (stopRef.current) return;
-          throw cause;
-        }
-        if (stopRef.current) return;
-        if (polled.status === "authorized") {
-          sessionRef.current = null;
-          kindRef.current = null;
-          setDevice(null);
-          setCopied(false);
-          await reload(polled.saved.panel);
-          return;
-        }
-        interval = polled.interval_seconds;
-        setDevice((current) =>
-          current ? { ...current, intervalSeconds: interval } : current,
+      if (picked) {
+        setDraft((current) =>
+          current && current.id === targetId ? { ...current, dir: picked } : current,
         );
       }
     } catch (cause) {
-      if (!stopRef.current) {
-        sessionRef.current = null;
-        kindRef.current = null;
-        setDevice(null);
-        setError(humanStatus(cause));
-      }
+      setError(humanStatus(cause));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="official-quota-accounts">
-      <div className="panel-head">
-        <div>
-          <h3>额度账号</h3>
-          <p className="panel-note">
-            导入当前本机登录，或登记一个已有的配置目录。Codex
-            可以用浏览器授权登录，GitHub Copilot
-            可以用设备码授权，都不改原客户端的登录态。同一身份再登录一次会更新原来那一条。隔离目录只保存路径，不复制里面的登录。界面只显示掩码。
-          </p>
+    <div className="quota-board">
+      <div className="quota-board-toolbar">
+        <div className="quota-board-search">
+          <Icon name="search" size={14} />
+          <input
+            value={query}
+            aria-label="搜索额度账号"
+            placeholder="搜索账号、邮箱或平台…"
+            onChange={(event) => setQuery(event.target.value)}
+          />
         </div>
-      </div>
-      <div className="row-actions">
-        <label className="field">
-          <span className="field-label">提供方</span>
-          <select
-            value={provider}
-            disabled={occupied}
-            onChange={(event) => setProvider(event.target.value)}
-          >
-            {OFFICIAL_QUOTA_PROVIDER_IDS.map((id) => (
-              <option key={id} value={id}>
-                {officialQuotaProviderLabel(id)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button variant="accent" disabled={occupied} onClick={importCurrent}>
-          导入当前本机登录
-        </Button>
-        {provider === "copilot" ? (
-          <Button disabled={occupied} onClick={() => void beginDeviceLogin()}>
-            设备码授权登录
-          </Button>
-        ) : null}
-        {provider === "codex" ? (
-          <Button disabled={occupied} onClick={() => void beginCodexLogin()}>
-            浏览器授权登录
-          </Button>
-        ) : null}
-      </div>
-      <div className="custom-quota-form">
-        <label className="field">
-          <span className="field-label">名称</span>
-          <input
-            value={profileName}
-            aria-label="隔离目录名称"
-            onChange={(event) => setProfileName(event.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">配置目录</span>
-          <input
-            value={profileDir}
-            aria-label="配置目录"
-            placeholder="绝对路径"
-            onChange={(event) => setProfileDir(event.target.value)}
-          />
-        </label>
-        <div className="row-actions">
+        <div className="quota-board-actions">
           <Button
             variant="accent"
-            disabled={occupied}
-            onClick={() =>
-              saveProfile({
-                id: null,
-                provider,
-                name: profileName,
-                profile_dir: profileDir,
-              })
-            }
+            disabled={busy}
+            onClick={() => setAddingProvider(defaultAddProvider)}
           >
-            添加隔离目录
+            + 添加账号
           </Button>
+          {onRefreshAll ? (
+            <Button disabled={busy || refreshingAll} onClick={onRefreshAll}>
+              {refreshingAll ? "刷新中…" : "刷新全部"}
+            </Button>
+          ) : null}
+          {onToggleSettingsDrawer ? (
+            <Button
+              aria-expanded={settingsDrawerOpen}
+              onClick={onToggleSettingsDrawer}
+            >
+              {alertsEnabled ? "告警与 Hook（已开）" : "告警与 Hook"}
+            </Button>
+          ) : null}
         </div>
       </div>
-      {device ? (
-        <div className="device-login">
-          <p className="panel-note">
-            在 GitHub 验证页输入下面的一次性验证码。码表不监听本地端口。当前每 {device.intervalSeconds}{" "}
-            秒查询一次，可以随时取消。
-          </p>
-          <code className="device-code" aria-label="设备验证码">
-            {device.userCode}
-          </code>
-          <code>{device.verificationUrl}</code>
-          <div className="row-actions">
-            <Button onClick={() => void copyCode(device.userCode)}>
-              {copied ? "已复制" : "复制验证码"}
-            </Button>
-            <Button onClick={() => void openVerification(device.sessionId)}>打开验证页面</Button>
-            <Button onClick={() => void cancelDevice()}>取消</Button>
-          </div>
-        </div>
-      ) : null}
-      {codex ? (
-        <div className="device-login">
-          <p className="panel-note">
-            {codex.listening
-              ? "已在本机临时监听回调。如果浏览器没能回到这台电脑，把地址栏里的回调链接粘贴到下面。可以随时取消。"
-              : codex.pasteHint}
-          </p>
-          <code>{codex.authorizeUrl}</code>
-          <label className="field">
-            <span className="field-label">回调链接</span>
-            <input
-              value={callbackUrl}
-              aria-label="回调链接"
-              placeholder="http://localhost:1455/auth/callback?code=…&state=…"
-              onChange={(event) => setCallbackUrl(event.target.value)}
-            />
-          </label>
-          <div className="row-actions">
-            <Button onClick={() => void openCodex(codex.sessionId)}>打开授权页面</Button>
-            <Button disabled={callbackUrl.trim() === ""} onClick={() => void submitCodexCallback()}>
-              使用回调链接
-            </Button>
-            <Button onClick={() => void cancelCodex()}>取消</Button>
-          </div>
-        </div>
-      ) : null}
+
+      <div className="quota-board-facets" role="tablist" aria-label="按平台筛选账号">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activePlatform === "all"}
+          className={activePlatform === "all" ? "quota-facet-pill is-active" : "quota-facet-pill"}
+          onClick={() => setPlatformFilter("all")}
+        >
+          <span>全部</span>
+          <span className="quota-facet-count">{cards.length}</span>
+        </button>
+        {facets.map((facet) => {
+          const active = activePlatform === facet.provider;
+          return (
+            <button
+              key={facet.provider}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={active ? "quota-facet-pill is-active" : "quota-facet-pill"}
+              onClick={() => setPlatformFilter(facet.provider)}
+            >
+              <SourceIcon source={facet.provider} size={13} />
+              <span>{facet.label}</span>
+              <span className="quota-facet-count">{facet.count}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className="quota-facet-pill"
+          aria-label={
+            activePlatform === "all"
+              ? "添加新平台账号"
+              : `添加 ${officialQuotaProviderLabel(activePlatform)} 账号`
+          }
+          title={
+            activePlatform === "all"
+              ? "添加新账号"
+              : `添加 ${officialQuotaProviderLabel(activePlatform)} 账号`
+          }
+          disabled={busy}
+          onClick={() => setAddingProvider(defaultAddProvider)}
+        >
+          +
+        </button>
+      </div>
+
       {error ? <p className="panel-note tone-danger">{error}</p> : null}
-      {panel && panel.accounts.length === 0 ? (
-        <p className="panel-note">还没有导入额度账号。</p>
-      ) : null}
-      <ul className="custom-quota-list">
-        {panel?.accounts.map((account) => (
-          <li
-            key={account.id}
-            className={account.enabled ? "custom-quota-item" : "custom-quota-item is-off"}
+
+      {cards.length === 0 ? (
+        <div className="quota-card-empty">
+          还没有检测到本机或已添加的额度账号，点击「+ 添加账号」通过浏览器授权、文件或 JSON 快速添加。
+        </div>
+      ) : visibleCards.length === 0 ? (
+        <div className="quota-card-empty">
+          <span>没有匹配当前筛选条件的账号。</span>
+          <Button
+            size="sm"
+            onClick={() => {
+              setQuery("");
+              setPlatformFilter("all");
+            }}
           >
-            <div className="custom-quota-summary">
-              {editingId === account.id ? (
-                <input
-                  value={draftName}
-                  aria-label={`名称「${account.name}」`}
-                  onChange={(event) => setDraftName(event.target.value)}
-                />
-              ) : (
-                <strong>{account.name}</strong>
-              )}
-              {editingId === account.id && account.source === "profile_dir" ? (
-                <select
-                  aria-label={`提供方「${account.name}」`}
-                  value={draftProvider}
-                  onChange={(event) => setDraftProvider(event.target.value)}
-                >
-                  {OFFICIAL_QUOTA_PROVIDER_IDS.map((id) => (
-                    <option key={id} value={id}>
-                      {officialQuotaProviderLabel(id)}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="muted">{officialQuotaProviderLabel(account.provider)}</span>
-              )}
-              <span className="muted">{accountSourceLabel(account.source, account.provider)}</span>
-              <span className="muted">{account.hint}</span>
-              {account.source === "profile_dir" && editingId === account.id ? (
-                <input
-                  value={draftDir}
-                  aria-label={`配置目录「${account.name}」`}
-                  onChange={(event) => setDraftDir(event.target.value)}
-                />
-              ) : account.profile_dir ? (
-                <span className="muted">{account.profile_dir}</span>
-              ) : null}
-              <div className="row-actions">
-                {pendingDeleteId === account.id ? (
-                  <>
-                    <Button variant="danger" disabled={occupied} onClick={() => remove(account.id)}>
-                      确认删除
-                    </Button>
-                    <Button disabled={occupied} onClick={() => setPendingDeleteId(null)}>
-                      取消
-                    </Button>
-                  </>
-                ) : editingId === account.id ? (
-                  <>
-                    <Button
-                      variant="accent"
-                      disabled={occupied}
-                      onClick={() => {
-                        if (account.source === "profile_dir") {
-                          saveProfile({
-                            id: account.id,
-                            provider: draftProvider,
-                            name: draftName,
-                            profile_dir: draftDir,
-                          });
-                          return;
-                        }
-                        save({ id: account.id, name: draftName, enabled: null });
-                      }}
-                    >
-                      保存
-                    </Button>
-                    <Button disabled={occupied} onClick={() => setEditingId(null)}>
-                      取消
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className={[
-                        "custom-quota-switch",
-                        account.enabled ? "is-on" : "is-off",
-                      ].join(" ")}
-                      role="switch"
-                      aria-checked={account.enabled}
-                      aria-label={`启用「${account.name}」`}
-                      disabled={occupied}
-                      onClick={() =>
-                        save({ id: account.id, name: null, enabled: !account.enabled })
-                      }
-                    >
-                      {account.enabled ? "已启用" : "已停用"}
-                    </button>
-                    <Button
-                      disabled={occupied}
-                      onClick={() => {
-                        setPendingDeleteId(null);
-                        setEditingId(account.id);
-                        setDraftName(account.name);
-                        setDraftProvider(account.provider);
-                        setDraftDir(account.profile_dir ?? "");
-                      }}
-                    >
-                      {account.source === "profile_dir" ? "编辑" : "改名"}
-                    </Button>
-                    <Button
-                      variant="danger"
-                      disabled={occupied}
-                      onClick={() => {
-                        setEditingId(null);
-                        setPendingDeleteId(account.id);
-                      }}
-                    >
-                      删除
-                    </Button>
-                  </>
-                )}
-              </div>
-              {pendingDeleteId === account.id ? (
-                <p className="panel-note tone-warn">这条额度账号会从列表和首页消失，保存的登录也会被清掉。</p>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
+            清除筛选
+          </Button>
+        </div>
+      ) : (
+        <div className="quota-card-grid">
+          {visibleCards.map((card) => {
+            const acct = card.account;
+            const isEditing = acct !== null && draft?.id === acct.id;
+            return (
+              <QuotaAccountCard
+                key={card.key}
+                card={card}
+                staleAfterMinutes={staleAfterMinutes}
+                nowMs={nowMs}
+                busy={busy}
+                refreshing={card.refreshTarget !== null && refreshingCards.has(card.refreshTarget)}
+                editing={isEditing}
+                pendingDelete={acct !== null && pendingDeleteId === acct.id}
+                draft={isEditing ? draft : null}
+                onDraftChange={setDraft}
+                onStartEdit={() => {
+                  if (!acct) return;
+                  setPendingDeleteId(null);
+                  setDraft({
+                    id: acct.id,
+                    name: acct.name,
+                    provider: acct.provider,
+                    dir: acct.profile_dir ?? "",
+                  });
+                }}
+                onCancelEdit={() => setDraft(null)}
+                onSaveEdit={() => {
+                  if (!acct || !draft) return;
+                  if (acct.source === "profile_dir") {
+                    saveProfile({
+                      id: acct.id,
+                      provider: draft.provider,
+                      name: draft.name,
+                      profile_dir: draft.dir,
+                    });
+                    return;
+                  }
+                  save({ id: acct.id, name: draft.name, enabled: null });
+                }}
+                onBrowseDraftDir={() => void browseDraftDir()}
+                onToggleEnabled={() => {
+                  if (!acct) return;
+                  save({ id: acct.id, name: null, enabled: !acct.enabled });
+                }}
+                onRefreshCard={() => {
+                  if (card.refreshTarget) {
+                    void refreshCard(card.refreshTarget);
+                  }
+                }}
+                onRequestDelete={() => {
+                  if (!acct) return;
+                  setDraft(null);
+                  setPendingDeleteId(acct.id);
+                }}
+                onCancelDelete={() => setPendingDeleteId(null)}
+                onConfirmDelete={() => {
+                  if (acct) remove(acct.id);
+                }}
+                onSaveBuiltinLocal={() => saveBuiltinLocal(card.provider)}
+                onReauthorize={() => setAddingProvider(card.provider)}
+              />
+            );
+          })}
+          <button
+            type="button"
+            className="quota-card-add-tile"
+            disabled={busy}
+            onClick={() => setAddingProvider(defaultAddProvider)}
+          >
+            <span>
+              {activePlatform === "all"
+                ? "+ 添加账号"
+                : `+ 添加 ${officialQuotaProviderLabel(activePlatform)} 账号`}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {addingProvider ? (
+        <QuotaAccountAddDialog
+          key={addingProvider}
+          initialProvider={addingProvider}
+          onSaved={reload}
+          onClose={() => setAddingProvider(null)}
+        />
+      ) : null}
     </div>
   );
 }

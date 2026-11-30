@@ -71,7 +71,7 @@ pub(crate) fn codex(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, S
 }
 
 pub(crate) fn cursor(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
-    let credential = cursor_credentials::read_credential_at(vscode_storage_dir(root))?
+    let credential = cursor_credentials::read_credential_at(root)?
         .ok_or_else(|| "未找到 Cursor 登录态".to_string())?;
     let user_id = credential
         .session_token
@@ -119,7 +119,7 @@ pub(crate) fn antigravity_identity(
     root: &Path,
     _now: DateTime<Utc>,
 ) -> Result<QuotaIdentity, String> {
-    let tokens = antigravity::read_local_tokens_at(vscode_storage_dir(root))?;
+    let tokens = antigravity::read_local_tokens_at(root)?;
     identity_from_antigravity_tokens(&tokens)
 }
 
@@ -154,7 +154,7 @@ pub(crate) fn copilot_identity(root: &Path, _now: DateTime<Utc>) -> Result<Quota
 }
 
 pub(crate) fn devin_identity(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
-    let key = devin::read_api_key_at(vscode_storage_dir(root))?
+    let key = devin::read_api_key_at(root)?
         .ok_or_else(|| "尚未登录 Devin / Windsurf，请先打开客户端并登录".to_string())?;
     Ok(opaque_identity(&key))
 }
@@ -164,14 +164,6 @@ fn file_or_join(root: &Path, name: &str) -> PathBuf {
         root.to_path_buf()
     } else {
         root.join(name)
-    }
-}
-
-fn vscode_storage_dir(root: &Path) -> &Path {
-    if root.is_file() {
-        root.parent().unwrap_or(root)
-    } else {
-        root
     }
 }
 
@@ -192,7 +184,7 @@ fn json_str<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 /// JWT `sub`，其次凭证里的账号或邮箱，其次 refresh token。最后才哈希会轮换的 access token。
-fn login_identity(
+pub(crate) fn login_identity(
     access: &str,
     refresh: Option<&str>,
     subject: Option<&str>,
@@ -218,7 +210,7 @@ fn login_identity(
 }
 
 /// 稳定标识不是密钥。标识本身如果就是那串密钥，退回摘要，避免明文漏出去。
-fn stable_identity(id: &str, label: Option<&str>, secret: &str) -> QuotaIdentity {
+pub(crate) fn stable_identity(id: &str, label: Option<&str>, secret: &str) -> QuotaIdentity {
     if id == secret {
         return opaque_identity(secret);
     }
@@ -233,7 +225,7 @@ fn stable_identity(id: &str, label: Option<&str>, secret: &str) -> QuotaIdentity
 }
 
 /// 不透明密钥：JWT 里有 `sub` 就用声明，否则 SHA-256 加尾号掩码。
-fn opaque_identity(secret: &str) -> QuotaIdentity {
+pub(crate) fn opaque_identity(secret: &str) -> QuotaIdentity {
     if let Some(sub) = jwt_claim(secret, "sub") {
         let label = jwt_claim(secret, "email");
         return stable_identity(&sub, label.as_deref(), secret);

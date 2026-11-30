@@ -1,0 +1,337 @@
+/* 多列账号配额卡片网格与窗口进度条 */
+
+.quota-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.quota-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.quota-card:hover {
+  border-color: var(--line-strong);
+}
+
+.quota-card.is-current {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 1px var(--purple);
+}
+
+.quota-card.is-off {
+  opacity: 0.72;
+}
+
+.quota-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.quota-card-identity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.quota-card-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.quota-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+
+.quota-card-badges .official-quota-plan {
+  margin-left: 0;
+}
+
+.quota-card-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.quota-card-pill.is-current {
+  background: rgba(34, 197, 94, 0.16);
+  color: var(--green-fg);
+}
+
+.quota-card-pill.is-off {
+  background: var(--overlay-2);
+  color: var(--muted);
+}
+
+.quota-card-pill.is-todo {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--orange-fg);
+}
+
+.quota-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.quota-card-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--overlay-2);
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.quota-card-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.quota-card-alias-btn {
+  margin-left: auto;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.quota-card-alias-btn:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.quota-card-edit {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--overlay-recessed);
+}
+
+.quota-card-edit input,
+.quota-card-edit select {
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--field-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.quota-card-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.08);
+  color: var(--text-soft);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.quota-card-windows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--overlay-recessed);
+}
+
+.quota-card-windows.is-single {
+  grid-template-columns: 1fr;
+}
+
+.quota-card-window {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.quota-card-window-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.quota-card-window-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-soft);
+}
+
+.quota-card-window-pct {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quota-card-window-pct.tone-ok {
+  color: var(--green-fg);
+}
+
+.quota-card-window-pct.tone-warn {
+  color: var(--orange-fg);
+}
+
+.quota-card-window-pct.tone-danger {
+  color: var(--red-fg);
+}
+
+.quota-card-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--overlay-2);
+  overflow: hidden;
+}
+
+.quota-card-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.2s ease;
+}
+
+.quota-card-bar i.tone-ok {
+  background: var(--green, #22c55e);
+}
+
+.quota-card-bar i.tone-warn {
+  background: var(--orange, #f59e0b);
+}
+
+.quota-card-bar i.tone-danger {
+  background: var(--red, #ef4444);
+}
+
+.quota-card-window-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--text-faint-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quota-card-empty {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 74px;
+  padding: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--overlay-recessed);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.quota-card-delete-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.quota-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.quota-card-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.quota-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.quota-card-add-tile {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  min-height: 156px;
+  padding: 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.quota-card-add-tile:hover {
+  border-color: var(--purple);
+  background: var(--overlay-recessed);
+  color: var(--text);
+}

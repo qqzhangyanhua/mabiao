@@ -8,6 +8,7 @@ pub(crate) mod capture;
 mod codex_pkce;
 mod copilot_device;
 mod fetch_row;
+mod paste;
 pub(crate) mod plan;
 mod refresh;
 mod storage;
@@ -20,6 +21,9 @@ pub use codex_pkce::{
 pub use copilot_device::{
     open_copilot_verification, poll_copilot_device_login, start_copilot_device_login,
     CopilotDeviceEndpoints, CopilotDeviceLogin, CopilotDevicePoll, CopilotDeviceStartDto,
+};
+pub use paste::{
+    apply_optional_name, import_pasted, import_pasted_at, import_path_at, PastedImportOutcome,
 };
 
 use std::path::{Path, PathBuf};

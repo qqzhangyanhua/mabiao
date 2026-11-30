@@ -119,11 +119,26 @@ pub async fn refresh_official_quota_provider_force(
     .map_err(|e| e.to_string())?
 }
 
+const BATCH_REFRESH_CONCURRENCY: usize = 4;
+
 fn refresh_saved_account(app: &tauri::AppHandle, id: &str) {
     let state = app.state::<AppState>();
     let env = live_quota_env(&state);
     let on_updated = |dto: &OfficialQuotaDto| emit_quota_updated(app, dto);
     official_quota::refresh_saved_account(&*state, &env, id, Some(&on_updated));
+}
+
+fn refresh_saved_accounts_background(app: tauri::AppHandle, saved_ids: Vec<String>) {
+    tauri::async_runtime::spawn_blocking(move || {
+        for chunk in saved_ids.chunks(BATCH_REFRESH_CONCURRENCY) {
+            std::thread::scope(|scope| {
+                for saved_id in chunk {
+                    let app = &app;
+                    scope.spawn(move || refresh_saved_account(app, saved_id));
+                }
+            });
+        }
+    });
 }
 
 #[tauri::command]
@@ -261,16 +276,95 @@ pub fn list_quota_accounts(
 pub async fn import_local_quota_account(
     app: tauri::AppHandle,
     provider: String,
+    name: Option<String>,
 ) -> Result<official_quota::accounts::SavedQuotaAccountDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let provider = official_quota::parse_provider(&provider)?;
         let state = app.state::<AppState>();
         let env = live_quota_env(&state);
         let saved = official_quota::accounts::import_default_in(&env, provider)?;
+        let saved = official_quota::accounts::apply_optional_name(
+            &state.quota_paths.accounts,
+            saved,
+            name.as_deref(),
+            &state.quota_paths.backoff,
+        )?;
         if saved.enabled {
             refresh_saved_account(&app, &saved.saved_id);
         }
         Ok(saved)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn pick_quota_credential_file(title: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        Ok(rfd::FileDialog::new()
+            .set_title(&title)
+            .pick_file()
+            .map(|path| path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn import_quota_account_path(
+    app: tauri::AppHandle,
+    provider: String,
+    path: String,
+    name: Option<String>,
+) -> Result<official_quota::accounts::SavedQuotaAccountDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let provider = official_quota::parse_provider(&provider)?;
+        let state = app.state::<AppState>();
+        let saved = official_quota::accounts::import_path_at(
+            &state.quota_paths.accounts,
+            provider,
+            std::path::Path::new(path.trim()),
+            name.as_deref(),
+            &state.quota_paths.backoff,
+            chrono::Utc::now(),
+        )?;
+        if saved.enabled {
+            refresh_saved_account(&app, &saved.saved_id);
+        }
+        Ok(saved)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn import_quota_account_json(
+    app: tauri::AppHandle,
+    provider: String,
+    content: String,
+    name: Option<String>,
+) -> Result<official_quota::accounts::SavedQuotaAccountDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let provider = official_quota::parse_provider(&provider)?;
+        let state = app.state::<AppState>();
+        let outcome = official_quota::accounts::import_pasted(
+            &state.quota_paths.accounts,
+            provider,
+            &content,
+            name.as_deref(),
+            &state.quota_paths.backoff,
+        )?;
+        let enabled_ids: Vec<String> = outcome
+            .saved_ids
+            .into_iter()
+            .filter_map(|(saved_id, enabled)| enabled.then_some(saved_id))
+            .collect();
+        if enabled_ids.len() == 1 {
+            refresh_saved_account(&app, &enabled_ids[0]);
+        } else if !enabled_ids.is_empty() {
+            refresh_saved_accounts_background(app.clone(), enabled_ids);
+        }
+        Ok(outcome.saved)
     })
     .await
     .map_err(|e| e.to_string())?

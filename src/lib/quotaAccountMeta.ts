@@ -1,0 +1,138 @@
+import {
+  acctProviderSlug,
+  OFFICIAL_QUOTA_PROVIDER_IDS,
+  officialQuotaProviderLabel,
+  type OfficialQuotaProviderId,
+} from "./overviewLayout";
+import type { SegmentedOption } from "../components/ui/Segmented";
+
+export type QuotaAccountSource = "local_snapshot" | "profile_dir" | "oauth";
+
+export type QuotaAccountDto = {
+  id: string;
+  provider: string;
+  name: string;
+  hint: string;
+  source: QuotaAccountSource;
+  profile_dir?: string | null;
+  enabled: boolean;
+};
+
+export type QuotaAccountPanelDto = {
+  accounts: QuotaAccountDto[];
+};
+
+export type SavedQuotaAccountDto = {
+  saved_id: string;
+  enabled: boolean;
+  panel: QuotaAccountPanelDto;
+};
+
+export type QuotaAddTab = "oauth" | "local" | "paste" | "profile";
+
+/** 常用多账号提供方排在前面，集合与 `OFFICIAL_QUOTA_PROVIDER_IDS` 完全一致。 */
+export const QUOTA_ACCOUNT_PROVIDER_ORDER: readonly OfficialQuotaProviderId[] = [
+  "codex",
+  "claude",
+  "copilot",
+  "cursor",
+  "grok",
+  "antigravity",
+  "droid",
+  "opencode",
+  "devin",
+];
+
+export function supportsOauthAdd(provider: string): boolean {
+  return provider === "codex" || provider === "copilot";
+}
+
+export function defaultAddTabForProvider(provider: string): QuotaAddTab {
+  return supportsOauthAdd(provider) ? "oauth" : "local";
+}
+
+export function nextAddTabOnProviderChange(currentTab: QuotaAddTab, nextProvider: string): QuotaAddTab {
+  if (currentTab === "oauth" && !supportsOauthAdd(nextProvider)) {
+    return "local";
+  }
+  if (currentTab === "local" && supportsOauthAdd(nextProvider)) {
+    return "oauth";
+  }
+  return currentTab;
+}
+
+export function addTabOptionsForProvider(provider: string): SegmentedOption<QuotaAddTab>[] {
+  const oauthLabel = provider === "codex" ? "浏览器登录" : "设备码登录";
+  const base: SegmentedOption<QuotaAddTab>[] = [
+    { value: "local", label: "本机 / 文件" },
+    { value: "paste", label: "粘贴凭证" },
+    { value: "profile", label: "隔离目录" },
+  ];
+  return supportsOauthAdd(provider)
+    ? [{ value: "oauth", label: oauthLabel }, ...base]
+    : base;
+}
+
+export function accountSourceLabel(source: string, provider: string): string {
+  if (source === "oauth" && provider === "codex") return "浏览器授权";
+  if (source === "oauth") return "设备码授权";
+  if (source === "profile_dir") return "隔离目录";
+  if (source === "local_snapshot") return "导入凭证";
+  return "额度账号";
+}
+
+export function builtinQuotaProviderOf(row: {
+  provider: string;
+  base_provider?: string | null;
+}): OfficialQuotaProviderId | null {
+  const candidate = row.base_provider ?? acctProviderSlug(row.provider) ?? row.provider;
+  return (OFFICIAL_QUOTA_PROVIDER_IDS as readonly string[]).includes(candidate)
+    ? (candidate as OfficialQuotaProviderId)
+    : null;
+}
+
+export function providerLocalImportHint(provider: string): string {
+  switch (provider) {
+    case "codex":
+      return "读取当前 ~/.codex/auth.json，或直接选择已备份的 auth.json 文件（不改动原文件）。";
+    case "claude":
+      return "读取当前 ~/.claude/.credentials.json，或选择备份的 .credentials.json 文件。";
+    case "copilot":
+      return "读取编辑器 Copilot 或 gh CLI 当前登录，也可选择 apps.json / hosts.yml。";
+    case "grok":
+      return "读取当前 ~/.grok/auth.json，或选择其他账号的 auth.json 文件。";
+    case "droid":
+      return "读取本机 Droid 登录态，或选择已导出的 auth.json 文件。";
+    case "antigravity":
+      return "读取当前 Antigravity 登录态，或选择对应目录中的 state.vscdb。";
+    case "cursor":
+      return "读取当前 Cursor 客户端登录态，或选择对应 globalStorage 下的 state.vscdb。";
+    case "opencode":
+      return "读取当前 OpenCode 登录态，或选择 auth.json 文件。";
+    case "devin":
+      return "读取当前 Devin / Windsurf 客户端登录态，或选择对应 state.vscdb。";
+    default:
+      return `读取当前 ${officialQuotaProviderLabel(provider)} 本机登录，或选择对应凭证文件。`;
+  }
+}
+
+export function providerPastePlaceholder(provider: string): string {
+  switch (provider) {
+    case "codex":
+      return '粘贴 auth.json 全文、{"access_token":"...","refresh_token":"..."}，或批量数组 [{...}, {...}]';
+    case "claude":
+      return '粘贴 .credentials.json 全文、{"accessToken":"...","refreshToken":"..."} 或单行 OAuth 令牌';
+    case "copilot":
+      return "粘贴 apps.json、hosts.yml 内容，或 gho_... / ghu_... 单行令牌";
+    case "grok":
+      return "粘贴 ~/.grok/auth.json 全文";
+    case "antigravity":
+      return '粘贴 {"access_token":"...","refresh_token":"...","email":"..."}';
+    case "droid":
+      return '粘贴 ~/.factory/auth.json 全文，例如 {"access_token":"...","refresh_token":"..."}';
+    case "cursor":
+      return '粘贴 {"sessionToken":"user_xxx%3A%3A..."} 或单行会话令牌';
+    default:
+      return "粘贴凭证 JSON 或单行访问令牌";
+  }
+}

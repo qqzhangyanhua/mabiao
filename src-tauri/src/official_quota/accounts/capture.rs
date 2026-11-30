@@ -64,7 +64,7 @@ pub(crate) fn codex(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, S
 }
 
 pub(crate) fn cursor(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, String> {
-    let credential = crate::cursor_credentials::read_credential_at(vscode_storage_dir(root))?
+    let credential = crate::cursor_credentials::read_credential_at(root)?
         .ok_or_else(|| "未找到 Cursor 登录态".to_string())?;
     Ok(AccountSecret {
         access_token: credential.session_token,
@@ -119,9 +119,7 @@ pub(crate) fn antigravity_secret(
     root: &Path,
     _now: DateTime<Utc>,
 ) -> Result<AccountSecret, String> {
-    antigravity_secret_from_tokens(&antigravity::read_local_tokens_at(vscode_storage_dir(
-        root,
-    ))?)
+    antigravity_secret_from_tokens(&antigravity::read_local_tokens_at(root)?)
 }
 
 pub(crate) fn antigravity_secret_from_tokens(
@@ -189,7 +187,7 @@ pub(crate) fn copilot_secret(root: &Path, _now: DateTime<Utc>) -> Result<Account
 }
 
 pub(crate) fn devin_secret(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, String> {
-    let key = devin::read_api_key_at(vscode_storage_dir(root))?
+    let key = devin::read_api_key_at(root)?
         .ok_or_else(|| "尚未登录 Devin / Windsurf，请先打开客户端并登录".to_string())?;
     Ok(AccountSecret {
         access_token: key,
@@ -202,13 +200,5 @@ fn file_or_join(root: &Path, name: &str) -> PathBuf {
         root.to_path_buf()
     } else {
         root.join(name)
-    }
-}
-
-fn vscode_storage_dir(root: &Path) -> &Path {
-    if root.is_file() {
-        root.parent().unwrap_or(root)
-    } else {
-        root
     }
 }

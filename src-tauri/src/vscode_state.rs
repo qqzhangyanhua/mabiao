@@ -21,7 +21,11 @@ pub fn global_storage_dir_in(config_dir: &Path, app_dir: &str) -> PathBuf {
 }
 
 pub fn open_read_only(global_storage: &Path) -> Result<Option<Connection>, String> {
-    let db = global_storage.join(STATE_DB);
+    let db = if global_storage.is_file() {
+        global_storage.to_path_buf()
+    } else {
+        global_storage.join(STATE_DB)
+    };
     if !db.exists() {
         return Ok(None);
     }
