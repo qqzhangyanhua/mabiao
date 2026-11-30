@@ -6,7 +6,7 @@
 
 来源有三种：
 
-- **导入凭证快照**：从当前本机登录、用户显式选择的凭证文件或粘贴的凭证 JSON / 令牌抄一份快照。Antigravity、Droid 的默认本机导入路径与零配置取数共用同一条发现顺序（Antigravity 先 macOS 钥匙串再 `state.vscdb`；Droid 先登录钥匙串再 keyfile 再 `auth.json`）。指定了文件/目录的导入、粘贴导入和隔离目录都不碰钥匙串，报错信息不回显原始密钥。
+- **导入凭证快照**：从当前本机登录、用户显式选择的凭证文件或粘贴的凭证 JSON / 令牌抄一份快照。Antigravity、Droid、Cursor 的默认本机导入路径与零配置取数共用同一条发现顺序（Antigravity 先 macOS 钥匙串再 `state.vscdb`；Droid 先登录钥匙串再 keyfile 再 `auth.json`；Cursor 先 `state.vscdb` 明文 JWT，加密时再回落 `cursor-agent` 登录钥匙串 `cursor-access-token` 与 `~/.cursor/auth.json`）。指定了文件/目录的导入、粘贴导入和隔离目录都不碰钥匙串，报错信息不回显原始密钥。
 - **隔离目录**：只登记路径，不把长期密钥复制进应用密钥文件。
 - **应用内授权**：只有 Codex PKCE 和 Copilot 设备码。会话只写应用密钥文件。仓库不存放 `client_secret`；Antigravity 的 OAuth 客户端仍在运行时从本机安装里扫描。
 

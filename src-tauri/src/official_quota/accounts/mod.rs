@@ -444,6 +444,20 @@ pub fn import_default_in(
                 backoff_path,
             )
         }
+        OfficialQuotaProvider::Cursor => {
+            let credential = crate::official_quota::cursor::load_default_credential_in(env)?;
+            let identity =
+                crate::official_quota::identity::identity_from_cursor_credential(&credential)?;
+            let secret = capture::cursor_secret_from_credential(&credential);
+            upsert_account(
+                paths,
+                provider,
+                &identity,
+                secret,
+                QuotaAccountSource::LocalSnapshot,
+                backoff_path,
+            )
+        }
         other => {
             let roots = env.default_roots(other);
             if roots.is_empty() {
@@ -656,6 +670,17 @@ fn probe_provider_in(env: &QuotaEnv, provider: OfficialQuotaProvider) -> Option<
                 crate::official_quota::droid::load_default_auth_plaintext_in(env).ok()??;
             let identity =
                 crate::official_quota::identity::identity_from_droid_plaintext(&plain).ok()?;
+            Some(LocalLogin {
+                provider,
+                fingerprint: identity.fingerprint,
+                root: None,
+            })
+        }
+        OfficialQuotaProvider::Cursor => {
+            let credential = crate::official_quota::cursor::load_default_credential_in(env).ok()?;
+            let identity =
+                crate::official_quota::identity::identity_from_cursor_credential(&credential)
+                    .ok()?;
             Some(LocalLogin {
                 provider,
                 fingerprint: identity.fingerprint,

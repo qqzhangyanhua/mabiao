@@ -31,14 +31,24 @@ pub(crate) fn codex(env: &QuotaEnv) -> bool {
     codex_artifacts_present(&env.codex_auth_path())
 }
 
+/// 读到明文、已过期或加密登录态都返回 true，让真正的刷新报出准确错误而不是静默跳过。
 pub(crate) fn cursor(env: &QuotaEnv) -> bool {
-    env.cursor_storage_dir()
-        .and_then(|dir| {
-            crate::cursor_credentials::read_credential_at(&dir)
-                .ok()
-                .flatten()
-        })
-        .is_some_and(|credential| !credential.is_expired_at(env.now().timestamp_millis()))
+    let storage = env.cursor_storage_dir();
+    if let Some(dir) = storage.as_deref() {
+        if !matches!(crate::cursor_credentials::read_credential_at(dir), Ok(None)) {
+            return true;
+        }
+    }
+    let cli_paths = env.cursor_cli_auth_paths();
+    match crate::cursor_credentials::resolve_default_credential(
+        None,
+        &cli_paths,
+        || env.transport.cursor_agent_keychain_token(),
+        env.now().timestamp_millis(),
+    ) {
+        Ok(Some(_)) | Err(_) => true,
+        Ok(None) => false,
+    }
 }
 
 pub(crate) fn grok(env: &QuotaEnv) -> bool {

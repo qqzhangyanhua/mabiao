@@ -173,6 +173,12 @@
   line-height: 1.4;
 }
 
+.quota-card-notice.is-error {
+  border-color: rgba(239, 68, 68, 0.38);
+  background: rgba(239, 68, 68, 0.09);
+  color: var(--red-fg);
+}
+
 .quota-card-windows {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -305,6 +311,10 @@
   min-width: 0;
   color: var(--muted);
   font-size: 11px;
+}
+
+.quota-card-time.is-error {
+  color: var(--orange-fg);
 }
 
 .quota-card-actions {

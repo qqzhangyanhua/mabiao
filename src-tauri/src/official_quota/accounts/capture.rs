@@ -66,10 +66,16 @@ pub(crate) fn codex(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, S
 pub(crate) fn cursor(root: &Path, _now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let credential = crate::cursor_credentials::read_credential_at(root)?
         .ok_or_else(|| "未找到 Cursor 登录态".to_string())?;
-    Ok(AccountSecret {
-        access_token: credential.session_token,
+    Ok(cursor_secret_from_credential(&credential))
+}
+
+pub(crate) fn cursor_secret_from_credential(
+    credential: &crate::cursor_credentials::LocalCredential,
+) -> AccountSecret {
+    AccountSecret {
+        access_token: credential.session_token.clone(),
         ..AccountSecret::default()
-    })
+    }
 }
 
 pub(crate) fn grok_secret(root: &Path, now: DateTime<Utc>) -> Result<AccountSecret, String> {
@@ -152,6 +158,10 @@ pub(crate) fn capture_default_in(
                 "尚未登录 Droid，请先运行 droid 并登录 app.factory.ai".to_string()
             })?;
             droid_secret_from_plaintext(&plain)
+        }
+        OfficialQuotaProvider::Cursor => {
+            let credential = crate::official_quota::cursor::load_default_credential_in(env)?;
+            Ok(cursor_secret_from_credential(&credential))
         }
         other => {
             let mut last = "未找到本机登录态，请先在客户端登录".to_string();

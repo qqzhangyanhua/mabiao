@@ -132,13 +132,13 @@ pub fn fetch_refresh_pages(token: &str, start_date_ms: i64) -> Result<Vec<String
     Ok(pages)
 }
 
-/// 凭证只有一个来源：本机 Cursor 客户端的登录态。没有手动粘贴通路，
-/// 也不落钥匙串——Cursor 自己会续期并写回 `state.vscdb`。
+/// 凭证读本机 Cursor 客户端登录态（明文 `state.vscdb`，或加密后回落 `cursor-agent` 钥匙串 / `auth.json`）。
 pub fn current_token() -> Result<String, String> {
-    cursor_credentials::read_local_credential()
-        .filter(|credential| !credential.is_expired())
-        .map(|credential| credential.session_token)
-        .ok_or_else(missing_token_error)
+    match cursor_credentials::read_local_credential_result()? {
+        Some(credential) if credential.is_expired() => Err(auth_expired_error()),
+        Some(credential) => Ok(credential.session_token),
+        None => Err(missing_token_error()),
+    }
 }
 
 pub fn events_page(

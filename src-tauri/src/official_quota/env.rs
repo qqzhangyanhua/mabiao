@@ -166,6 +166,10 @@ pub trait QuotaTransport: Send + Sync {
         None
     }
 
+    fn cursor_agent_keychain_token(&self) -> Option<String> {
+        None
+    }
+
     fn antigravity_oauth_clients(&self) -> Result<Vec<(String, String)>, String> {
         Err("找不到本机 Antigravity 安装目录，无法取得刷新登录所需的客户端信息".to_string())
     }
@@ -190,6 +194,10 @@ impl QuotaTransport for LiveQuotaTransport {
 
     fn antigravity_keychain_blob(&self) -> Option<String> {
         antigravity::macos_keychain_password()
+    }
+
+    fn cursor_agent_keychain_token(&self) -> Option<String> {
+        crate::cursor_credentials::macos_cursor_agent_access_token()
     }
 
     fn antigravity_oauth_clients(&self) -> Result<Vec<(String, String)>, String> {
@@ -403,6 +411,14 @@ impl QuotaEnv {
 
     pub fn cursor_storage_dir(&self) -> Option<PathBuf> {
         self.vscode_global_storage_dir("Cursor")
+    }
+
+    pub fn cursor_cli_auth_paths(&self) -> Vec<PathBuf> {
+        crate::cursor_credentials::cli_auth_paths_in(
+            self.scan_env.home(),
+            self.config_dir.as_deref(),
+            None,
+        )
     }
 
     pub fn antigravity_storage_dirs(&self) -> Vec<PathBuf> {

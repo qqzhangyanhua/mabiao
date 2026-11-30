@@ -17,12 +17,28 @@ pub fn fetch_usage_summary() -> Result<QuotaSnapshot, String> {
     fetch_usage_summary_in(&QuotaEnv::live(QuotaPaths::app_data()))
 }
 
+pub(crate) fn load_default_credential_in(
+    env: &QuotaEnv,
+) -> Result<cursor_credentials::LocalCredential, String> {
+    let storage = env.cursor_storage_dir();
+    let cli_paths = env.cursor_cli_auth_paths();
+    let now_ms = env.now().timestamp_millis();
+    match cursor_credentials::resolve_default_credential(
+        storage.as_deref(),
+        &cli_paths,
+        || env.transport.cursor_agent_keychain_token(),
+        now_ms,
+    )? {
+        Some(credential) if credential.is_expired_at(now_ms) => {
+            Err(cursor_account::auth_expired_error())
+        }
+        Some(credential) => Ok(credential),
+        None => Err(cursor_account::missing_token_error()),
+    }
+}
+
 pub fn fetch_usage_summary_in(env: &QuotaEnv) -> Result<QuotaSnapshot, String> {
-    let credential = env
-        .cursor_storage_dir()
-        .and_then(|dir| cursor_credentials::read_credential_at(&dir).ok().flatten())
-        .filter(|value| !value.is_expired_at(env.now().timestamp_millis()))
-        .ok_or_else(cursor_account::missing_token_error)?;
+    let credential = load_default_credential_in(env)?;
     let mut snapshot = fetch_with_session_token_in(env, &credential.session_token)?;
     if snapshot.plan.is_none() {
         snapshot.plan = credential

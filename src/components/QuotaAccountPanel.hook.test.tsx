@@ -529,4 +529,36 @@ describe("QuotaAccountPanel and OfficialQuotaSettingsPanel", () => {
       );
     });
   });
+
+  it("highlights card refresh errors with alert role and recovery import button for non-oauth providers", async () => {
+    const quotaWithCursorError: OfficialQuotaDto = {
+      ...SAMPLE_QUOTA,
+      rows: [
+        {
+          provider: "cursor",
+          application: "Cursor",
+          windows: [makeWindow("billing_cycle", "总量", 73)],
+          freshness: "stale",
+          captured_at: "2026-11-03T08:02:53Z",
+          error: "本机 Cursor 已加密存储登录态，请先运行 cursor-agent login，或在设置页粘贴 Cursor 会话令牌",
+          todo: null,
+          plan: "Ultra",
+        },
+      ],
+    };
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "list_quota_accounts") {
+        return Promise.resolve({ accounts: [] });
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<QuotaAccountPanel quota={quotaWithCursorError} onQuota={vi.fn()} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("本机 Cursor 已加密存储登录态");
+    const importBtn = screen.getByRole("button", { name: "导入凭证" });
+    fireEvent.click(importBtn);
+    expect(screen.getByRole("dialog", { name: "添加 Cursor 额度账号" })).toBeTruthy();
+  });
 });

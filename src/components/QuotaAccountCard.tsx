@@ -78,6 +78,11 @@ export function QuotaAccountCard({
       )
     : undefined;
   const noticeText = row?.todo ?? row?.error ?? null;
+  const noticeIsError = Boolean(row?.error && !row?.todo);
+  const canRecoverNotice =
+    supportsOauthAdd(card.provider) ||
+    Boolean(row?.todo) ||
+    Boolean(row?.error && /登录|凭证|过期|失效|加密/.test(row.error));
   const cardClasses = [
     "quota-card",
     card.isCurrent ? "is-current" : "",
@@ -174,11 +179,14 @@ export function QuotaAccountCard({
       ) : null}
 
       {noticeText && card.enabled ? (
-        <div className="quota-card-notice">
+        <div
+          className={noticeIsError ? "quota-card-notice is-error" : "quota-card-notice"}
+          role={noticeIsError ? "alert" : undefined}
+        >
           <span>{noticeText}</span>
-          {supportsOauthAdd(card.provider) || row?.todo ? (
+          {canRecoverNotice ? (
             <Button size="sm" onClick={onReauthorize}>
-              重新授权
+              {supportsOauthAdd(card.provider) ? "重新授权" : "导入凭证"}
             </Button>
           ) : null}
         </div>
@@ -246,7 +254,10 @@ export function QuotaAccountCard({
       ) : null}
 
       <footer className="quota-card-foot">
-        <span className="quota-card-time" title={freshnessTitle}>
+        <span
+          className={row?.error ? "quota-card-time is-error" : "quota-card-time"}
+          title={freshnessTitle}
+        >
           <Icon name="clock" size={12} />
           <span>{age ? `${statusLabel} · ${age}` : statusLabel}</span>
         </span>

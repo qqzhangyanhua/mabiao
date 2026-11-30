@@ -73,6 +73,12 @@ pub(crate) fn codex(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, S
 pub(crate) fn cursor(root: &Path, _now: DateTime<Utc>) -> Result<QuotaIdentity, String> {
     let credential = cursor_credentials::read_credential_at(root)?
         .ok_or_else(|| "未找到 Cursor 登录态".to_string())?;
+    identity_from_cursor_credential(&credential)
+}
+
+pub(crate) fn identity_from_cursor_credential(
+    credential: &cursor_credentials::LocalCredential,
+) -> Result<QuotaIdentity, String> {
     let user_id = credential
         .session_token
         .split_once("%3A%3A")
