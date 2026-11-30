@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
-use crate::adapters::{finish, has_billable_tokens, i64_field, text_field};
+use crate::adapters::{
+    finish, has_billable_tokens, i64_field, strict_three_anchor_timing, text_field,
+};
 use crate::domain::{Source, UsageRecord};
 use crate::session_files;
 use crate::source_sqlite::{self, column_exists, open_plain_readonly, table_exists};
@@ -156,16 +158,11 @@ fn parse_one_with_timing(
     let completed_ms = time.get("completed").and_then(|v| v.as_i64());
     let occurred = created_ms.map(millis_to_rfc3339).unwrap_or_default();
     let (ttft_ms, decode_ms) = if role == Some("assistant") && !compaction {
-        match (
+        strict_three_anchor_timing(
             created_ms.or(message_time_created),
             first_part_ms,
             completed_ms,
-        ) {
-            (Some(t0), Some(t1), Some(t2)) if t0 < t1 && t1 < t2 => {
-                (t1.checked_sub(t0), t2.checked_sub(t1))
-            }
-            _ => (None, None),
-        }
+        )
     } else {
         (None, None)
     };
@@ -210,16 +207,23 @@ fn substantive_part_timestamp_ms(data: &Value, sql_time_created: Option<i64>) ->
     if !matches!(kind, "text" | "reasoning" | "tool" | "tool-invocation") {
         return None;
     }
-    data.get("time")
-        .and_then(|t| t.get("start").or_else(|| t.get("created")))
-        .and_then(Value::as_i64)
-        .or_else(|| {
-            data.get("state")
-                .and_then(|s| s.get("time"))
-                .and_then(|t| t.get("start").or_else(|| t.get("created")))
-                .and_then(Value::as_i64)
-        })
-        .or(sql_time_created)
+    let time = data.get("time");
+    let state_time = data.get("state").and_then(|s| s.get("time"));
+    [
+        time.and_then(|t| t.get("start")).and_then(Value::as_i64),
+        time.and_then(|t| t.get("created")).and_then(Value::as_i64),
+        state_time
+            .and_then(|t| t.get("start"))
+            .and_then(Value::as_i64),
+        state_time
+            .and_then(|t| t.get("created"))
+            .and_then(Value::as_i64),
+        sql_time_created,
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|&ts| ts > 0)
+    .min()
 }
 
 fn record_earliest_timestamp(slot: &mut Option<i64>, candidate: i64) {

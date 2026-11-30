@@ -4,7 +4,8 @@ use std::path::Path;
 
 use crate::adapters::project::decode_dashed_dir;
 use crate::adapters::{
-    finish, has_billable_tokens, i64_field, parse_jsonl_value_lines, text_field, LineFactory,
+    finish, has_billable_tokens, i64_field, parse_jsonl_value_lines, parse_rfc3339_ms, text_field,
+    LineFactory,
 };
 use crate::domain::{Source, UsageRecord};
 
@@ -80,13 +81,19 @@ fn parse_claude_shaped_jsonl_with(
     let mut by_id: HashMap<(String, String), ClaudeTurn> = HashMap::new();
     let mut order: Vec<(String, String)> = Vec::new();
     let mut anonymous = Vec::new();
-    let mut pending_trigger_ms: Option<i64> = None;
+    let mut pending_main_trigger_ms: Option<i64> = None;
+    let mut pending_sidechain_trigger_ms: Option<i64> = None;
 
     for value in parse_jsonl_value_lines(lines()) {
         let row_type = value.get("type").and_then(|v| v.as_str());
         if row_type == Some("user") {
             if is_trigger_user_row(&value) {
-                pending_trigger_ms = parse_timestamp_ms(&text_field(&value, &["timestamp"]));
+                let trigger_ms = parse_rfc3339_ms(&text_field(&value, &["timestamp"]));
+                if is_sidechain_row(&value) {
+                    pending_sidechain_trigger_ms = trigger_ms;
+                } else {
+                    pending_main_trigger_ms = trigger_ms;
+                }
             }
             continue;
         }
@@ -98,7 +105,7 @@ fn parse_claude_shaped_jsonl_with(
         if usage.is_null() {
             continue;
         }
-        let is_sidechain = value.get("isSidechain").and_then(|v| v.as_bool()) == Some(true);
+        let is_sidechain = is_sidechain_row(&value);
         let cache_creation = cache_creation_from_usage(&usage);
         let agent_id = text_field(&value, &["agentId", "agent_id"]);
         let record_session_id = if agent_id.is_empty() {
@@ -127,7 +134,7 @@ fn parse_claude_shaped_jsonl_with(
             &record_session_id,
             source_file,
         ));
-        let record = finish(UsageRecord {
+        let record = UsageRecord {
             occurred_at: text_field(&value, &["timestamp"]),
             source,
             model: text_field(&message, &["model"]),
@@ -145,7 +152,7 @@ fn parse_claude_shaped_jsonl_with(
             native_cost: native_cost_from_event(&value),
             ttft_ms: None,
             decode_ms: None,
-        });
+        };
         if !has_billable_tokens(&record) {
             continue;
         }
@@ -155,20 +162,22 @@ fn parse_claude_shaped_jsonl_with(
             .filter(|s| !s.is_empty())
             .map(str::to_string);
         if message_id.is_empty() {
-            if !is_sidechain {
-                pending_trigger_ms = None;
+            if is_sidechain {
+                pending_sidechain_trigger_ms = None;
+            } else {
+                pending_main_trigger_ms = None;
             }
-            anonymous.push(record);
+            anonymous.push(finish(record));
             continue;
         }
-        let chunk_ts_ms = parse_timestamp_ms(&record.occurred_at);
+        let chunk_ts_ms = parse_rfc3339_ms(&record.occurred_at);
         let key = (message_id, request_id);
         match by_id.get_mut(&key) {
             None => {
                 let trigger_ms = if is_sidechain {
-                    None
+                    pending_sidechain_trigger_ms.take()
                 } else {
-                    pending_trigger_ms.take()
+                    pending_main_trigger_ms.take()
                 };
                 order.push(key.clone());
                 by_id.insert(
@@ -192,7 +201,7 @@ fn parse_claude_shaped_jsonl_with(
                         record,
                         stop_reason,
                         is_sidechain: false,
-                        trigger_ms: pending_trigger_ms.take(),
+                        trigger_ms: pending_main_trigger_ms.take(),
                         first_chunk_ms: chunk_ts_ms,
                         timed_chunk_count: usize::from(chunk_ts_ms.is_some()),
                     };
@@ -233,16 +242,16 @@ fn parse_claude_shaped_jsonl_with(
         .into_iter()
         .filter_map(|id| {
             by_id.remove(&id).map(|mut turn| {
-                let winning_ms = parse_timestamp_ms(&turn.record.occurred_at);
+                let winning_ms = parse_rfc3339_ms(&turn.record.occurred_at);
                 let (ttft_ms, decode_ms) = compute_turn_timing(
                     turn.trigger_ms,
                     turn.first_chunk_ms,
                     winning_ms,
                     turn.timed_chunk_count,
                 );
-                turn.record.ttft_ms = crate::domain::sanitize_ttft_ms(ttft_ms);
-                turn.record.decode_ms = crate::domain::sanitize_decode_ms(decode_ms);
-                turn.record
+                turn.record.ttft_ms = ttft_ms;
+                turn.record.decode_ms = decode_ms;
+                finish(turn.record)
             })
         })
         .collect();
@@ -255,24 +264,12 @@ fn is_truthy_flag(value: &serde_json::Value, keys: &[&str]) -> bool {
         .any(|key| value.get(*key).and_then(|v| v.as_bool()) == Some(true))
 }
 
-fn is_trigger_user_row(value: &serde_json::Value) -> bool {
-    !is_truthy_flag(
-        value,
-        &[
-            "isReplay",
-            "is_replay",
-            "isMeta",
-            "is_meta",
-            "isSidechain",
-            "is_sidechain",
-        ],
-    )
+fn is_sidechain_row(value: &serde_json::Value) -> bool {
+    is_truthy_flag(value, &["isSidechain", "is_sidechain"])
 }
 
-fn parse_timestamp_ms(raw: &str) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(raw)
-        .ok()
-        .map(|dt| dt.timestamp_millis())
+fn is_trigger_user_row(value: &serde_json::Value) -> bool {
+    !is_truthy_flag(value, &["isReplay", "is_replay", "isMeta", "is_meta"])
 }
 
 fn compute_turn_timing(

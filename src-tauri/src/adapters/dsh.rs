@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use crate::adapters::{discover_suffix, finish, i64_field, parse_jsonl_values, text_field};
+use crate::adapters::{
+    discover_suffix, finish, i64_field, parse_jsonl_values, strict_three_anchor_timing, text_field,
+};
 use crate::domain::{Source, UsageRecord};
 
 pub(crate) const LEGACY_SESSION_FILE: &str = "session.jsonl.zstd";
@@ -94,12 +96,8 @@ pub fn parse_dsh_jsonl(content: &str, source_file: &str) -> Vec<UsageRecord> {
                 let msg_provider = text_field(&source, &["provider"]);
                 let message_ms = value.get("time").and_then(|v| v.as_i64());
                 let occurred = message_ms.map(millis_to_rfc3339).unwrap_or_default();
-                let (ttft_ms, decode_ms) = match (request_ms, chunk_ms, message_ms) {
-                    (Some(t0), Some(t1), Some(t2)) if t0 < t1 && t1 < t2 => {
-                        (t1.checked_sub(t0), t2.checked_sub(t1))
-                    }
-                    _ => (None, None),
-                };
+                let (ttft_ms, decode_ms) =
+                    strict_three_anchor_timing(request_ms, chunk_ms, message_ms);
                 records.push(finish(UsageRecord {
                     occurred_at: occurred,
                     source: Source::Dsh,

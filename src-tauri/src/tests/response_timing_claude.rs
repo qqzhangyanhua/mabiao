@@ -342,6 +342,88 @@ fn single_row_equal_ts_anonymous_advisor_and_sidechain_replays_never_fabricate_t
 }
 
 #[test]
+fn standalone_subagent_emits_ttft_while_interleaved_sidechain_replays_stay_isolated() {
+    let parent_jsonl = [
+        // Main turn 1: real main user prompt followed by interleaved sidechain user + sidechain replay
+        // Main turn must keep main t0=10:00:00.000Z -> ttft=500ms, decode=2000ms, output=300 -> 150 tok/s
+        r#"{"type":"user","sessionId":"sess-main","timestamp":"2026-09-10T10:00:00.000Z","cwd":"/work/claude","message":{"role":"user","content":"delegate task"}}"#,
+        r#"{"type":"user","sessionId":"sess-main","isSidechain":true,"timestamp":"2026-09-10T10:00:00.200Z","message":{"role":"user","content":"sidechain prompt"}}"#,
+        r#"{"type":"assistant","sessionId":"sess-main","requestId":"req_main_replay","isSidechain":true,"timestamp":"2026-09-10T10:00:00.300Z","message":{"id":"msg_main_1","model":"claude-sonnet-5","stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":50}}}"#,
+        r#"{"type":"assistant","sessionId":"sess-main","requestId":"req_main_1","timestamp":"2026-09-10T10:00:00.500Z","message":{"id":"msg_main_1","model":"claude-sonnet-5","usage":{"input_tokens":80,"output_tokens":15}}}"#,
+        r#"{"type":"assistant","sessionId":"sess-main","requestId":"req_main_1","timestamp":"2026-09-10T10:00:02.500Z","message":{"id":"msg_main_1","model":"claude-sonnet-5","stop_reason":"end_turn","usage":{"input_tokens":80,"output_tokens":300}}}"#,
+        // Main turn 2: single-row main assistant followed by same-key sidechain replay -> still None
+        r#"{"type":"user","sessionId":"sess-main","timestamp":"2026-09-10T10:00:10.000Z","message":{"role":"user","content":"summarize"}}"#,
+        r#"{"type":"assistant","sessionId":"sess-main","requestId":"req_main_2","timestamp":"2026-09-10T10:00:11.000Z","message":{"id":"msg_main_2","model":"claude-sonnet-5","stop_reason":"end_turn","usage":{"input_tokens":90,"output_tokens":200}}}"#,
+        r#"{"type":"assistant","sessionId":"sess-main","requestId":"req_main_2","isSidechain":true,"timestamp":"2026-09-10T10:00:13.000Z","message":{"id":"msg_main_2","model":"claude-sonnet-5","stop_reason":"end_turn","usage":{"input_tokens":90,"output_tokens":999}}}"#,
+    ]
+    .join("\n");
+
+    let subagent_jsonl = [
+        // Replayed parent user (isReplay=true) and replayed parent assistant (msg_main_1 in parent file)
+        r#"{"type":"user","sessionId":"sess-main","isSidechain":true,"isReplay":true,"timestamp":"2026-09-10T10:00:00.000Z","cwd":"/work/claude","message":{"role":"user","content":"delegate task"}}"#,
+        r#"{"type":"assistant","sessionId":"sess-main","requestId":"req_parent_in_sub","isSidechain":true,"timestamp":"2026-09-10T10:00:02.500Z","message":{"id":"msg_main_1","model":"claude-sonnet-5","stop_reason":"end_turn","usage":{"input_tokens":80,"output_tokens":300}}}"#,
+        // Subagent turn 1: non-replay sidechain user -> multi-chunk sidechain assistant
+        // t0=03.0, t1=03.4, t2=05.4 -> ttft=400ms, decode=2000ms, output=400 -> 200 tok/s
+        r#"{"type":"user","sessionId":"sess-main","agentId":"agent-sub","isSidechain":true,"timestamp":"2026-09-10T10:00:03.000Z","cwd":"/work/claude","message":{"role":"user","content":"inspect module"}}"#,
+        r#"{"type":"assistant","sessionId":"sess-main","agentId":"agent-sub","isSidechain":true,"requestId":"req_sub_1","timestamp":"2026-09-10T10:00:03.400Z","message":{"id":"msg_sub_1","model":"claude-haiku-4-5","usage":{"input_tokens":40,"output_tokens":20}}}"#,
+        r#"{"type":"assistant","sessionId":"sess-main","agentId":"agent-sub","isSidechain":true,"requestId":"req_sub_1","timestamp":"2026-09-10T10:00:05.400Z","message":{"id":"msg_sub_1","model":"claude-haiku-4-5","stop_reason":"end_turn","usage":{"input_tokens":40,"output_tokens":400}}}"#,
+        // Subagent turn 2: consecutive sidechain assistant without new user -> t0 consumed (ttft=None), decode=1000ms, output=250 -> 250 tok/s
+        r#"{"type":"assistant","sessionId":"sess-main","agentId":"agent-sub","isSidechain":true,"requestId":"req_sub_2","timestamp":"2026-09-10T10:00:06.000Z","message":{"id":"msg_sub_2","model":"claude-haiku-4-5","usage":{"input_tokens":45,"output_tokens":10}}}"#,
+        r#"{"type":"assistant","sessionId":"sess-main","agentId":"agent-sub","isSidechain":true,"requestId":"req_sub_2","timestamp":"2026-09-10T10:00:07.000Z","message":{"id":"msg_sub_2","model":"claude-haiku-4-5","stop_reason":"end_turn","usage":{"input_tokens":45,"output_tokens":250}}}"#,
+    ]
+    .join("\n");
+
+    let dir = tempfile::tempdir().unwrap();
+    write_jsonl(
+        dir.path(),
+        ".claude/projects/-work-claude/sess-main/chat.jsonl",
+        &parent_jsonl,
+    );
+    write_jsonl(
+        dir.path(),
+        ".claude/projects/-work-claude/sess-main/subagents/agent-sub.jsonl",
+        &subagent_jsonl,
+    );
+
+    let conn = store::open_memory().unwrap();
+    let report = ingest::ingest_all(&conn, dir.path()).unwrap();
+    assert_eq!(report.files_failed, 0, "issues={:?}", report.issues);
+
+    // Main session checks
+    let main_conv = conversation::usage_records_page(&conn, "claude", "sess-main", 1, 50).unwrap();
+    assert_eq!(main_conv.total, 2);
+    assert_eq!(main_conv.rows[0].occurred_at, "2026-09-10T10:00:02.500Z");
+    assert_eq!(main_conv.rows[0].ttft_ms, Some(500));
+    assert!((main_conv.rows[0].tokens_per_second.unwrap() - 150.0).abs() < 1e-6);
+    assert_eq!(main_conv.rows[1].occurred_at, "2026-09-10T10:00:11.000Z");
+    assert_eq!(main_conv.rows[1].output_tokens, 200);
+    assert_eq!(main_conv.rows[1].ttft_ms, None);
+    assert_eq!(main_conv.rows[1].tokens_per_second, None);
+
+    // Standalone subagent checks
+    let sub_conv = conversation::usage_records_page(&conn, "claude", "agent-sub", 1, 50).unwrap();
+    assert_eq!(sub_conv.total, 2);
+    assert_eq!(sub_conv.rows[0].occurred_at, "2026-09-10T10:00:05.400Z");
+    assert_eq!(sub_conv.rows[0].ttft_ms, Some(400));
+    assert!((sub_conv.rows[0].tokens_per_second.unwrap() - 200.0).abs() < 1e-6);
+    assert_eq!(sub_conv.rows[1].occurred_at, "2026-09-10T10:00:07.000Z");
+    assert_eq!(sub_conv.rows[1].ttft_ms, None);
+    assert!((sub_conv.rows[1].tokens_per_second.unwrap() - 250.0).abs() < 1e-6);
+
+    // Usage calls table agrees with conversation table
+    let calls =
+        query::usage_calls_page(&conn, &Filter::default(), &PriceTable::default(), 1, 50).unwrap();
+    assert_eq!(calls.total, 4);
+    let sub_call_1 = calls
+        .rows
+        .iter()
+        .find(|r| r.session_id == "agent-sub" && r.occurred_at == "2026-09-10T10:00:05.400Z")
+        .expect("subagent turn 1 call row");
+    assert_eq!(sub_call_1.ttft_ms, Some(400));
+    assert!((sub_call_1.tokens_per_second.unwrap() - 200.0).abs() < 1e-6);
+}
+
+#[test]
 fn stale_adapter_version_backfills_claude_qoder_qoder_cn_with_zero_drift_on_fields_and_fingerprint()
 {
     let dir = tempfile::tempdir().unwrap();

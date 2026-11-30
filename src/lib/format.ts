@@ -413,5 +413,9 @@ export function formatTokensPerSecond(tps: number | null | undefined): string {
   if (tps == null || !Number.isFinite(tps) || tps <= 0) {
     return "—";
   }
-  return `≈${Math.round(tps)} tok/s`;
+  const rounded = Math.round(tps);
+  if (rounded < 1) {
+    return "—";
+  }
+  return `≈${rounded} tok/s`;
 }

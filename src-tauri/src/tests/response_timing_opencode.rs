@@ -267,6 +267,131 @@ fn opencode_v1_db_substantive_parts_expose_timing_on_both_query_surfaces() {
 }
 
 #[test]
+fn opencode_v1_tool_part_picks_earliest_positive_timestamp_including_sql_time_created() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let (_db_path, db) = create_v1_opencode_db(home);
+
+    let base = 1_780_007_000_000_i64;
+    db.execute(
+        "INSERT INTO session VALUES (?1, NULL, ?2, ?3, ?4, ?5)",
+        params![
+            "ses-v1-tool-earliest",
+            "OpenCode tool earliest timestamp",
+            "/work/opencode",
+            base,
+            base + 60_000
+        ],
+    )
+    .unwrap();
+
+    // Turn 1: tool part has SQL part.time_created strictly between msg.created and state.time.start.
+    // t0 = base, sql part.time_created = base + 300, state.time.start = base + 800, t2 = base + 2_300
+    // Earliest t1 = base + 300 -> ttft = 300ms, decode = 2000ms, output = 200 -> 100 tok/s
+    db.execute(
+        "INSERT INTO message VALUES (?1, ?2, ?3, ?4)",
+        params![
+            "msg-tool-sql-earlier",
+            "ses-v1-tool-earliest",
+            base,
+            serde_json::json!({
+                "role": "assistant",
+                "modelID": "claude-sonnet-4-5",
+                "providerID": "anthropic",
+                "path": { "cwd": "/work/opencode", "root": "/work/opencode" },
+                "time": { "created": base, "completed": base + 2_300 },
+                "tokens": { "input": 300, "output": 200, "reasoning": 0, "cache": { "read": 0, "write": 0 } }
+            })
+            .to_string()
+        ],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO part VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            "part-tool-sql-earlier",
+            "msg-tool-sql-earlier",
+            "ses-v1-tool-earliest",
+            base + 300,
+            serde_json::json!({
+                "type": "tool",
+                "callID": "call-early",
+                "tool": "bash",
+                "state": {
+                    "status": "completed",
+                    "time": { "start": base + 800, "end": base + 2_000 }
+                }
+            })
+            .to_string()
+        ],
+    )
+    .unwrap();
+
+    // Turn 2: non-positive SQL part.time_created (0) must be ignored in favor of positive state.time.start.
+    // t0 = base + 10_000, state.time.start = +500ms, t2 = +1_500ms -> ttft = 500ms, decode = 1000ms, output = 150 -> 150 tok/s
+    let base2 = base + 10_000;
+    db.execute(
+        "INSERT INTO message VALUES (?1, ?2, ?3, ?4)",
+        params![
+            "msg-tool-zero-sql",
+            "ses-v1-tool-earliest",
+            base2,
+            serde_json::json!({
+                "role": "assistant",
+                "modelID": "claude-sonnet-4-5",
+                "providerID": "anthropic",
+                "path": { "cwd": "/work/opencode", "root": "/work/opencode" },
+                "time": { "created": base2, "completed": base2 + 1_500 },
+                "tokens": { "input": 200, "output": 150, "reasoning": 0, "cache": { "read": 0, "write": 0 } }
+            })
+            .to_string()
+        ],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO part VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            "part-tool-zero-sql",
+            "msg-tool-zero-sql",
+            "ses-v1-tool-earliest",
+            0_i64,
+            serde_json::json!({
+                "type": "tool",
+                "callID": "call-zero-sql",
+                "tool": "read",
+                "state": {
+                    "status": "completed",
+                    "time": { "start": base2 + 500, "end": base2 + 1_200 }
+                }
+            })
+            .to_string()
+        ],
+    )
+    .unwrap();
+    drop(db);
+
+    let conn = store::open_memory().unwrap();
+    let report = ingest::ingest_all(&conn, home).unwrap();
+    assert_eq!(report.files_failed, 0, "issues={:?}", report.issues);
+
+    let conv =
+        conversation::usage_records_page(&conn, "opencode", "ses-v1-tool-earliest", 1, 50).unwrap();
+    assert_eq!(conv.total, 2);
+    assert_eq!(conv.rows[0].ttft_ms, Some(300));
+    assert!((conv.rows[0].tokens_per_second.unwrap() - 100.0).abs() < 1e-6);
+    assert_eq!(conv.rows[1].ttft_ms, Some(500));
+    assert!((conv.rows[1].tokens_per_second.unwrap() - 150.0).abs() < 1e-6);
+
+    let calls =
+        query::usage_calls_page(&conn, &Filter::default(), &PriceTable::default(), 1, 50).unwrap();
+    assert_eq!(calls.total, 2);
+    assert_eq!(calls.rows[0].ttft_ms, Some(500));
+    assert!((calls.rows[0].tokens_per_second.unwrap() - 150.0).abs() < 1e-6);
+    assert_eq!(calls.rows[1].ttft_ms, Some(300));
+    assert!((calls.rows[1].tokens_per_second.unwrap() - 100.0).abs() < 1e-6);
+}
+
+#[test]
 fn opencode_v1_db_excludes_non_substantive_parts_enforces_strict_order_and_handles_minimal_schema()
 {
     let dir = tempfile::tempdir().unwrap();

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::adapters::{
-    finish, has_billable_tokens, i64_field, parse_jsonl_value_lines, parse_streaming_jsonl,
-    text_field, LineFactory,
+    finish, has_billable_tokens, i64_field, parse_jsonl_value_lines, parse_rfc3339_ms,
+    parse_streaming_jsonl, text_field, LineFactory,
 };
 use crate::domain::{Source, UsageRecord};
 use crate::session_files;
@@ -261,12 +261,6 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
     }
 
     records
-}
-
-fn parse_rfc3339_ms(timestamp: &str) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(timestamp)
-        .ok()
-        .map(|dt| dt.timestamp_millis())
 }
 
 fn is_trigger_response_item(item: &Value) -> bool {

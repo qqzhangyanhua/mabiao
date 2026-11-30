@@ -632,6 +632,26 @@ pub fn text_field(value: &serde_json::Value, keys: &[&str]) -> String {
     String::new()
 }
 
+pub(crate) fn parse_rfc3339_ms(raw: &str) -> Option<i64> {
+    chrono::DateTime::parse_from_rfc3339(raw)
+        .ok()
+        .map(|dt| dt.timestamp_millis())
+}
+
+/// 严格三锚点耗时估算：仅在 `t0 < t1 < t2` 同时满足时返回 `(t1 - t0, t2 - t1)`，否则 `(None, None)`。
+pub(crate) fn strict_three_anchor_timing(
+    t0: Option<i64>,
+    t1: Option<i64>,
+    t2: Option<i64>,
+) -> (Option<i64>, Option<i64>) {
+    match (t0, t1, t2) {
+        (Some(t0), Some(t1), Some(t2)) if t0 < t1 && t1 < t2 => {
+            (t1.checked_sub(t0), t2.checked_sub(t1))
+        }
+        _ => (None, None),
+    }
+}
+
 /// 日志没写接口名时，用模型族补一次。已有接口名不改。
 pub fn finish(mut record: UsageRecord) -> UsageRecord {
     if record.provider.is_empty() {

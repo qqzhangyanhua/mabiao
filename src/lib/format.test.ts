@@ -535,10 +535,16 @@ describe("formatTtft", () => {
 
 describe("formatTokensPerSecond", () => {
   it("formats positive speeds as approximate rounded integers with tok/s unit", () => {
+    expect(formatTokensPerSecond(0.5)).toBe("≈1 tok/s");
     expect(formatTokensPerSecond(99.6)).toBe("≈100 tok/s");
     expect(formatTokensPerSecond(100)).toBe("≈100 tok/s");
     expect(formatTokensPerSecond(763.4)).toBe("≈763 tok/s");
     expect(formatTokensPerSecond(1250.5)).toBe("≈1251 tok/s");
+  });
+
+  it("returns em-dash when positive speed rounds down to zero", () => {
+    expect(formatTokensPerSecond(0.33)).toBe("—");
+    expect(formatTokensPerSecond(0.49)).toBe("—");
   });
 
   it("returns em-dash for null, zero, negative, or non-finite values", () => {
