@@ -1,0 +1,120 @@
+src-tauri/src/adapters/agy.rs
+  h_4132837b09b7e7 279-280
+src-tauri/src/adapters/aider.rs
+  h_4132837b09b7e7 76-77
+src-tauri/src/adapters/alma.rs
+  h_4132837b09b7e7 172-173
+src-tauri/src/adapters/amp.rs
+  h_4132837b09b7e7 169-170
+src-tauri/src/adapters/buddy_jsonl.rs
+  h_4132837b09b7e7 179-180
+src-tauri/src/adapters/cherry.rs
+  h_4132837b09b7e7 159-160
+src-tauri/src/adapters/claude.rs
+  h_4132837b09b7e7 135-136,321-322
+src-tauri/src/adapters/cline.rs
+  h_4132837b09b7e7 85-86
+src-tauri/src/adapters/codebuddy_ide.rs
+  h_4132837b09b7e7 171-172
+src-tauri/src/adapters/codex.rs
+  h_4132837b09b7e7 216-217
+src-tauri/src/adapters/copilot.rs
+  h_4132837b09b7e7 146-147
+src-tauri/src/adapters/crush.rs
+  h_4132837b09b7e7 160-161
+src-tauri/src/adapters/cursor_agent.rs
+  h_4132837b09b7e7 84-85
+src-tauri/src/adapters/dsh.rs
+  h_4132837b09b7e7 47-48,58-59,75-79,81-82,95-102,130-131
+src-tauri/src/adapters/extension_tasks.rs
+  h_4132837b09b7e7 119-120
+src-tauri/src/adapters/factory.rs
+  h_4132837b09b7e7 97-98,131-132
+src-tauri/src/adapters/gemini.rs
+  h_4132837b09b7e7 91-92
+src-tauri/src/adapters/goose.rs
+  h_4132837b09b7e7 136-137
+src-tauri/src/adapters/grok.rs
+  h_4132837b09b7e7 153-154,220-221
+src-tauri/src/adapters/hermes.rs
+  h_4132837b09b7e7 123-124
+src-tauri/src/adapters/kimi.rs
+  h_4132837b09b7e7 230,278-279,288,295,345-346
+src-tauri/src/adapters/mod.rs
+  h_4132837b09b7e7 642-643
+src-tauri/src/adapters/omp.rs
+  h_4132837b09b7e7 114-115
+src-tauri/src/adapters/openclaw.rs
+  h_4132837b09b7e7 160-161
+src-tauri/src/adapters/opencode.rs
+  h_4132837b09b7e7 164-165
+src-tauri/src/adapters/pi.rs
+  h_4132837b09b7e7 70-71
+src-tauri/src/adapters/qwen.rs
+  h_4132837b09b7e7 87-88
+src-tauri/src/adapters/warp.rs
+  h_4132837b09b7e7 129-130
+src-tauri/src/adapters/windsurf.rs
+  h_4132837b09b7e7 108-109
+src-tauri/src/adapters/zcode.rs
+  h_4132837b09b7e7 103-104
+src-tauri/src/adapters/zed.rs
+  h_4132837b09b7e7 253-254
+src-tauri/src/conversation/catalog.rs
+  h_4132837b09b7e7 6-7,228-233
+src-tauri/src/conversation/session_store.rs
+  h_4132837b09b7e7 178-179,204-205
+src-tauri/src/domain/conversation.rs
+  h_4132837b09b7e7 4,95-146,149
+src-tauri/src/domain/stats.rs
+  h_4132837b09b7e7 43-44
+src-tauri/src/domain/usage.rs
+  h_4132837b09b7e7 307-366
+src-tauri/src/push/usage.rs
+  h_4132837b09b7e7 40-41,70-71
+src-tauri/src/query/sessions.rs
+  h_4132837b09b7e7 4-5,311-312,322-325,334,337,341-342
+src-tauri/src/store.rs
+  h_4132837b09b7e7 1
+src-tauri/src/store/records.rs
+  h_4132837b09b7e7 16-18,40-41,310-311,342-343
+src-tauri/src/store/schema.rs
+  h_4132837b09b7e7 28-30,250-251
+src-tauri/src/test_support/helpers.rs
+  h_4132837b09b7e7 22,105-106
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 93
+src-tauri/src/tests/model_family.rs
+  h_4132837b09b7e7 130-131
+src-tauri/src/tests/response_timing.rs
+  h_4132837b09b7e7 1-537
+src-tauri/src/work_notes/estimate.rs
+  h_4132837b09b7e7 119-120
+src/components/BreakdownCallTable.hook.test.tsx
+  h_4132837b09b7e7 1-134
+src/components/BreakdownCallTable.tsx
+  h_4132837b09b7e7 5,10-11,161-166,179,243-244
+src/components/ConversationUsageTable.hook.test.tsx
+  h_4132837b09b7e7 1-125
+src/components/ConversationUsageTable.tsx
+  h_4132837b09b7e7 3-9,89-94,106,138-139
+src/lib/format.test.ts
+  h_4132837b09b7e7 27-28,511-552
+src/lib/format.ts
+  h_4132837b09b7e7 397-417
+src/styles/views/conversation-events.css
+  h_4132837b09b7e7 185-189
+src/types.ts
+  h_4132837b09b7e7 383-384,604-605
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "2fed25751fbf4ff75d371eb9a467e0562ea56d7e",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
