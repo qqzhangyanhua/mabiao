@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use rusqlite::{params_from_iter, Connection};
 
 use crate::domain::{
-    ConversationPage, ConversationQuery, ConversationUsagePage, PriceTable, Source,
+    ConversationPage, ConversationQuery, ConversationUsagePage, ConversationUsageRow, PriceTable,
+    Source,
 };
 
 use super::catalog_search;
@@ -224,7 +225,12 @@ pub fn usage_records_page(
         Vec::new()
     } else {
         let end = (start + page_size as usize).min(records.len());
-        records[start..end].to_vec()
+        records
+            .into_iter()
+            .skip(start)
+            .take(end - start)
+            .map(ConversationUsageRow::from)
+            .collect()
     };
     Ok(ConversationUsagePage { rows, total })
 }

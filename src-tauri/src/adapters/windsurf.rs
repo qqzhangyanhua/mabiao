@@ -105,6 +105,8 @@ pub fn parse_windsurf_ndjson(lines: &LineFactory<'_>, source_file: &str) -> Vec<
         reasoning_tokens: 0,
         total_tokens: 0,
         native_cost: None,
+        ttft_ms: None,
+        decode_ms: None,
     });
     has_billable_tokens(&record)
         .then_some(record)

@@ -94,6 +94,8 @@ fn parse_factory_session(
                 reasoning_tokens: turn.reasoning_tokens,
                 total_tokens: 0,
                 native_cost: None,
+                ttft_ms: None,
+                decode_ms: None,
             })
         })
         .filter(has_billable_tokens)
@@ -126,6 +128,8 @@ fn parse_factory_session(
         reasoning_tokens: i64_field(usage, &["thinkingTokens", "reasoning_tokens"]),
         total_tokens: 0,
         native_cost: None,
+        ttft_ms: None,
+        decode_ms: None,
     })]
 }
 

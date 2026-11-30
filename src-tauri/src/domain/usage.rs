@@ -304,6 +304,66 @@ pub struct UsageRecord {
     pub reasoning_tokens: i64,
     pub total_tokens: i64,
     pub native_cost: Option<f64>,
+    /// 本机流式事件估算的首字等待耗时（毫秒，请求触发点 t0 → 首块到达点 t1）。
+    #[serde(default)]
+    pub ttft_ms: Option<i64>,
+    /// 本机流式事件估算的解码生成耗时（毫秒，首块到达点 t1 → 响应完成点 t2）。
+    #[serde(default)]
+    pub decode_ms: Option<i64>,
+}
+
+/// 首字等待耗时护栏上限（10 分钟），过滤休眠/挂起导致的失真差值。
+pub const MAX_VALID_TTFT_MS: i64 = 600_000;
+/// 派生输出速率的最小解码时长（毫秒）。
+pub const MIN_VALID_DECODE_MS: i64 = 200;
+/// 派生输出速率的最小生成总量（输出 token + 推理 token）。
+pub const MIN_VALID_DECODE_TOKENS: i64 = 100;
+/// 派生输出速率护栏上限（tok/s），过滤缓存整包伪流式极值。
+pub const MAX_VALID_TOKENS_PER_SECOND: f64 = 10_000.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CallLatencyMetrics {
+    pub ttft_ms: Option<i64>,
+    pub tokens_per_second: Option<f64>,
+}
+
+/// 归一化与查询共用的首字耗时护栏：仅保留 `0 < ms <= 600_000`。
+pub fn sanitize_ttft_ms(ttft_ms: Option<i64>) -> Option<i64> {
+    ttft_ms.filter(|&ms| ms > 0 && ms <= MAX_VALID_TTFT_MS)
+}
+
+/// 归一化入口的解码耗时清洗：仅保留正值，避免非正异常值落库。
+pub fn sanitize_decode_ms(decode_ms: Option<i64>) -> Option<i64> {
+    decode_ms.filter(|&ms| ms > 0)
+}
+
+/// 「明细调用」与会话「用量明细」单一权威的响应耗时估算与防失真护栏计算。
+pub fn call_latency_metrics(
+    ttft_ms: Option<i64>,
+    decode_ms: Option<i64>,
+    output_tokens: i64,
+    reasoning_tokens: i64,
+) -> CallLatencyMetrics {
+    let ttft_ms = sanitize_ttft_ms(ttft_ms);
+    let tokens_per_second = decode_ms.and_then(|ms| {
+        if ms < MIN_VALID_DECODE_MS {
+            return None;
+        }
+        let generated_tokens = output_tokens.saturating_add(reasoning_tokens);
+        if generated_tokens < MIN_VALID_DECODE_TOKENS {
+            return None;
+        }
+        let tps = (generated_tokens as f64 * 1000.0) / (ms as f64);
+        if tps.is_finite() && tps <= MAX_VALID_TOKENS_PER_SECOND {
+            Some(tps)
+        } else {
+            None
+        }
+    });
+    CallLatencyMetrics {
+        ttft_ms,
+        tokens_per_second,
+    }
 }
 
 impl UsageRecord {

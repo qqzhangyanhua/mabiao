@@ -40,6 +40,8 @@ pub struct UsageCallRow {
     pub total_tokens: i64,
     pub cost: Option<f64>,
     pub unpriced: bool,
+    pub ttft_ms: Option<i64>,
+    pub tokens_per_second: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

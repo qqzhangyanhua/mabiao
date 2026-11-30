@@ -639,6 +639,8 @@ pub fn finish(mut record: UsageRecord) -> UsageRecord {
             record.provider = provider.to_string();
         }
     }
+    record.ttft_ms = crate::domain::sanitize_ttft_ms(record.ttft_ms);
+    record.decode_ms = crate::domain::sanitize_decode_ms(record.decode_ms);
     record.with_total()
 }
 

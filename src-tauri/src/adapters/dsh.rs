@@ -44,6 +44,8 @@ pub fn parse_dsh_jsonl(content: &str, source_file: &str) -> Vec<UsageRecord> {
     let mut project = String::new();
     let mut provider = String::new();
     let mut model = String::new();
+    let mut pending_request_ms: Option<i64> = None;
+    let mut first_chunk_ms: Option<i64> = None;
     let mut records = Vec::new();
 
     for value in parse_jsonl_values(content) {
@@ -53,6 +55,8 @@ pub fn parse_dsh_jsonl(content: &str, source_file: &str) -> Vec<UsageRecord> {
                 project = text_field(&value, &["cwd"]);
             }
             "request/header" => {
+                pending_request_ms = value.get("time").and_then(|v| v.as_i64());
+                first_chunk_ms = None;
                 let header = value
                     .get("data")
                     .and_then(|d| d.get("header"))
@@ -68,7 +72,14 @@ pub fn parse_dsh_jsonl(content: &str, source_file: &str) -> Vec<UsageRecord> {
                     model = next_model;
                 }
             }
+            "assistant/chunk" => {
+                if pending_request_ms.is_some() && first_chunk_ms.is_none() {
+                    first_chunk_ms = value.get("time").and_then(|v| v.as_i64());
+                }
+            }
             "assistant/message" => {
+                let request_ms = pending_request_ms.take();
+                let chunk_ms = first_chunk_ms.take();
                 let data = value.get("data").cloned().unwrap_or_default();
                 let usage = data.get("usage").cloned().unwrap_or_default();
                 if usage.is_null() {
@@ -81,11 +92,14 @@ pub fn parse_dsh_jsonl(content: &str, source_file: &str) -> Vec<UsageRecord> {
                     .unwrap_or_default();
                 let msg_model = text_field(&source, &["model"]);
                 let msg_provider = text_field(&source, &["provider"]);
-                let occurred = value
-                    .get("time")
-                    .and_then(|v| v.as_i64())
-                    .map(millis_to_rfc3339)
-                    .unwrap_or_default();
+                let message_ms = value.get("time").and_then(|v| v.as_i64());
+                let occurred = message_ms.map(millis_to_rfc3339).unwrap_or_default();
+                let (ttft_ms, decode_ms) = match (request_ms, chunk_ms, message_ms) {
+                    (Some(t0), Some(t1), Some(t2)) if t0 < t1 && t1 < t2 => {
+                        (t1.checked_sub(t0), t2.checked_sub(t1))
+                    }
+                    _ => (None, None),
+                };
                 records.push(finish(UsageRecord {
                     occurred_at: occurred,
                     source: Source::Dsh,
@@ -113,6 +127,8 @@ pub fn parse_dsh_jsonl(content: &str, source_file: &str) -> Vec<UsageRecord> {
                     reasoning_tokens: i64_field(&usage, &["reasoningTokens"]),
                     total_tokens: 0,
                     native_cost: None,
+                    ttft_ms,
+                    decode_ms,
                 }));
             }
             _ => {}

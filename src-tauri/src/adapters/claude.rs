@@ -132,6 +132,8 @@ fn parse_claude_shaped_jsonl_with(
             reasoning_tokens: 0,
             total_tokens: 0,
             native_cost: native_cost_from_event(&value),
+            ttft_ms: None,
+            decode_ms: None,
         });
         if !has_billable_tokens(&record) {
             continue;
@@ -316,6 +318,8 @@ fn advisor_records_from_usage(
                 reasoning_tokens: 0,
                 total_tokens: 0,
                 native_cost: None,
+                ttft_ms: None,
+                decode_ms: None,
             });
             has_billable_tokens(&record).then_some(record)
         })

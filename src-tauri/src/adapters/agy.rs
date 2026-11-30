@@ -276,6 +276,8 @@ fn record_from_step(
         reasoning_tokens,
         total_tokens,
         native_cost: None,
+        ttft_ms: None,
+        decode_ms: None,
     });
     Some((request_id, record))
 }

@@ -81,6 +81,8 @@ pub fn parse_cursor_agent_jsonl(lines: &LineFactory<'_>, source_file: &str) -> V
             reasoning_tokens: 0,
             total_tokens: 0,
             native_cost: None,
+            ttft_ms: None,
+            decode_ms: None,
         });
         let request_id = text_field(&value, &["request_id"]);
         if request_id.is_empty() {

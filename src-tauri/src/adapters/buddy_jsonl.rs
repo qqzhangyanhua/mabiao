@@ -176,6 +176,8 @@ fn record_from_line(
         reasoning_tokens,
         total_tokens: 0,
         native_cost: None,
+        ttft_ms: None,
+        decode_ms: None,
     });
     has_billable_tokens(&record).then_some(record)
 }

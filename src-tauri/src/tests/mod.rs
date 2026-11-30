@@ -90,6 +90,7 @@ mod qwen_copilot_conversation;
 mod read_pool;
 mod remote_server;
 mod report;
+mod response_timing;
 mod rollup;
 mod rollup_source;
 mod rollup_split;

@@ -213,6 +213,8 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
                     reasoning_tokens: usage.reasoning,
                     total_tokens: usage.total,
                     native_cost: None,
+                    ttft_ms: None,
+                    decode_ms: None,
                 });
                 if !has_billable_tokens(&record) {
                     continue;
