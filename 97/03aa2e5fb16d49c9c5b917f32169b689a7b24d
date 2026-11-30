@@ -1,0 +1,18 @@
+src-tauri/src/adapters/claude.rs
+  h_4132837b09b7e7 30-32,83,86-93,158-160,164,166-172,174-184,186-219,234-247,253-300
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 94
+src-tauri/src/tests/response_timing_claude.rs
+  h_4132837b09b7e7 1-536
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "9703aa2e5fb16d49c9c5b917f32169b689a7b24d",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
