@@ -31,6 +31,9 @@ import {
   formatDelta,
   formatPercent,
   formatUsd,
+  formatUsdKpi,
+  presetPeriodDays,
+  previousPresetPeriodDays,
 } from "../lib/format";
 import { formatCostBucketLine, formatCostSourceLine } from "../lib/costBreakdown";
 import { costEstimateKpiLink } from "../lib/unpricedKpi";
@@ -148,7 +151,8 @@ export const Overview = memo(function Overview({
 }) {
   const data = overview ?? emptyOverview;
   const palette = chartPalette(theme);
-  const days = periodDays(preset, grain, trend.length);
+  const days = presetPeriodDays(preset, grain, trend.length);
+  const prevDays = previousPresetPeriodDays(preset, grain, trend.length);
   const dailyAvg = data.total_tokens / days;
   const costLink = costEstimateKpiLink(data.unpriced);
   const costDiagnosis =
@@ -160,6 +164,7 @@ export const Overview = memo(function Overview({
   const costExtraLine = [costLink.hint, costBucketLine, costSourceLine]
     .filter((part): part is string => Boolean(part))
     .join(" · ");
+  const costKpi = formatUsdKpi(data.cost, data.unpriced, costExtraLine || undefined);
   const last = trend[trend.length - 1];
   const rate = last ? Math.round(last.total_tokens / BUCKET_MINUTES[grain]) : 0;
   const spark = trend.map((point) => point.total_tokens);
@@ -277,15 +282,15 @@ export const Overview = memo(function Overview({
           tokenDelta={tokenDelta}
           sessionValue={data.session_count.toLocaleString("zh-CN")}
           sessionDelta={formatDelta(deltaPct(data.session_count, previous?.session_count ?? null))}
-          costValue={formatUsd(data.cost, data.unpriced)}
+          costValue={costKpi.value}
           costDelta={costDiagnosis ? null : costDelta}
-          costTitle={costExtraLine || undefined}
+          costTitle={costKpi.title}
           costDetail={costExtraLine ? <p>{costExtraLine}</p> : undefined}
           costActionLabel={costDiagnosis ? costLink.actionLabel : undefined}
           onCostClick={costDiagnosis}
           dailyValue={formatCompact(Math.round(dailyAvg))}
           dailyDelta={formatDelta(
-            deltaPct(dailyAvg, previous ? previous.total_tokens / Math.max(days, 1) : null),
+            deltaPct(dailyAvg, previous ? previous.total_tokens / Math.max(prevDays, 1) : null),
           )}
           cacheHitValue={cacheHitKpiValue}
           cacheHitHint={cacheHitHint}
@@ -350,28 +355,3 @@ export const Overview = memo(function Overview({
     </div>
   );
 });
-
-function periodDays(preset: string, grain: Grain, bucketCount: number): number {
-  if (preset === "today") {
-    return 1;
-  }
-  if (preset === "month") {
-    return Math.max(new Date().getDate(), 1);
-  }
-  if (preset === "7") {
-    return 7;
-  }
-  if (preset === "30") {
-    return 30;
-  }
-  if (grain === "week") {
-    return Math.max(bucketCount * 7, 1);
-  }
-  if (grain === "month") {
-    return Math.max(bucketCount * 30, 1);
-  }
-  if (grain === "hour") {
-    return Math.max(bucketCount / 24, 1);
-  }
-  return Math.max(bucketCount, 1);
-}

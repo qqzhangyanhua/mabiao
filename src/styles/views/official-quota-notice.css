@@ -1,0 +1,86 @@
+/* 官方额度行底报错折叠块与无缓存行内重试（首页与托盘共用） */
+.official-quota-error-box {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.official-quota-error-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.official-quota-error-summary {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.official-quota-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.official-quota-retry-btn.is-busy {
+  color: var(--purple-fg);
+}
+
+.official-quota-retry-btn.is-busy svg {
+  animation: spinner-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .official-quota-retry-btn.is-busy svg {
+    animation: none;
+  }
+}
+
+.official-quota-error-details {
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.official-quota-error-details summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text-soft);
+  user-select: none;
+}
+
+.official-quota-error-details summary:hover {
+  color: var(--text);
+}
+
+.official-quota-error-details summary:focus-visible {
+  outline: 2px solid var(--purple-fg);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.official-quota-error-detail {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  max-height: 140px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--overlay-recessed);
+  color: var(--text-soft);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
