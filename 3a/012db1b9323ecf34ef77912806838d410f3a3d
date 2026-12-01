@@ -1,0 +1,23 @@
+src-tauri/src/commands/usage.rs
+  s_1e463eef7ee396::t_60817ae162a86b 7-9,121-136,185-186,192,198-199
+src-tauri/src/lib.rs
+  s_1e463eef7ee396::t_5dcbefd89cd8fa 418
+src-tauri/src/query/sessions.rs
+  s_1e463eef7ee396::t_76f3facc3e52d4 5-6,293-325,333-345,363,374
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "3a012db1b9323ecf34ef77912806838d410f3a3d",
+  "prompts": {},
+  "sessions": {
+    "s_1e463eef7ee396": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23218-6f19-7762-a67b-050b896acd89",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
