@@ -1,0 +1,45 @@
+src-tauri/src/aggregate.rs
+  s_1e463eef7ee396::t_c8fa8b24ab78a0 573,580,582
+src-tauri/src/commands/usage.rs
+  s_1e463eef7ee396::t_5f2bf82d144493 261
+src-tauri/src/domain/work_timeline.rs
+  s_1e463eef7ee396::t_e309b7a3877ef9 2,17,27-31
+src-tauri/src/query/windows.rs
+  s_1e463eef7ee396::t_ec4a06a7b6ec85 6-10,14-18,25,29,38-41,43,59-60,66-77,88,99-101,105,110-146
+src-tauri/src/tests/work_timeline.rs
+  s_1e463eef7ee396::t_7b0cdca3bd687e 2,92-142,577,608,636,646-651
+src-tauri/src/work_timeline.rs
+  s_1e463eef7ee396::t_9783c224d54b50 4,11-15,52-54,63-68,99-101,124-135,180-182,231-233
+src/components/WorkTimeline.hook.test.tsx
+  s_1e463eef7ee396::t_8263c6e4459a4d 27-28,164-167,217-222,224-227,230-232,360-383
+src/components/WorkTimeline.tsx
+  s_1e463eef7ee396::t_ec13a61c16970d 2,33,37-42,86-87,90,107,110,114,116,173,177,180,196,245-246,249-258,269,359-378,454-467,475
+src/components/WorkTimelineControls.tsx
+  s_1e463eef7ee396::t_20a731cdb8eac9 1-205
+src/components/WorkTimelineSegment.tsx
+  s_1e463eef7ee396::t_fe27c1e2c37e7b 1-165
+src/lib/workTimeline.test.ts
+  s_1e463eef7ee396::t_005b9b80b522f1 38-39,343-364
+src/lib/workTimeline.ts
+  s_1e463eef7ee396::t_4161283f8d3715 88-94,116-119,215,218-219,288-298
+src/styles/views/work-timeline-controls.css
+  s_1e463eef7ee396::t_63d349805e0353 10,19-20,35,68-72,75-103,133,136-137,157-158,164-165,223-228
+src/styles/views/work-timeline.css
+  s_1e463eef7ee396::t_52093891498efe 2-3,13-31,39-41,46-48,51,53,58,61-62,65,72-77,82,85,92-97,101-103,105-107,110-111,114-115,120-155,157-162,164-165,168-169,172-176,180-198,204-211,213-214,217,222,225-230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "01259b4a336678c35fc4da2714789b3e55acce26",
+  "prompts": {},
+  "sessions": {
+    "s_1e463eef7ee396": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23218-6f19-7762-a67b-050b896acd89",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
