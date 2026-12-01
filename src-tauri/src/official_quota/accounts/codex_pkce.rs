@@ -654,7 +654,7 @@ fn pkce_pair() -> Result<(String, String), String> {
 
 fn random_token() -> Result<String, String> {
     let mut bytes = [0u8; 32];
-    getrandom::getrandom(&mut bytes).map_err(|_| "无法生成登录校验参数".to_string())?;
+    getrandom::fill(&mut bytes).map_err(|_| "无法生成登录校验参数".to_string())?;
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
 }
 

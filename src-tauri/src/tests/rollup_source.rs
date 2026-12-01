@@ -54,11 +54,7 @@ fn assert_shape(sql: &str, params: &[Value]) {
     let mut stmt = conn
         .prepare(&wrapped)
         .unwrap_or_else(|e| panic!("SQL 无法 prepare：{e}\n{wrapped}"));
-    let names: Vec<String> = stmt
-        .column_names()
-        .iter()
-        .map(|s| (*s).to_string())
-        .collect();
+    let names: Vec<String> = stmt.column_names().map(str::to_string).collect();
     let _ = stmt
         .query(params_from_iter(params.iter()))
         .unwrap_or_else(|e| panic!("参数无法绑定：{e}\n{wrapped}\n{params:?}"));
