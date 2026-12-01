@@ -1,0 +1,29 @@
+.agents/skills/harness-debug/SKILL.md
+  s_31f5ff22780738::t_604d803152d63d 1-33
+.agents/skills/harness-plan/SKILL.md
+  s_31f5ff22780738::t_4ad6a860d80aa5 1-34
+ARCHITECTURE.md
+  s_31f5ff22780738::t_61dea877828ce3 1-49
+scripts/check-desktop.sh
+  s_31f5ff22780738::t_fbd200783310ad 1-14
+scripts/check-frontend.sh
+  s_31f5ff22780738::t_ed86ae04e8608e 1-8
+scripts/check.sh
+  s_31f5ff22780738::t_4b30bacb42346a 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "0bd1ec75636cc49fbc52959fb6c2ee0b075e3a75",
+  "prompts": {},
+  "sessions": {
+    "s_31f5ff22780738": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19b16-7f7e-76b1-a329-9109ad3cf54f",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
