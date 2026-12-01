@@ -1,0 +1,44 @@
+src/App.tsx
+  h_4132837b09b7e7 8,34,109-110,112-118
+src/components/Overview.tsx
+  h_4132837b09b7e7 19-20,22-30,53,61-62,131-139,174-182,258,260-264,266-309,349,352-358,367-394
+src/components/OverviewBudgetStrip.tsx
+  h_4132837b09b7e7 1-83
+src/components/OverviewGuidance.hook.test.tsx
+  h_4132837b09b7e7 1-401
+src/components/OverviewOnboardingCard.tsx
+  h_4132837b09b7e7 1-60
+src/hooks/useOnboardingChecklist.hook.test.tsx
+  h_4132837b09b7e7 1-46
+src/hooks/useOnboardingChecklist.ts
+  h_4132837b09b7e7 1-26
+src/hooks/useUsageData.hook.test.tsx
+  h_4132837b09b7e7 182-215
+src/hooks/useUsageData.ts
+  h_4132837b09b7e7 6-8,16,140-151,153-154,157-158,161-170,196,201-202
+src/lib/onboardingChecklist.test.ts
+  h_4132837b09b7e7 1-411
+src/lib/onboardingChecklist.ts
+  h_4132837b09b7e7 1-283
+src/lib/overviewBudget.test.ts
+  h_4132837b09b7e7 1-124
+src/lib/overviewBudget.ts
+  h_4132837b09b7e7 1-56
+src/lib/settingsTabs.ts
+  h_4132837b09b7e7 3-5,15,25,31
+src/styles.css
+  h_4132837b09b7e7 7
+src/styles/views/overview-guidance.css
+  h_4132837b09b7e7 1-287
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "3949eb2ee584634609121f7a9f119cbac1dfcc77",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
