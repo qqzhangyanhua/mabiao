@@ -122,7 +122,7 @@ describe("Trend metric switch", () => {
     const peak = screen.getByText("峰值时段").closest("article");
     expect(peak?.querySelector(".kpi-value")?.textContent).toBe("230");
     expect(peak?.textContent).toContain("08-01");
-    const cost = screen.getByText("区间总费用").closest("article");
+    const cost = screen.getByText("区间已知费用").closest("article");
     expect(cost?.querySelector(".kpi-value")?.textContent).toBe("$6.00");
     expect(rowText("08-01")).toContain("230");
     expect(rowText("08-01")).toContain("50");
@@ -153,7 +153,7 @@ describe("Trend metric switch", () => {
       screen.getByText("区间总 Token").closest("article")?.querySelector(".kpi-value")?.textContent,
     ).toBe("400");
     expect(
-      screen.getByText("区间总费用").closest("article")?.querySelector(".kpi-value")?.textContent,
+      screen.getByText("区间已知费用").closest("article")?.querySelector(".kpi-value")?.textContent,
     ).toBe("$6.00");
     const mean = screen.getByText("平均每天费用").closest("article");
     expect(mean?.querySelector(".kpi-value")?.textContent).toBe("$3.00");
@@ -182,7 +182,7 @@ describe("Trend metric switch", () => {
       ],
     });
 
-    const cost = screen.getByText("区间总费用").closest("article");
+    const cost = screen.getByText("区间已知费用").closest("article");
     expect(cost?.querySelector(".kpi-value")?.textContent).toBe("—");
     expect(cost?.textContent).not.toContain("$0.00");
 
