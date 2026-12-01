@@ -2,6 +2,27 @@ import { useEffect } from "react";
 import { viewForShortcutKey } from "../lib/nav";
 import type { View } from "../types";
 
+export function isMacPlatform(platform?: string): boolean {
+  const value =
+    platform ??
+    (typeof navigator !== "undefined" ? `${navigator.platform} ${navigator.userAgent}` : "");
+  return /mac|iphone|ipad|ipod/i.test(value);
+}
+
+export function primaryModifierLabel(isMac = isMacPlatform()): "⌘" | "Ctrl+" {
+  return isMac ? "⌘" : "Ctrl+";
+}
+
+function hasPrimaryModifier(
+  event: Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "altKey">,
+  isMac: boolean,
+): boolean {
+  if (event.altKey) {
+    return false;
+  }
+  return isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+}
+
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;
@@ -12,15 +33,43 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 export function useKeyboardShortcuts({
   onNavigate,
+  onOpenSettings,
+  onToggleCommandPalette,
   onRefresh,
   onClearFilters,
+  isMac,
 }: {
   onNavigate: (view: View) => void;
+  onOpenSettings?: () => void;
+  onToggleCommandPalette?: () => void;
   onRefresh: () => void;
   onClearFilters: () => void;
+  isMac?: boolean;
 }): void {
   useEffect(() => {
+    const mac = isMac ?? isMacPlatform();
+
     function onKeyDown(event: KeyboardEvent) {
+      if (hasPrimaryModifier(event, mac) && !event.shiftKey) {
+        if (event.key === "," || event.key === "，") {
+          if (!event.defaultPrevented) {
+            event.preventDefault();
+            if (onOpenSettings) {
+              onOpenSettings();
+            } else {
+              onNavigate("settings");
+            }
+          }
+          return;
+        }
+        if (event.key.toLowerCase() === "k") {
+          if (!event.defaultPrevented && onToggleCommandPalette) {
+            event.preventDefault();
+            onToggleCommandPalette();
+          }
+          return;
+        }
+      }
       if (event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
@@ -49,5 +98,5 @@ export function useKeyboardShortcuts({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onNavigate, onRefresh, onClearFilters]);
+  }, [onNavigate, onOpenSettings, onToggleCommandPalette, onRefresh, onClearFilters, isMac]);
 }

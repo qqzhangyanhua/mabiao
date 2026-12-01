@@ -1,4 +1,5 @@
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
+import { CommandPalette } from "./components/CommandPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoadingOverlay } from "./components/LoadingOverlay";
 import { Sidebar } from "./components/Sidebar";
@@ -34,12 +35,18 @@ export default function App() {
   const { layout: overviewLayout, setLayout: setOverviewLayout } = useOverviewLayout();
   const onboarding = useOnboardingChecklist();
   const filterPresets = useFilterPresets();
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const { view } = data;
   const detectedSources = data.diagnostics.filter((row) => row.detected).map((row) => row.source);
   useOfficialQuotaUpdates(data.setOfficialQuota);
 
   useKeyboardShortcuts({
     onNavigate: data.navigate,
+    onOpenSettings: () => {
+      setPaletteOpen(false);
+      data.navigate("settings");
+    },
+    onToggleCommandPalette: () => setPaletteOpen((open) => !open),
     onRefresh: () => {
       void data.runIngest("刷新");
     },
@@ -287,6 +294,33 @@ export default function App() {
           </LoadingOverlay>
         </main>
       </div>
+      <CommandPalette
+        open={paletteOpen}
+        view={view}
+        filter={data.filter}
+        options={data.options}
+        filterPresets={filterPresets.presets}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={data.navigate}
+        onOpenSettingsAnchor={data.openSettingsAnchor}
+        onRefresh={() => {
+          void data.runIngest("刷新");
+        }}
+        onClearFilters={() => data.applyFilter(clearDimensionFilters(data.filter))}
+        onRestoreOnboarding={() => {
+          onboarding.restore();
+          data.navigate("overview");
+        }}
+        onApplyFilterPreset={data.applyFilterPreset}
+        onApplyDimensionFilter={(nextFilter, targetView) => {
+          if (targetView !== view) {
+            data.applyFilterScope(data.preset, nextFilter, targetView);
+          } else {
+            data.applyFilter(nextFilter);
+          }
+        }}
+        onOpenConversation={(session) => data.openConversations(session)}
+      />
     </div>
   );
 }
