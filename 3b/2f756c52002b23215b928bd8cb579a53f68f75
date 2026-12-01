@@ -1,0 +1,41 @@
+src/components/ApplicationAnalytics.tsx
+  s_937eb898714473::t_5d479f3b612f23 1-9,28-30,70-105,191,201-206,230-238,320-365,379,390,401,405-406,411-416
+src/components/Breakdown.tsx
+  s_937eb898714473::t_6526da6bd6bba8 1-9,29,32-33,43,45,86-88,116-125,128-131,135-150,248,273-279,297-338,360,372,391
+src/components/BreakdownProjectSessions.tsx
+  s_937eb898714473::t_beada777d660c6 2-11,20,33-35,42-44,62-69,71-73,75-80,109,112-114,117-187,189
+src/components/LowCacheHitSessions.tsx
+  s_937eb898714473::t_524b1bb7ba83ad 2-9,36-38,46-48,56-58,60,62-67,107-113,119-121,123-130,132-138,140-163
+src/components/TrendBucketSessions.tsx
+  s_937eb898714473::t_0723c401d4314a 2-10,56-58,70-72,191-197,199-201,203-213,215-221,223-230,232-263
+src/components/TrendSessionDrawer.tsx
+  s_937eb898714473::t_50d894f3fb4f65 7,9-11,22-24,26,34,44-46,48,56-59,63-98,100-102,123
+src/components/ui/SideDrawer.tsx
+  s_937eb898714473::t_9f4c09ddf1c25b 1-164
+src/styles.css
+  s_937eb898714473::t_8d1aee7e4eb34f 6
+src/styles/base/reset.css
+  s_937eb898714473::t_35b96a746d6383 102-104
+src/styles/layout/responsive.css
+  s_937eb898714473::t_53dd629529fbea 160-164
+src/styles/ui/drawer.css
+  s_937eb898714473::t_c2f290ae10164d 1-179
+src/styles/views/sessions.css
+  s_937eb898714473::t_a7e4237293317d 254-255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "3b2f756c52002b23215b928bd8cb579a53f68f75",
+  "prompts": {},
+  "sessions": {
+    "s_937eb898714473": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23201-c9a4-7e70-a05e-1af638a00b14",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
