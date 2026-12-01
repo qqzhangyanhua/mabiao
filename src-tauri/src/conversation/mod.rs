@@ -92,8 +92,13 @@ pub(crate) use discover::{
 };
 #[cfg(test)]
 pub(crate) use event_store::event_index_ready;
-pub use event_store::{adopt_text_references, indexed_events};
-pub(crate) use event_store::{catalog_event_count, load_session_events};
+pub use event_store::{
+    adopt_text_references, indexed_events, load_events_with_category, search_session_events,
+};
+pub(crate) use event_store::{
+    catalog_event_count, finish_prepared_session_search, load_session_events,
+    prepare_session_search,
+};
 pub use line_direct::{load_event_content, parse_session_events, rebuild_events_from_line};
 pub use push_source::{list_sessions as list_push_sessions, read_session as read_push_session};
 pub use push_source::{PushContext, PushSessionSource};
@@ -627,8 +632,9 @@ pub(crate) fn prepare_events_read(
     session_id: &str,
     anchor: &crate::domain::ConversationEventAnchor,
     limit: u32,
+    category: crate::domain::ConversationEventCategory,
 ) -> Result<event_store::PreparedEventsRead, String> {
-    event_store::prepare_events_read(conn, home, source, session_id, anchor, limit)
+    event_store::prepare_events_read(conn, home, source, session_id, anchor, limit, category)
 }
 
 pub(crate) fn finish_prepared_events(
@@ -636,8 +642,9 @@ pub(crate) fn finish_prepared_events(
     read: event_store::PreparedEventsRead,
     anchor: &crate::domain::ConversationEventAnchor,
     limit: u32,
+    category: crate::domain::ConversationEventCategory,
 ) -> Result<crate::domain::ConversationEventPage, String> {
-    event_store::finish_prepared_events(home, read, anchor, limit)
+    event_store::finish_prepared_events(home, read, anchor, limit, category)
 }
 
 pub(crate) use incremental::{

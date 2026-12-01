@@ -341,11 +341,56 @@ pub enum ConversationEventAnchor {
     },
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationEventCategory {
+    #[default]
+    All,
+    User,
+    Assistant,
+    Tool,
+    Error,
+}
+
+impl ConversationEventCategory {
+    pub fn matches(self, event: &ConversationEvent) -> bool {
+        match self {
+            Self::All => true,
+            Self::User => {
+                event.kind == ConversationEventKind::Message
+                    && !matches!(
+                        event.actor,
+                        Some(ConversationEventActor::Assistant | ConversationEventActor::Tool)
+                    )
+            }
+            Self::Assistant => {
+                (event.kind == ConversationEventKind::Message
+                    && event.actor == Some(ConversationEventActor::Assistant))
+                    || event.kind == ConversationEventKind::Plan
+            }
+            Self::Tool => matches!(
+                event.kind,
+                ConversationEventKind::ToolCall | ConversationEventKind::ToolResult
+            ),
+            Self::Error => event.kind == ConversationEventKind::Error,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConversationEventSearchHit {
+    pub event_id: String,
+    pub sequence: u32,
+    pub snippet: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConversationEventPage {
     pub events: Vec<ConversationEvent>,
     pub has_more_before: bool,
     pub has_more_after: bool,
+    #[serde(default)]
+    pub total_count: u32,
 }
 
 /// 整份解析结果，供测试与分页回退对照。不是 Tauri 详情 DTO。

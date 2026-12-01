@@ -12,6 +12,13 @@ export function ConversationUnadaptedGroup({
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const [prevDefaultOpen, setPrevDefaultOpen] = useState(defaultOpen);
+  if (defaultOpen !== prevDefaultOpen) {
+    setPrevDefaultOpen(defaultOpen);
+    if (defaultOpen) {
+      setOpen(true);
+    }
+  }
   return (
     <details
       className="conversation-unadapted-group"

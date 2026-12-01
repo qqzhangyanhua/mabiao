@@ -631,10 +631,19 @@ export type ConversationEventAnchor =
   | { type: "after"; sequence: number }
   | { type: "around"; sequence: number };
 
+export type ConversationEventCategory = "all" | "user" | "assistant" | "tool" | "error";
+
+export type ConversationEventSearchHit = {
+  event_id: string;
+  sequence: number;
+  snippet: string;
+};
+
 export type ConversationEventPage = {
   events: ConversationEvent[];
   has_more_before: boolean;
   has_more_after: boolean;
+  total_count: number;
 };
 
 export type ConversationContextLayer = "injected" | "observed" | "on_disk_possible";
