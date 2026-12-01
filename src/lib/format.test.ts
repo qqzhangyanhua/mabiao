@@ -511,9 +511,15 @@ describe("previousFilter", () => {
 
 describe("formatTtft", () => {
   it("formats sub-second values as approximate integer milliseconds", () => {
+    expect(formatTtft(0.5)).toBe("≈1ms");
     expect(formatTtft(1)).toBe("≈1ms");
     expect(formatTtft(450)).toBe("≈450ms");
     expect(formatTtft(999)).toBe("≈999ms");
+  });
+
+  it("returns em-dash when positive sub-millisecond input rounds down to zero", () => {
+    expect(formatTtft(0.2)).toBe("—");
+    expect(formatTtft(0.49)).toBe("—");
   });
 
   it("formats values of at least 1000ms as approximate seconds with one decimal place", () => {

@@ -1072,3 +1072,191 @@ fn assert_backfill_and_zero_drift(
     assert_eq!(second.files_parsed, 0);
     assert_eq!(second.files_skipped, 1);
 }
+
+#[test]
+fn opencode_v1_part_null_session_id_and_malformed_timestamps_resolve_cleanly() {
+    // Part A: nullable part.session_id with NULL row, mismatched session_id row,
+    // and non-integer timestamp strings inside part.data
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let db_path = home.join(".local/share/opencode/opencode.db");
+    std::fs::create_dir_all(db_path.parent().unwrap()).unwrap();
+    let db = rusqlite::Connection::open(&db_path).unwrap();
+    db.execute_batch(
+        r#"
+        CREATE TABLE session (
+            id TEXT PRIMARY KEY,
+            directory TEXT,
+            time_created INTEGER,
+            time_updated INTEGER
+        );
+        CREATE TABLE message (
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL,
+            time_created INTEGER,
+            data TEXT NOT NULL
+        );
+        CREATE TABLE part (
+            id TEXT PRIMARY KEY,
+            message_id TEXT NOT NULL,
+            session_id TEXT,
+            time_created INTEGER,
+            data TEXT NOT NULL
+        );
+        "#,
+    )
+    .unwrap();
+
+    let base = 1_780_008_000_000_i64;
+    db.execute(
+        "INSERT INTO session VALUES (?1, ?2, ?3, ?4)",
+        params!["ses-null-part-sid", "/work/oc-null", base, base + 60_000],
+    )
+    .unwrap();
+
+    // Turn 1: part.session_id IS NULL -> MUST resolve via message.id
+    // t0 = base, t1 = base + 400, t2 = base + 2_400 -> ttft = 400ms, decode = 2000ms, output = 300 -> 150 tok/s
+    // Also insert an earlier part for the same message_id with a MISMATCHED session_id -> MUST be ignored.
+    db.execute(
+        "INSERT INTO message VALUES (?1, ?2, ?3, ?4)",
+        params![
+            "msg-null-sid",
+            "ses-null-part-sid",
+            base,
+            serde_json::json!({
+                "role": "assistant",
+                "modelID": "claude-sonnet-4-5",
+                "providerID": "anthropic",
+                "path": { "cwd": "/work/oc-null", "root": "/work/oc-null" },
+                "time": { "created": base, "completed": base + 2_400 },
+                "tokens": { "input": 300, "output": 300, "reasoning": 0, "cache": { "read": 0, "write": 0 } }
+            })
+            .to_string()
+        ],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO part VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            "part-wrong-sid",
+            "msg-null-sid",
+            "ses-other",
+            base + 100,
+            serde_json::json!({
+                "type": "text",
+                "text": "wrong session",
+                "time": { "start": base + 100 }
+            })
+            .to_string()
+        ],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO part VALUES (?1, ?2, NULL, ?3, ?4)",
+        params![
+            "part-null-sid",
+            "msg-null-sid",
+            base + 900,
+            serde_json::json!({
+                "type": "text",
+                "text": "resolved via message.id",
+                "time": { "start": base + 400 }
+            })
+            .to_string()
+        ],
+    )
+    .unwrap();
+
+    // Turn 2: part.data has non-integer garbage in time.start & state.time.start, valid time.created at +500ms
+    // t0 = base + 10_000, t1 = +500ms, t2 = +1_500ms -> ttft = 500ms, decode = 1000ms, output = 200 -> 200 tok/s
+    let base2 = base + 10_000;
+    db.execute(
+        "INSERT INTO message VALUES (?1, ?2, ?3, ?4)",
+        params![
+            "msg-malformed-ts",
+            "ses-null-part-sid",
+            base2,
+            serde_json::json!({
+                "role": "assistant",
+                "modelID": "claude-sonnet-4-5",
+                "providerID": "anthropic",
+                "path": { "cwd": "/work/oc-null", "root": "/work/oc-null" },
+                "time": { "created": base2, "completed": base2 + 1_500 },
+                "tokens": { "input": 200, "output": 200, "reasoning": 0, "cache": { "read": 0, "write": 0 } }
+            })
+            .to_string()
+        ],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO part VALUES (?1, ?2, NULL, ?3, ?4)",
+        params![
+            "part-malformed-ts",
+            "msg-malformed-ts",
+            base2 + 900,
+            serde_json::json!({
+                "type": "tool",
+                "tool": "read",
+                "time": { "start": "not-an-integer", "created": base2 + 500 },
+                "state": { "time": { "start": { "nested": true }, "created": "bad" } }
+            })
+            .to_string()
+        ],
+    )
+    .unwrap();
+    drop(db);
+
+    let conn = store::open_memory().unwrap();
+    let report = ingest::ingest_all(&conn, home).unwrap();
+    assert_eq!(report.files_failed, 0, "issues={:?}", report.issues);
+
+    let conv =
+        conversation::usage_records_page(&conn, "opencode", "ses-null-part-sid", 1, 50).unwrap();
+    assert_eq!(conv.total, 2);
+    assert_eq!(conv.rows[0].ttft_ms, Some(400));
+    assert!((conv.rows[0].tokens_per_second.unwrap() - 150.0).abs() < 1e-6);
+    assert_eq!(conv.rows[1].ttft_ms, Some(500));
+    assert!((conv.rows[1].tokens_per_second.unwrap() - 200.0).abs() < 1e-6);
+
+    // Part B: part table without session_id or time_created columns still resolves via message.id
+    let min_dir = tempfile::tempdir().unwrap();
+    let min_home = min_dir.path();
+    let min_db_path = min_home.join(".local/share/opencode/opencode.db");
+    std::fs::create_dir_all(min_db_path.parent().unwrap()).unwrap();
+    let min_db = rusqlite::Connection::open(&min_db_path).unwrap();
+    min_db
+        .execute_batch(
+            r#"
+            CREATE TABLE message (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                data TEXT NOT NULL
+            );
+            CREATE TABLE part (
+                message_id TEXT NOT NULL,
+                data TEXT NOT NULL
+            );
+            INSERT INTO message VALUES (
+                'msg-no-part-cols',
+                'ses-no-part-cols',
+                '{"role":"assistant","modelID":"claude-sonnet-4-5","providerID":"anthropic","time":{"created":1780009000000,"completed":1780009001600},"tokens":{"input":100,"output":200,"reasoning":0,"cache":{"read":0,"write":0}}}'
+            );
+            INSERT INTO part VALUES (
+                'msg-no-part-cols',
+                '{"type":"text","text":"ok","time":{"start":1780009000600}}'
+            );
+            "#,
+        )
+        .unwrap();
+    drop(min_db);
+
+    let min_conn = store::open_memory().unwrap();
+    let min_report = ingest::ingest_all(&min_conn, min_home).unwrap();
+    assert_eq!(min_report.files_failed, 0, "issues={:?}", min_report.issues);
+    let min_calls =
+        query::usage_calls_page(&min_conn, &Filter::default(), &PriceTable::default(), 1, 50)
+            .unwrap();
+    assert_eq!(min_calls.total, 1);
+    assert_eq!(min_calls.rows[0].ttft_ms, Some(600));
+    assert!((min_calls.rows[0].tokens_per_second.unwrap() - 200.0).abs() < 1e-6);
+}

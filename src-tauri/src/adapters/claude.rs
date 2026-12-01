@@ -60,6 +60,7 @@ fn parse_claude_shaped_jsonl_with(
 ) -> Vec<UsageRecord> {
     let mut project = String::new();
     let mut session_id = String::new();
+    let mut in_file_parent_ids: HashSet<String> = HashSet::new();
     for value in parse_jsonl_value_lines(lines()) {
         if project.is_empty() {
             project = text_field(&value, &["cwd"]);
@@ -67,8 +68,22 @@ fn parse_claude_shaped_jsonl_with(
         if session_id.is_empty() {
             session_id = text_field(&value, &["sessionId", "session_id"]);
         }
-        if !project.is_empty() && !session_id.is_empty() {
-            break;
+        if value.get("type").and_then(|v| v.as_str()) == Some("assistant")
+            && !is_sidechain_row(&value)
+        {
+            if let Some(message) = value.get("message") {
+                if let Some(usage) = message.get("usage").filter(|u| !u.is_null()) {
+                    let message_id = text_field(message, &["id"]);
+                    if !message_id.is_empty() && usage_has_billable_tokens(usage) {
+                        let request_id = text_field(&value, &["requestId", "request_id"]);
+                        if request_id.is_empty()
+                            || !sibling_request_keys.contains(&(message_id.clone(), request_id))
+                        {
+                            in_file_parent_ids.insert(message_id);
+                        }
+                    }
+                }
+            }
         }
     }
     if project.is_empty() {
@@ -115,9 +130,13 @@ fn parse_claude_shaped_jsonl_with(
         };
         let message_id = text_field(&message, &["id"]);
         let request_id = text_field(&value, &["requestId", "request_id"]);
-        // subagents/ 里会把父会话同一 message.id 再写一遍（含父级 cache-read）。
-        // 对齐 ccusage：有 isSidechain 且父文件已有该 id 时丢掉回放，子代理自己的 id 仍计入。
-        if is_sidechain && !message_id.is_empty() && parent_message_ids.contains(&message_id) {
+        // subagents/ 里或同文件里会把父会话同一 message.id 再写一遍（含父级 cache-read）。
+        // 对齐 ccusage：有 isSidechain 且父文件或同文件已有该 id 时丢掉回放，避免吞掉 sidechain 触发锚点，子代理自己的 id 仍计入。
+        if is_sidechain
+            && !message_id.is_empty()
+            && (parent_message_ids.contains(&message_id)
+                || in_file_parent_ids.contains(&message_id))
+        {
             continue;
         }
         // 跨 transcript 拷贝带同一 requestId：只让字典序更前的文件入账。
@@ -270,6 +289,13 @@ fn is_sidechain_row(value: &serde_json::Value) -> bool {
 
 fn is_trigger_user_row(value: &serde_json::Value) -> bool {
     !is_truthy_flag(value, &["isReplay", "is_replay", "isMeta", "is_meta"])
+}
+
+fn usage_has_billable_tokens(usage: &serde_json::Value) -> bool {
+    i64_field(usage, &["input_tokens"]) > 0
+        || i64_field(usage, &["output_tokens"]) > 0
+        || i64_field(usage, &["cache_read_input_tokens"]) > 0
+        || cache_creation_from_usage(usage).0 > 0
 }
 
 fn compute_turn_timing(

@@ -616,3 +616,54 @@ fn stale_adapter_version_backfills_claude_qoder_qoder_cn_with_zero_drift_on_fiel
     assert_eq!(second.files_parsed, 0);
     assert_eq!(second.files_skipped, 4);
 }
+
+#[test]
+fn same_file_sidechain_replay_before_parent_does_not_consume_sidechain_trigger() {
+    let jsonl = [
+        // Main prompt sets pending_main_trigger_ms = 10:00:00.000Z
+        r#"{"type":"user","sessionId":"sess-replay-order","timestamp":"2026-09-10T10:00:00.000Z","cwd":"/work/claude","message":{"role":"user","content":"main prompt"}}"#,
+        // Sidechain prompt sets pending_sidechain_trigger_ms = 10:00:00.200Z
+        r#"{"type":"user","sessionId":"sess-replay-order","agentId":"agent-sub-real","isSidechain":true,"timestamp":"2026-09-10T10:00:00.200Z","message":{"role":"user","content":"subagent prompt"}}"#,
+        // Same-file sidechain replay with DISTINCT requestId arrives BEFORE parent row msg_parent_later;
+        // must be dropped without consuming pending_sidechain_trigger_ms.
+        r#"{"type":"assistant","sessionId":"sess-replay-order","agentId":"agent-sub-real","isSidechain":true,"requestId":"req_replay_distinct","timestamp":"2026-09-10T10:00:00.300Z","message":{"id":"msg_parent_later","model":"claude-sonnet-5","stop_reason":"end_turn","usage":{"input_tokens":80,"output_tokens":999}}}"#,
+        // Genuine multi-chunk sidechain assistant turn -> consumes t0=00.200Z, t1=00.600Z, t2=02.600Z
+        // ttft = 400ms, decode = 2000ms, output = 400 -> 200 tok/s
+        r#"{"type":"assistant","sessionId":"sess-replay-order","agentId":"agent-sub-real","isSidechain":true,"requestId":"req_sub_real","timestamp":"2026-09-10T10:00:00.600Z","message":{"id":"msg_sub_real","model":"claude-haiku-4-5","usage":{"input_tokens":40,"output_tokens":20}}}"#,
+        r#"{"type":"assistant","sessionId":"sess-replay-order","agentId":"agent-sub-real","isSidechain":true,"requestId":"req_sub_real","timestamp":"2026-09-10T10:00:02.600Z","message":{"id":"msg_sub_real","model":"claude-haiku-4-5","stop_reason":"end_turn","usage":{"input_tokens":40,"output_tokens":400}}}"#,
+        // Non-sidechain parent row msg_parent_later arrives later -> consumes main t0=00.000Z, t1=00.500Z, t2=01.500Z
+        // ttft = 500ms, decode = 1000ms, output = 250 -> 250 tok/s
+        r#"{"type":"assistant","sessionId":"sess-replay-order","requestId":"req_parent_real","timestamp":"2026-09-10T10:00:00.500Z","message":{"id":"msg_parent_later","model":"claude-sonnet-5","usage":{"input_tokens":80,"output_tokens":15}}}"#,
+        r#"{"type":"assistant","sessionId":"sess-replay-order","requestId":"req_parent_real","timestamp":"2026-09-10T10:00:01.500Z","message":{"id":"msg_parent_later","model":"claude-sonnet-5","stop_reason":"end_turn","usage":{"input_tokens":80,"output_tokens":250}}}"#,
+    ]
+    .join("\n");
+
+    let dir = tempfile::tempdir().unwrap();
+    write_jsonl(
+        dir.path(),
+        ".claude/projects/-work-claude/sess-replay-order.jsonl",
+        &jsonl,
+    );
+
+    let conn = store::open_memory().unwrap();
+    let report = ingest::ingest_all(&conn, dir.path()).unwrap();
+    assert_eq!(report.files_failed, 0, "issues={:?}", report.issues);
+
+    let calls =
+        query::usage_calls_page(&conn, &Filter::default(), &PriceTable::default(), 1, 50).unwrap();
+    assert_eq!(calls.total, 2, "replay row must be dropped");
+
+    let sub_conv =
+        conversation::usage_records_page(&conn, "claude", "agent-sub-real", 1, 50).unwrap();
+    assert_eq!(sub_conv.total, 1);
+    assert_eq!(sub_conv.rows[0].output_tokens, 400);
+    assert_eq!(sub_conv.rows[0].ttft_ms, Some(400));
+    assert!((sub_conv.rows[0].tokens_per_second.unwrap() - 200.0).abs() < 1e-6);
+
+    let main_conv =
+        conversation::usage_records_page(&conn, "claude", "sess-replay-order", 1, 50).unwrap();
+    assert_eq!(main_conv.total, 1);
+    assert_eq!(main_conv.rows[0].output_tokens, 250);
+    assert_eq!(main_conv.rows[0].ttft_ms, Some(500));
+    assert!((main_conv.rows[0].tokens_per_second.unwrap() - 250.0).abs() < 1e-6);
+}

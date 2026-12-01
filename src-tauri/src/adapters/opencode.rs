@@ -231,24 +231,18 @@ fn record_earliest_timestamp(slot: &mut Option<i64>, candidate: i64) {
 }
 
 struct V1PartIndex {
-    keyed_by_session: bool,
-    earliest: HashMap<(Option<String>, String), i64>,
+    earliest: HashMap<String, HashMap<String, i64>>,
 }
 
 impl V1PartIndex {
     fn empty() -> Self {
         Self {
-            keyed_by_session: false,
             earliest: HashMap::new(),
         }
     }
 
     fn first_part_ms(&self, session_id: &str, message_id: &str) -> Option<i64> {
-        let key = (
-            self.keyed_by_session.then(|| session_id.to_string()),
-            message_id.to_string(),
-        );
-        self.earliest.get(&key).copied()
+        self.earliest.get(session_id)?.get(message_id).copied()
     }
 }
 
@@ -259,60 +253,101 @@ fn read_v1_first_part_times(
     if !table_exists(db, "part")
         || !column_exists(db, "part", "message_id")
         || !column_exists(db, "part", "data")
+        || !column_exists(db, "message", "session_id")
+        || !column_exists(db, "message", "data")
     {
         return Ok(V1PartIndex::empty());
     }
     let has_session_id = column_exists(db, "part", "session_id");
     let has_time_created = column_exists(db, "part", "time_created");
+    let time_created_expr = if has_time_created {
+        "CASE WHEN typeof(p.time_created) = 'integer' THEN p.time_created END"
+    } else {
+        "NULL"
+    };
+    let session_filter = if has_session_id {
+        "AND (p.session_id IS NULL OR p.session_id = m.session_id)"
+    } else {
+        ""
+    };
     let sql = format!(
-        "SELECT message_id, {}, {}, data FROM part",
-        if has_session_id { "session_id" } else { "NULL" },
-        if has_time_created {
-            "time_created"
-        } else {
-            "NULL"
-        },
+        "SELECT
+            m.session_id,
+            p.message_id,
+            {time_created_expr},
+            CASE WHEN typeof(json_extract(p.data, '$.time.start')) = 'integer'
+                 THEN json_extract(p.data, '$.time.start') END,
+            CASE WHEN typeof(json_extract(p.data, '$.time.created')) = 'integer'
+                 THEN json_extract(p.data, '$.time.created') END,
+            CASE WHEN typeof(json_extract(p.data, '$.state.time.start')) = 'integer'
+                 THEN json_extract(p.data, '$.state.time.start') END,
+            CASE WHEN typeof(json_extract(p.data, '$.state.time.created')) = 'integer'
+                 THEN json_extract(p.data, '$.state.time.created') END
+         FROM part AS p
+         JOIN message AS m ON m.id = p.message_id
+         WHERE m.session_id IS NOT NULL
+           AND p.message_id IS NOT NULL
+           AND p.message_id != ''
+           AND (CASE WHEN json_valid(m.data) = 1 THEN
+                    json_extract(m.data, '$.role') = 'assistant'
+                    AND json_extract(m.data, '$.time.completed') IS NOT NULL
+                ELSE 0 END) = 1
+           AND (CASE WHEN json_valid(p.data) = 1 THEN
+                    json_extract(p.data, '$.type') IN ('text', 'reasoning', 'tool', 'tool-invocation')
+                    AND COALESCE(json_extract(p.data, '$.synthetic'), 0) != 1
+                    AND COALESCE(json_extract(p.data, '$.ignored'), 0) != 1
+                ELSE 0 END) = 1
+           {session_filter}",
     );
     let mut stmt = db.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |row| {
             Ok((
-                row.get::<_, Option<String>>(0)?,
-                row.get::<_, Option<String>>(1)?,
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
                 row.get::<_, Option<i64>>(2)?,
-                row.get::<_, String>(3)?,
+                row.get::<_, Option<i64>>(3)?,
+                row.get::<_, Option<i64>>(4)?,
+                row.get::<_, Option<i64>>(5)?,
+                row.get::<_, Option<i64>>(6)?,
             ))
         })
         .map_err(|e| e.to_string())?;
-    let mut earliest = HashMap::<(Option<String>, String), i64>::new();
+    let mut earliest = HashMap::<String, HashMap<String, i64>>::new();
     for row in rows {
-        let (message_id, session_id, time_created, raw) = row.map_err(|e| e.to_string())?;
-        let Some(message_id) = message_id.filter(|id| !id.is_empty()) else {
+        let (
+            session_id,
+            message_id,
+            sql_time_created,
+            time_start,
+            time_created_json,
+            state_start,
+            state_created,
+        ) = row.map_err(|e| e.to_string())?;
+        if skip.contains(&session_id) {
             continue;
-        };
-        if has_session_id {
-            if let Some(sid) = session_id.as_deref() {
-                if skip.contains(sid) {
-                    continue;
-                }
-            }
         }
-        let Ok(data) = serde_json::from_str::<Value>(&raw) else {
+        let Some(ts) = [
+            time_start,
+            time_created_json,
+            state_start,
+            state_created,
+            sql_time_created,
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|&ts| ts > 0)
+        .min() else {
             continue;
         };
-        let Some(ts) = substantive_part_timestamp_ms(&data, time_created) else {
-            continue;
-        };
-        let key = (if has_session_id { session_id } else { None }, message_id);
         earliest
-            .entry(key)
+            .entry(session_id)
+            .or_default()
+            .entry(message_id)
             .and_modify(|existing| *existing = (*existing).min(ts))
             .or_insert(ts);
     }
-    Ok(V1PartIndex {
-        keyed_by_session: has_session_id,
-        earliest,
-    })
+    Ok(V1PartIndex { earliest })
 }
 
 fn read_v1_messages(
