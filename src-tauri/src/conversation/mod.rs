@@ -80,7 +80,7 @@ pub use backfill::{
 };
 pub use catalog::{
     catalog_tool_names, latest_openable_session, sessions_page, sessions_page_with_prices,
-    usage_records_page,
+    usage_records_page, OpenableConversationRef,
 };
 pub use context_content::load_context_item_content;
 #[cfg(test)]

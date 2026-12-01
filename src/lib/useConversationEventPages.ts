@@ -88,19 +88,15 @@ export function useConversationEventPages({
     replaceWindow(latestPageAnchor());
   }, [replaceWindow]);
 
-  const loadInitial = useCallback(() => {
-    replaceWindow(
-      initialSequence == null ? latestPageAnchor() : aroundPageAnchor(initialSequence),
-    );
-  }, [initialSequence, replaceWindow]);
-
   useEffect(() => {
     seenRevision.current = revision;
     skippedRevision.current = null;
-    loadInitial();
+    replaceWindow(
+      initialSequence == null ? latestPageAnchor() : aroundPageAnchor(initialSequence),
+    );
     // 换会话或换类别才重新锚定；revision 是否跟随由下面的 effect 判定。
     // eslint-disable-next-line react-hooks/exhaustive-deps -- query identity only
-  }, [loadInitial, queryKey]);
+  }, [queryKey, replaceWindow]);
 
   useEffect(() => {
     if (seenRevision.current !== revision) {
@@ -148,16 +144,16 @@ export function useConversationEventPages({
 
   const jumpToSequence = useCallback(
     async (sequence: number) => {
+      const request = ++generation.current;
+      setLoadingEarlier(false);
+      setLoadingLater(false);
       if (
         loadedFor === queryKey &&
         eventWindow.events.some((event) => event.sequence === sequence)
       ) {
         return true;
       }
-      const request = ++generation.current;
       const expectedQuery = queryKey;
-      setLoadingEarlier(false);
-      setLoadingLater(false);
       try {
         const page = await invoke<ConversationEventPage>("get_conversation_events", {
           source,

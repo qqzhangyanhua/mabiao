@@ -115,9 +115,9 @@ export function ConversationTimeline({
     followLatest,
     initialSequence,
   });
-  const scrolledToHighlight = useRef(false);
+  const scrolledTargetKeyRef = useRef<string | null>(null);
+  const consumedCatalogHighlightRef = useRef<string | null>(null);
   const lastJumpTokenRef = useRef(0);
-  const lastHighlightEventRef = useRef<string | null>(highlightEventId);
   const events = eventWindow.events;
   const effectiveAgentLinks = useMemo(
     () => (category === "all" ? agentLinks : []),
@@ -270,13 +270,6 @@ export function ConversationTimeline({
   }, [onTotalCountChange, totalCount]);
 
   useEffect(() => {
-    if (highlightEventId !== lastHighlightEventRef.current) {
-      lastHighlightEventRef.current = highlightEventId;
-      scrolledToHighlight.current = false;
-    }
-  }, [highlightEventId]);
-
-  useEffect(() => {
     if (
       highlightToken <= 0 ||
       highlightSequence == null ||
@@ -285,13 +278,19 @@ export function ConversationTimeline({
       return;
     }
     lastJumpTokenRef.current = highlightToken;
-    scrolledToHighlight.current = false;
     onCaptureScrollAnchor?.();
     void jumpToSequence(highlightSequence);
   }, [highlightSequence, highlightToken, jumpToSequence, onCaptureScrollAnchor]);
 
   useLayoutEffect(() => {
-    if (!highlightEventId || loading || scrolledToHighlight.current) {
+    const targetKey = highlightEventId ? `${highlightToken}:${highlightEventId}` : null;
+    if (!highlightEventId || !targetKey || loading) {
+      return;
+    }
+    if (targetKey === scrolledTargetKeyRef.current) {
+      return;
+    }
+    if (highlightToken === 0 && consumedCatalogHighlightRef.current === highlightEventId) {
       return;
     }
     if (
@@ -310,7 +309,10 @@ export function ConversationTimeline({
     }
     const top = timelineOffsetAt(keys, index, measuredLiveRef.current);
     node.scrollTop = Math.max(0, top - 8);
-    scrolledToHighlight.current = true;
+    scrolledTargetKeyRef.current = targetKey;
+    if (highlightToken === 0) {
+      consumedCatalogHighlightRef.current = highlightEventId;
+    }
     syncViewport();
   }, [events, highlightEventId, highlightSequence, highlightToken, keys, loading, rows, syncViewport]);
 

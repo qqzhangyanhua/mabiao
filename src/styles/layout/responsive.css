@@ -188,6 +188,14 @@
   .sidebar {
     display: none;
   }
+
+  .overview-onboarding-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .overview-onboarding-summary {
+    grid-column: 2 / -1;
+  }
 }
 
 @media (max-height: 740px) {

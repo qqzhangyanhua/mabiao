@@ -8,7 +8,7 @@ use crate::domain::{
 };
 
 use super::event_store::{
-    event_index_ready_sql, referenced_text, restore_event_id, ReferencedLine, TextRef,
+    event_index_ready_sql, excerpt_span, referenced_text, restore_event_id, ReferencedLine, TextRef,
 };
 use super::hydrate;
 use super::session_store::row_from_sql;
@@ -345,17 +345,7 @@ fn excerpt(text: &str, query: &str, radius: usize) -> String {
         return ellipsize(text, radius * 2);
     };
     let match_end = (byte_at + query.len()).min(text.len());
-    let start = floor_char_boundary(text, byte_at.saturating_sub(radius));
-    let end = ceil_char_boundary(text, (match_end + radius).min(text.len()));
-    let mut out = String::new();
-    if start > 0 {
-        out.push('…');
-    }
-    out.push_str(&text[start..end]);
-    if end < text.len() {
-        out.push('…');
-    }
-    out
+    excerpt_span(text, byte_at, match_end, radius)
 }
 
 fn ellipsize(text: &str, max_chars: usize) -> String {
@@ -366,24 +356,4 @@ fn ellipsize(text: &str, max_chars: usize) -> String {
     } else {
         taken
     }
-}
-
-fn floor_char_boundary(text: &str, mut index: usize) -> usize {
-    if index >= text.len() {
-        return text.len();
-    }
-    while index > 0 && !text.is_char_boundary(index) {
-        index -= 1;
-    }
-    index
-}
-
-fn ceil_char_boundary(text: &str, mut index: usize) -> usize {
-    if index >= text.len() {
-        return text.len();
-    }
-    while index < text.len() && !text.is_char_boundary(index) {
-        index += 1;
-    }
-    index
 }

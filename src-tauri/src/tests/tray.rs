@@ -113,6 +113,27 @@ fn pending_tray_navigation_is_read_once_and_overwrites_unconsumed_target() {
 }
 
 #[test]
+fn pending_tray_navigation_begin_request_clears_unconsumed_target_and_supersedes_prior_ticket() {
+    let slot = crate::tray::PendingTrayNavigation::default();
+
+    // Unconsumed target from TodayWorkTimeline must be cleared when ShowMain / newer request begins
+    slot.set(crate::domain::TrayNavigationTarget::WorkTimeline {
+        day: "2026-08-19".to_string(),
+    });
+    let ticket_a = slot.begin_request();
+    assert_eq!(slot.take(), None);
+
+    // A second begin_request (e.g. ShowMain while RecentConversation lookup is in flight)
+    // invalidates ticket_a so late async completion cannot repopulate the slot
+    let _ticket_b = slot.begin_request();
+    assert!(!slot.set_if_latest(
+        ticket_a,
+        crate::domain::TrayNavigationTarget::ConversationCatalog
+    ));
+    assert_eq!(slot.take(), None);
+}
+
+#[test]
 fn today_work_timeline_target_uses_local_calendar_date_and_snake_case_dto() {
     let now = Local
         .with_ymd_and_hms(2026, 8, 17, 23, 55, 0)

@@ -142,6 +142,9 @@ export function ConversationDetailView({
       if (!isFindInPageShortcut(event)) {
         return;
       }
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       searchInputRef.current?.focus();
@@ -307,7 +310,7 @@ export function ConversationDetailView({
                 agentLinks={detail.agent_relations.children}
                 expandedRelationshipIds={expandedRelationshipIds}
                 followLatest={category === "all" && !eventSearch.hasQuery && follow.atBottom}
-                initialSequence={activeCatalogFocus?.sequence ?? null}
+                initialSequence={category === "all" ? (matchFocus?.sequence ?? null) : null}
                 highlightEventId={highlightEventId}
                 highlightSequence={highlightSequence}
                 highlightToken={highlightToken}

@@ -6,6 +6,7 @@ import type {
   SourceDiagnostic,
   SourceIngestReport,
 } from "../types";
+import { resolveBrowserStorage } from "./browserStorage";
 import {
   SETTINGS_OFFICIAL_QUOTA_ANCHOR,
   SETTINGS_SCAN_PATHS_ANCHOR,
@@ -53,16 +54,8 @@ export type OnboardingChecklistInput = {
 
 const KNOWN_USAGE_SOURCES: ReadonlySet<string> = new Set(SOURCE_SLUGS);
 
-function defaultBrowserStorage(): Storage | null {
-  try {
-    return typeof localStorage !== "undefined" ? localStorage : null;
-  } catch {
-    return null;
-  }
-}
-
 export function readOnboardingDismissed(storage?: Storage | null): boolean {
-  const target = storage === undefined ? defaultBrowserStorage() : storage;
+  const target = resolveBrowserStorage(storage);
   if (!target) {
     return false;
   }
@@ -75,7 +68,7 @@ export function readOnboardingDismissed(storage?: Storage | null): boolean {
 }
 
 export function writeOnboardingDismissed(dismissed: boolean, storage?: Storage | null): void {
-  const target = storage === undefined ? defaultBrowserStorage() : storage;
+  const target = resolveBrowserStorage(storage);
   if (!target) {
     return;
   }

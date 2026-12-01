@@ -52,6 +52,7 @@ impl PendingTrayNavigation {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         guard.sequence += 1;
+        guard.target = None;
         guard.sequence
     }
 
