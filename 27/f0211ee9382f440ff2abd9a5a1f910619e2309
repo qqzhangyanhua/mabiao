@@ -1,0 +1,24 @@
+src/components/WorkTimeline.hook.test.tsx
+  h_4132837b09b7e7 1-414
+src/components/WorkTimeline.tsx
+  h_4132837b09b7e7 17-39,44,52-70,97-103,105-134,163-253,255-266,269-290,294-298,310,325,330,334,392-414,417-421,423,425-653
+src/lib/workTimeline.test.ts
+  h_4132837b09b7e7 4-6,9-12,16-24,120-129,152-443
+src/lib/workTimeline.ts
+  h_4132837b09b7e7 6-64,90,93-98,103,132-345
+src/styles.css
+  h_4132837b09b7e7 15
+src/styles/views/work-timeline-controls.css
+  h_4132837b09b7e7 1-269
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "27f0211ee9382f440ff2abd9a5a1f910619e2309",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
