@@ -13,8 +13,9 @@ pub fn insert_records(conn: &Connection, records: &[UsageRecord]) -> Result<u64,
             INSERT INTO usage_records (
                 occurred_at, source, model, provider, project, session_id, source_file,
                 input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
-                cache_creation_1h_tokens, reasoning_tokens, total_tokens, native_cost
-            ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
+                cache_creation_1h_tokens, reasoning_tokens, total_tokens, native_cost,
+                ttft_ms, decode_ms
+            ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)
             "#,
         )
         .map_err(|e| e.to_string())?;
@@ -36,6 +37,8 @@ pub fn insert_records(conn: &Connection, records: &[UsageRecord]) -> Result<u64,
             record.reasoning_tokens,
             record.total_tokens,
             record.native_cost,
+            record.ttft_ms,
+            record.decode_ms,
         ])
         .map_err(|e| e.to_string())?;
         written += 1;
@@ -304,7 +307,8 @@ pub fn load_all(conn: &Connection) -> Result<Vec<UsageRecord>, String> {
             r#"
             SELECT occurred_at, source, model, provider, project, session_id, source_file,
                    input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
-                   cache_creation_1h_tokens, reasoning_tokens, total_tokens, native_cost
+                   cache_creation_1h_tokens, reasoning_tokens, total_tokens, native_cost,
+                   ttft_ms, decode_ms
             FROM usage_records
             "#,
         )
@@ -335,6 +339,8 @@ pub fn load_all(conn: &Connection) -> Result<Vec<UsageRecord>, String> {
                 reasoning_tokens: row.get(12)?,
                 total_tokens: row.get(13)?,
                 native_cost: row.get(14)?,
+                ttft_ms: row.get(15)?,
+                decode_ms: row.get(16)?,
             })
         })
         .map_err(|e| e.to_string())?;

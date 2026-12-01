@@ -73,6 +73,8 @@ fn parse_event(value: &Value, source_file: &str) -> Option<UsageRecord> {
         reasoning_tokens: 0,
         total_tokens: total.max(0),
         native_cost,
+        ttft_ms: None,
+        decode_ms: None,
     });
     has_billable_tokens(&record).then_some(record)
 }

@@ -120,6 +120,8 @@ impl ParsedUsage {
             reasoning_tokens: self.reasoning_tokens,
             total_tokens: 0,
             native_cost: native_cost(self.cost_source.as_deref(), self.actual_cost_usd),
+            ttft_ms: None,
+            decode_ms: None,
         })
     }
 }

@@ -116,6 +116,8 @@ pub(crate) fn parse_ui_messages(content: &str, path: &Path, source: Source) -> V
             reasoning_tokens: 0,
             total_tokens: 0,
             native_cost: native_cost_from_info(&info),
+            ttft_ms: None,
+            decode_ms: None,
         });
         if has_billable_tokens(&record) {
             records.push(record);

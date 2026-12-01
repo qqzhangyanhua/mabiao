@@ -100,6 +100,8 @@ fn parse_one(row: &ZcodeMessage) -> Option<UsageRecord> {
         reasoning_tokens: i64_field(&tokens, &["reasoning"]),
         total_tokens: 0,
         native_cost,
+        ttft_ms: None,
+        decode_ms: None,
     });
     has_billable_tokens(&record).then_some(record)
 }

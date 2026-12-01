@@ -88,6 +88,8 @@ fn records_from_snapshot(value: &Value, source_file: &str) -> Vec<UsageRecord> {
                 reasoning_tokens: i64_field(&tokens, &["thoughts"]),
                 total_tokens: i64_field(&tokens, &["total"]),
                 native_cost: None,
+                ttft_ms: None,
+                decode_ms: None,
             });
             has_billable_tokens(&record).then_some(record)
         })

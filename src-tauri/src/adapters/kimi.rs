@@ -227,7 +227,7 @@ fn parse_kimi_wire_inner(
         if value.get("type").and_then(|kind| kind.as_str()) == Some("usage.record") {
             if let Some(counted) = counted_usage(&value, source_file, project, &session_id) {
                 if !usage_dropped(index, counted.time_ms, cutoff) {
-                    slots.push(WireSlot::Usage(counted.record));
+                    slots.push(WireSlot::Usage(Box::new(counted.record)));
                 }
             }
             continue;
@@ -275,6 +275,8 @@ fn parse_kimi_wire_inner(
                 reasoning_tokens: 0,
                 total_tokens: 0,
                 native_cost: None,
+                ttft_ms: None,
+                decode_ms: None,
             }),
         );
     }
@@ -283,14 +285,14 @@ fn parse_kimi_wire_inner(
         .into_iter()
         .filter_map(|slot| match slot {
             WireSlot::Status(id) => last_by_message.remove(&id),
-            WireSlot::Usage(record) => Some(record),
+            WireSlot::Usage(record) => Some(*record),
         })
         .collect()
 }
 
 enum WireSlot {
     Status(String),
-    Usage(UsageRecord),
+    Usage(Box<UsageRecord>),
 }
 
 struct CountedUsage {
@@ -340,6 +342,8 @@ fn counted_usage(
             reasoning_tokens: 0,
             total_tokens: 0,
             native_cost: None,
+            ttft_ms: None,
+            decode_ms: None,
         }),
     })
 }

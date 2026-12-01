@@ -2,10 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { toDateValue } from "../lib/calendar";
 import {
+  RESPONSE_TIMING_HEADER_HINT,
   filterWithCallRange,
   formatClock,
   formatCost,
   formatTokens,
+  formatTokensPerSecond,
+  formatTtft,
   projectLabel,
   type CallRangePreset,
 } from "../lib/format";
@@ -155,6 +158,12 @@ export function BreakdownCallTable({
               <th>输出</th>
               <th>总量</th>
               <th>费用</th>
+              <th className="timing-col-head" title={RESPONSE_TIMING_HEADER_HINT}>
+                速度
+              </th>
+              <th className="timing-col-head" title={RESPONSE_TIMING_HEADER_HINT}>
+                首字
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -167,7 +176,7 @@ export function BreakdownCallTable({
             ))}
             {data.rows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="analytics-empty">
+                <td colSpan={10} className="analytics-empty">
                   {loading ? (
                     <EmptyState icon="provider" title="正在读取明细调用…" />
                   ) : (
@@ -231,6 +240,8 @@ function UsageCallRowView({
         {formatCost(row.cost, row.unpriced)}
         {row.unpriced ? " · 单价未配置" : ""}
       </td>
+      <td>{formatTokensPerSecond(row.tokens_per_second)}</td>
+      <td>{formatTtft(row.ttft_ms)}</td>
     </tr>
   );
 }

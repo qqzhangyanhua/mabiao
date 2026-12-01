@@ -116,6 +116,8 @@ pub fn price_tokens(
             reasoning_tokens: 0,
             total_tokens: input_tokens + output_tokens,
             native_cost: None,
+            ttft_ms: None,
+            decode_ms: None,
         },
         prices,
     )

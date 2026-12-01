@@ -25,7 +25,9 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             cache_creation_1h_tokens INTEGER NOT NULL DEFAULT 0,
             reasoning_tokens INTEGER NOT NULL,
             total_tokens INTEGER NOT NULL,
-            native_cost REAL
+            native_cost REAL,
+            ttft_ms INTEGER,
+            decode_ms INTEGER
         );
         CREATE INDEX IF NOT EXISTS idx_usage_occurred ON usage_records(occurred_at);
         CREATE INDEX IF NOT EXISTS idx_usage_source ON usage_records(source);
@@ -245,6 +247,8 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
         "cache_creation_1h_tokens",
         "INTEGER NOT NULL DEFAULT 0",
     )?;
+    ensure_column(conn, "usage_records", "ttft_ms", "INTEGER")?;
+    ensure_column(conn, "usage_records", "decode_ms", "INTEGER")?;
     ensure_rollup_pricing_columns(conn)?;
     ensure_column(
         conn,

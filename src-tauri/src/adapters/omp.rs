@@ -111,6 +111,8 @@ pub fn parse_omp_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<UsageR
                     reasoning_tokens: i64_field(&usage, &["reasoning"]),
                     total_tokens: i64_field(&usage, &["totalTokens"]),
                     native_cost,
+                    ttft_ms: None,
+                    decode_ms: None,
                 });
                 if !has_billable_tokens(&record) {
                     continue;
