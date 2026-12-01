@@ -43,6 +43,10 @@ export function withProjectFilter(filter: Filter, project: string): Filter {
   return { ...filter, projects: [project] };
 }
 
+export function withSourceFilter(filter: Filter, source: string): Filter {
+  return { ...filter, sources: [source] };
+}
+
 /** 聚合行展示名「（未标注）」对应库里的空字符串。 */
 export function rawUnlabeledName(name: string): string {
   return name === "（未标注）" ? "" : name;

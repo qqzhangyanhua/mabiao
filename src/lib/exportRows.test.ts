@@ -96,6 +96,22 @@ describe("trend series table", () => {
     expect(table.rows[0]).toEqual(["08-01", 100, 80, 20, 10, 5, 1.2, 33.33, ""]);
     expect(table.rows[1]).toEqual(["08-02", 200, 150, 50, 0, 0, "", 66.67, 100]);
   });
+
+  it("keeps large cost values as raw unformatted numbers for CSV/JSON export", () => {
+    const table = trendSeriesTable([
+      {
+        bucket: "2026-08-01",
+        total_tokens: 1_000_000,
+        input_tokens: 800_000,
+        output_tokens: 200_000,
+        cache_read_tokens: 0,
+        cache_creation_tokens: 0,
+        reasoning_tokens: 0,
+        cost: 125_432.1,
+      },
+    ]);
+    expect(table.rows[0][6]).toBe(125_432.1);
+  });
 });
 
 describe("application tables", () => {

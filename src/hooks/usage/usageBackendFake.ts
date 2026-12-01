@@ -23,6 +23,7 @@ import type {
   SeriesPoint,
   SessionRow,
   SourceDiagnostic,
+  TrayNavigationTarget,
 } from "../../types";
 import { DEFAULT_OFFICIAL_QUOTA_CONFIG } from "../../lib/officialQuotaConfig";
 import { sanitizeHiddenOfficialProviders } from "../../lib/overviewLayout";
@@ -187,6 +188,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
   refreshedOfficialQuota: OfficialQuotaDto | null = null;
   refreshedCursorEvents: FakeCursorEvent[] | null = null;
   refreshedCursorAsOf = "2026-08-17T00:00:00.000Z";
+  pendingTrayNavigation: TrayNavigationTarget | null = null;
   failMethod: Partial<Record<MethodName, Error>> = {};
   callCounts: Record<string, number> = {};
   recordedRequests: Array<{ method: MethodName; args: unknown[] }> = [];
@@ -869,5 +871,12 @@ export class StatefulUsageBackendFake implements UsageBackend {
 
   async refreshTray(): Promise<void> {
     await this.intercept("refreshTray", []);
+  }
+
+  async takePendingTrayNavigation(): Promise<TrayNavigationTarget | null> {
+    await this.intercept("takePendingTrayNavigation", []);
+    const pending = this.pendingTrayNavigation;
+    this.pendingTrayNavigation = null;
+    return pending;
   }
 }

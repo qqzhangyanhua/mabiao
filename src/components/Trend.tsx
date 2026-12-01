@@ -3,7 +3,7 @@ import { areaTrendOption, formatBucket } from "../lib/chartTheme";
 import { bucketToDateRange } from "../lib/calendar";
 import { chartClickDataIndex } from "../lib/chartClick";
 import { trendSeriesTable } from "../lib/exportRows";
-import { formatCompact, formatDelta, formatTokens, formatUsd } from "../lib/format";
+import { formatCompact, formatDelta, formatTokens, formatUsd, formatUsdKpi } from "../lib/format";
 import { cacheTokens, summarizeTrend, trendTableRowsNewestFirst } from "../lib/trendStats";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import { Icon } from "../icons";
@@ -67,6 +67,7 @@ export const Trend = memo(function Trend({
 
   const option = useMemo(() => areaTrendOption(points, theme), [points, theme]);
   const stats = useMemo(() => summarizeTrend(points), [points]);
+  const costKpi = formatUsdKpi(stats.hasCost ? stats.totalCost : null, !stats.hasCost);
   const tableRows = useMemo(() => trendTableRowsNewestFirst(points), [points]);
   const exportTable = useMemo(() => trendSeriesTable(points), [points]);
 
@@ -130,7 +131,8 @@ export const Trend = memo(function Trend({
           icon="cost"
           tone="orange"
           label="区间总费用"
-          value={formatUsd(stats.hasCost ? stats.totalCost : null, !stats.hasCost)}
+          value={costKpi.value}
+          title={costKpi.title}
           spark={stats.sparkCost}
         />
         <KpiCard

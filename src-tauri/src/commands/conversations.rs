@@ -3,9 +3,10 @@ use tauri::Manager;
 
 use crate::domain::{
     ConversationAttachmentContentDto, ConversationContextItemContentDto, ConversationDetailDto,
-    ConversationDetailStateDto, ConversationEventAnchor, ConversationEventContentDto,
-    ConversationEventPage, ConversationExportFormat, ConversationIndexProgressDto,
-    ConversationPage, ConversationQuery, ConversationUsagePage,
+    ConversationDetailStateDto, ConversationEventAnchor, ConversationEventCategory,
+    ConversationEventContentDto, ConversationEventPage, ConversationEventSearchHit,
+    ConversationExportFormat, ConversationIndexProgressDto, ConversationPage, ConversationQuery,
+    ConversationUsagePage,
 };
 use crate::AppState;
 
@@ -64,17 +65,52 @@ pub async fn get_conversation_events(
     session_id: String,
     anchor: ConversationEventAnchor,
     limit: Option<u32>,
+    category: Option<ConversationEventCategory>,
 ) -> Result<ConversationEventPage, String> {
     let home = ingest::default_home();
     let limit = limit.unwrap_or(200);
+    let category = category.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.lock_read()?;
+        let read = conversation::prepare_events_read(
+            &conn,
+            &home,
+            &source,
+            &session_id,
+            &anchor,
+            limit,
+            category,
+        )?;
+        staged::prioritize_event_backfill(&app, &conn, &source, &session_id);
+        drop(conn);
+        conversation::finish_prepared_events(&home, read, &anchor, limit, category)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn search_conversation_events(
+    app: tauri::AppHandle,
+    source: String,
+    session_id: String,
+    query: String,
+    category: Option<ConversationEventCategory>,
+) -> Result<Vec<ConversationEventSearchHit>, String> {
+    if query.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let home = ingest::default_home();
+    let category = category.unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
         let read =
-            conversation::prepare_events_read(&conn, &home, &source, &session_id, &anchor, limit)?;
+            conversation::prepare_session_search(&conn, &home, &source, &session_id, category)?;
         staged::prioritize_event_backfill(&app, &conn, &source, &session_id);
         drop(conn);
-        conversation::finish_prepared_events(&home, read, &anchor, limit)
+        conversation::finish_prepared_session_search(&home, read, &query, category)
     })
     .await
     .map_err(|e| e.to_string())?

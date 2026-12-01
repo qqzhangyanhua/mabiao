@@ -1,4 +1,5 @@
 import { DISPLAY_NAMES, OFFICIAL_QUOTA_PROVIDER_SLUGS } from "../generated/displayIdentity";
+import { resolveBrowserStorage } from "./browserStorage";
 
 export const OVERVIEW_LAYOUT_STORAGE_KEY = "mabiao:overview-layout";
 
@@ -119,14 +120,6 @@ function readFlag(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
 
-function defaultBrowserStorage(): Storage | null {
-  try {
-    return typeof localStorage !== "undefined" ? localStorage : null;
-  } catch {
-    return null;
-  }
-}
-
 export function parseOverviewLayout(raw: string | null): OverviewLayout {
   const defaults = defaultOverviewLayout();
   if (raw == null || raw === "") {
@@ -199,7 +192,7 @@ export function extractLegacyHiddenOfficialProviders(
 
 /** 移除旧版 browser storage 中残留的 `officialProviders` 字段，保留 modules 与 quotaSources。 */
 export function stripLegacyOfficialProvidersFromStorage(storage?: Storage | null): boolean {
-  const target = storage === undefined ? defaultBrowserStorage() : storage;
+  const target = resolveBrowserStorage(storage);
   if (!target) {
     return false;
   }

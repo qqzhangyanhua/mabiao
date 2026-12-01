@@ -8,7 +8,7 @@ import type {
   SeriesPoint,
 } from "../types";
 import { chartClickDataIndex } from "./chartClick";
-import { formatCompact } from "./format";
+import { formatCompact, formatUsd } from "./format";
 import type { ResolvedTheme } from "../hooks/useTheme";
 
 export type ChartTheme = ResolvedTheme;
@@ -113,7 +113,7 @@ function seriesPointTooltip(points: SeriesPoint[]) {
       `推理 ${formatCompact(point.reasoning_tokens)}`,
     ];
     if (point.cost != null) {
-      lines.push(`费用 $${point.cost.toFixed(2)}`);
+      lines.push(`费用 ${formatUsd(point.cost, false)}`);
     }
     return lines.join("<br/>");
   };

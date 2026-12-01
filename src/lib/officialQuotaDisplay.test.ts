@@ -175,7 +175,7 @@ describe("officialQuotaRowTone", () => {
     expect(officialQuotaStatusLabel(cleared)).toBe("官方");
     expect(officialQuotaStatusLabel(cleared)).not.toBe("失败");
     expect(officialQuotaRowTone(cleared)).toBe("ok");
-    expect(officialQuotaNotice({ todo: cleared.todo, error: cleared.error })).toEqual({
+    expect(officialQuotaNotice(cleared)).toEqual({
       kind: "todo",
       text: cleared.todo,
     });
@@ -298,30 +298,60 @@ describe("officialQuotaNotice", () => {
       officialQuotaNotice({
         todo: "未配置密钥，请在设置页重新填写",
         error: null,
+        windows: [],
       }),
     ).toEqual({ kind: "todo", text: "未配置密钥，请在设置页重新填写" });
   });
 
-  it("keeps a real fetch failure as an error", () => {
+  it("folds a fetch failure with cached windows into a brief cache notice without inline retry", () => {
+    expect(
+      officialQuotaNotice({
+        todo: null,
+        error: "HTTP 502 Bad Gateway: upstream timeout",
+        windows: { length: 2 },
+      }),
+    ).toEqual({
+      kind: "error",
+      summary: "刷新失败，当前展示上次缓存",
+      detail: "HTTP 502 Bad Gateway: upstream timeout",
+      canRetryInline: false,
+    });
+  });
+
+  it("folds a fetch failure without cached windows into a failure notice with inline retry", () => {
     expect(
       officialQuotaNotice({
         todo: null,
         error: "密钥无效或已失效，请在设置页更新密钥",
+        windows: [],
       }),
-    ).toEqual({ kind: "error", text: "密钥无效或已失效，请在设置页更新密钥" });
+    ).toEqual({
+      kind: "error",
+      summary: "取数失败",
+      detail: "密钥无效或已失效，请在设置页更新密钥",
+      canRetryInline: true,
+    });
   });
 
-  it("prefers the todo when both are present", () => {
+  it("prefers the todo when both are present regardless of cached windows", () => {
     expect(
       officialQuotaNotice({
         todo: "未配置密钥，请在设置页重新填写",
         error: "网络不通，连不上这个地址",
+        windows: { length: 1 },
+      }),
+    ).toEqual({ kind: "todo", text: "未配置密钥，请在设置页重新填写" });
+    expect(
+      officialQuotaNotice({
+        todo: "未配置密钥，请在设置页重新填写",
+        error: "网络不通，连不上这个地址",
+        windows: [],
       }),
     ).toEqual({ kind: "todo", text: "未配置密钥，请在设置页重新填写" });
   });
 
   it("returns null when there is nothing to say", () => {
-    expect(officialQuotaNotice({ todo: null, error: null })).toBeNull();
+    expect(officialQuotaNotice({ todo: null, error: null, windows: [] })).toBeNull();
   });
 });
 

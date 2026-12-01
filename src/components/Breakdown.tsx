@@ -3,7 +3,13 @@ import { Icon, type IconName } from "../icons";
 import { breakdownBarOption } from "../lib/chartTheme";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import { canExpandProjectSessions, rawProviderName } from "../lib/filterChips";
-import { formatCost, formatTokens, projectLabel, providerChannel } from "../lib/format";
+import {
+  formatCost,
+  formatTokens,
+  formatUsdKpi,
+  projectLabel,
+  providerChannel,
+} from "../lib/format";
 import { unpricedKpiLink } from "../lib/unpricedKpi";
 import type { Filter, NamedAmount } from "../types";
 import { BreakdownCallTable } from "./BreakdownCallTable";
@@ -89,6 +95,7 @@ export const Breakdown = memo(function Breakdown({
     return { totalTokens, unpricedCount, totalCost, hasCost };
   }, [rows]);
 
+  const costKpi = formatUsdKpi(stats.hasCost ? stats.totalCost : null, !stats.hasCost);
   const top = rows.slice(0, 6);
   const maxTotal = Math.max(1, ...rows.map((row) => row.total_tokens));
   const unpricedLink =
@@ -127,7 +134,8 @@ export const Breakdown = memo(function Breakdown({
           icon="cost"
           tone="orange"
           label="合计费用"
-          value={stats.hasCost ? `$${stats.totalCost.toFixed(2)}` : "—"}
+          value={costKpi.value}
+          title={costKpi.title}
         />
         <KpiCard
           icon="filter"

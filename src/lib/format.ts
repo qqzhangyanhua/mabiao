@@ -35,19 +35,86 @@ function trimNum(n: number): string {
     .replace(/(\.\d)0$/, "$1");
 }
 
+const USD_COMPACT_THRESHOLD = 100_000;
+
+const USD_DECIMALS_2 = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+const USD_DECIMALS_4 = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
+});
+
+const USD_COMPACT_1 = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 1,
+});
+
+const USD_COMPACT_2 = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 2,
+});
+
+const COMPACT_USD_UNITS = [
+  { divisor: 1_000, suffix: "K" },
+  { divisor: 1_000_000, suffix: "M" },
+  { divisor: 1_000_000_000, suffix: "B" },
+] as const;
+
 export function formatUsd(n: number | null, unpriced: boolean): string {
   if (n == null) {
     return unpriced ? "—" : "$0.00";
   }
-  return `$${n.toFixed(2)}`;
+  return formatUsdAmount(n);
 }
 
-/** 金额本身：满 1 分用两位，否则四位。不处理 null / 未配置。 */
+/** 金额本身：0 或绝对值满 1 分用两位，非零且不足 1 分用四位，带 en-US 千分位。不处理 null / 未配置。 */
 export function formatUsdAmount(n: number): string {
-  if (Math.abs(n) >= 0.01) {
-    return `$${n.toFixed(2)}`;
+  if (n === 0) {
+    return "$0.00";
   }
-  return `$${n.toFixed(4)}`;
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  const formatter = abs >= 0.01 ? USD_DECIMALS_2 : USD_DECIMALS_4;
+  return `${sign}$${formatter.format(abs)}`;
+}
+
+/** 指标大字美元金额：低于 $100,000 用标准千分位，达到及以上按 K / M / B 紧凑缩写。 */
+export function formatUsdCompact(n: number | null, unpriced: boolean): string {
+  if (n == null) {
+    return unpriced ? "—" : "$0.00";
+  }
+  const abs = Math.abs(n);
+  if (abs < USD_COMPACT_THRESHOLD || !Number.isFinite(abs)) {
+    return formatUsdAmount(n);
+  }
+  const sign = n < 0 ? "-" : "";
+  let unitIndex = abs >= 1_000_000_000 ? 2 : abs >= 1_000_000 ? 1 : 0;
+  let scaled = abs / COMPACT_USD_UNITS[unitIndex].divisor;
+  let maxFractionDigits = scaled >= 100 ? 1 : 2;
+  const factor = 10 ** maxFractionDigits;
+  if (unitIndex < COMPACT_USD_UNITS.length - 1 && Math.round(scaled * factor) / factor >= 1000) {
+    unitIndex += 1;
+    scaled = abs / COMPACT_USD_UNITS[unitIndex].divisor;
+    maxFractionDigits = scaled >= 100 ? 1 : 2;
+  }
+  const formatter = maxFractionDigits === 1 ? USD_COMPACT_1 : USD_COMPACT_2;
+  return `${sign}$${formatter.format(scaled)}${COMPACT_USD_UNITS[unitIndex].suffix}`;
+}
+
+/** 指标卡片美元展示与悬停提示：发生紧凑缩写时把精确千分位金额拼进悬停提示。 */
+export function formatUsdKpi(
+  n: number | null,
+  unpriced: boolean,
+  extraTitle?: string,
+): { value: string; title: string | undefined } {
+  const value = formatUsdCompact(n, unpriced);
+  const exact =
+    n != null && Number.isFinite(n) && Math.abs(n) >= USD_COMPACT_THRESHOLD
+      ? formatUsdAmount(n)
+      : undefined;
+  const title = [exact, extraTitle].filter(Boolean).join(" · ") || undefined;
+  return { value, title };
 }
 
 export function formatCost(n: number | null, unpriced: boolean): string {
@@ -57,7 +124,7 @@ export function formatCost(n: number | null, unpriced: boolean): string {
   if (n == null) {
     return "0";
   }
-  return n.toFixed(4);
+  return USD_DECIMALS_4.format(n === 0 ? 0 : n);
 }
 
 export function deltaPct(current: number, previous: number | null): number | null {
@@ -247,15 +314,42 @@ export function formatUtcClock(iso: string, compact = false): string {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${clock}:${pad(d.getUTCSeconds())} UTC`;
 }
 
+export const RANGE_PRESET_OPTIONS = [
+  { value: "today", label: "今天" },
+  { value: "yesterday", label: "昨天" },
+  { value: "7", label: "近 7 天" },
+  { value: "last_week", label: "上周" },
+  { value: "30", label: "近 30 天" },
+  { value: "month", label: "本月" },
+  { value: "last_month", label: "上月" },
+  { value: "all", label: "全部历史" },
+  { value: "custom", label: "自定义区间" },
+] as const;
+
+export type RangePreset = (typeof RANGE_PRESET_OPTIONS)[number]["value"];
+
+const DIRECT_RANGE_LABEL_PRESETS = new Set<RangePreset>([
+  "today",
+  "yesterday",
+  "last_week",
+  "month",
+  "last_month",
+  "all",
+]);
+
+const DIRECT_RANGE_LABELS: ReadonlyMap<string, string> = new Map(
+  RANGE_PRESET_OPTIONS.filter((option) => DIRECT_RANGE_LABEL_PRESETS.has(option.value)).map(
+    (option) => [option.value, option.label],
+  ),
+);
+
 export function formatRangeLabel(filter: Filter, preset: string): string {
-  if (preset === "today") {
-    return "今天";
+  const direct = DIRECT_RANGE_LABELS.get(preset);
+  if (direct) {
+    return direct;
   }
-  if (preset === "month") {
-    return "本月";
-  }
-  if (preset === "all" || !filter.from || !filter.to) {
-    return "全部历史";
+  if (!filter.from || !filter.to) {
+    return DIRECT_RANGE_LABELS.get("all") ?? "全部历史";
   }
   return `${filter.from.slice(0, 10)} ~ ${filter.to.slice(0, 10)}`;
 }
@@ -280,24 +374,60 @@ export function providerChannel(name: string): string {
 
 export type CallRangePreset = "today" | "3" | "7" | "custom";
 
-export function rangeFromPreset(preset: string): { from: string | null; to: string | null } {
+function localDayStart(year: number, month: number, day: number): Date {
+  return new Date(year, month, day, 0, 0, 0, 0);
+}
+
+function localDayEnd(year: number, month: number, day: number): Date {
+  return new Date(year, month, day, 23, 59, 59, 999);
+}
+
+export function rangeFromPreset(
+  preset: string,
+  now = new Date(),
+): { from: string | null; to: string | null } {
   if (/^\d+$/.test(preset)) {
     const days = Number(preset);
     if (days > 0) {
-      const to = new Date();
+      const to = new Date(now.getTime());
       const from = new Date(to.getTime() - days * 24 * 3600 * 1000);
       return { from: from.toISOString(), to: to.toISOString() };
     }
   }
   if (preset === "today") {
-    const now = new Date();
-    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const from = localDayStart(now.getFullYear(), now.getMonth(), now.getDate());
     return { from: from.toISOString(), to: now.toISOString() };
   }
+  if (preset === "yesterday") {
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const day = now.getDate() - 1;
+    return {
+      from: localDayStart(year, month, day).toISOString(),
+      to: localDayEnd(year, month, day).toISOString(),
+    };
+  }
+  if (preset === "last_week") {
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const fromMonday = (now.getDay() + 6) % 7;
+    const thisMondayDate = now.getDate() - fromMonday;
+    return {
+      from: localDayStart(year, month, thisMondayDate - 7).toISOString(),
+      to: localDayEnd(year, month, thisMondayDate - 1).toISOString(),
+    };
+  }
   if (preset === "month") {
-    const now = new Date();
-    const from = new Date(now.getFullYear(), now.getMonth(), 1);
+    const from = localDayStart(now.getFullYear(), now.getMonth(), 1);
     return { from: from.toISOString(), to: now.toISOString() };
+  }
+  if (preset === "last_month") {
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    return {
+      from: localDayStart(year, month - 1, 1).toISOString(),
+      to: localDayEnd(year, month, 0).toISOString(),
+    };
   }
   return { from: null, to: null };
 }
@@ -376,7 +506,10 @@ export function previousFilter(filter: Filter, preset: string): Filter | null {
     preset !== "30" &&
     preset !== "custom" &&
     preset !== "today" &&
-    preset !== "month"
+    preset !== "yesterday" &&
+    preset !== "last_week" &&
+    preset !== "month" &&
+    preset !== "last_month"
   ) {
     return null;
   }
@@ -388,11 +521,85 @@ export function previousFilter(filter: Filter, preset: string): Filter | null {
   if (Number.isNaN(from) || Number.isNaN(to) || to <= from) {
     return null;
   }
+  if (preset === "yesterday") {
+    const start = new Date(from);
+    const day = start.getDate() - 1;
+    return {
+      ...filter,
+      from: localDayStart(start.getFullYear(), start.getMonth(), day).toISOString(),
+      to: localDayEnd(start.getFullYear(), start.getMonth(), day).toISOString(),
+    };
+  }
+  if (preset === "last_week") {
+    const start = new Date(from);
+    const fromMonday = (start.getDay() + 6) % 7;
+    const mondayDate = start.getDate() - fromMonday;
+    return {
+      ...filter,
+      from: localDayStart(start.getFullYear(), start.getMonth(), mondayDate - 7).toISOString(),
+      to: localDayEnd(start.getFullYear(), start.getMonth(), mondayDate - 1).toISOString(),
+    };
+  }
+  if (preset === "last_month") {
+    const start = new Date(from);
+    return {
+      ...filter,
+      from: localDayStart(start.getFullYear(), start.getMonth() - 1, 1).toISOString(),
+      to: localDayEnd(start.getFullYear(), start.getMonth(), 0).toISOString(),
+    };
+  }
   return {
     ...filter,
     from: new Date(from - (to - from)).toISOString(),
     to: filter.from,
   };
+}
+
+/** 概览「日均 Token 使用量」分母天数：命名时间预设按日历周期，其它按趋势桶兜底。 */
+export function presetPeriodDays(
+  preset: string,
+  grain: Grain,
+  bucketCount: number,
+  now = new Date(),
+): number {
+  if (preset === "today" || preset === "yesterday") {
+    return 1;
+  }
+  if (preset === "month") {
+    return Math.max(now.getDate(), 1);
+  }
+  if (preset === "last_month") {
+    return Math.max(new Date(now.getFullYear(), now.getMonth(), 0).getDate(), 1);
+  }
+  if (preset === "7" || preset === "last_week") {
+    return 7;
+  }
+  if (preset === "30") {
+    return 30;
+  }
+  if (grain === "week") {
+    return Math.max(bucketCount * 7, 1);
+  }
+  if (grain === "month") {
+    return Math.max(bucketCount * 30, 1);
+  }
+  if (grain === "hour") {
+    return Math.max(bucketCount / 24, 1);
+  }
+  return Math.max(bucketCount, 1);
+}
+
+/** 上一周期日均 Token 分母天数：上月环比按上上个自然月真实天数计算。 */
+export function previousPresetPeriodDays(
+  preset: string,
+  grain: Grain,
+  bucketCount: number,
+  now = new Date(),
+): number {
+  if (preset === "last_month") {
+    return Math.max(new Date(now.getFullYear(), now.getMonth() - 1, 0).getDate(), 1);
+  }
+  return presetPeriodDays(preset, grain, bucketCount, now);
 }
 
 export const RESPONSE_TIMING_HEADER_HINT =

@@ -4,7 +4,10 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::domain::{ConversationEvent, ConversationEventAnchor, ConversationEventPage, Source};
+use crate::domain::{
+    ConversationEvent, ConversationEventAnchor, ConversationEventCategory, ConversationEventPage,
+    Source,
+};
 
 use super::super::MAX_PAGE_SIZE;
 use super::readiness::session_generation;
@@ -73,11 +76,35 @@ pub(super) fn lookup_indexed_event(
     }
 }
 
+pub(super) fn category_sql_predicate(category: ConversationEventCategory) -> &'static str {
+    match category {
+        ConversationEventCategory::All => "1 = 1",
+        ConversationEventCategory::User => {
+            "(e.kind = 'message' AND (e.actor IS NULL OR e.actor NOT IN ('assistant', 'tool')))"
+        }
+        ConversationEventCategory::Assistant => {
+            "((e.kind = 'message' AND e.actor = 'assistant') OR e.kind = 'plan')"
+        }
+        ConversationEventCategory::Tool => "e.kind IN ('tool_call', 'tool_result')",
+        ConversationEventCategory::Error => "e.kind = 'error'",
+    }
+}
+
 /// 返回 `Ok(None)` 表示存在已发布代次但 ADR-0025 外置正文回不了源文件或指纹失配。
 pub(super) fn query_live_indexed_events(
     conn: &Connection,
     source: &str,
     session_id: &str,
+) -> Result<Option<Vec<ConversationEvent>>, String> {
+    query_live_indexed_events_by_category(conn, source, session_id, ConversationEventCategory::All)
+}
+
+/// 按事件类别读取已发布代次事件并回水 ADR-0025 外置正文；回水失配时返回 `Ok(None)` 触发整份回退解析。
+pub(super) fn query_live_indexed_events_by_category(
+    conn: &Connection,
+    source: &str,
+    session_id: &str,
+    category: ConversationEventCategory,
 ) -> Result<Option<Vec<ConversationEvent>>, String> {
     let Some(generation) = session_generation(conn, source, session_id)? else {
         return Ok(Some(Vec::new()));
@@ -88,9 +115,10 @@ pub(super) fn query_live_indexed_events(
             source,
             session_id,
             generation,
+            category,
             extra_predicate: "1 = 1",
             bound: None,
-            order_by: "sequence ASC",
+            order_by: "e.sequence ASC",
             limit: None,
         },
     )?;
@@ -104,6 +132,7 @@ pub(super) fn query_indexed_events_page(
     session_id: &str,
     anchor: &ConversationEventAnchor,
     limit: u32,
+    category: ConversationEventCategory,
 ) -> Result<Option<ConversationEventPage>, String> {
     let limit = limit.clamp(1, MAX_PAGE_SIZE);
     let Some(generation) = session_generation(conn, source, session_id)? else {
@@ -116,9 +145,10 @@ pub(super) fn query_indexed_events_page(
                 source,
                 session_id,
                 generation,
+                category,
                 extra_predicate: "1 = 1",
                 bound: None,
-                order_by: "sequence ASC",
+                order_by: "e.sequence ASC",
                 limit: Some(limit),
             },
         )?,
@@ -129,9 +159,10 @@ pub(super) fn query_indexed_events_page(
                     source,
                     session_id,
                     generation,
+                    category,
                     extra_predicate: "1 = 1",
                     bound: None,
-                    order_by: "sequence DESC",
+                    order_by: "e.sequence DESC",
                     limit: Some(limit),
                 },
             )?;
@@ -145,9 +176,10 @@ pub(super) fn query_indexed_events_page(
                     source,
                     session_id,
                     generation,
-                    extra_predicate: "sequence < ?4",
+                    category,
+                    extra_predicate: "e.sequence < ?4",
                     bound: Some(*sequence),
-                    order_by: "sequence DESC",
+                    order_by: "e.sequence DESC",
                     limit: Some(limit),
                 },
             )?;
@@ -160,9 +192,10 @@ pub(super) fn query_indexed_events_page(
                 source,
                 session_id,
                 generation,
-                extra_predicate: "sequence > ?4",
+                category,
+                extra_predicate: "e.sequence > ?4",
                 bound: Some(*sequence),
-                order_by: "sequence ASC",
+                order_by: "e.sequence ASC",
                 limit: Some(limit),
             },
         )?,
@@ -172,15 +205,26 @@ pub(super) fn query_indexed_events_page(
                 source,
                 session_id,
                 generation,
-                extra_predicate: "sequence >= ?4",
+                category,
+                extra_predicate: "e.sequence >= ?4",
                 bound: Some(*sequence),
-                order_by: "sequence ASC",
+                order_by: "e.sequence ASC",
                 limit: Some(limit),
             },
         )?,
     };
+    let total_count = count_indexed_events(conn, source, session_id, generation, category)?;
     if rows.is_empty() {
-        return empty_page_flags(conn, source, session_id, generation, anchor).map(Some);
+        return empty_page_flags(
+            conn,
+            source,
+            session_id,
+            generation,
+            anchor,
+            category,
+            total_count,
+        )
+        .map(Some);
     }
     let Some(events) = hydrated(source, session_id, rows) else {
         return Ok(None);
@@ -194,7 +238,8 @@ pub(super) fn query_indexed_events_page(
             source,
             session_id,
             generation,
-            "sequence < ?4",
+            category,
+            "e.sequence < ?4",
             min_sequence,
         )?,
         has_more_after: sequence_exists(
@@ -202,9 +247,11 @@ pub(super) fn query_indexed_events_page(
             source,
             session_id,
             generation,
-            "sequence > ?4",
+            category,
+            "e.sequence > ?4",
             max_sequence,
         )?,
+        total_count,
     }))
 }
 
@@ -213,6 +260,7 @@ pub(super) fn empty_event_page() -> ConversationEventPage {
         events: Vec::new(),
         has_more_before: false,
         has_more_after: false,
+        total_count: 0,
     }
 }
 
@@ -243,6 +291,7 @@ struct EventQuery<'a> {
     source: &'a str,
     session_id: &'a str,
     generation: i64,
+    category: ConversationEventCategory,
     extra_predicate: &'a str,
     bound: Option<u32>,
     order_by: &'a str,
@@ -257,12 +306,16 @@ fn query_events(
         source,
         session_id,
         generation,
+        category,
         extra_predicate,
         bound,
         order_by,
         limit,
     } = query;
-    let mut sql = format!("{EVENT_SELECT} AND ({extra_predicate}) ORDER BY {order_by}");
+    let category_predicate = category_sql_predicate(category);
+    let mut sql = format!(
+        "{EVENT_SELECT} AND ({category_predicate}) AND ({extra_predicate}) ORDER BY {order_by}"
+    );
     if limit.is_some() {
         sql.push_str(if bound.is_some() {
             " LIMIT ?5"
@@ -376,20 +429,47 @@ impl IndexedRow {
     }
 }
 
+fn count_indexed_events(
+    conn: &Connection,
+    source: &str,
+    session_id: &str,
+    generation: i64,
+    category: ConversationEventCategory,
+) -> Result<u32, String> {
+    let category_predicate = category_sql_predicate(category);
+    conn.query_row(
+        &format!(
+            r#"
+            SELECT COUNT(*)
+            FROM conversation_events e
+            WHERE e.source = ?1 AND e.session_id = ?2 AND e.index_generation = ?3
+              AND ({category_predicate})
+            "#
+        ),
+        params![source, session_id, generation],
+        |row| row.get::<_, i64>(0),
+    )
+    .map(|count| count.max(0) as u32)
+    .map_err(|error| error.to_string())
+}
+
 fn sequence_exists(
     conn: &Connection,
     source: &str,
     session_id: &str,
     generation: i64,
+    category: ConversationEventCategory,
     predicate: &str,
     sequence: u32,
 ) -> Result<bool, String> {
+    let category_predicate = category_sql_predicate(category);
     conn.query_row(
         &format!(
             r#"
             SELECT EXISTS(
-                SELECT 1 FROM conversation_events
-                WHERE source = ?1 AND session_id = ?2 AND index_generation = ?3 AND {predicate}
+                SELECT 1 FROM conversation_events e
+                WHERE e.source = ?1 AND e.session_id = ?2 AND e.index_generation = ?3
+                  AND ({category_predicate}) AND ({predicate})
             )
             "#
         ),
@@ -405,6 +485,8 @@ fn empty_page_flags(
     session_id: &str,
     generation: i64,
     anchor: &ConversationEventAnchor,
+    category: ConversationEventCategory,
+    total_count: u32,
 ) -> Result<ConversationEventPage, String> {
     let (has_more_before, has_more_after) = match anchor {
         ConversationEventAnchor::First | ConversationEventAnchor::Last => (false, false),
@@ -415,7 +497,8 @@ fn empty_page_flags(
                 source,
                 session_id,
                 generation,
-                "sequence >= ?4",
+                category,
+                "e.sequence >= ?4",
                 *sequence,
             )?,
         ),
@@ -425,7 +508,8 @@ fn empty_page_flags(
                 source,
                 session_id,
                 generation,
-                "sequence <= ?4",
+                category,
+                "e.sequence <= ?4",
                 *sequence,
             )?,
             false,
@@ -436,7 +520,8 @@ fn empty_page_flags(
                 source,
                 session_id,
                 generation,
-                "sequence < ?4",
+                category,
+                "e.sequence < ?4",
                 *sequence,
             )?,
             sequence_exists(
@@ -444,7 +529,8 @@ fn empty_page_flags(
                 source,
                 session_id,
                 generation,
-                "sequence >= ?4",
+                category,
+                "e.sequence >= ?4",
                 *sequence,
             )?,
         ),
@@ -453,6 +539,7 @@ fn empty_page_flags(
         events: Vec::new(),
         has_more_before,
         has_more_after,
+        total_count,
     })
 }
 

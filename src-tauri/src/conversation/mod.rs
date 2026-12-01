@@ -79,7 +79,8 @@ pub use backfill::{
     event_index_progress, session_needs_event_backfill,
 };
 pub use catalog::{
-    catalog_tool_names, sessions_page, sessions_page_with_prices, usage_records_page,
+    catalog_tool_names, latest_openable_session, sessions_page, sessions_page_with_prices,
+    usage_records_page, OpenableConversationRef,
 };
 pub use context_content::load_context_item_content;
 #[cfg(test)]
@@ -92,8 +93,13 @@ pub(crate) use discover::{
 };
 #[cfg(test)]
 pub(crate) use event_store::event_index_ready;
-pub use event_store::{adopt_text_references, indexed_events};
-pub(crate) use event_store::{catalog_event_count, load_session_events};
+pub use event_store::{
+    adopt_text_references, indexed_events, load_events_with_category, search_session_events,
+};
+pub(crate) use event_store::{
+    catalog_event_count, finish_prepared_session_search, load_session_events,
+    prepare_session_search,
+};
 pub use line_direct::{load_event_content, parse_session_events, rebuild_events_from_line};
 pub use push_source::{list_sessions as list_push_sessions, read_session as read_push_session};
 pub use push_source::{PushContext, PushSessionSource};
@@ -171,7 +177,6 @@ pub(crate) struct ConversationAdapter {
     /// 各读一遍整库。
     catalog_writes_events: bool,
     /// 该来源本机是否存储会话正文；为 false 时目录按设计为空（驱动前端生成元数据）。
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) has_conversation_body: bool,
 }
 
@@ -627,8 +632,9 @@ pub(crate) fn prepare_events_read(
     session_id: &str,
     anchor: &crate::domain::ConversationEventAnchor,
     limit: u32,
+    category: crate::domain::ConversationEventCategory,
 ) -> Result<event_store::PreparedEventsRead, String> {
-    event_store::prepare_events_read(conn, home, source, session_id, anchor, limit)
+    event_store::prepare_events_read(conn, home, source, session_id, anchor, limit, category)
 }
 
 pub(crate) fn finish_prepared_events(
@@ -636,8 +642,9 @@ pub(crate) fn finish_prepared_events(
     read: event_store::PreparedEventsRead,
     anchor: &crate::domain::ConversationEventAnchor,
     limit: u32,
+    category: crate::domain::ConversationEventCategory,
 ) -> Result<crate::domain::ConversationEventPage, String> {
-    event_store::finish_prepared_events(home, read, anchor, limit)
+    event_store::finish_prepared_events(home, read, anchor, limit, category)
 }
 
 pub(crate) use incremental::{
