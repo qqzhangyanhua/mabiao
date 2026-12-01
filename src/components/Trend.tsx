@@ -1,4 +1,13 @@
-import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { formatBucket } from "../lib/chartTheme";
 import { bucketToDateRange } from "../lib/calendar";
 import { chartClickDataIndex } from "../lib/chartClick";
@@ -31,6 +40,7 @@ import { KpiCard } from "./Kpi";
 import { Pagination } from "./Pagination";
 import { RangeBackButton } from "./RangeBackButton";
 import { TrendBucketSessions } from "./TrendBucketSessions";
+import { Button } from "./ui/Button";
 import { GrainSwitch, grainDetailTitle, grainSparsePrev, grainUnit } from "./ui/GrainSwitch";
 import { Segmented } from "./ui/Segmented";
 
@@ -51,6 +61,30 @@ function formatMetricAmount(metric: TrendMetric, value: number): string {
 
 function TokenCell({ value }: { value: number }) {
   return <td title={formatCompact(value)}>{formatTokens(value)}</td>;
+}
+
+function trendBucketRowId(bucket: string): string {
+  return `trend-bucket-row-${bucket}`;
+}
+
+function trendScopeKey(grain: Grain, filter: Filter): string {
+  return JSON.stringify({
+    grain,
+    from: filter.from,
+    to: filter.to,
+    sources: filter.sources,
+    models: filter.models,
+    projects: filter.projects,
+    providers: filter.providers,
+  });
+}
+
+function pageOfBucket(points: SeriesPoint[], bucket: string): number {
+  const index = [...points].reverse().findIndex((item) => item.bucket === bucket);
+  if (index < 0) {
+    return 1;
+  }
+  return Math.floor(index / PAGE_SIZE) + 1;
 }
 
 export const Trend = memo(function Trend({
@@ -76,24 +110,37 @@ export const Trend = memo(function Trend({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) {
-  const rangeStart = points[0]?.bucket ?? "";
-  const rangeEnd = points[points.length - 1]?.bucket ?? "";
-  const pagingKey = `${grain}:${rangeStart}:${rangeEnd}`;
+  const scopeKey = trendScopeKey(grain, filter);
+  const endsKey = `${points[0]?.bucket ?? ""}:${points[points.length - 1]?.bucket ?? ""}`;
+  const [seenScope, setSeenScope] = useState(scopeKey);
+  const [seenEnds, setSeenEnds] = useState(endsKey);
+  const [seenRevision, setSeenRevision] = useState(revision);
   const [page, setPage] = useState(1);
-  const [pageKey, setPageKey] = useState(pagingKey);
   const [selectedBucket, setSelectedBucket] = useState<string | null>(null);
   const [metric, setMetric] = useState<TrendMetric>("total");
-  const sessionsPanelRef = useRef<HTMLDivElement>(null);
-  if (pageKey !== pagingKey) {
-    setPageKey(pagingKey);
-    setPage(1);
+  const pendingFocus = useRef<string | null>(null);
+  // 筛选或粒度，以及非刷新造成的序列首尾变化，清掉选中。刷新只保留仍在的桶。切指标不经过这里。
+  if (seenScope !== scopeKey || seenEnds !== endsKey || seenRevision !== revision) {
+    const scopeChanged = seenScope !== scopeKey;
+    const endsChanged = seenEnds !== endsKey;
+    const revisionChanged = seenRevision !== revision;
+    const bucketLive =
+      selectedBucket != null && points.some((item) => item.bucket === selectedBucket);
+    const keep = !scopeChanged && revisionChanged && bucketLive;
+    setSeenScope(scopeKey);
+    setSeenEnds(endsKey);
+    setSeenRevision(revision);
+    if (!keep) {
+      setSelectedBucket(null);
+    }
+    if (scopeChanged || (endsChanged && !keep)) {
+      setPage(1);
+    } else if (keep && endsChanged && selectedBucket) {
+      setPage(pageOfBucket(points, selectedBucket));
+    }
+  } else if (selectedBucket != null && !points.some((item) => item.bucket === selectedBucket)) {
     setSelectedBucket(null);
   }
-  const newestBucket = points[points.length - 1]?.bucket ?? null;
-  const activeBucket =
-    selectedBucket != null && points.some((point) => point.bucket === selectedBucket)
-      ? selectedBucket
-      : newestBucket;
 
   const option = useMemo(() => metricTrendOption(points, metric, theme), [points, metric, theme]);
   const stats = useMemo(() => summarizeTrend(points), [points]);
@@ -108,7 +155,7 @@ export const Trend = memo(function Trend({
   const exportTable = useMemo(() => trendSeriesTable(points), [points]);
 
   const pageCount = Math.max(1, Math.ceil(tableRows.length / PAGE_SIZE));
-  if (pageKey === pagingKey && page > pageCount) {
+  if (page > pageCount) {
     setPage(pageCount);
   }
   const currentPage = Math.min(page, pageCount);
@@ -117,44 +164,83 @@ export const Trend = memo(function Trend({
     return tableRows.slice(start, start + PAGE_SIZE);
   }, [currentPage, tableRows]);
 
-  const selectBucket = useCallback(
+  const activateBucket = useCallback(
     (bucket: string) => {
-      const range = bucketToDateRange(grain, bucket);
-      if (!range) {
-        return;
+      const index = tableRows.findIndex((row) => row.point.bucket === bucket);
+      if (index >= 0) {
+        setPage(Math.floor(index / PAGE_SIZE) + 1);
       }
-      onRangeSelect?.(range.from, range.to);
+      setSelectedBucket(bucket);
+      pendingFocus.current = bucket;
     },
-    [grain, onRangeSelect],
+    [tableRows],
   );
 
   const selectTrendPoint = useCallback(
     (params: unknown) => {
       const index = chartClickDataIndex(params);
-      const point = index == null ? undefined : points[index];
-      if (point) {
-        selectBucket(point.bucket);
+      const selected = index == null ? undefined : points[index];
+      if (selected) {
+        activateBucket(selected.bucket);
       }
     },
-    [points, selectBucket],
+    [activateBucket, points],
   );
 
-  function selectSessionBucket(bucket: string) {
-    setSelectedBucket(bucket);
-    window.requestAnimationFrame(() => {
-      sessionsPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
+  function closePanel() {
+    if (selectedBucket) {
+      pendingFocus.current = selectedBucket;
+    }
+    setSelectedBucket(null);
   }
 
-  function onRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>, bucket: string) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      selectSessionBucket(bucket);
+  function viewSelectedDay() {
+    if (!selectedBucket || grain !== "hour" || !onRangeSelect) {
+      return;
     }
+    const range = bucketToDateRange(grain, selectedBucket);
+    if (!range) {
+      return;
+    }
+    onRangeSelect(range.from, range.to);
   }
+
+  useLayoutEffect(() => {
+    const bucket = pendingFocus.current;
+    if (!bucket) {
+      return;
+    }
+    const row = document.getElementById(trendBucketRowId(bucket));
+    if (!(row instanceof HTMLElement)) {
+      return;
+    }
+    row.focus();
+    pendingFocus.current = null;
+  });
+
+  useEffect(() => {
+    if (!selectedBucket) {
+      return undefined;
+    }
+    const bucket = selectedBucket;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") {
+        return;
+      }
+      const target = event.target;
+      if (target instanceof Element && target.closest("input, textarea, select")) {
+        return;
+      }
+      event.preventDefault();
+      pendingFocus.current = bucket;
+      setSelectedBucket(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedBucket]);
 
   return (
-    <div className="stack usage-trend">
+    <div className={selectedBucket ? "stack usage-trend usage-trend-open" : "stack usage-trend"}>
       <section className="kpi-row trend-kpis">
         <KpiCard
           icon="tokens"
@@ -194,8 +280,8 @@ export const Trend = memo(function Trend({
             <h2>时间趋势</h2>
             <p className="panel-note">
               趋势叠加 Cursor 账号用量。账号部分只跟随时间和模型筛选；本机部分跟随当前全部筛选。
-              {onRangeSelect ? "点击数据点可下钻到该时段。" : null}
-              {onRangeBack ? "返回上一级可回到之前的范围。" : null}
+              点击数据点查看该时段的本机会话
+              {onRangeBack ? "。返回上一级可回到之前的范围" : ""}。
             </p>
           </div>
           <div className="panel-head-actions">
@@ -214,7 +300,7 @@ export const Trend = memo(function Trend({
             <ExportableChart
               option={option}
               filename="时间趋势图"
-              onEvents={onRangeSelect ? { click: selectTrendPoint } : undefined}
+              onEvents={{ click: selectTrendPoint }}
             />
           </div>
         ) : (
@@ -234,8 +320,7 @@ export const Trend = memo(function Trend({
             <h2>{grainDetailTitle[grain]}</h2>
             <p className="panel-note">
               总量含缓存和推理。无用量时段不出现，环比相对{grainSparsePrev[grain]}。共{" "}
-              {points.length} 段，最新在上
-              {onRangeSelect ? "。图表可下钻到该时段" : ""}。
+              {points.length} 段，最新在上。
             </p>
           </div>
           <ExportButton
@@ -248,7 +333,7 @@ export const Trend = memo(function Trend({
         {points.length > 0 ? (
           <p className="session-below-bridge" role="note">
             <Icon name="chevron" size={14} className="flip" />
-            点下面一行，该时段全部会话在页面下方显示
+            点下面一行，或点图上的时段，查看该时段的本机会话
           </p>
         ) : null}
         <div className="table-scroll">
@@ -269,21 +354,24 @@ export const Trend = memo(function Trend({
             <tbody>
               {pagedRows.map((row) => {
                 const { point } = row;
+                const selected = selectedBucket === point.bucket;
                 const delta = formatDelta(row.periodDelta, grainSparsePrev[grain]);
                 return (
                   <tr
                     key={point.bucket}
-                    className={activeBucket === point.bucket ? "clickable selected" : "clickable"}
-                    onClick={() => selectSessionBucket(point.bucket)}
-                    onKeyDown={(event) => onRowKeyDown(event, point.bucket)}
+                    id={trendBucketRowId(point.bucket)}
+                    className={selected ? "clickable selected" : "clickable"}
+                    onClick={() => activateBucket(point.bucket)}
+                    onKeyDown={(event: ReactKeyboardEvent<HTMLTableRowElement>) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        activateBucket(point.bucket);
+                      }
+                    }}
                     tabIndex={0}
-                    aria-selected={activeBucket === point.bucket}
-                    aria-expanded={activeBucket === point.bucket}
-                    title={
-                      activeBucket === point.bucket
-                        ? "会话明细已在下方打开"
-                        : "点此在下方查看该时段会话"
-                    }
+                    aria-selected={selected}
+                    aria-expanded={selected}
+                    title={selected ? "本机会话已在侧栏打开" : "查看该时段的本机会话"}
                   >
                     <td>
                       <span className="breakdown-expand-toggle">
@@ -333,17 +421,27 @@ export const Trend = memo(function Trend({
         />
       </div>
 
-      {points.length > 0 ? (
-        <div ref={sessionsPanelRef} className="session-below-anchor">
+      {selectedBucket ? (
+        <aside className="trend-session-panel" aria-label="时段本机会话">
+          <div className="trend-session-toolbar">
+            {grain === "hour" && onRangeSelect ? (
+              <Button variant="text" onClick={viewSelectedDay}>
+                查看当天
+              </Button>
+            ) : null}
+            <Button variant="icon" aria-label="关闭时段会话" onClick={closePanel}>
+              <Icon name="close" size={14} />
+            </Button>
+          </div>
           <TrendBucketSessions
             filter={filter}
             grain={grain}
-            bucket={activeBucket}
+            bucket={selectedBucket}
             revision={revision}
             onOpenConversation={onOpenConversation}
             onError={onError}
           />
-        </div>
+        </aside>
       ) : null}
     </div>
   );

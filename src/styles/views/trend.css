@@ -62,9 +62,54 @@
   padding: 6px 10px;
 }
 
+/* 时段会话面板。宽屏在分析区右侧独立滚动，窄屏跟在分析区后面。 */
+.usage-trend.usage-trend-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(17.5rem, 24rem);
+  align-items: start;
+  column-gap: 16px;
+  row-gap: 8px;
+}
+
+.usage-trend.usage-trend-open > :not(.trend-session-panel) {
+  grid-column: 1;
+  min-width: 0;
+}
+
+.usage-trend.usage-trend-open > .trend-session-panel {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  position: sticky;
+  top: 12px;
+  align-self: start;
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  min-width: 0;
+}
+
+.usage-trend .trend-session-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
 @container workspace (max-width: 960px) {
   .usage-trend .trend-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .usage-trend.usage-trend-open {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .usage-trend .trend-session-panel {
+    position: static;
+    top: auto;
+    max-height: none;
+    overflow: visible;
   }
 }
 

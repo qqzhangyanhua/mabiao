@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { EChartsOption } from "echarts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Filter, Grain, SeriesPoint } from "../types";
@@ -196,7 +196,7 @@ describe("Trend metric switch", () => {
     expect(screen.getByTestId("echarts-stub").textContent).toBe("[null,null]");
   });
 
-  it("keeps hour, day, week, and month grains and still drills from a chart point", () => {
+  it("keeps hour, day, week, and month grains and selects a chart point without drilling", () => {
     const grains: Grain[] = [];
     const onRangeSelect = vi.fn();
     renderTrend({
@@ -213,9 +213,11 @@ describe("Trend metric switch", () => {
     fireEvent.click(screen.getByRole("radio", { name: "按月" }));
     expect(grains).toEqual(["hour", "day", "week", "month"]);
 
-    chartSink.onEvents?.click?.({ dataIndex: 0 });
-    expect(onRangeSelect).toHaveBeenCalledTimes(1);
-    expect(onRangeSelect).toHaveBeenCalledWith("2026-08-01", "2026-08-01");
-    expect(screen.getByText(/点击数据点可下钻到该时段/)).toBeTruthy();
+    act(() => {
+      chartSink.onEvents?.click?.({ dataIndex: 0 });
+    });
+    expect(onRangeSelect).not.toHaveBeenCalled();
+    expect(screen.getByText("08-01").closest("tr")?.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText(/点击数据点查看该时段的本机会话/)).toBeTruthy();
   });
 });
