@@ -154,8 +154,8 @@ export const Trend = memo(function Trend({
   }
 
   return (
-    <div className="stack">
-      <section className="kpi-row">
+    <div className="stack usage-trend">
+      <section className="kpi-row trend-kpis">
         <KpiCard
           icon="tokens"
           tone="purple"
@@ -166,7 +166,7 @@ export const Trend = memo(function Trend({
         <KpiCard
           icon="cost"
           tone="orange"
-          label="区间总费用"
+          label="区间已知费用"
           value={costKpi.value}
           title={costKpi.title}
           spark={stats.sparkCost}
@@ -210,14 +210,15 @@ export const Trend = memo(function Trend({
           </div>
         </div>
         {points.length > 0 ? (
-          <ExportableChart
-            option={option}
-            style={{ height: 320 }}
-            filename="时间趋势图"
-            onEvents={onRangeSelect ? { click: selectTrendPoint } : undefined}
-          />
+          <div className="trend-chart">
+            <ExportableChart
+              option={option}
+              filename="时间趋势图"
+              onEvents={onRangeSelect ? { click: selectTrendPoint } : undefined}
+            />
+          </div>
         ) : (
-          <div className="analytics-empty chart-empty">
+          <div className="analytics-empty chart-empty trend-chart">
             <EmptyState
               icon="trend"
               title="当前筛选条件下暂无趋势数据"
