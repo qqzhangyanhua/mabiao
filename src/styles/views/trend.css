@@ -95,6 +95,12 @@
   margin-bottom: 8px;
 }
 
+.usage-trend .trend-session-panel .search-field {
+  width: 100%;
+  max-width: none;
+  margin-bottom: 8px;
+}
+
 @container workspace (max-width: 960px) {
   .usage-trend .trend-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));

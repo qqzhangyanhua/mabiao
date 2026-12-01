@@ -1,7 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { formatBucket } from "../lib/chartTheme";
-import { formatCost, formatTokens, humanStatus, projectLabel, relativeTime } from "../lib/format";
+import {
+  formatCost,
+  formatTokens,
+  humanStatus,
+  projectLabel,
+  relativeTime,
+  sourceLabel,
+} from "../lib/format";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import { trendBucketSessionFilter } from "../lib/trendBucketSessionFilter";
 import type { Filter, Grain, SessionPage, SessionRow } from "../types";
@@ -10,6 +17,7 @@ import { LoadingOverlay } from "./LoadingOverlay";
 import { Pagination } from "./Pagination";
 import { SessionIdCell } from "./SessionTableParts";
 import { SourceLabel } from "./SourceIcon";
+import { SearchField } from "./ui/Field";
 import { ModelLabel } from "./VendorIcon";
 
 const PAGE_SIZE = 20;
@@ -25,6 +33,10 @@ export function TrendBucketSessions({
   grain,
   bucket,
   revision,
+  initialSearch = "",
+  initialPage = 1,
+  onListState,
+  onSettled,
   onOpenConversation,
   onError,
 }: {
@@ -32,6 +44,10 @@ export function TrendBucketSessions({
   grain: Grain;
   bucket: string | null;
   revision: string;
+  initialSearch?: string;
+  initialPage?: number;
+  onListState?: (state: { search: string; page: number }) => void;
+  onSettled?: () => void;
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) {
@@ -46,9 +62,10 @@ export function TrendBucketSessions({
     status: sessionQuery?.status ?? "closed",
     filter: sessionQuery?.status === "ready" ? sessionQuery.filter : null,
   });
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialPage);
+  const [search, setSearch] = useState(initialSearch);
   const [seenKey, setSeenKey] = useState(resetKey);
-  const requestKey = `${resetKey}\n${page}`;
+  const requestKey = `${resetKey}\n${page}\n${search}`;
   const [seenRequest, setSeenRequest] = useState(requestKey);
   const [data, setData] = useState<SessionPage>(emptyPage);
   const [loading, setLoading] = useState(sessionQuery?.status === "ready");
@@ -57,8 +74,9 @@ export function TrendBucketSessions({
 
   if (seenKey !== resetKey) {
     setSeenKey(resetKey);
-    setSeenRequest(`${resetKey}\n1`);
+    setSeenRequest(`${resetKey}\n1\n`);
     setPage(1);
+    setSearch("");
     setData(emptyPage);
     setError(null);
     setLoading(sessionQuery?.status === "ready");
@@ -70,16 +88,23 @@ export function TrendBucketSessions({
   }
 
   useEffect(() => {
+    onListState?.({ search, page });
+  }, [onListState, page, search]);
+
+  useEffect(() => {
     if (sessionQuery?.status !== "ready") {
       generationRef.current += 1;
+      onSettled?.();
       return;
     }
     const generation = ++generationRef.current;
     const query = sessionQuery.filter;
+    const trimmed = search.trim();
     invoke<SessionPage>("get_sessions_page", {
       filter: query,
       page,
       pageSize: PAGE_SIZE,
+      ...(trimmed ? { search: trimmed } : {}),
     })
       .then((next) => {
         if (generation !== generationRef.current) {
@@ -87,6 +112,7 @@ export function TrendBucketSessions({
         }
         setData(next);
         setLoading(false);
+        onSettled?.();
       })
       .catch((caught: unknown) => {
         if (generation !== generationRef.current) {
@@ -96,11 +122,12 @@ export function TrendBucketSessions({
         setError(humanStatus(caught));
         setLoading(false);
         onError?.(caught);
+        onSettled?.();
       });
     return () => {
       generationRef.current += 1;
     };
-  }, [onError, page, revision, sessionQuery]);
+  }, [onError, onSettled, page, revision, search, sessionQuery]);
 
   if (!bucket) {
     return null;
@@ -110,8 +137,21 @@ export function TrendBucketSessions({
   const heading = `${bucketHeading(grain, bucket)} 的会话`;
   const note =
     "这是该时段的全部本机会话，按最近活动倒序。Cursor 账号用量不在此列。点行打开对话记录。";
-  const emptyTitle = error ? "加载失败" : loading ? "正在读取会话…" : "该时段没有本机会话";
-  const emptyHint = error ? error : loading ? undefined : "Cursor 账号用量不在此列。";
+  const searching = search.trim().length > 0;
+  const emptyTitle = error
+    ? "加载失败"
+    : loading
+      ? "正在读取会话…"
+      : searching
+        ? "没有匹配的本机会话"
+        : "该时段没有本机会话";
+  const emptyHint = error
+    ? error
+    : loading
+      ? undefined
+      : searching
+        ? "换个会话、项目、模型、来源或源文件再试。"
+        : "Cursor 账号用量不在此列。";
 
   return (
     <section className="panel" aria-busy={loading}>
@@ -126,6 +166,15 @@ export function TrendBucketSessions({
           </span>
         ) : null}
       </div>
+      <SearchField
+        value={search}
+        onChange={(value) => {
+          setSearch(value);
+          setPage(1);
+        }}
+        placeholder="会话、项目、模型、来源或源文件"
+        ariaLabel="搜索本时段会话"
+      />
       <LoadingOverlay
         active={loading && data.rows.length > 0}
         className="table-scroll session-metric-table"
@@ -207,7 +256,9 @@ function TrendSessionRow({
       tabIndex={canOpen ? 0 : undefined}
       title={canOpen ? SESSION_ENTRY_COPY.openConversationRowTitle : undefined}
       aria-label={
-        canOpen ? `${SESSION_ENTRY_COPY.openConversationRow}：${row.session_id}` : undefined
+        canOpen
+          ? `${SESSION_ENTRY_COPY.openConversationRow}：${sourceLabel(row.source)} ${row.session_id}`
+          : undefined
       }
       onClick={canOpen ? open : undefined}
       onKeyDown={canOpen ? onKeyDown : undefined}

@@ -29,6 +29,12 @@ import {
   metricValue,
   type TrendMetric,
 } from "../lib/trendMetric";
+import {
+  clearTrendSessionReturn,
+  peekTrendSessionReturn,
+  rememberTrendSessionReturn,
+} from "../lib/trendSessionReturn";
+import { useTrendSessionSeed } from "../lib/useTrendSessionReturn";
 import { cacheTokens, summarizeTrend } from "../lib/trendStats";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import { Icon } from "../icons";
@@ -115,10 +121,39 @@ export const Trend = memo(function Trend({
   const [seenScope, setSeenScope] = useState(scopeKey);
   const [seenEnds, setSeenEnds] = useState(endsKey);
   const [seenRevision, setSeenRevision] = useState(revision);
-  const [page, setPage] = useState(1);
-  const [selectedBucket, setSelectedBucket] = useState<string | null>(null);
-  const [metric, setMetric] = useState<TrendMetric>("total");
+  const restored = useState(() => peekTrendSessionReturn())[0];
+  const [page, setPage] = useState(() =>
+    restored ? pageOfBucket(points, restored.bucket) : 1,
+  );
+  const [selectedBucket, setSelectedBucket] = useState<string | null>(restored?.bucket ?? null);
+  const [metric, setMetric] = useState<TrendMetric>(restored?.metric ?? "total");
+  const seed = useTrendSessionSeed(selectedBucket);
+  const panelRef = useRef<HTMLElement>(null);
+  const pendingScroll = useRef<number | null>(restored ? restored.scrollTop : null);
+  const [listed, setListed] = useState({ search: restored?.search ?? "", page: restored?.page ?? 1 });
+  const [scrollEpoch, setScrollEpoch] = useState(0);
+  const onSessionsSettled = useCallback(() => {
+    setScrollEpoch((value) => value + 1);
+  }, []);
   const pendingFocus = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!restored) {
+      return undefined;
+    }
+    // Strict Mode 会先卸再挂。延后清掉，第二次挂载仍能读到同一次快照。
+    const timer = window.setTimeout(() => clearTrendSessionReturn(), 0);
+    return () => window.clearTimeout(timer);
+  }, [restored]);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (scrollEpoch === 0 || pendingScroll.current == null || !panel) {
+      return;
+    }
+    panel.scrollTop = pendingScroll.current;
+    pendingScroll.current = null;
+  }, [scrollEpoch, selectedBucket]);
   // 筛选或粒度，以及非刷新造成的序列首尾变化，清掉选中。刷新只保留仍在的桶。切指标不经过这里。
   if (seenScope !== scopeKey || seenEnds !== endsKey || seenRevision !== revision) {
     const scopeChanged = seenScope !== scopeKey;
@@ -422,7 +457,7 @@ export const Trend = memo(function Trend({
       </div>
 
       {selectedBucket ? (
-        <aside className="trend-session-panel" aria-label="时段本机会话">
+        <aside ref={panelRef} className="trend-session-panel" aria-label="时段本机会话">
           <div className="trend-session-toolbar">
             {grain === "hour" && onRangeSelect ? (
               <Button variant="text" onClick={viewSelectedDay}>
@@ -438,7 +473,22 @@ export const Trend = memo(function Trend({
             grain={grain}
             bucket={selectedBucket}
             revision={revision}
-            onOpenConversation={onOpenConversation}
+            initialSearch={seed.initialSearch}
+            initialPage={seed.initialPage}
+            onListState={setListed}
+            onSettled={onSessionsSettled}
+            onOpenConversation={(session) => {
+              if (selectedBucket) {
+                rememberTrendSessionReturn({
+                  metric,
+                  bucket: selectedBucket,
+                  search: listed.search,
+                  page: listed.page,
+                  scrollTop: panelRef.current?.scrollTop ?? 0,
+                });
+              }
+              onOpenConversation?.(session);
+            }}
             onError={onError}
           />
         </aside>

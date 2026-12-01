@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
+import { clearTrendSessionReturn } from "../lib/trendSessionReturn";
 import type { Filter, SeriesPoint, SessionPage } from "../types";
 import { Trend } from "./Trend";
 
@@ -145,11 +146,13 @@ function renderTrend(overrides: Partial<ComponentProps<typeof Trend>> = {}) {
 
 describe("使用统计的时段会话", () => {
   beforeEach(() => {
+    clearTrendSessionReturn();
     invokeMock.mockReset();
     invokeMock.mockResolvedValue(emptyPage);
   });
 
   afterEach(() => {
+    clearTrendSessionReturn();
     cleanup();
   });
 
@@ -333,7 +336,7 @@ describe("使用统计的时段会话", () => {
     renderTrend({ onOpenConversation, points: [point("2026-08-01")] });
     fireEvent.click(trendRow("08-01"));
 
-    fireEvent.click(await screen.findByRole("row", { name: "打开对话记录：sess-a" }));
+    fireEvent.click(await screen.findByRole("row", { name: "打开对话记录：Codex sess-a" }));
     expect(onOpenConversation).toHaveBeenCalledWith({ id: "sess-a", source: "codex" });
   });
 
