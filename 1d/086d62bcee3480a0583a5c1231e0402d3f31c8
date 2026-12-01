@@ -1,0 +1,16 @@
+src-tauri/src/official_quota/accounts/codex_pkce.rs
+  h_4132837b09b7e7 657
+src-tauri/src/tests/rollup_source.rs
+  h_4132837b09b7e7 57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "1d086d62bcee3480a0583a5c1231e0402d3f31c8",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
