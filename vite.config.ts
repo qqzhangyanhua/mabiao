@@ -14,10 +14,15 @@ export default defineConfig(async () => ({
   },
   clearScreen: false,
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          echarts: ["echarts", "echarts-for-react"],
+        codeSplitting: {
+          groups: [
+            {
+              name: "echarts",
+              test: /node_modules[\\/](?:echarts|echarts-for-react)[\\/]/,
+            },
+          ],
         },
       },
     },
