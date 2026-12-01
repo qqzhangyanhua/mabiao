@@ -1,21 +1,90 @@
+/* 1440×900 扣掉窗口标题和顶栏后，四卡一行、整张图和至少一行明细要落在首屏。
+   图高约 210；矮视口再降。全局 .kpi-row 仍是五列，这里只收使用统计。 */
+.usage-trend.stack {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  gap: 8px;
+}
+
+.usage-trend .trend-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.usage-trend .kpi {
+  padding: 6px 10px 5px;
+}
+
+.usage-trend .kpi-value {
+  margin-top: 2px;
+  font-size: 18px;
+}
+
+.usage-trend > .panel {
+  min-width: 0;
+  padding: 8px 12px;
+}
+
+.usage-trend > .panel > .panel-head {
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.usage-trend > .panel .panel-note {
+  margin-top: 2px;
+}
+
+.usage-trend .trend-chart {
+  height: 210px;
+}
+
+.usage-trend .trend-chart .chart-frame {
+  height: 100%;
+}
+
+.usage-trend .session-below-bridge {
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.usage-trend .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.usage-trend > .panel > .table-scroll table {
+  min-width: 760px;
+}
+
+.usage-trend > .panel > .table-scroll th,
+.usage-trend > .panel > .table-scroll td {
+  padding: 6px 10px;
+}
+
 /* 时段会话面板。宽屏在分析区右侧独立滚动，窄屏跟在分析区后面。 */
 .usage-trend.usage-trend-open {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(17.5rem, 24rem);
   align-items: start;
-  gap: 16px;
+  column-gap: 16px;
+  row-gap: 8px;
 }
 
-.usage-trend .trend-analysis,
-.usage-trend .trend-session-panel {
+.usage-trend.usage-trend-open > :not(.trend-session-panel) {
+  grid-column: 1;
   min-width: 0;
 }
 
-.usage-trend .trend-session-panel {
+.usage-trend.usage-trend-open > .trend-session-panel {
+  grid-column: 2;
+  grid-row: 1 / -1;
   position: sticky;
   top: 12px;
+  align-self: start;
   max-height: calc(100vh - 96px);
   overflow: auto;
+  min-width: 0;
 }
 
 .usage-trend .trend-session-toolbar {
@@ -26,7 +95,11 @@
   margin-bottom: 8px;
 }
 
-@media (max-width: 960px) {
+@container workspace (max-width: 960px) {
+  .usage-trend .trend-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .usage-trend.usage-trend-open {
     display: flex;
     flex-direction: column;
@@ -37,5 +110,17 @@
     top: auto;
     max-height: none;
     overflow: visible;
+  }
+}
+
+@media (max-height: 740px) {
+  .usage-trend .trend-chart {
+    height: 180px;
+  }
+}
+
+@media (max-height: 620px) {
+  .usage-trend .trend-chart {
+    height: 150px;
   }
 }

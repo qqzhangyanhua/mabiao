@@ -201,7 +201,7 @@ describe("KPI USD compact formatting and exact hover tooltips", () => {
       />,
     );
 
-    const card = screen.getByText("区间总费用").closest("article, button");
+    const card = screen.getByText("区间已知费用").closest("article, button");
     expect(card).not.toBeNull();
     expect(card?.querySelector(".kpi-value")?.textContent).toBe("$1.25M");
     expect(card?.getAttribute("title")).toBe("$1,254,321.50");
