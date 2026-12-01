@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { clearCursorSessionDetailCache } from "../lib/cursorSessionDetailCache";
 import { conversationFocusFromSession } from "../lib/sessionEntryCopy";
 import {
-  hashForTab,
   REMOTE_SERVER_ANCHOR,
+  SETTINGS_BUDGET_ANCHOR,
+  SETTINGS_OFFICIAL_QUOTA_ANCHOR,
+  SETTINGS_SCAN_PATHS_ANCHOR,
   SETTINGS_UNPRICED_ANCHOR,
 } from "../lib/settingsTabs";
 import {
@@ -11,6 +13,7 @@ import {
   hashForConversation,
   parseConversationFocus,
   replaceLocationHash,
+  stripLocationHash,
   viewFromHash,
   worktimeHashForDay,
 } from "../lib/viewHash";
@@ -134,20 +137,37 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     [controller],
   );
 
+  const openSettingsAnchor = useCallback(
+    (anchor: string) => {
+      const normalized = stripLocationHash(anchor);
+      replaceLocationHash(normalized);
+      if (controller.getSnapshot().view === "settings") {
+        window.dispatchEvent(new Event("hashchange"));
+      }
+      void controller.navigate("settings").catch(controller.reportError);
+    },
+    [controller],
+  );
+
   const openUnpricedDiagnosis = useCallback(() => {
-    replaceLocationHash(SETTINGS_UNPRICED_ANCHOR);
-    void controller.navigate("settings").catch(controller.reportError);
-  }, [controller]);
+    openSettingsAnchor(SETTINGS_UNPRICED_ANCHOR);
+  }, [openSettingsAnchor]);
 
   const openRemoteServerSettings = useCallback(() => {
-    replaceLocationHash(REMOTE_SERVER_ANCHOR);
-    void controller.navigate("settings").catch(controller.reportError);
-  }, [controller]);
+    openSettingsAnchor(REMOTE_SERVER_ANCHOR);
+  }, [openSettingsAnchor]);
 
   const openScanPathSettings = useCallback(() => {
-    replaceLocationHash(hashForTab("sources"));
-    void controller.navigate("settings").catch(controller.reportError);
-  }, [controller]);
+    openSettingsAnchor(SETTINGS_SCAN_PATHS_ANCHOR);
+  }, [openSettingsAnchor]);
+
+  const openBudgetSettings = useCallback(() => {
+    openSettingsAnchor(SETTINGS_BUDGET_ANCHOR);
+  }, [openSettingsAnchor]);
+
+  const openOfficialQuotaSettings = useCallback(() => {
+    openSettingsAnchor(SETTINGS_OFFICIAL_QUOTA_ANCHOR);
+  }, [openSettingsAnchor]);
 
   return {
     ...snapshot,
@@ -173,10 +193,13 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     popRange,
     applyFilter,
     openConversations,
+    openSettingsAnchor,
     openRemoteServerSettings,
     openWorktime,
     openUnpricedDiagnosis,
     openScanPathSettings,
+    openBudgetSettings,
+    openOfficialQuotaSettings,
     clearConversationFocus: controller.clearConversationFocus,
     runIngest: controller.runIngest,
     runRebuild: controller.runRebuild,

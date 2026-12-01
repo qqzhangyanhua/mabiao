@@ -5,6 +5,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useOfficialQuotaUpdates } from "./hooks/useOfficialQuotaUpdates";
+import { useOnboardingChecklist } from "./hooks/useOnboardingChecklist";
 import { useOverviewLayout } from "./hooks/useOverviewLayout";
 import { useTheme } from "./hooks/useTheme";
 import { useUsageData } from "./hooks/useUsageData";
@@ -30,6 +31,7 @@ export default function App() {
   const data = useUsageData();
   const { theme, mode: themeMode, setMode: setThemeMode } = useTheme();
   const { layout: overviewLayout, setLayout: setOverviewLayout } = useOverviewLayout();
+  const onboarding = useOnboardingChecklist();
   const { view } = data;
   const detectedSources = data.diagnostics.filter((row) => row.detected).map((row) => row.source);
   useOfficialQuotaUpdates(data.setOfficialQuota);
@@ -104,7 +106,16 @@ export default function App() {
                     onOpenConversations={() => data.openConversations()}
                     onOpenUnpricedDiagnosis={data.openUnpricedDiagnosis}
                     onOpenScanPaths={data.openScanPathSettings}
+                    onOpenBudgetSettings={data.openBudgetSettings}
+                    onOpenOfficialQuotaSettings={data.openOfficialQuotaSettings}
                     onOpenCursor={() => data.navigate("cursor")}
+                    budgetStatus={data.budgetStatus}
+                    onboardingDismissed={onboarding.dismissed}
+                    onDismissOnboarding={onboarding.dismiss}
+                    optionSources={data.options.sources}
+                    ingestSources={data.lastIngestReport?.sources}
+                    diagnostics={data.diagnostics}
+                    presenceRevision={data.sessionsRevision + data.restoreRevision}
                     onProjectClick={(project) =>
                       data.applyFilter({ ...data.filter, projects: [project] })
                     }

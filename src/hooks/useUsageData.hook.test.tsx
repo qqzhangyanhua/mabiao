@@ -179,4 +179,38 @@ describe("useUsageData hook seam", () => {
     expect(result.current.budgetStatus?.monthly_budget).toBe(77);
     expect(result.current.overview?.total_tokens).toBe(1_000_000);
   });
+
+  it("navigates to settings anchors and dispatches hashchange when already on settings", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const { result } = renderHook(() => useUsageData({ backend, initialPreset: "all" }));
+    await flushAsync();
+
+    act(() => {
+      result.current.openBudgetSettings();
+    });
+    await flushAsync();
+    expect(result.current.view).toBe("settings");
+    expect(window.location.hash).toBe("#settings-budget");
+
+    const hashEvents: string[] = [];
+    const onHashChange = () => hashEvents.push(window.location.hash);
+    window.addEventListener("hashchange", onHashChange);
+    try {
+      act(() => {
+        result.current.openOfficialQuotaSettings();
+      });
+      await flushAsync();
+      expect(window.location.hash).toBe("#settings-official-quota");
+      expect(hashEvents).toEqual(["#settings-official-quota"]);
+
+      act(() => {
+        result.current.openSettingsAnchor("#settings-scan-paths");
+      });
+      await flushAsync();
+      expect(window.location.hash).toBe("#settings-scan-paths");
+      expect(hashEvents).toEqual(["#settings-official-quota", "#settings-scan-paths"]);
+    } finally {
+      window.removeEventListener("hashchange", onHashChange);
+    }
+  });
 });

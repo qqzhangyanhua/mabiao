@@ -1,5 +1,8 @@
 import type { SettingsTab, SettingsTabId } from "./type";
 
+export const SETTINGS_SCAN_PATHS_ANCHOR = "settings-scan-paths";
+export const SETTINGS_OFFICIAL_QUOTA_ANCHOR = "settings-official-quota";
+export const SETTINGS_BUDGET_ANCHOR = "settings-budget";
 export const SETTINGS_UNPRICED_ANCHOR = "settings-unpriced";
 export const REMOTE_SERVER_ANCHOR = "settings-remote-server";
 
@@ -9,7 +12,7 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
     id: "sources",
     label: "数据",
     anchors: [
-      "settings-scan-paths",
+      SETTINGS_SCAN_PATHS_ANCHOR,
       "settings-diagnostics",
       "settings-conversation-index",
       "settings-work-notes-engines",
@@ -19,13 +22,13 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
   {
     id: "quota",
     label: "额度",
-    anchors: ["settings-official-quota", "settings-custom-quota"],
+    anchors: [SETTINGS_OFFICIAL_QUOTA_ANCHOR, "settings-custom-quota"],
   },
   {
     id: "pricing",
     label: "费用",
     anchors: [
-      "settings-budget",
+      SETTINGS_BUDGET_ANCHOR,
       "settings-litellm",
       SETTINGS_UNPRICED_ANCHOR,
       "settings-presets",

@@ -4,6 +4,7 @@
 @import "./styles/layout/shell.css";
 @import "./styles/ui/controls.css";
 @import "./styles/views/overview.css";
+@import "./styles/views/overview-guidance.css";
 @import "./styles/views/billing.css";
 @import "./styles/views/heatmap.css";
 @import "./styles/views/settings.css";
