@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { clearCursorSessionDetailCache } from "../lib/cursorSessionDetailCache";
+import { resolveFilterPreset, viewHasSharedFilters, type FilterPreset } from "../lib/filterPresets";
 import { conversationFocusFromSession } from "../lib/sessionEntryCopy";
 import {
   REMOTE_SERVER_ANCHOR,
@@ -123,6 +124,29 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     [controller],
   );
 
+  const applyFilterScope = useCallback(
+    (nextPreset: string, nextFilter: Filter, targetView?: View) => {
+      const resolvedTarget =
+        targetView ??
+        (viewHasSharedFilters(controller.getSnapshot().view) ? undefined : "overview");
+      if (resolvedTarget && !hashBelongsToView(window.location.hash, resolvedTarget)) {
+        replaceLocationHash(resolvedTarget);
+      }
+      void controller
+        .applyFilterScope(nextPreset, nextFilter, { targetView: resolvedTarget })
+        .catch(controller.reportError);
+    },
+    [controller],
+  );
+
+  const applyFilterPreset = useCallback(
+    (item: FilterPreset, now?: Date) => {
+      const resolved = resolveFilterPreset(item, now);
+      applyFilterScope(resolved.preset, resolved.filter);
+    },
+    [applyFilterScope],
+  );
+
   const openConversations = useCallback(
     (session?: { id: string; source: string }) => {
       const focus = conversationFocusFromSession(session);
@@ -202,6 +226,8 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     drillRange,
     popRange,
     applyFilter,
+    applyFilterScope,
+    applyFilterPreset,
     openConversations,
     openSettingsAnchor,
     openRemoteServerSettings,

@@ -3,6 +3,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoadingOverlay } from "./components/LoadingOverlay";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
+import { useFilterPresets } from "./hooks/useFilterPresets";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useOfficialQuotaUpdates } from "./hooks/useOfficialQuotaUpdates";
 import { useOnboardingChecklist } from "./hooks/useOnboardingChecklist";
@@ -32,6 +33,7 @@ export default function App() {
   const { theme, mode: themeMode, setMode: setThemeMode } = useTheme();
   const { layout: overviewLayout, setLayout: setOverviewLayout } = useOverviewLayout();
   const onboarding = useOnboardingChecklist();
+  const filterPresets = useFilterPresets();
   const { view } = data;
   const detectedSources = data.diagnostics.filter((row) => row.detected).map((row) => row.source);
   useOfficialQuotaUpdates(data.setOfficialQuota);
@@ -64,10 +66,14 @@ export default function App() {
           options={data.options}
           disabled={data.loading}
           refreshDisabled={data.busy}
+          filterPresets={filterPresets.presets}
           onPreset={data.applyPreset}
           onChange={data.applyFilter}
           onRangeBack={data.canGoBack ? data.popRange : undefined}
           onRefresh={() => data.runIngest("刷新")}
+          onApplyFilterPreset={data.applyFilterPreset}
+          onSaveFilterPreset={filterPresets.savePreset}
+          onDeleteFilterPreset={filterPresets.removePreset}
         />
         <main className="main">
           <LoadingOverlay

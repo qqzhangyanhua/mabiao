@@ -503,6 +503,41 @@ export class UsageViewController {
     await this.applyScope(next, explicitRange);
   };
 
+  applyFilterScope = async (
+    nextPreset: string,
+    nextFilter: Filter,
+    options?: { targetView?: View },
+  ): Promise<void> => {
+    const view = options?.targetView ?? this.state.view;
+    const viewChanged = view !== this.state.view;
+    const clonedFilter: Filter = {
+      from: nextFilter.from,
+      to: nextFilter.to,
+      sources: [...nextFilter.sources],
+      models: [...nextFilter.models],
+      projects: [...nextFilter.projects],
+      providers: [...nextFilter.providers],
+    };
+    if (this.rangeHistory.length > 0) {
+      this.rangeHistory = [];
+    }
+    this.viewScopes = syncSharedFilters(this.viewScopes, clonedFilter, nextPreset, view);
+    if (this.state.canGoBack || viewChanged) {
+      this.state = {
+        ...this.state,
+        canGoBack: false,
+        ...(viewChanged
+          ? {
+              view,
+              ...(view !== "worktime" ? { worktimeDay: null } : {}),
+            }
+          : {}),
+      };
+    }
+    this.emit();
+    await this.refreshActiveView(this.viewScopes[view].filter, nextPreset);
+  };
+
   drillRange = async (from: string, to: string): Promise<void> => {
     const scope = this.viewScopes[this.state.view];
     const range = customRangeFilter(from, to);

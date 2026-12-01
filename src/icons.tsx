@@ -32,7 +32,8 @@ export type IconName =
   | "share"
   | "inbox"
   | "alertTriangle"
-  | "trash";
+  | "trash"
+  | "bookmark";
 
 const strokes: Record<IconName, ReactElement> = {
   overview: (
@@ -228,6 +229,11 @@ const strokes: Record<IconName, ReactElement> = {
       <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
       <path d="M7 7l1 13h8l1-13" />
       <path d="M10 11v6M14 11v6" />
+    </>
+  ),
+  bookmark: (
+    <>
+      <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z" />
     </>
   ),
 };

@@ -1056,3 +1056,99 @@ describe("UsageViewController — tray navigation consumption", () => {
     expect(hashes.at(-1)).toBe("conversations");
   });
 });
+
+describe("UsageViewController — atomic filter scope application", () => {
+  it("applies preset, range, and all four dimensions in a single refresh, clears rangeHistory, and leaves no stale dimensions", async () => {
+    const snapshot = makeDefaultFakeSnapshot();
+    snapshot.records = [
+      {
+        occurred_at: new Date(2026, 1, 15, 12, 0, 0).toISOString(),
+        source: "claude",
+        model: "claude-opus-4",
+        provider: "anthropic",
+        project: "/work/a",
+        session_id: "s-feb",
+        tokens: 1_000,
+      },
+      {
+        occurred_at: new Date(2026, 2, 15, 12, 0, 0).toISOString(),
+        source: "claude",
+        model: "claude-opus-4",
+        provider: "anthropic",
+        project: "/work/a",
+        session_id: "s-mar-a",
+        tokens: 4_000,
+      },
+      {
+        occurred_at: new Date(2026, 2, 15, 13, 0, 0).toISOString(),
+        source: "codex",
+        model: "gpt-5",
+        provider: "openai",
+        project: "/work/b",
+        session_id: "s-mar-b",
+        tokens: 8_000,
+      },
+    ];
+    const backend = new StatefulUsageBackendFake(snapshot);
+    const controller = makeController(backend, "overview");
+    await controller.refreshActiveView();
+
+    // Seed stale dimension filters and drill-down range history
+    await controller.applyFilter({
+      ...controller.getSnapshot().filter,
+      projects: ["/work/b"],
+      sources: ["codex"],
+      models: ["gpt-5"],
+      providers: ["openai"],
+    });
+    await controller.drillRange("2026-03-01", "2026-03-20");
+    expect(controller.getSnapshot().canGoBack).toBe(true);
+    backend.resetCounts();
+
+    await controller.applyFilterScope("last_month", {
+      from: new Date(2026, 2, 1, 0, 0, 0, 0).toISOString(),
+      to: new Date(2026, 2, 31, 23, 59, 59, 999).toISOString(),
+      projects: ["/work/a"],
+      sources: ["claude"],
+      models: [],
+      providers: [],
+    });
+
+    const snap = controller.getSnapshot();
+    expect(backend.count("getOverviewBundle")).toBe(1);
+    expect(snap.preset).toBe("last_month");
+    expect(snap.canGoBack).toBe(false);
+    expect(snap.filter.projects).toEqual(["/work/a"]);
+    expect(snap.filter.sources).toEqual(["claude"]);
+    expect(snap.filter.models).toEqual([]);
+    expect(snap.filter.providers).toEqual([]);
+    expect(snap.overview?.total_tokens).toBe(4_000);
+    expect(snap.previous?.total_tokens).toBe(1_000);
+  });
+
+  it("can switch to a targetView and apply filter scope in one refresh", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const controller = makeController(backend, "settings");
+    await controller.refreshActiveView();
+    backend.resetCounts();
+
+    await controller.applyFilterScope(
+      "all",
+      {
+        from: null,
+        to: null,
+        projects: [],
+        sources: ["claude"],
+        models: [],
+        providers: [],
+      },
+      { targetView: "overview" },
+    );
+
+    const snap = controller.getSnapshot();
+    expect(snap.view).toBe("overview");
+    expect(snap.preset).toBe("all");
+    expect(snap.filter.sources).toEqual(["claude"]);
+    expect(backend.count("getOverviewBundle")).toBe(1);
+  });
+});

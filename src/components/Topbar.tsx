@@ -21,7 +21,15 @@ import {
   removeFilterChip,
   type FilterChip,
 } from "../lib/filterChips";
+import {
+  localDateFromIso,
+  viewHasSharedFilters,
+  type FilterPreset,
+  type SaveFilterPresetInput,
+  type SaveFilterPresetResult,
+} from "../lib/filterPresets";
 import type { Filter, FilterOptions, View } from "../types";
+import { FilterPresetMenu } from "./FilterPresetMenu";
 import { viewTitle } from "./Sidebar";
 import { RangeBackButton } from "./RangeBackButton";
 import { Button } from "./ui/Button";
@@ -46,6 +54,13 @@ function chipLabel(chip: FilterChip): string {
   return chip.value;
 }
 
+const EMPTY_FILTER_PRESETS: readonly FilterPreset[] = [];
+const NOOP_SAVE_PRESET = (_input: SaveFilterPresetInput): SaveFilterPresetResult => ({
+  presets: [],
+  saved: null,
+  overwritten: false,
+});
+
 export function Topbar({
   view,
   filter,
@@ -53,10 +68,14 @@ export function Topbar({
   options,
   disabled,
   refreshDisabled = false,
+  filterPresets = EMPTY_FILTER_PRESETS,
   onPreset,
   onChange,
   onRangeBack,
   onRefresh,
+  onApplyFilterPreset,
+  onSaveFilterPreset = NOOP_SAVE_PRESET,
+  onDeleteFilterPreset,
 }: {
   view: View;
   filter: Filter;
@@ -64,20 +83,17 @@ export function Topbar({
   options: FilterOptions;
   disabled: boolean;
   refreshDisabled?: boolean;
+  filterPresets?: readonly FilterPreset[];
   onPreset: (preset: string, range?: { from: string | null; to: string | null }) => void;
   onChange: (filter: Filter) => void;
   onRangeBack?: () => void;
   onRefresh: () => void;
+  onApplyFilterPreset?: (item: FilterPreset) => void;
+  onSaveFilterPreset?: (input: SaveFilterPresetInput) => SaveFilterPresetResult;
+  onDeleteFilterPreset?: (id: string) => void;
 }) {
   const { title, subtitle } = viewTitle(view);
-  const hideAllFilters =
-    view === "cursor" ||
-    view === "cursor-sessions" ||
-    view === "worktime" ||
-    view === "work-notes" ||
-    view === "instructions" ||
-    view === "settings";
-  const showSharedDimensionFilters = !hideAllFilters;
+  const showSharedDimensionFilters = viewHasSharedFilters(view);
   const sourceOptions =
     view === "conversations"
       ? conversationSourceOptions(options.sources)
@@ -85,8 +101,8 @@ export function Topbar({
         ? sourceFilterOptions(options.sources)
         : options.sources;
   const renderSourceLabel = view === "conversations" ? conversationSourceLabel : sourceLabel;
-  const committedFrom = (filter.from ?? "").slice(0, 10);
-  const committedTo = (filter.to ?? "").slice(0, 10);
+  const committedFrom = localDateFromIso(filter.from) ?? "";
+  const committedTo = localDateFromIso(filter.to) ?? "";
   const rangeKey = `${preset}:${filter.from ?? ""}:${filter.to ?? ""}`;
   const [draft, setDraft] = useState({
     key: rangeKey,
@@ -127,9 +143,16 @@ export function Topbar({
         </div>
         {showSharedDimensionFilters ? (
           <div className="topbar-actions">
-            {onRangeBack ? (
-              <RangeBackButton disabled={disabled} onClick={onRangeBack} />
-            ) : null}
+            {onRangeBack ? <RangeBackButton disabled={disabled} onClick={onRangeBack} /> : null}
+            <FilterPresetMenu
+              presets={filterPresets}
+              currentPreset={preset}
+              currentFilter={filter}
+              disabled={disabled}
+              onApply={(item) => onApplyFilterPreset?.(item)}
+              onSave={onSaveFilterPreset}
+              onDelete={(id) => onDeleteFilterPreset?.(id)}
+            />
             <Select
               icon="calendar"
               ariaLabel="时间范围"
