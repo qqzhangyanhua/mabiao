@@ -19,6 +19,7 @@ pub const EVENT_SHOWN: &str = "tray-quota-shown";
 const WIDTH: f64 = 372.0;
 const MIN_HEIGHT: f64 = 120.0;
 const MAX_HEIGHT: f64 = 640.0;
+const FOOTER_HEIGHT: f64 = 40.0;
 const GAP: f64 = 8.0;
 const BLUR_GRACE: Duration = Duration::from_millis(400);
 
@@ -82,8 +83,15 @@ pub fn popup_logical_size(row_count: usize, window_count: usize) -> (f64, f64) {
         // 托盘额度行改成两行（标签+百分比 / 进度条+重置），单行 26px 会裁掉第二行。
         row_count as f64 * 36.0 + window_count as f64 * 40.0 + 12.0
     };
-    let height = (16.0 + 48.0 + body).clamp(MIN_HEIGHT, MAX_HEIGHT);
+    let height = (16.0 + 48.0 + body + FOOTER_HEIGHT).clamp(MIN_HEIGHT, MAX_HEIGHT);
     (WIDTH, height)
+}
+
+/// 显式隐藏悬浮窗（绕过打开后的失焦宽限期 `BLUR_GRACE`）。
+pub fn hide(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(LABEL) {
+        let _ = window.hide();
+    }
 }
 
 pub fn toggle(app: &AppHandle, tray_rect: &Rect) -> Result<(), String> {

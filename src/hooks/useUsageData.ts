@@ -10,6 +10,7 @@ import {
   hashBelongsToView,
   hashForConversation,
   parseConversationFocus,
+  parseWorktimeDay,
   replaceLocationHash,
   viewFromHash,
   worktimeHashForDay,
@@ -18,6 +19,7 @@ import type { Filter, Grain, View } from "../types";
 import { useAutoRefresh } from "./usage/useAutoRefresh";
 import { useCatalogProgress } from "./usage/useCatalogProgress";
 import { useCursorAccountAutoRefresh } from "./usage/useCursorAccountAutoRefresh";
+import { useTrayNavigation } from "./usage/useTrayNavigation";
 import { tauriUsageBackend, type UsageBackend } from "./usage/usageBackend";
 import { UsageViewController } from "./usage/usageViewController";
 
@@ -38,6 +40,8 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
         initialView: viewFromHash(),
         initialPreset: options.initialPreset,
         initialConversationFocus: parseConversationFocus(window.location.hash),
+        initialWorktimeDay: parseWorktimeDay(window.location.hash),
+        onSyncLocationHash: replaceLocationHash,
         onClearSessionDetailCache: clearCursorSessionDetailCache,
       }),
   );
@@ -67,6 +71,12 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
   useEffect(() => {
     void controller.connectAndStart();
   }, [controller]);
+
+  const handleTrayNavigate = useCallback(() => {
+    void controller.consumePendingTrayNavigation().catch(controller.reportError);
+  }, [controller]);
+
+  useTrayNavigation(handleTrayNavigate);
 
   const navigate = useCallback(
     (next: View) => {
@@ -128,7 +138,7 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
       if (!hash) {
         return;
       }
-      replaceLocationHash(hash);
+      controller.openWorktimeTarget(day);
       void controller.navigate("worktime").catch(controller.reportError);
     },
     [controller],

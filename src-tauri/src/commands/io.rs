@@ -133,6 +133,22 @@ pub async fn refresh_tray(app: tauri::AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+pub fn take_pending_tray_navigation(
+    app: tauri::AppHandle,
+) -> Option<crate::domain::TrayNavigationTarget> {
+    app.state::<AppState>().pending_tray_navigation.take()
+}
+
+#[tauri::command]
+pub fn open_from_tray(
+    app: tauri::AppHandle,
+    action: crate::domain::TrayQuickAction,
+) -> Result<(), String> {
+    tray::open_quick_action(&app, action);
+    Ok(())
+}
+
 /// 把 PNG（base64）解码成 RGBA 并写入系统剪贴板。不落盘。
 #[tauri::command]
 pub async fn copy_image_to_clipboard(base64: String) -> Result<(), String> {

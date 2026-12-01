@@ -8,6 +8,32 @@ import {
 import { StatefulUsageBackendFake } from "./usage/usageBackendFake";
 import { useUsageData } from "./useUsageData";
 
+const eventHandlers = new Map<string, Set<(event: { payload: unknown }) => void>>();
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn((eventName: string, handler: (event: { payload: unknown }) => void) => {
+    let set = eventHandlers.get(eventName);
+    if (!set) {
+      set = new Set();
+      eventHandlers.set(eventName, set);
+    }
+    set.add(handler);
+    return Promise.resolve(() => {
+      set?.delete(handler);
+    });
+  }),
+}));
+
+function emitTauriEvent(eventName: string, payload: unknown = null) {
+  const handlers = eventHandlers.get(eventName);
+  if (!handlers) {
+    return;
+  }
+  for (const handler of handlers) {
+    handler({ payload });
+  }
+}
+
 async function flushAsync() {
   await act(async () => {
     await Promise.resolve();
@@ -19,12 +45,14 @@ async function flushAsync() {
 
 describe("useUsageData hook seam", () => {
   beforeEach(() => {
+    eventHandlers.clear();
     window.localStorage.clear();
     window.history.replaceState(null, "", "#overview");
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    eventHandlers.clear();
     window.localStorage.clear();
     window.history.replaceState(null, "", "#overview");
   });
@@ -178,5 +206,68 @@ describe("useUsageData hook seam", () => {
     expect(result.current.restoreRevision).toBe(restoreRevBefore + 1);
     expect(result.current.budgetStatus?.monthly_budget).toBe(77);
     expect(result.current.overview?.total_tokens).toBe(1_000_000);
+  });
+
+  it("syncs location hash and remount keys for cold-start and hot-wake tray navigation", async () => {
+    const backend = new StatefulUsageBackendFake();
+    backend.pendingTrayNavigation = { kind: "work_timeline", day: "2026-08-18" };
+    const { result } = renderHook(() => useUsageData({ backend, initialPreset: "all" }));
+
+    await flushAsync();
+
+    expect(result.current.view).toBe("worktime");
+    expect(result.current.worktimeDay).toBe("2026-08-18");
+    expect(result.current.worktimeNavigationKey).toBe(1);
+    expect(window.location.hash).toBe("#worktime/2026-08-18");
+
+    // Hot wake to a specific conversation detail
+    backend.pendingTrayNavigation = {
+      kind: "conversation_detail",
+      source: "claude",
+      session_id: "s-hot",
+    };
+    act(() => {
+      emitTauriEvent("tray-navigate");
+    });
+    await flushAsync();
+
+    expect(result.current.view).toBe("conversations");
+    expect(result.current.conversationFocus).toEqual({
+      source: "claude",
+      session_id: "s-hot",
+    });
+    expect(window.location.hash).toBe("#conversations/claude/s-hot");
+
+    // Hot wake to catalog fallback resets already-mounted Conversations
+    const resetBefore = result.current.conversationsResetKey;
+    backend.pendingTrayNavigation = { kind: "conversation_catalog" };
+    act(() => {
+      emitTauriEvent("tray-navigate");
+    });
+    await flushAsync();
+
+    expect(result.current.view).toBe("conversations");
+    expect(result.current.conversationFocus).toBeNull();
+    expect(result.current.conversationsResetKey).toBe(resetBefore + 1);
+    expect(window.location.hash).toBe("#conversations");
+
+    // Duplicate event without a new pending target is a no-op
+    act(() => {
+      emitTauriEvent("tray-navigate");
+    });
+    await flushAsync();
+    expect(result.current.conversationsResetKey).toBe(resetBefore + 1);
+
+    // Hot wake back to today's worktime bumps worktimeNavigationKey and updates hash
+    backend.pendingTrayNavigation = { kind: "work_timeline", day: "2026-08-19" };
+    act(() => {
+      emitTauriEvent("tray-navigate");
+    });
+    await flushAsync();
+
+    expect(result.current.view).toBe("worktime");
+    expect(result.current.worktimeDay).toBe("2026-08-19");
+    expect(result.current.worktimeNavigationKey).toBe(2);
+    expect(window.location.hash).toBe("#worktime/2026-08-19");
   });
 });

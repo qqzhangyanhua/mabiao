@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use rusqlite::{params_from_iter, Connection};
 
 use crate::domain::{
-    ConversationPage, ConversationQuery, ConversationUsagePage, ConversationUsageRow, PriceTable,
-    Source,
+    ConversationPage, ConversationQuery, ConversationSessionRow, ConversationUsagePage,
+    ConversationUsageRow, PriceTable, Source,
 };
 
 use super::catalog_search;
@@ -12,7 +12,7 @@ use super::conversation_adapter;
 use super::event_store::event_index_ready_sql;
 use super::hydrate;
 use super::session_store::{load_usage_records, row_from_sql};
-use super::CONVERSATION_SOURCES;
+use super::{CONVERSATION_ADAPTERS, CONVERSATION_SOURCES};
 use super::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
 
 pub(crate) fn conversation_source_paths(
@@ -295,4 +295,78 @@ pub fn sessions_page_with_prices(
     hydrate::sessions(conn, Some(prices), &mut rows)?;
 
     Ok(ConversationPage { rows, total })
+}
+
+const LATEST_OPENABLE_BATCH_SIZE: i64 = 32;
+
+/// 选出最新一条可打开对话详情的会话：来源具备对话正文能力、源文件可用、顶层会话、
+/// 且经工作纪要落痕判定不属于「码表生成」。按结束时间（缺则取开始时间）倒序扫描。
+pub fn latest_openable_session(
+    conn: &Connection,
+) -> Result<Option<ConversationSessionRow>, String> {
+    let body_sources: Vec<String> = CONVERSATION_ADAPTERS
+        .iter()
+        .filter(|adapter| adapter.has_conversation_body)
+        .map(|adapter| adapter.source.as_str().to_string())
+        .collect();
+    if body_sources.is_empty() {
+        return Ok(None);
+    }
+
+    let placeholders = sql_placeholders(body_sources.len());
+    let ready_sql = event_index_ready_sql("sessions");
+    let sql = format!(
+        r#"
+        SELECT sessions.source, sessions.session_id, sessions.title, sessions.project, sessions.model,
+               COALESCE(NULLIF(sessions.started_at, ''), cursor_times.first_seen_at, '') AS started_at,
+               COALESCE(NULLIF(sessions.ended_at, ''), cursor_times.last_seen_at, cursor_times.first_seen_at, '') AS ended_at,
+               sessions.source_file, sessions.capabilities_json, sessions.support_status, sessions.file_available,
+               {ready_sql},
+               -1
+        FROM conversation_sessions AS sessions
+        LEFT JOIN cursor_sessions AS cursor_times
+          ON sessions.source = 'cursor_agent' AND sessions.session_id = cursor_times.session_id
+        WHERE sessions.is_top_level = 1
+          AND sessions.file_available = 1
+          AND sessions.source IN ({placeholders})
+        ORDER BY COALESCE(
+            NULLIF(sessions.ended_at, ''),
+            NULLIF(sessions.started_at, ''),
+            cursor_times.last_seen_at,
+            cursor_times.first_seen_at,
+            ''
+        ) DESC, sessions.source ASC, sessions.session_id ASC
+        LIMIT ? OFFSET ?
+        "#
+    );
+
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let mut offset: i64 = 0;
+    loop {
+        let mut params: Vec<rusqlite::types::Value> = body_sources
+            .iter()
+            .cloned()
+            .map(rusqlite::types::Value::Text)
+            .collect();
+        params.push(rusqlite::types::Value::Integer(LATEST_OPENABLE_BATCH_SIZE));
+        params.push(rusqlite::types::Value::Integer(offset));
+
+        let mut batch = stmt
+            .query_map(params_from_iter(params.iter()), row_from_sql)
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        if batch.is_empty() {
+            return Ok(None);
+        }
+        let batch_len = batch.len();
+        crate::work_notes::decorate_sessions(conn, &mut batch)?;
+        if let Some(session) = batch.into_iter().find(|row| !row.generated_by_work_notes) {
+            return Ok(Some(session));
+        }
+        if batch_len < LATEST_OPENABLE_BATCH_SIZE as usize {
+            return Ok(None);
+        }
+        offset += LATEST_OPENABLE_BATCH_SIZE;
+    }
 }
