@@ -1,5 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { formatBucket } from "../lib/chartTheme";
 import {
   formatCost,
@@ -45,6 +53,9 @@ function sessionScopeCopy(
 }
 
 export function TrendBucketSessions({
+  titleId,
+  bodyRef,
+  headerActions,
   filter,
   grain,
   bucket,
@@ -56,6 +67,9 @@ export function TrendBucketSessions({
   onOpenConversation,
   onError,
 }: {
+  titleId?: string;
+  bodyRef?: RefObject<HTMLDivElement | null>;
+  headerActions?: ReactNode;
   filter: Filter;
   grain: Grain;
   bucket: string | null;
@@ -174,70 +188,79 @@ export function TrendBucketSessions({
         : "Cursor 账号用量不在此列。";
 
   return (
-    <section className="panel" aria-busy={loading}>
-      <div className="panel-head">
-        <div>
-          <h2>{heading}</h2>
-          <p className="panel-note">{note}</p>
+    <section className="side-drawer-content" aria-busy={loading}>
+      <header className="side-drawer-head">
+        <div className="side-drawer-head-top">
+          <h2 id={titleId}>{heading}</h2>
+          {headerActions}
         </div>
-        {!loading && !error ? <span className="muted">{scope.summary}</span> : null}
+        <div className="side-drawer-head-meta">
+          <p className="panel-note">{note}</p>
+          {!loading && !error ? (
+            <span className="side-drawer-summary muted">{scope.summary}</span>
+          ) : null}
+        </div>
+      </header>
+      <div className="side-drawer-search">
+        <SearchField
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
+          placeholder="会话、项目、模型、来源或源文件"
+          ariaLabel="搜索本时段会话"
+        />
       </div>
-      <SearchField
-        value={search}
-        onChange={(value) => {
-          setSearch(value);
-          setPage(1);
-        }}
-        placeholder="会话、项目、模型、来源或源文件"
-        ariaLabel="搜索本时段会话"
-      />
-      <LoadingOverlay
-        active={loading && data.rows.length > 0}
-        className="table-scroll session-metric-table"
-      >
-        <table>
-          <thead>
-            <tr>
-              <th>会话</th>
-              <th>来源</th>
-              <th>项目</th>
-              <th>模型</th>
-              <th>Token</th>
-              <th>费用</th>
-              <ResponseTimingHeaders averaged />
-              <th className="session-metric-range">最近活动</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.rows.map((row) => (
-              <TrendSessionRow
-                key={`${row.source}-${row.session_id}`}
-                row={row}
-                onOpenConversation={onOpenConversation}
-              />
-            ))}
-            {data.rows.length === 0 ? (
+      <div ref={bodyRef} className="trend-session-panel side-drawer-body">
+        <LoadingOverlay
+          active={loading && data.rows.length > 0}
+          className="table-scroll session-metric-table"
+        >
+          <table>
+            <thead>
               <tr>
-                <td colSpan={TABLE_COLUMNS} className="analytics-empty">
-                  <EmptyState
-                    compact
-                    icon={error ? "alertTriangle" : "sessions"}
-                    tone={error ? "warn" : "muted"}
-                    title={emptyTitle}
-                    hint={emptyHint}
-                  />
-                </td>
+                <th>会话</th>
+                <th>来源</th>
+                <th>项目</th>
+                <th>模型</th>
+                <th>Token</th>
+                <th>费用</th>
+                <ResponseTimingHeaders averaged />
+                <th className="session-metric-range">最近活动</th>
               </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </LoadingOverlay>
-      <Pagination
-        page={page}
-        pageCount={pageCount}
-        totalCount={data.total}
-        onPageChange={setPage}
-      />
+            </thead>
+            <tbody>
+              {data.rows.map((row) => (
+                <TrendSessionRow
+                  key={`${row.source}-${row.session_id}`}
+                  row={row}
+                  onOpenConversation={onOpenConversation}
+                />
+              ))}
+              {data.rows.length === 0 ? (
+                <tr>
+                  <td colSpan={TABLE_COLUMNS} className="analytics-empty">
+                    <EmptyState
+                      compact
+                      icon={error ? "alertTriangle" : "sessions"}
+                      tone={error ? "warn" : "muted"}
+                      title={emptyTitle}
+                      hint={emptyHint}
+                    />
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </LoadingOverlay>
+        <Pagination
+          page={page}
+          pageCount={pageCount}
+          totalCount={data.total}
+          onPageChange={setPage}
+        />
+      </div>
     </section>
   );
 }

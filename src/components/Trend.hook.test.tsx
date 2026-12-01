@@ -160,74 +160,120 @@ describe("使用统计的时段会话", () => {
     const { container } = renderTrend();
 
     expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(invokeMock).not.toHaveBeenCalled();
     expect(container.querySelector(".usage-trend")).toBeTruthy();
-    expect(container.querySelector(".usage-trend-open")).toBeNull();
+    expect(container.querySelector(".trend-session-drawer")).toBeNull();
   });
 
-  it("selects the same bucket from a chart point or a row without changing the global range", async () => {
+  it("opens a drawer for the same bucket from a chart point or a row without changing the global range", async () => {
     const onRangeSelect = vi.fn();
     renderTrend({ onRangeSelect });
 
     fireEvent.click(screen.getByRole("button", { name: "趋势点 08-02" }));
-    expect(await screen.findByRole("heading", { name: "2026-08-02 的本机会话" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "2026-08-02 的本机会话" })).toBeTruthy();
     expect(trendRow("08-02").getAttribute("aria-selected")).toBe("true");
     expect(trendRow("08-02").classList.contains("selected")).toBe(true);
     expect(onRangeSelect).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "查看当天" })).toBeNull();
 
+    fireEvent.click(screen.getByTestId("trend-session-backdrop"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
     fireEvent.click(trendRow("08-01"));
-    expect(screen.getByRole("heading", { name: "2026-08-01 的本机会话" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "2026-08-01 的本机会话" })).toBeTruthy();
     expect(trendRow("08-01").getAttribute("aria-selected")).toBe("true");
     expect(trendRow("08-02").getAttribute("aria-selected")).toBe("false");
     expect(onRangeSelect).not.toHaveBeenCalled();
-    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("opens the detail page of a chart bucket that is not on the current page and focuses that row", () => {
+  it("syncs the detail page of a chart bucket on another page, focuses inside the drawer, and returns focus to that row on close", () => {
     const { container } = renderTrend({ points: augustPoints(21) });
 
     expect(screen.queryByText("第 2 / 2 页")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "趋势点 08-01" }));
 
     const row = trendRow("08-01");
+    const drawer = screen.getByRole("dialog", { name: "2026-08-01 的本机会话" });
     expect(row.getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("第 2 / 2 页")).toBeTruthy();
+    expect(drawer.contains(document.activeElement)).toBe(true);
+    expect(container.querySelector(".trend-session-backdrop .trend-session-drawer")).toBeTruthy();
+    expect(container.querySelector(".trend-session-drawer .trend-session-panel")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("trend-session-backdrop"));
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(row);
-    expect(container.querySelector(".usage-trend-open .trend-session-panel")).toBeTruthy();
   });
 
-  it("opens from the table with Enter or Space, and close or Escape returns focus to that row", () => {
+  it("opens from the table with Enter or Space, and close, backdrop, or Escape returns focus to that row", () => {
     renderTrend({ points: [point("2026-08-01")] });
     const row = trendRow("08-01");
     row.focus();
     fireEvent.keyDown(row, { key: "Enter" });
 
-    expect(screen.getByRole("heading", { name: "2026-08-01 的本机会话" })).toBeTruthy();
+    const drawer = screen.getByRole("dialog", { name: "2026-08-01 的本机会话" });
+    expect(drawer).toBeTruthy();
+    expect(drawer.getAttribute("aria-modal")).toBe("true");
+    expect(screen.queryByRole("button", { name: "上一时段" })).toBeNull();
+
+    // 抽屉内按下拖动到遮罩松开不误关
+    fireEvent.mouseDown(drawer);
+    fireEvent.click(screen.getByTestId("trend-session-backdrop"));
+    expect(screen.getByRole("dialog", { name: "2026-08-01 的本机会话" })).toBeTruthy();
+
     fireEvent.click(screen.getByRole("button", { name: "关闭时段会话" }));
     expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
     expect(document.activeElement).toBe(row);
 
     fireEvent.keyDown(row, { key: " " });
     expect(screen.getByRole("heading", { name: "2026-08-01 的本机会话" })).toBeTruthy();
-    fireEvent.keyDown(window, { key: "Escape" });
+    const escEvent = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    fireEvent(window, escEvent);
+    expect(escEvent.defaultPrevented).toBe(true);
     expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
     expect(document.activeElement).toBe(row);
   });
 
-  it("keeps the main page usable while the panel is open", () => {
-    const setGrain = vi.fn();
-    const onRangeBack = vi.fn();
-    renderTrend({ setGrain, onRangeBack });
+  it("switches adjacent buckets inside the drawer, traps Tab focus, and yields Escape to command palette", () => {
+    renderTrend({ points: [point("2026-08-01"), point("2026-08-02")] });
     fireEvent.click(trendRow("08-02"));
 
-    fireEvent.click(screen.getByRole("radio", { name: "按周" }));
-    expect(setGrain).toHaveBeenCalledWith("week");
-    fireEvent.click(screen.getByRole("button", { name: "返回上一级时间范围" }));
-    expect(onRangeBack).toHaveBeenCalledOnce();
-    fireEvent.click(trendRow("08-01"));
-    expect(screen.getByRole("heading", { name: "2026-08-01 的本机会话" })).toBeTruthy();
+    const prevBtn = screen.getByRole<HTMLButtonElement>("button", { name: "上一时段" });
+    const nextBtn = screen.getByRole<HTMLButtonElement>("button", { name: "下一时段" });
+    const closeBtn = screen.getByRole<HTMLButtonElement>("button", { name: "关闭时段会话" });
+    const searchInput = screen.getByRole<HTMLInputElement>("searchbox", { name: "搜索本时段会话" });
+    expect(prevBtn.disabled).toBe(false);
+    expect(nextBtn.disabled).toBe(true);
+
+    // Tab 焦点环留在抽屉内
+    searchInput.focus();
+    fireEvent.keyDown(searchInput, { key: "Tab" });
+    expect(document.activeElement).toBe(prevBtn);
+    fireEvent.keyDown(prevBtn, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(searchInput);
+
+    // 切到上一时段并同步表格选中行
+    fireEvent.click(prevBtn);
+    expect(screen.getByRole("dialog", { name: "2026-08-01 的本机会话" })).toBeTruthy();
+    expect(trendRow("08-01").getAttribute("aria-selected")).toBe("true");
+    expect(prevBtn.disabled).toBe(true);
+    expect(nextBtn.disabled).toBe(false);
+
+    // 命令面板在上方打开时，Esc 不关抽屉
+    const palette = document.createElement("div");
+    palette.className = "command-palette-backdrop";
+    document.body.appendChild(palette);
+    try {
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.getByRole("dialog", { name: "2026-08-01 的本机会话" })).toBeTruthy();
+    } finally {
+      palette.remove();
+    }
+
+    fireEvent.click(closeBtn);
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trendRow("08-01"));
   });
 
   it("queries the selected hour and drills to that calendar day only from 查看当天", async () => {

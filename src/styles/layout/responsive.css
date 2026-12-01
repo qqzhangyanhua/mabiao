@@ -157,6 +157,11 @@
     height: calc(100vh - 20px);
   }
 
+  .side-drawer {
+    width: 100%;
+    border-left: 0;
+  }
+
   .theme-choice {
     grid-template-columns: 1fr;
   }
@@ -252,17 +257,5 @@
 @container workspace (max-width: 960px) {
   .usage-trend .trend-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .usage-trend.usage-trend-open {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .usage-trend .trend-session-panel {
-    position: static;
-    top: auto;
-    max-height: none;
-    overflow: visible;
   }
 }

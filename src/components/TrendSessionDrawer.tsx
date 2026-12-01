@@ -1,12 +1,14 @@
 import type { RefObject } from "react";
-import { Icon } from "../icons";
 import type { TrendMetric } from "../lib/trendMetric";
 import { rememberTrendSessionReturn } from "../lib/trendSessionReturn";
 import type { Filter, Grain } from "../types";
 import { TrendBucketSessions } from "./TrendBucketSessions";
 import { Button } from "./ui/Button";
+import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
 
-export function TrendSessionAside({
+const DRAWER_TITLE_ID = "trend-session-drawer-title";
+
+export function TrendSessionDrawer({
   panelRef,
   grain,
   bucket,
@@ -17,7 +19,11 @@ export function TrendSessionAside({
   page,
   initialSearch,
   initialPage,
+  prevBucket,
+  nextBucket,
+  showBucketNav,
   showViewDay,
+  onSelectBucket,
   onViewDay,
   onClose,
   onListState,
@@ -25,7 +31,7 @@ export function TrendSessionAside({
   onOpenConversation,
   onError,
 }: {
-  panelRef: RefObject<HTMLElement | null>;
+  panelRef: RefObject<HTMLDivElement | null>;
   grain: Grain;
   bucket: string;
   filter: Filter;
@@ -35,7 +41,11 @@ export function TrendSessionAside({
   page: number;
   initialSearch: string;
   initialPage: number;
+  prevBucket: string | null;
+  nextBucket: string | null;
+  showBucketNav: boolean;
   showViewDay: boolean;
+  onSelectBucket: (bucket: string) => void;
   onViewDay: () => void;
   onClose: () => void;
   onListState: (state: { search: string; page: number }) => void;
@@ -43,19 +53,53 @@ export function TrendSessionAside({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) {
-  return (
-    <aside ref={panelRef} className="trend-session-panel" aria-label="时段本机会话">
-      <div className="trend-session-toolbar">
-        {showViewDay ? (
+  const headerActions = (
+    <SideDrawerToolbar
+      extra={
+        showViewDay ? (
           <Button variant="text" onClick={onViewDay}>
             查看当天
           </Button>
-        ) : null}
-        <Button variant="icon" aria-label="关闭时段会话" onClick={onClose}>
-          <Icon name="close" size={14} />
-        </Button>
-      </div>
+        ) : null
+      }
+      nav={
+        showBucketNav
+          ? {
+              groupLabel: "切换时段",
+              prevLabel: "上一时段",
+              nextLabel: "下一时段",
+              canPrev: prevBucket != null,
+              canNext: nextBucket != null,
+              onPrev: () => {
+                if (prevBucket) {
+                  onSelectBucket(prevBucket);
+                }
+              },
+              onNext: () => {
+                if (nextBucket) {
+                  onSelectBucket(nextBucket);
+                }
+              },
+            }
+          : undefined
+      }
+      closeLabel="关闭时段会话"
+      onClose={onClose}
+    />
+  );
+
+  return (
+    <SideDrawer
+      titleId={DRAWER_TITLE_ID}
+      backdropClassName="trend-session-backdrop"
+      backdropTestId="trend-session-backdrop"
+      drawerClassName="trend-session-drawer"
+      onClose={onClose}
+    >
       <TrendBucketSessions
+        titleId={DRAWER_TITLE_ID}
+        bodyRef={panelRef}
+        headerActions={headerActions}
         filter={filter}
         grain={grain}
         bucket={bucket}
@@ -76,6 +120,6 @@ export function TrendSessionAside({
         }}
         onError={onError}
       />
-    </aside>
+    </SideDrawer>
   );
 }

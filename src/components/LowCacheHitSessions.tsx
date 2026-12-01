@@ -1,5 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   formatCacheHitRate,
   formatCompact,
@@ -26,6 +33,9 @@ const emptyDto: LowCacheHitSessionsDto = {
 };
 
 export function LowCacheHitSessions({
+  titleId,
+  bodyRef,
+  headerActions,
   filter,
   source,
   application,
@@ -33,6 +43,9 @@ export function LowCacheHitSessions({
   onOpenConversation,
   onError,
 }: {
+  titleId?: string;
+  bodyRef?: RefObject<HTMLDivElement | null>;
+  headerActions?: ReactNode;
   filter: Filter;
   source: string | null;
   application: string | null;
@@ -40,21 +53,25 @@ export function LowCacheHitSessions({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) {
-  const [data, setData] = useState<LowCacheHitSessionsDto>(emptyDto);
-  const [loading, setLoading] = useState(false);
-  const generationRef = useRef(0);
   const filterKey = JSON.stringify(filter);
+  const requestKey = `${filterKey}\n${source ?? ""}\n${revision}`;
+  const [seenKey, setSeenKey] = useState(requestKey);
+  const [data, setData] = useState<LowCacheHitSessionsDto>(emptyDto);
+  const [loading, setLoading] = useState(Boolean(source));
+  const generationRef = useRef(0);
+
+  if (seenKey !== requestKey) {
+    setSeenKey(requestKey);
+    setData(emptyDto);
+    setLoading(Boolean(source));
+  }
 
   useEffect(() => {
     if (!source) {
       generationRef.current += 1;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 取消选择时清掉上一来源的列表
-      setData(emptyDto);
-      setLoading(false);
       return;
     }
     const generation = ++generationRef.current;
-    setLoading(true);
     invoke<LowCacheHitSessionsDto>("get_low_cache_hit_sessions", {
       filter,
       source,
@@ -87,56 +104,63 @@ export function LowCacheHitSessions({
   const label = application ?? source;
 
   return (
-    <section className="panel">
-      <div className="panel-head">
-        <div>
-          <h2>低缓存命中会话</h2>
+    <section className="side-drawer-content" aria-busy={loading}>
+      <header className="side-drawer-head">
+        <div className="side-drawer-head-top">
+          <h2 id={titleId}>{label ? `${label} · 低缓存命中会话` : "低缓存命中会话"}</h2>
+          {headerActions}
+        </div>
+        <div className="side-drawer-head-meta">
           <p className="panel-note">
             {source
               ? `${label} 当前筛选范围内命中率最低的 ${LOW_CACHE_HIT_LIMIT} 条。点行打开对话记录。只在同一来源内比较。`
               : "点上来源效率明细的一行，列出该来源命中率最低的会话。"}
           </p>
+          {computable && !loading ? (
+            <span className="side-drawer-summary muted">共 {formatTokens(rows.length)} 条</span>
+          ) : null}
         </div>
-        {computable ? <span className="muted">共 {formatTokens(rows.length)} 条</span> : null}
-      </div>
-      <LoadingOverlay
-        active={loading && rows.length > 0}
-        className="table-scroll session-metric-table"
-      >
-        <table>
-          <thead>
-            <tr>
-              <th>会话</th>
-              <th>项目</th>
-              <th>模型</th>
-              <th>缓存命中率</th>
-              <th>总 Token</th>
-              <ResponseTimingHeaders averaged />
-              <th className="session-metric-range">最近活动</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <LowCacheHitRow
-                key={`${row.source}-${row.session_id}`}
-                row={row}
-                onOpenConversation={onOpenConversation}
-              />
-            ))}
-            {rows.length === 0 ? (
+      </header>
+      <div ref={bodyRef} className="side-drawer-body">
+        <LoadingOverlay
+          active={loading && rows.length > 0}
+          className="table-scroll session-metric-table"
+        >
+          <table>
+            <thead>
               <tr>
-                <td colSpan={8} className="analytics-empty">
-                  {loading && source ? (
-                    <EmptyState icon="sessions" title="正在读取低命中会话…" />
-                  ) : (
-                    <EmptyState icon="sessions" title={emptyTitle} hint={emptyHint} />
-                  )}
-                </td>
+                <th>会话</th>
+                <th>项目</th>
+                <th>模型</th>
+                <th>缓存命中率</th>
+                <th>总 Token</th>
+                <ResponseTimingHeaders averaged />
+                <th className="session-metric-range">最近活动</th>
               </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </LoadingOverlay>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <LowCacheHitRow
+                  key={`${row.source}-${row.session_id}`}
+                  row={row}
+                  onOpenConversation={onOpenConversation}
+                />
+              ))}
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="analytics-empty">
+                    {loading && source ? (
+                      <EmptyState icon="sessions" title="正在读取低命中会话…" />
+                    ) : (
+                      <EmptyState icon="sessions" title={emptyTitle} hint={emptyHint} />
+                    )}
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </LoadingOverlay>
+      </div>
     </section>
   );
 }

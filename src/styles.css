@@ -3,6 +3,7 @@
 @import "./styles/base/reset.css";
 @import "./styles/layout/shell.css";
 @import "./styles/ui/controls.css";
+@import "./styles/ui/drawer.css";
 @import "./styles/layout/filter-presets.css";
 @import "./styles/layout/command-palette.css";
 @import "./styles/views/overview.css";

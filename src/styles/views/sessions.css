@@ -251,7 +251,8 @@ tr:hover .session-id-cell .table-icon-btn,
 }
 
 tr[aria-expanded="true"] .breakdown-expand-caret {
-  transform: rotate(-90deg);
+  transform: rotate(180deg);
+  color: var(--purple-fg);
 }
 
 tr.breakdown-expand-row,
@@ -351,8 +352,4 @@ tr.breakdown-expand-row > td {
 
 .session-below-bridge svg {
   flex: 0 0 auto;
-}
-
-.session-below-anchor {
-  scroll-margin-top: 88px;
 }

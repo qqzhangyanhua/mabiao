@@ -99,7 +99,9 @@ input {
   }
 
   .conversation-jump.ghost-btn,
-  .live-dot.busy {
+  .live-dot.busy,
+  .side-drawer-backdrop,
+  .side-drawer {
     animation: none;
   }
 }

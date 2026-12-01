@@ -1,4 +1,12 @@
-import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { Icon, type IconName } from "../icons";
 import { breakdownBarOption } from "../lib/chartTheme";
 import type { ResolvedTheme } from "../hooks/useTheme";
@@ -18,7 +26,10 @@ import { EmptyState } from "./EmptyState";
 import { ExportableChart } from "./ExportableChart";
 import { ExportButton } from "./ExportButton";
 import { KpiCard } from "./Kpi";
+import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
 import { ModelLabel } from "./VendorIcon";
+
+const PROJECT_DRAWER_TITLE_ID = "project-session-drawer-title";
 
 function rowClassName(selected: boolean, clickable: boolean): string | undefined {
   if (clickable) {
@@ -29,9 +40,9 @@ function rowClassName(selected: boolean, clickable: boolean): string | undefined
 
 function projectRowTitle(name: string, selected: boolean): string {
   if (!canExpandProjectSessions(name)) {
-    return "账号用量无项目路径，说明在下方";
+    return "账号用量无项目路径，点此查看说明";
   }
-  return selected ? "会话明细已在下方打开" : "点此在下方查看该项目会话";
+  return selected ? "会话明细已在抽屉中打开" : "在右侧抽屉查看该项目会话";
 }
 
 function channelClass(channel: string): string {
@@ -72,7 +83,9 @@ export const Breakdown = memo(function Breakdown({
   onError?: (error: unknown) => void;
 }) {
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
-  const sessionsPanelRef = useRef<HTMLDivElement>(null);
+  const drawerBodyRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
+  const pendingFocusRef = useRef<string | null>(null);
   const label = useCallback(
     (row: NamedAmount): string => {
       const name = projectNames ? projectLabel(row.name) : row.name;
@@ -100,18 +113,40 @@ export const Breakdown = memo(function Breakdown({
   const maxTotal = Math.max(1, ...rows.map((row) => row.total_tokens));
   const unpricedLink =
     onOpenUnpricedDiagnosis != null ? unpricedKpiLink(stats.unpricedCount) : null;
-  const firstProject = projectNames ? (rows[0]?.name ?? null) : null;
-  const selectedProjectName =
-    projectNames && selectedProject && rows.some((row) => row.name === selectedProject)
-      ? selectedProject
-      : firstProject;
+  const selectedProjectIndex =
+    projectNames && filter && selectedProject
+      ? rows.findIndex((row) => row.name === selectedProject)
+      : -1;
+  const selectedProjectName = selectedProjectIndex >= 0 ? rows[selectedProjectIndex].name : null;
+  const prevProject = selectedProjectIndex > 0 ? rows[selectedProjectIndex - 1].name : null;
+  const nextProject =
+    selectedProjectIndex >= 0 && selectedProjectIndex < rows.length - 1
+      ? rows[selectedProjectIndex + 1].name
+      : null;
 
   function selectProject(name: string) {
+    pendingFocusRef.current = null;
+    if (name !== selectedProjectName && drawerBodyRef.current) {
+      drawerBodyRef.current.scrollTop = 0;
+    }
     setSelectedProject(name);
-    window.requestAnimationFrame(() => {
-      sessionsPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
   }
+
+  function closeProjectDrawer() {
+    if (selectedProjectName) {
+      pendingFocusRef.current = selectedProjectName;
+    }
+    setSelectedProject(null);
+  }
+
+  useLayoutEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target || selectedProjectName != null) {
+      return;
+    }
+    rowRefs.current.get(target)?.focus();
+    pendingFocusRef.current = null;
+  });
 
   function onProjectRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>, name: string) {
     if (event.key === "Enter" || event.key === " ") {
@@ -210,7 +245,7 @@ export const Breakdown = memo(function Breakdown({
         {projectNames && rows.length > 0 ? (
           <p className="session-below-bridge" role="note">
             <Icon name="chevron" size={14} className="flip" />
-            点下面一行，该项目全部会话在页面下方显示
+            点下面一行，在右侧抽屉查看该项目的全部会话
           </p>
         ) : null}
         <div className="table-scroll">
@@ -235,6 +270,13 @@ export const Breakdown = memo(function Breakdown({
                   showCallDetails={showCallDetails}
                   filter={filter}
                   selectedProjectName={selectedProjectName}
+                  rowRef={(node) => {
+                    if (node) {
+                      rowRefs.current.set(row.name, node);
+                    } else {
+                      rowRefs.current.delete(row.name);
+                    }
+                  }}
                   onSelectProject={selectProject}
                   onProjectRowKeyDown={onProjectRowKeyDown}
                   onProviderClick={onProviderClick}
@@ -252,25 +294,48 @@ export const Breakdown = memo(function Breakdown({
         </div>
       </div>
       {projectNames && filter && selectedProjectName ? (
-        <div ref={sessionsPanelRef} className="session-below-anchor">
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>{projectLabel(selectedProjectName)} 的会话</h2>
-                <p className="panel-note">
-                  这是上方选中项目的对话记录。Cursor 账号用量不能下钻。点行打开对话记录。
-                </p>
-              </div>
-            </div>
-            <BreakdownProjectSessions
-              filter={filter}
-              project={selectedProjectName}
-              revision={revision ?? ""}
-              onOpenConversation={onOpenConversation}
-              onError={onError}
-            />
-          </section>
-        </div>
+        <SideDrawer
+          titleId={PROJECT_DRAWER_TITLE_ID}
+          backdropTestId="project-session-backdrop"
+          onClose={closeProjectDrawer}
+        >
+          <BreakdownProjectSessions
+            titleId={PROJECT_DRAWER_TITLE_ID}
+            bodyRef={drawerBodyRef}
+            headerActions={
+              <SideDrawerToolbar
+                nav={
+                  rows.length > 1
+                    ? {
+                        groupLabel: "切换项目",
+                        prevLabel: "上一项目",
+                        nextLabel: "下一项目",
+                        canPrev: prevProject != null,
+                        canNext: nextProject != null,
+                        onPrev: () => {
+                          if (prevProject) {
+                            selectProject(prevProject);
+                          }
+                        },
+                        onNext: () => {
+                          if (nextProject) {
+                            selectProject(nextProject);
+                          }
+                        },
+                      }
+                    : undefined
+                }
+                closeLabel="关闭项目会话"
+                onClose={closeProjectDrawer}
+              />
+            }
+            filter={filter}
+            project={selectedProjectName}
+            revision={revision ?? ""}
+            onOpenConversation={onOpenConversation}
+            onError={onError}
+          />
+        </SideDrawer>
       ) : null}
       {showCallDetails && filter ? (
         <BreakdownCallTable
@@ -292,6 +357,7 @@ function BreakdownListRow({
   showCallDetails,
   filter,
   selectedProjectName,
+  rowRef,
   onSelectProject,
   onProjectRowKeyDown,
   onProviderClick,
@@ -303,6 +369,7 @@ function BreakdownListRow({
   showCallDetails?: boolean;
   filter?: Filter;
   selectedProjectName: string | null;
+  rowRef?: (node: HTMLTableRowElement | null) => void;
   onSelectProject: (name: string) => void;
   onProjectRowKeyDown: (event: KeyboardEvent<HTMLTableRowElement>, name: string) => void;
   onProviderClick?: (provider: string) => void;
@@ -321,6 +388,7 @@ function BreakdownListRow({
   );
   return (
     <tr
+      ref={projectClickable ? rowRef : undefined}
       className={rowClassName(selected, projectClickable)}
       tabIndex={projectClickable ? 0 : undefined}
       aria-expanded={projectClickable ? selected : undefined}
