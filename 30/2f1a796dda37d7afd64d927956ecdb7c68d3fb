@@ -1,0 +1,24 @@
+src-tauri/src/adapters/claude.rs
+  h_4132837b09b7e7 63,71-86,133-139,294-300
+src-tauri/src/adapters/opencode.rs
+  h_4132837b09b7e7 234,245,256-257,263-272,274-300,306-307,309-312,316,318-327,330-340,344-346,350
+src-tauri/src/tests/response_timing_claude.rs
+  h_4132837b09b7e7 619-669
+src-tauri/src/tests/response_timing_opencode.rs
+  h_4132837b09b7e7 1075-1262
+src/lib/format.test.ts
+  h_4132837b09b7e7 514,520-524
+src/lib/format.ts
+  h_4132837b09b7e7 402,406-408,416
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "302f1a796dda37d7afd64d927956ecdb7c68d3fb",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
