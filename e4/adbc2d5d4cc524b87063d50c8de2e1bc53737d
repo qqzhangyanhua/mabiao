@@ -1,0 +1,36 @@
+src/components/Breakdown.tsx
+  h_4132837b09b7e7 6-12,98,137-138
+src/components/CostKpiDisplay.hook.test.tsx
+  h_4132837b09b7e7 1-210
+src/components/Overview.tsx
+  h_4132837b09b7e7 34-36,154-155,167,285,287,293
+src/components/Topbar.hook.test.tsx
+  h_4132837b09b7e7 1-79
+src/components/Topbar.tsx
+  h_4132837b09b7e7 10,33
+src/components/Trend.tsx
+  h_4132837b09b7e7 6,70,134-135
+src/hooks/usage/usageViewController.test.ts
+  h_4132837b09b7e7 880-930
+src/lib/chartTheme.test.ts
+  h_4132837b09b7e7 2,57-90
+src/lib/chartTheme.ts
+  h_4132837b09b7e7 11,116
+src/lib/exportRows.test.ts
+  h_4132837b09b7e7 99-114
+src/lib/format.test.ts
+  h_4132837b09b7e7 31-32,35-36,84-96,100-102,106-165,170,174-177,413-420,482-617,737-898
+src/lib/format.ts
+  h_4132837b09b7e7 38-63,68,71,73-74,76-117,127,317-330,335-340,344-346,373-384,388,394,397-415,417,420-427,505-508,520-546,554-600
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "e4adbc2d5d4cc524b87063d50c8de2e1bc53737d",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
