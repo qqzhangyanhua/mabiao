@@ -270,16 +270,32 @@ export function officialQuotaPlanClass(plan: string): string {
   return `official-quota-plan is-${officialQuotaPlanKind(plan)}`;
 }
 
-/** 首页额度行底下那句：待办不是取数失败，两套样式靠 `kind` 分开。 */
+export type OfficialQuotaNotice =
+  | { kind: "todo"; text: string }
+  | {
+      kind: "error";
+      summary: string;
+      detail: string;
+      canRetryInline: boolean;
+    };
+
+/** 首页与托盘额度行底通知：待办直出，报错按有无缓存窗口收敛为简短说明与可展开原文。 */
 export function officialQuotaNotice(row: {
   todo: string | null;
   error: string | null;
-}): { kind: "todo" | "error"; text: string } | null {
+  windows: { length: number };
+}): OfficialQuotaNotice | null {
   if (row.todo) {
     return { kind: "todo", text: row.todo };
   }
   if (row.error) {
-    return { kind: "error", text: row.error };
+    const hasWindows = row.windows.length > 0;
+    return {
+      kind: "error",
+      summary: hasWindows ? "刷新失败，当前展示上次缓存" : "取数失败",
+      detail: row.error,
+      canRetryInline: !hasWindows,
+    };
   }
   return null;
 }
