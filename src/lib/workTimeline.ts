@@ -85,6 +85,13 @@ export function minutesSinceDayStart(iso: string, dayStartIso: string): number {
   return clamp(Math.round((at - start) / 60_000), 0, DAY_MINUTES);
 }
 
+function placeInLane(laneEnds: number[], start: number, end: number): number {
+  const available = laneEnds.findIndex((laneEnd) => laneEnd <= start + 1e-9);
+  const lane = available === -1 ? laneEnds.length : available;
+  laneEnds[lane] = end;
+  return lane;
+}
+
 /**
  * 泳道贪心布局：按开始时间排序后，把每个片段放进第一条「结束时间不晚于当前片段开始时间」
  * 的已有泳道；找不到就新开一条。零/极短时长的片段会被撑到 `minMinutes` 宽，
@@ -106,18 +113,10 @@ export function layoutSegments(
     .sort((a, b) => a.startMinutes - b.startMinutes || a.endMinutes - b.endMinutes);
 
   const laneEnds: number[] = [];
-  const placed: LaneSegment[] = [];
-  for (const item of withMinutes) {
-    let lane = laneEnds.findIndex((end) => end <= item.startMinutes);
-    if (lane === -1) {
-      lane = laneEnds.length;
-      laneEnds.push(item.endMinutes);
-    } else {
-      laneEnds[lane] = item.endMinutes;
-    }
-    placed.push({ ...item, lane });
-  }
-  return placed;
+  return withMinutes.map((item) => ({
+    ...item,
+    lane: placeInLane(laneEnds, item.startMinutes, item.endMinutes),
+  }));
 }
 
 /** 布局用掉的泳道数，即时间轴上出现过的「同时进行」峰值。 */
@@ -213,10 +212,11 @@ export function axisTickStep(spanMinutes: number): number {
 }
 
 /** 生成当前可见时间窗内的对齐标尺刻度及其百分比位置。 */
-export function axisTicks(viewport: TimelineViewport): AxisTick[] {
+export function axisTicks(viewport: TimelineViewport, maxTicks = Infinity): AxisTick[] {
   const safe = clampViewport(viewport.startMin, viewport.endMin);
   const span = safe.endMin - safe.startMin;
-  const step = axisTickStep(span);
+  const baseStep = axisTickStep(span);
+  const step = baseStep * Math.max(1, Math.ceil(span / (baseStep * (maxTicks - 1))));
   const first = Math.ceil(safe.startMin / step) * step;
   const ticks: AxisTick[] = [];
   for (let minute = first; minute <= safe.endMin; minute += step) {
@@ -285,7 +285,17 @@ export function projectSegments(
       clippedRight,
     });
   }
-  return projected;
+  // 裁剪和最小点击宽度都会改变横条边界，按最终可点击的范围重新排泳道。
+  const laneEnds: number[] = [];
+  return projected
+    .sort((a, b) => a.leftPct - b.leftPct)
+    .map((entry) => ({
+      ...entry,
+      item: {
+        ...entry.item,
+        lane: placeInLane(laneEnds, entry.leftPct, entry.leftPct + entry.widthPct),
+      },
+    }));
 }
 
 function countFacets(values: Iterable<string>): TimelineFacet[] {

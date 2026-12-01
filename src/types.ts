@@ -985,9 +985,8 @@ export type CursorAccountEventPage = {
   total: number;
 };
 
-/** 工作时间线里的一根横条：一条会话按当天本地日历日裁剪后的区间。
- * total_tokens 只统计该会话落在这天的消耗记录；Cursor 本机会话无记录时为 0。 */
-export type WorkSegment = {
+/** 按本地日历日裁剪的会话区间，Token、费用和响应耗时只统计当天的消耗记录。 */
+export type WorkSegment = ResponseTiming & {
   session_id: string;
   source: string;
   project: string;
@@ -995,6 +994,8 @@ export type WorkSegment = {
   start: string;
   end: string;
   total_tokens: number;
+  cost: number | null;
+  unpriced: boolean;
 };
 
 export type WorkTimelineDto = {

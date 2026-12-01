@@ -1,4 +1,5 @@
 use super::price::CostSource;
+use super::usage::SessionLatencyMetrics;
 use serde::{Deserialize, Serialize};
 
 /// 同一 `(source, session_id)` 若已有消耗记录，与记录区间取并集。
@@ -13,7 +14,7 @@ pub struct WorkSessionSpan {
 }
 
 /// 工作时间线里的一根横条：一条会话按当天本地日历日裁剪后的区间。
-/// `total_tokens` 只统计该会话落在这天的消耗记录，不是会话全量；Cursor 本机会话无记录时为 0。
+/// Token、费用和响应耗时均只统计落在当天的消耗记录。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkSegment {
     pub session_id: String,
@@ -23,6 +24,11 @@ pub struct WorkSegment {
     pub start: String,
     pub end: String,
     pub total_tokens: i64,
+    pub cost: Option<f64>,
+    #[serde(default)]
+    pub unpriced: bool,
+    #[serde(flatten)]
+    pub timing: SessionLatencyMetrics,
 }
 
 /// 单日工作时间线：与当天区间有交集的会话铺开成 `segments`。独立于本机 token KPI 的既有口径，

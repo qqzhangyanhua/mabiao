@@ -3,20 +3,30 @@ use std::collections::BTreeMap;
 use rusqlite::{params, Connection};
 
 use crate::billing_window;
-use crate::domain::{Source, WorkSessionSpan, WorkTimelineDto};
+use crate::domain::{
+    call_latency_metrics, PriceTable, SessionLatencyAccumulator, Source, WorkSessionSpan,
+    WorkTimelineDto,
+};
+use crate::work_timeline::SessionAcc;
 
 use super::sql::*;
 
-pub fn work_timeline(conn: &Connection, day: &str) -> Result<WorkTimelineDto, String> {
+pub fn work_timeline(
+    conn: &Connection,
+    day: &str,
+    prices: &PriceTable,
+) -> Result<WorkTimelineDto, String> {
     let Some((from, to)) = crate::work_timeline::broad_date_bounds(day) else {
         return Ok(WorkTimelineDto::empty(day));
     };
     let Some((day_start, day_end)) = crate::work_timeline::local_day_sql_bounds(day) else {
         return Ok(WorkTimelineDto::empty(day));
     };
+    install_prices(conn, prices)?;
     let to_end = billing_window::iso_day_end(&to);
     let project_key = latest_nonempty_key_sql("project");
     let model_key = latest_nonempty_key_sql("model");
+    let in_day = "r.occurred_at >= ?3 AND r.occurred_at < ?4";
     let sql = format!(
         "SELECT
             r.source,
@@ -25,9 +35,12 @@ pub fn work_timeline(conn: &Connection, day: &str) -> Result<WorkTimelineDto, St
             MAX(r.occurred_at),
             {project_key},
             {model_key},
-            COALESCE(SUM(CASE WHEN r.occurred_at >= ?3 AND r.occurred_at < ?4 THEN r.total_tokens ELSE 0 END), 0),
-            COALESCE(SUM(CASE WHEN r.occurred_at >= ?3 AND r.occurred_at < ?4 THEN 1 ELSE 0 END), 0)
+            COALESCE(SUM(CASE WHEN {in_day} THEN r.total_tokens END), 0),
+            COUNT(CASE WHEN {in_day} THEN 1 END),
+            SUM(CASE WHEN {in_day} THEN {COST_EXPR} END),
+            COALESCE(MAX(CASE WHEN {in_day} THEN {UNPRICED_EXPR} END), 0)
         FROM usage_records r
+        {PRICE_JOINS}
         WHERE r.occurred_at >= ?1 AND r.occurred_at < ?2
         GROUP BY r.source, r.session_id"
     );
@@ -43,13 +56,25 @@ pub fn work_timeline(conn: &Connection, day: &str) -> Result<WorkTimelineDto, St
                 row.get::<_, Option<String>>(5)?,
                 row.get::<_, i64>(6)?,
                 row.get::<_, i64>(7)?,
+                row.get::<_, Option<f64>>(8)?,
+                row.get::<_, bool>(9)?,
             ))
         })
         .map_err(|e| e.to_string())?;
     let mut sessions = BTreeMap::new();
     for row in rows {
-        let (source, session_id, start_at, end_at, project_key, model_key, day_tokens, day_turns) =
-            row.map_err(|e| e.to_string())?;
+        let (
+            source,
+            session_id,
+            start_at,
+            end_at,
+            project_key,
+            model_key,
+            day_tokens,
+            day_turns,
+            cost,
+            unpriced,
+        ) = row.map_err(|e| e.to_string())?;
         let Some(start) = billing_window::parse_occurred_at(&start_at) else {
             continue;
         };
@@ -60,7 +85,7 @@ pub fn work_timeline(conn: &Connection, day: &str) -> Result<WorkTimelineDto, St
         let (model, model_at) = split_latest_key(model_key);
         sessions.insert(
             (source.clone(), session_id.clone()),
-            crate::work_timeline::SessionAcc {
+            SessionAcc {
                 source,
                 session_id,
                 project,
@@ -71,11 +96,52 @@ pub fn work_timeline(conn: &Connection, day: &str) -> Result<WorkTimelineDto, St
                 end,
                 day_tokens,
                 day_turns,
+                cost,
+                unpriced,
+                timing: SessionLatencyAccumulator::default(),
             },
         );
     }
+    add_day_timing(conn, &mut sessions, &day_start, &day_end)?;
     let extra = work_session_spans(conn, &from, &to)?;
     Ok(crate::work_timeline::assemble(sessions, &extra, day))
+}
+
+fn add_day_timing(
+    conn: &Connection,
+    sessions: &mut BTreeMap<(String, String), SessionAcc>,
+    day_start: &str,
+    day_end: &str,
+) -> Result<(), String> {
+    // 只扫当天带计时字段的记录，复用逐条调用的估算规则。
+    let mut stmt = conn
+        .prepare(
+            "SELECT source, session_id, ttft_ms, decode_ms, output_tokens, reasoning_tokens
+             FROM usage_records
+             WHERE occurred_at >= ?1 AND occurred_at < ?2
+               AND (ttft_ms IS NOT NULL OR decode_ms IS NOT NULL)",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![day_start, day_end], |row| {
+            let source: String = row.get(0)?;
+            let timing = call_latency_metrics(
+                Source::parse(&source),
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+                row.get(5)?,
+            );
+            Ok(((source, row.get(1)?), timing))
+        })
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        let (key, timing) = row.map_err(|e| e.to_string())?;
+        if let Some(session) = sessions.get_mut(&key) {
+            session.timing.add(timing);
+        }
+    }
+    Ok(())
 }
 
 fn split_latest_key(raw: Option<String>) -> (String, Option<String>) {

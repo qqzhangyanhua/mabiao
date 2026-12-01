@@ -182,12 +182,12 @@ fn sql_queries_match_in_memory_aggregates() {
         "2026-08-09",
         "2026-08-15",
     ] {
-        let sql_wt = query::work_timeline(&conn, day).unwrap();
+        let sql_wt = query::work_timeline(&conn, day, &prices).unwrap();
         let extra = match crate::work_timeline::broad_date_bounds(day) {
             Some((from, to)) => query::work_session_spans(&conn, &from, &to).unwrap(),
             None => Vec::new(),
         };
-        let mem_wt = aggregate::work_timeline_with_spans(&records, &extra, day);
+        let mem_wt = aggregate::work_timeline_with_spans(&records, &extra, day, &prices);
         assert_eq!(sql_wt, mem_wt, "work_timeline day={day}");
         // 逐字段显式对照强度指标，避免 DTO 整体相等遮盖新字段回归。
         assert_eq!(sql_wt.turn_count, mem_wt.turn_count, "turn_count day={day}");
@@ -986,6 +986,11 @@ fn application_analytics_runs_on_readonly_connection() {
     };
     let dto = query::application_analytics(&read, &filter, "day").unwrap();
     assert_eq!(dto.summary.session_count, 3);
+
+    let provider_dto =
+        query::provider_analytics(&read, &filter, &PriceTable::default(), "day").unwrap();
+    assert_eq!(provider_dto.summary.session_count, 3);
+    assert!(!provider_dto.by_provider.is_empty());
 }
 
 fn session_window_records() -> Vec<UsageRecord> {

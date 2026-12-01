@@ -1,14 +1,18 @@
 //! 单日工作时间线：把当天各会话画成时间轴片段，供前端泳道布局渲染。
 //! 只用已归一的消耗记录字段（项目名/来源/模型），不解析对话正文（见 CONTEXT.md）。
 //! 会话区间 = 传入记录里能看到的该会话 occurred_at 范围，裁剪到本地日历日 `day` 后展示；
-//! token 归属按每条记录 occurred_at 是否落在这天判定，跨午夜的会话只统计落在当天的部分。
+//! Token、费用和响应耗时只统计 occurred_at 落在当天的消耗记录。
 
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Duration, Local, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Utc};
 
 use crate::billing_window::parse_occurred_at;
-use crate::domain::{UsageRecord, WorkSegment, WorkSessionSpan, WorkTimelineDto};
+use crate::cost::derive_cost;
+use crate::domain::{
+    call_latency_metrics, PriceTable, SessionLatencyAccumulator, UsageRecord, WorkSegment,
+    WorkSessionSpan, WorkTimelineDto,
+};
 
 /// 给 SQL 层用的宽口径日期边界（前一天 ~ 后一天），覆盖本地时区可能造成的 ±1 天偏移；
 /// 精确裁剪仍在 `assemble` 里按本地日历日判定，这里只是避免全表扫描的粗筛。
@@ -45,6 +49,9 @@ pub(crate) struct SessionAcc {
     pub end: DateTime<Utc>,
     pub day_tokens: i64,
     pub day_turns: i64,
+    pub cost: Option<f64>,
+    pub unpriced: bool,
+    pub timing: SessionLatencyAccumulator,
 }
 
 /// 构建单日工作时间线。`records` 只需覆盖到各会话在 `day` 附近的记录（调用方可用
@@ -53,7 +60,12 @@ pub(crate) struct SessionAcc {
 ///
 /// `extra` 是没有消耗记录的会话区间（目前是 Cursor 本机会话）。同一
 /// `(source, session_id)` 与记录合并：时间取并集，token 仍只来自记录。
-pub fn build(records: &[UsageRecord], extra: &[WorkSessionSpan], day: &str) -> WorkTimelineDto {
+pub fn build(
+    records: &[UsageRecord],
+    extra: &[WorkSessionSpan],
+    day: &str,
+    prices: &PriceTable,
+) -> WorkTimelineDto {
     let Some(date) = NaiveDate::parse_from_str(day, "%Y-%m-%d").ok() else {
         return WorkTimelineDto::empty(day);
     };
@@ -84,6 +96,9 @@ pub fn build(records: &[UsageRecord], extra: &[WorkSessionSpan], day: &str) -> W
             end: at,
             day_tokens: 0,
             day_turns: 0,
+            cost: None,
+            unpriced: false,
+            timing: SessionLatencyAccumulator::default(),
         });
         if at < entry.start {
             entry.start = at;
@@ -106,6 +121,18 @@ pub fn build(records: &[UsageRecord], extra: &[WorkSessionSpan], day: &str) -> W
         if in_day {
             entry.day_tokens += record.total_tokens;
             entry.day_turns += 1;
+            let derived = derive_cost(record, prices);
+            if let Some(amount) = derived.amount {
+                entry.cost = Some(entry.cost.unwrap_or(0.0) + amount);
+            }
+            entry.unpriced |= derived.unpriced;
+            entry.timing.add(call_latency_metrics(
+                Some(record.source),
+                record.ttft_ms,
+                record.decode_ms,
+                record.output_tokens,
+                record.reasoning_tokens,
+            ));
         }
     }
     assemble(sessions, extra, day)
@@ -150,6 +177,9 @@ pub(crate) fn assemble(
                 start: iso(clip_start),
                 end: iso(clip_end),
                 total_tokens: acc.day_tokens,
+                cost: acc.cost,
+                unpriced: acc.unpriced,
+                timing: acc.timing.finish(),
             }
         })
         .collect();
@@ -198,6 +228,9 @@ fn merge_span(sessions: &mut BTreeMap<(String, String), SessionAcc>, span: &Work
         end,
         day_tokens: 0,
         day_turns: 0,
+        cost: None,
+        unpriced: false,
+        timing: SessionLatencyAccumulator::default(),
     });
     if start < entry.start {
         entry.start = start;

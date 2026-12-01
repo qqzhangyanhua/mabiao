@@ -24,6 +24,8 @@ function makeSegment(day: string, overrides: Partial<WorkSegment> = {}): WorkSeg
     start: localIso(day, 9, 0),
     end: localIso(day, 12, 0),
     total_tokens: 12_000,
+    cost: null,
+    unpriced: false,
     ...overrides,
   };
 }
@@ -159,6 +161,10 @@ describe("WorkTimeline", () => {
         start: localIso(day, 1, 0),
         end: localIso(day, 1, 10),
         total_tokens: 450,
+        cost: 0.015,
+        unpriced: true,
+        ttft_ms: 450,
+        tokens_per_second: 123,
       }),
       makeSegment(day, {
         session_id: "medium-sess",
@@ -208,10 +214,22 @@ describe("WorkTimeline", () => {
     // Hovering narrow segment still shows full detail tooltip card.
     fireEvent.mouseEnter(narrowBtn, { clientX: 200, clientY: 160 });
     const tooltip = screen.getByRole("tooltip");
-    expect(tooltip.textContent).toContain("tiny-task · Claude Code/claude-sonnet-4-5");
+    expect(tooltip.textContent).toContain("tiny-task");
+    expect(tooltip.textContent).toContain("Claude Code");
+    expect(tooltip.textContent).toContain("claude-sonnet-4-5");
+    expect(narrowBtn.getAttribute("aria-describedby")).toBe(tooltip.id);
+    fireEvent.mouseMove(narrowBtn, { clientX: 210, clientY: 170 });
+    expect(screen.getByRole("tooltip")).toBe(tooltip);
     expect(tooltip.textContent).toContain("450");
+    expect(tooltip.textContent).toContain("费用（部分）");
+    expect(tooltip.textContent).toContain("$0.02");
+    expect(tooltip.textContent).toContain("平均首字≈450ms");
+    expect(tooltip.textContent).toContain("平均速度≈123 tok/s");
     fireEvent.mouseLeave(narrowBtn);
     expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseEnter(mediumBtn);
+    expect(screen.getByRole("tooltip").textContent).toContain("费用—平均首字—平均速度—");
+    fireEvent.mouseLeave(mediumBtn);
 
     // Clicking narrow segment still navigates to conversation detail.
     fireEvent.click(narrowBtn);
@@ -337,6 +355,30 @@ describe("WorkTimeline", () => {
     fireEvent.click(claudeChip);
     expect(claudeChip.getAttribute("aria-pressed")).toBe("false");
     expect(screen.queryByText(/当前显示/)).toBeNull();
+  });
+
+  it("keeps a selected project visible when collapsing the additional project filters", async () => {
+    const day = "2026-08-15";
+    const segments = ["alpha", "beta", "delta", "gamma", "omega", "zeta"].map((project) =>
+      makeSegment(day, { session_id: project, project: `/workspace/${project}` }),
+    );
+    invokeMock.mockResolvedValue(makeTimelineDto(day, segments));
+
+    render(<WorkTimeline initialDay={day} />);
+    const more = await screen.findByRole("button", { name: "更多项目 (2)" });
+    expect(screen.queryByRole("button", { name: /^项目：zeta/ })).toBeNull();
+
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /^项目：zeta/ }));
+    fireEvent.click(more);
+
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: /^项目：zeta/ }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(screen.queryByRole("button", { name: /^项目：omega/ })).toBeNull();
+    expect(screen.getByText("当前显示 1 / 6 个片段")).toBeTruthy();
   });
 
   it("ignores tiny accidental ruler clicks, supports Meta+wheel zoom and Shift+wheel pan, and clears active filter on day switch", async () => {

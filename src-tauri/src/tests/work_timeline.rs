@@ -1,5 +1,5 @@
 use crate::aggregate::{work_timeline, work_timeline_with_spans};
-use crate::domain::{CursorSessionRecord, Source, WorkSessionSpan};
+use crate::domain::{CursorSessionRecord, PriceTable, Source, WorkSessionSpan};
 use crate::test_support::{local_time_iso, rec};
 use chrono::NaiveDate;
 
@@ -87,6 +87,57 @@ fn session_crossing_midnight_is_clipped_and_tokens_split_by_day() {
     assert_eq!(segment.start, local_time_iso(day(), 0, 0, 0));
     assert_eq!(segment.end, local_time_iso(day(), 0, 10, 0));
     assert_eq!(segment.total_tokens, 30);
+}
+
+#[test]
+fn query_work_timeline_prices_and_averages_only_calls_that_landed_on_the_day() {
+    let yesterday = day().pred_opt().unwrap();
+    let sample = |at: &str| {
+        rec(
+            at,
+            Source::Codex,
+            "unpriced-model",
+            "",
+            "/proj/a",
+            "s1",
+            200,
+        )
+    };
+    let mut before = sample(&local_time_iso(yesterday, 23, 55, 0));
+    before.native_cost = Some(9.0);
+    before.ttft_ms = Some(9_000);
+    before.decode_ms = Some(1_000);
+    before.output_tokens = 900;
+
+    let mut first = sample(&local_time_iso(day(), 0, 0, 0));
+    first.native_cost = Some(0.5);
+    first.ttft_ms = Some(600);
+    first.decode_ms = Some(100);
+
+    let mut second = sample(&local_time_iso(day(), 0, 10, 0));
+    second.decode_ms = Some(2_000);
+    second.output_tokens = 200;
+    second.reasoning_tokens = 1_000;
+
+    let mut third = sample(&local_time_iso(day(), 0, 20, 0));
+    third.native_cost = Some(0.0);
+    third.ttft_ms = Some(800);
+    third.decode_ms = Some(1_000);
+    third.output_tokens = 300;
+
+    let records = [before, first, second, third];
+    let prices = PriceTable::default();
+    let conn = crate::store::open_memory().unwrap();
+    crate::store::insert_records(&conn, &records).unwrap();
+    let timeline = crate::query::work_timeline(&conn, day_str(), &prices).unwrap();
+    assert_eq!(timeline, work_timeline(&records, day_str()));
+    let [segment] = timeline.segments.as_slice() else {
+        panic!("expected one session segment");
+    };
+    assert_eq!(segment.cost, Some(0.5));
+    assert!(segment.unpriced);
+    assert_eq!(segment.timing.ttft_ms, Some(700.0));
+    assert_eq!(segment.timing.tokens_per_second, Some(200.0));
 }
 
 #[test]
@@ -523,7 +574,7 @@ fn cursor_session_span_becomes_a_segment_without_tokens() {
         &local_time_iso(day(), 9, 0, 0),
         &local_time_iso(day(), 10, 0, 0),
     )];
-    let dto = work_timeline_with_spans(&[], &extra, day_str());
+    let dto = work_timeline_with_spans(&[], &extra, day_str(), &PriceTable::default());
     assert_eq!(dto.segment_count, 1);
     assert_eq!(dto.total_tokens, 0);
     assert_eq!(dto.turn_count, 0);
@@ -554,7 +605,7 @@ fn cursor_span_merges_with_usage_records_of_the_same_session() {
         &local_time_iso(day(), 9, 0, 0),
         &local_time_iso(day(), 10, 0, 0),
     )];
-    let dto = work_timeline_with_spans(&records, &extra, day_str());
+    let dto = work_timeline_with_spans(&records, &extra, day_str(), &PriceTable::default());
     assert_eq!(dto.segment_count, 1);
     assert_eq!(dto.total_tokens, 80);
     assert_eq!(dto.turn_count, 1);
@@ -582,7 +633,7 @@ fn query_work_timeline_includes_cursor_sessions() {
         ),
     )
     .unwrap();
-    let dto = crate::query::work_timeline(&conn, day_str()).unwrap();
+    let dto = crate::query::work_timeline(&conn, day_str(), &PriceTable::default()).unwrap();
     assert_eq!(dto.segment_count, 1);
     assert_eq!(dto.total_tokens, 0);
     assert_eq!(dto.turn_count, 0);
@@ -592,6 +643,12 @@ fn query_work_timeline_includes_cursor_sessions() {
     assert_eq!(segment.session_id, "cur-1");
     assert_eq!(segment.model, "grok-4.6");
     assert_eq!(segment.project, "/proj/cursor");
+    assert_eq!(segment.cost, None);
+    assert!(!segment.unpriced);
+    assert_eq!(
+        segment.timing,
+        crate::domain::SessionLatencyMetrics::default()
+    );
 }
 
 #[test]

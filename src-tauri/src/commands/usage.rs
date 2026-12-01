@@ -258,7 +258,7 @@ pub async fn get_work_timeline(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
-        query::work_timeline(&conn, &day)
+        query::work_timeline(&conn, &day, &state.effective_prices())
     })
     .await
     .map_err(|e| e.to_string())?

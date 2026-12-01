@@ -35,6 +35,8 @@ function seg(overrides: Partial<WorkSegment> = {}): WorkSegment {
     start: "2026-08-15T01:00:00.000Z",
     end: "2026-08-15T02:00:00.000Z",
     total_tokens: 100,
+    cost: null,
+    unpriced: false,
     ...overrides,
   };
 }
@@ -336,6 +338,28 @@ describe("viewport projection and segment display mode", () => {
     // Guaranteed clickable width (>= 24px on 960px = 2.5%) and never overflows 100%
     expect(rightEdge.widthPct).toBeCloseTo(2.5, 5);
     expect(rightEdge.leftPct + rightEdge.widthPct).toBeLessThanOrEqual(100.0001);
+  });
+
+  it("packs visible bars by clickable width, including short bars shifted in from the right edge", () => {
+    const segments = [
+      seg({ session_id: "earlier", start: "2026-08-15T01:00:00Z", end: "2026-08-15T02:00:00Z" }),
+      seg({
+        session_id: "earlier-overlap",
+        start: "2026-08-15T01:00:00Z",
+        end: "2026-08-15T02:00:00Z",
+      }),
+      seg({ session_id: "visible", start: "2026-08-15T11:51:00Z", end: "2026-08-15T11:53:00Z" }),
+      seg({ session_id: "right-edge", start: "2026-08-15T11:59:00Z", end: "2026-08-15T12:00:00Z" }),
+    ];
+    const viewport = { startMin: 600, endMin: 720 };
+    const layout = layoutSegments(segments, DAY_START, minVisibleMinutes(120));
+    expect(layout.slice(2).map(({ lane }) => lane)).toEqual([0, 0]);
+
+    const projected = projectSegments(layout, viewport, 320);
+    expect(projected.map(({ item }) => [item.segment.session_id, item.lane])).toEqual([
+      ["visible", 0],
+      ["right-edge", 1],
+    ]);
   });
 
   it("degrades narrow segments to icon-only, medium to compact, and wide to full", () => {

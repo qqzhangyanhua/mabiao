@@ -1,18 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { hashForWorktime, parseWorktimeDay, replaceLocationHash } from "../lib/viewHash";
 import { parseDateValue, toDateValue } from "../lib/calendar";
 import {
-  sourceLabel,
-  formatClock,
   formatCompact,
-  formatDuration,
   formatHoursMinutes,
   formatRatio,
   formatTokens,
   humanStatus,
-  projectLabel,
 } from "../lib/format";
 import {
   axisTicks,
@@ -21,34 +17,33 @@ import {
   DEFAULT_TIMELINE_WIDTH_PX,
   extractTimelineFacets,
   filterSegments,
-  formatMinuteClock,
   FULL_DAY_VIEWPORT,
   laneCount,
   layoutSegments,
-  MIN_VIEWPORT_SPAN,
   minVisibleMinutes,
   panViewport,
   projectSegments,
   segmentHighlightState,
   viewportFromDrag,
   zoomViewport,
-  type LaneSegment,
   type TimelineFilter,
   type TimelineHighlight,
   type TimelineViewport,
 } from "../lib/workTimeline";
-import type { WorkSegment, WorkTimelineDto } from "../types";
+import type { WorkTimelineDto } from "../types";
 import { DatePicker } from "./ui/DatePicker";
 import { EmptyState } from "./EmptyState";
 import { KpiCard } from "./Kpi";
-import { SourceIcon, SourceLabel } from "./SourceIcon";
+import { WorkTimelineControls } from "./WorkTimelineControls";
+import {
+  WorkTimelineSegment,
+  WorkTimelineTooltip,
+  type TimelinePreview,
+} from "./WorkTimelineSegment";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 
 const LANE_HEIGHT = 34;
-const TOOLTIP_WIDTH = 260;
-const TOOLTIP_HEIGHT = 200;
-const TOOLTIP_MARGIN = 14;
 const MIN_BRUSH_DRAG_PX = 6;
 
 const EMPTY_FILTER: TimelineFilter = { source: null, project: null };
@@ -75,10 +70,6 @@ function shiftDay(day: string, delta: number): string {
   return toDateValue(date);
 }
 
-function segmentLabel(segment: WorkSegment): string {
-  return `${projectLabel(segment.project)} · ${sourceLabel(segment.source)}/${segment.model}`;
-}
-
 export function WorkTimeline({
   initialDay,
   onSessionClick,
@@ -92,11 +83,11 @@ export function WorkTimeline({
   const [data, setData] = useState<WorkTimelineDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [hovered, setHovered] = useState<WorkSegment | null>(null);
-  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
+  const tooltipId = useId();
+  const [preview, setPreview] = useState<TimelinePreview | null>(null);
   const [viewport, setViewport] = useState<TimelineViewport>(FULL_DAY_VIEWPORT);
   const [filter, setFilter] = useState<TimelineFilter>(EMPTY_FILTER);
-  const [highlight, setHighlight] = useState<TimelineHighlight | null>(null);
+  const [facetHighlight, setFacetHighlight] = useState<TimelineHighlight | null>(null);
   const [brush, setBrush] = useState<BrushDraft | null>(null);
   const [axisWrapEl, setAxisWrapEl] = useState<HTMLDivElement | null>(null);
   const [lanesEl, setLanesEl] = useState<HTMLDivElement | null>(null);
@@ -113,24 +104,16 @@ export function WorkTimeline({
     setDay(nextDay);
     setViewport(FULL_DAY_VIEWPORT);
     setFilter(EMPTY_FILTER);
-    setHighlight(null);
+    setFacetHighlight(null);
     setBrush(null);
     brushOriginRef.current = null;
-    setHovered(null);
-    setTooltipPos(null);
+    setPreview(null);
   }
 
   function clearFilter() {
+    setPreview(null);
     setFilter(EMPTY_FILTER);
-    setHighlight(null);
-  }
-
-  function toggleSourceFilter(source: string) {
-    setFilter((prev) => ({ ...prev, source: prev.source === source ? null : source }));
-  }
-
-  function toggleProjectFilter(project: string) {
-    setFilter((prev) => ({ ...prev, project: prev.project === project ? null : project }));
+    setFacetHighlight(null);
   }
 
   useEffect(() => {
@@ -187,12 +170,14 @@ export function WorkTimeline({
     if (!axisWrapEl) {
       return;
     }
+    const ruler = axisWrapEl.firstElementChild ?? axisWrapEl;
     const handleWheel = (event: WheelEvent) => {
       const current = viewportRef.current;
       const span = current.endMin - current.startMin;
-      const rect = axisWrapEl.getBoundingClientRect();
+      const rect = ruler.getBoundingClientRect();
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
+        setPreview(null);
         const ratio = rect.width > 0 ? clampRatio((event.clientX - rect.left) / rect.width) : 0.5;
         const anchorMin = current.startMin + ratio * span;
         const factor = event.deltaY < 0 ? 0.75 : 1 / 0.75;
@@ -208,6 +193,7 @@ export function WorkTimeline({
         return;
       }
       event.preventDefault();
+      setPreview(null);
       const deltaPx = event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX;
       const deltaMin = (deltaPx / Math.max(rect.width, 320)) * span;
       setViewport((prev) => panViewport(prev, deltaMin));
@@ -256,15 +242,20 @@ export function WorkTimeline({
   const isFiltered = filter.source != null || filter.project != null;
   const filteredSegments = filterSegments(segments, filter);
   const span = viewport.endMin - viewport.startMin;
-  const isFullDay = viewport.startMin === 0 && viewport.endMin === DAY_MINUTES;
-  const canZoomIn = span > MIN_VIEWPORT_SPAN;
-  const canPanLeft = viewport.startMin > 0;
-  const canPanRight = viewport.endMin < DAY_MINUTES;
-  const panStep = Math.max(15, Math.round(span * 0.25));
-  const ticks = axisTicks(viewport);
+  const isFullDay = span === DAY_MINUTES;
+  const ticks = axisTicks(viewport, Math.max(2, Math.floor(lanesWidth / 50)));
   const layout = layoutSegments(filteredSegments, dayStartIso(day), minVisibleMinutes(span));
   const projected = projectSegments(layout, viewport, lanesWidth);
-  const lanes = Math.max(1, laneCount(layout));
+  const lanes = Math.max(1, laneCount(projected.map(({ item }) => item)));
+  const visiblePreview =
+    preview && projected.some(({ item }) => item.segment === preview.segment) ? preview : null;
+  const highlight: TimelineHighlight | null = visiblePreview
+    ? {
+        kind: "segment",
+        source: visiblePreview.segment.source,
+        project: visiblePreview.segment.project,
+      }
+    : facetHighlight;
 
   function handleRulerMouseDown(event: React.MouseEvent<HTMLDivElement>) {
     if (event.button !== 0) {
@@ -275,6 +266,7 @@ export function WorkTimeline({
       return;
     }
     event.preventDefault();
+    setPreview(null);
     const ratio = clampRatio((event.clientX - rect.left) / rect.width);
     brushOriginRef.current = {
       startRatio: ratio,
@@ -286,32 +278,6 @@ export function WorkTimeline({
       startRatio: ratio,
       currentRatio: ratio,
     });
-  }
-
-  function handleSegmentEnter(event: React.MouseEvent, item: LaneSegment) {
-    setHovered(item.segment);
-    setTooltipPos({ x: event.clientX, y: event.clientY });
-    setHighlight({
-      kind: "segment",
-      source: item.segment.source,
-      project: item.segment.project,
-    });
-  }
-
-  function handleSegmentMove(event: React.MouseEvent) {
-    if (hovered) {
-      setTooltipPos({ x: event.clientX, y: event.clientY });
-    }
-  }
-
-  function handleSegmentLeave() {
-    setHovered(null);
-    setTooltipPos(null);
-    setHighlight(null);
-  }
-
-  function handleSegmentClick(item: LaneSegment) {
-    onSessionClick?.({ id: item.segment.session_id, source: item.segment.source });
   }
 
   return (
@@ -390,145 +356,26 @@ export function WorkTimeline({
           />
         ) : (
           <div className="worktime-body">
-            <div className="worktime-controls">
-              <div className="worktime-toolbar">
-                <div className="worktime-toolbar-meta">
-                  <span className="worktime-window-label">
-                    {`${formatMinuteClock(viewport.startMin)} – ${formatMinuteClock(viewport.endMin)}`}
-                  </span>
-                  {isFiltered ? (
-                    <span className="worktime-filter-status">
-                      <span>{`当前显示 ${filteredSegments.length} / ${segments.length} 个片段`}</span>
-                      <button
-                        type="button"
-                        className="text-btn worktime-clear-btn"
-                        onClick={clearFilter}
-                      >
-                        清除筛选
-                      </button>
-                    </span>
-                  ) : (
-                    <span className="worktime-toolbar-hint">拖拽标尺框选 · ⌘/Ctrl + 滚轮缩放</span>
-                  )}
-                </div>
-                <div className="worktime-zoom-actions">
-                  <button
-                    type="button"
-                    className="ghost-btn ghost-btn-sm"
-                    onClick={() => setViewport((prev) => panViewport(prev, -panStep))}
-                    disabled={!canPanLeft}
-                    aria-label="向左平移"
-                    title="向左平移"
-                  >
-                    <Icon name="chevron" size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost-btn ghost-btn-sm"
-                    onClick={() => setViewport((prev) => panViewport(prev, panStep))}
-                    disabled={!canPanRight}
-                    aria-label="向右平移"
-                    title="向右平移"
-                  >
-                    <Icon name="chevron" size={12} className="flip" />
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost-btn ghost-btn-sm"
-                    onClick={() => setViewport((prev) => zoomViewport(prev, 2))}
-                    disabled={isFullDay}
-                    aria-label="缩小"
-                  >
-                    缩小
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost-btn ghost-btn-sm"
-                    onClick={() => setViewport((prev) => zoomViewport(prev, 0.5))}
-                    disabled={!canZoomIn}
-                    aria-label="放大"
-                  >
-                    放大
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost-btn ghost-btn-sm"
-                    onClick={() => setViewport(FULL_DAY_VIEWPORT)}
-                    disabled={isFullDay}
-                    aria-label="重置全天"
-                  >
-                    重置全天
-                  </button>
-                </div>
-              </div>
-
-              {facets.sources.length > 0 || facets.projects.length > 0 ? (
-                <div className="worktime-facets">
-                  {facets.sources.length > 0 ? (
-                    <div className="worktime-facet-group">
-                      <span className="worktime-facet-label">来源</span>
-                      <div className="worktime-chip-list">
-                        {facets.sources.map((facet) => {
-                          const active = filter.source === facet.value;
-                          const linked =
-                            highlight?.kind === "segment" && highlight.source === facet.value;
-                          const label = sourceLabel(facet.value);
-                          return (
-                            <button
-                              key={facet.value}
-                              type="button"
-                              className={`worktime-chip${active ? " is-active" : ""}${linked ? " is-linked" : ""}`}
-                              aria-pressed={active}
-                              aria-label={`来源：${label}（${facet.count}）`}
-                              onClick={() => toggleSourceFilter(facet.value)}
-                              onMouseEnter={() =>
-                                setHighlight({ kind: "source", value: facet.value })
-                              }
-                              onMouseLeave={() => setHighlight(null)}
-                            >
-                              <SourceIcon source={facet.value} size={13} />
-                              <span className="worktime-chip-text">{label}</span>
-                              <span className="worktime-chip-count">{facet.count}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : null}
-                  {facets.projects.length > 0 ? (
-                    <div className="worktime-facet-group">
-                      <span className="worktime-facet-label">项目</span>
-                      <div className="worktime-chip-list">
-                        {facets.projects.map((facet) => {
-                          const active = filter.project === facet.value;
-                          const linked =
-                            highlight?.kind === "segment" && highlight.project === facet.value;
-                          const label = projectLabel(facet.value);
-                          return (
-                            <button
-                              key={facet.value || "__unlabeled__"}
-                              type="button"
-                              className={`worktime-chip${active ? " is-active" : ""}${linked ? " is-linked" : ""}`}
-                              aria-pressed={active}
-                              title={facet.value || label}
-                              aria-label={`项目：${label}（${facet.count}）`}
-                              onClick={() => toggleProjectFilter(facet.value)}
-                              onMouseEnter={() =>
-                                setHighlight({ kind: "project", value: facet.value })
-                              }
-                              onMouseLeave={() => setHighlight(null)}
-                            >
-                              <span className="worktime-chip-text">{label}</span>
-                              <span className="worktime-chip-count">{facet.count}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
+            <WorkTimelineControls
+              key={day}
+              facets={facets}
+              filter={filter}
+              totalCount={segments.length}
+              filteredCount={filteredSegments.length}
+              highlight={highlight}
+              viewport={viewport}
+              onViewportChange={(update) => {
+                setPreview(null);
+                setViewport(update);
+              }}
+              onToggleFilter={(kind, value) => {
+                setPreview(null);
+                setFacetHighlight(null);
+                setFilter((prev) => ({ ...prev, [kind]: prev[kind] === value ? null : value }));
+              }}
+              onHighlight={setFacetHighlight}
+              onClearFilter={clearFilter}
+            />
 
             <div className="worktime-axis-wrap" ref={setAxisWrapEl}>
               <div
@@ -604,51 +451,20 @@ export function WorkTimeline({
                     ) : null}
                   </div>
                 ) : (
-                  projected.map(
-                    ({ item, leftPct, widthPct, displayMode, clippedLeft, clippedRight }) => {
-                      const label = segmentLabel(item.segment);
-                      const modeClass =
-                        displayMode === "icon"
-                          ? " is-icon-only"
-                          : displayMode === "compact"
-                            ? " is-compact"
-                            : " is-full";
-                      const clipClass = `${clippedLeft ? " is-clipped-left" : ""}${clippedRight ? " is-clipped-right" : ""}`;
-                      const hl = segmentHighlightState(item.segment, highlight, filter);
-                      const hlClass =
-                        hl === "highlighted"
-                          ? " is-highlighted"
-                          : hl === "dimmed"
-                            ? " is-dimmed"
-                            : "";
-                      return (
-                        <button
-                          key={`${item.segment.source}:${item.segment.session_id}`}
-                          type="button"
-                          className={`worktime-segment${modeClass}${clipClass}${hlClass}`}
-                          style={{
-                            left: `${leftPct}%`,
-                            width: `${widthPct}%`,
-                            top: item.lane * LANE_HEIGHT,
-                          }}
-                          onClick={() => handleSegmentClick(item)}
-                          onMouseEnter={(e) => handleSegmentEnter(e, item)}
-                          onMouseMove={handleSegmentMove}
-                          onMouseLeave={handleSegmentLeave}
-                          aria-label={`${label}，点击${SESSION_ENTRY_COPY.openConversationRow}`}
-                        >
-                          <SourceIcon source={item.segment.source} size={14} />
-                          {displayMode === "full" ? (
-                            <span className="worktime-segment-text">{label}</span>
-                          ) : displayMode === "compact" ? (
-                            <span className="worktime-segment-text">
-                              {projectLabel(item.segment.project)}
-                            </span>
-                          ) : null}
-                        </button>
-                      );
-                    },
-                  )
+                  projected.map((projection) => {
+                    const { segment } = projection.item;
+                    return (
+                      <WorkTimelineSegment
+                        key={`${segment.source}:${segment.session_id}`}
+                        projection={projection}
+                        top={projection.item.lane * LANE_HEIGHT}
+                        highlight={segmentHighlightState(segment, highlight, filter)}
+                        tooltipId={visiblePreview?.segment === segment ? tooltipId : undefined}
+                        onPreview={setPreview}
+                        onSessionClick={onSessionClick}
+                      />
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -656,49 +472,7 @@ export function WorkTimeline({
         )}
       </LoadingOverlay>
 
-      {hovered && tooltipPos ? <SegmentTooltip segment={hovered} pos={tooltipPos} /> : null}
-    </div>
-  );
-}
-
-/// 跟随鼠标的明细气泡。不复用 `useAnchoredPanel`——那个 hook 按触发器元素定位，
-/// 适合点击展开的浮层；这里需要跟随光标移动，且只在 hover 期间存在，不涉及
-/// 点击外部关闭或滚动重定位（鼠标离开横条即消失）。
-function SegmentTooltip({ segment, pos }: { segment: WorkSegment; pos: { x: number; y: number } }) {
-  const duration = formatDuration(segment.start, segment.end);
-  const label = segmentLabel(segment);
-  // 气泡默认在鼠标右下方，靠近视口边缘时翻到对侧。
-  const flipX = pos.x + TOOLTIP_MARGIN + TOOLTIP_WIDTH > window.innerWidth;
-  const flipY = pos.y + TOOLTIP_MARGIN + TOOLTIP_HEIGHT > window.innerHeight;
-  return (
-    <div
-      className="worktime-tooltip"
-      role="tooltip"
-      style={{
-        position: "fixed",
-        left: flipX ? pos.x - TOOLTIP_MARGIN - TOOLTIP_WIDTH : pos.x + TOOLTIP_MARGIN,
-        top: flipY ? pos.y - TOOLTIP_MARGIN - TOOLTIP_HEIGHT : pos.y + TOOLTIP_MARGIN,
-      }}
-    >
-      <div className="worktime-tooltip-title">{label}</div>
-      <dl className="worktime-tooltip-grid">
-        <dt>项目</dt>
-        <dd>{projectLabel(segment.project)}</dd>
-        <dt>来源</dt>
-        <dd>
-          <SourceLabel source={segment.source} size={14} />
-        </dd>
-        <dt>模型</dt>
-        <dd>{segment.model || "—"}</dd>
-        <dt>开始</dt>
-        <dd>{formatClock(segment.start)}</dd>
-        <dt>结束</dt>
-        <dd>{formatClock(segment.end)}</dd>
-        <dt>时长</dt>
-        <dd>{duration ?? "—"}</dd>
-        <dt>Token</dt>
-        <dd>{formatTokens(segment.total_tokens)}</dd>
-      </dl>
+      {visiblePreview && <WorkTimelineTooltip id={tooltipId} {...visiblePreview} />}
     </div>
   );
 }
