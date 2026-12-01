@@ -14,7 +14,9 @@ import type {
   ConversationEvent,
   ConversationEventPage,
   ConversationEventSearchHit,
+  ConversationPage,
 } from "../types";
+import { CommandPalette } from "./CommandPalette";
 import { ConversationDetailView } from "./ConversationDetailView";
 
 const invokeMock = vi.hoisted(() =>
@@ -343,5 +345,354 @@ describe("ConversationDetailView in-session search and category filter", () => {
     await resolveAct(errorPage, conversationEventPage([], { totalCount: 0 }));
     expect(screen.getByText("0 / 12 条事件")).toBeTruthy();
     expect(screen.getByText("当前类别暂无事件")).toBeTruthy();
+  });
+
+  it("scrolls to same-page search hits after a cross-page jump and re-scrolls on repeated Enter", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    renderDetailView();
+    await resolveAct(initial, {
+      events: [makeEvent(20, { text: "tail event" })],
+      has_more_before: true,
+      has_more_after: false,
+      total_count: 25,
+    });
+
+    const timeline = screen.getByLabelText<HTMLDivElement>("完整事件列表");
+    const searchReq = queue.enqueue<ConversationEventSearchHit[]>("search_conversation_events");
+    const input = screen.getByRole("searchbox", { name: "搜索本场事件" });
+    fireEvent.change(input, { target: { value: "needle" } });
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+
+    const crossPage = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    await resolveAct(searchReq, [
+      { event_id: "e6", sequence: 6, snippet: "needle first" },
+      { event_id: "e8", sequence: 8, snippet: "needle second" },
+    ]);
+    await resolveAct(crossPage, {
+      events: [
+        makeEvent(5, { text: "context 5" }),
+        makeEvent(6, { text: "needle first" }),
+        makeEvent(7, { text: "context 7" }),
+        makeEvent(8, { text: "needle second" }),
+      ],
+      has_more_before: true,
+      has_more_after: true,
+      total_count: 25,
+    });
+
+    // rows: [gate:before (0), e5 (96), e6 (192), e7 (288), e8 (384), gate:after]
+    expect(timeline.scrollTop).toBe(184);
+
+    // Advance to e8 which is ALREADY on the loaded page -> no extra page IPC, must still scroll!
+    const pageCallsBefore = queue.calls.filter((call) => call.cmd === "get_conversation_events").length;
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByText("2 / 2")).toBeTruthy();
+    expect(queue.calls.filter((call) => call.cmd === "get_conversation_events")).toHaveLength(
+      pageCallsBefore,
+    );
+    expect(timeline.scrollTop).toBe(376);
+
+    // Single-hit search on the loaded page: scroll away, then pressing Enter re-scrolls to the same hit
+    const singleSearch = queue.enqueue<ConversationEventSearchHit[]>("search_conversation_events");
+    fireEvent.change(input, { target: { value: "needle second" } });
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    await resolveAct(singleSearch, [{ event_id: "e8", sequence: 8, snippet: "needle second" }]);
+    expect(timeline.scrollTop).toBe(376);
+
+    timeline.scrollTop = 24;
+    fireEvent.scroll(timeline);
+    expect(timeline.scrollTop).toBe(24);
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(timeline.scrollTop).toBe(376);
+  });
+
+  it("does not snap scrollTop back to an initial in-page search hit on unrelated row updates", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    const session = conversationSession("conv-1");
+    const follow = stubTimelineFollow();
+    const { rerender } = renderDetailView({
+      session,
+      detail: conversationDetail(session, { event_count: 5, revision: "r1" }),
+      follow,
+    });
+    await resolveAct(initial, {
+      events: [
+        makeEvent(1, { text: "alpha" }),
+        makeEvent(2, { text: "target beta" }),
+        makeEvent(3, { text: "gamma" }),
+        makeEvent(4, { text: "delta" }),
+        makeEvent(5, { text: "epsilon" }),
+      ],
+      has_more_before: false,
+      has_more_after: false,
+      total_count: 5,
+    });
+
+    const timeline = screen.getByLabelText<HTMLDivElement>("完整事件列表");
+    const searchReq = queue.enqueue<ConversationEventSearchHit[]>("search_conversation_events");
+    const input = screen.getByRole("searchbox", { name: "搜索本场事件" });
+    fireEvent.change(input, { target: { value: "beta" } });
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    await resolveAct(searchReq, [{ event_id: "e2", sequence: 2, snippet: "target beta" }]);
+
+    // rows: [e1 (0), e2 (96), e3 (192), e4 (288), e5 (384)]
+    expect(timeline.scrollTop).toBe(88);
+
+    // User scrolls away manually
+    timeline.scrollTop = 320;
+    fireEvent.scroll(timeline);
+    expect(timeline.scrollTop).toBe(320);
+
+    // Unrelated rows/keys update (e.g., first_uses marker arrives on e5) must NOT yank scrollTop back to e2
+    rerender(
+      <ConversationDetailView
+        session={session}
+        detail={conversationDetail(session, {
+          event_count: 5,
+          revision: "r1",
+          context_manifest: {
+            items: [],
+            has_injected_snapshot: true,
+            first_uses: [
+              {
+                event_id: "e5",
+                sequence: 5,
+                item_kind: "instruction",
+                item_layer: "injected",
+                item_id: "AGENTS.md",
+                label: "AGENTS.md",
+              },
+            ],
+          },
+        })}
+        detailTab="events"
+        detailLoading={false}
+        detailError={null}
+        detailFileAvailable
+        pollError={null}
+        breadcrumb={null}
+        parentAvailable={false}
+        expandedRelationshipIds={[]}
+        matchFocus={null}
+        usageIdentity="u1"
+        exportFormat={null}
+        exportStatus={null}
+        exportError={false}
+        follow={follow}
+        onBack={vi.fn()}
+        onExport={vi.fn()}
+        onSummarize={vi.fn()}
+        onViewSummary={vi.fn()}
+        onTabChange={vi.fn()}
+        onRetry={vi.fn()}
+        onToggleChild={vi.fn()}
+        onOpenChild={vi.fn()}
+      />,
+    );
+
+    expect(timeline.scrollTop).toBe(320);
+  });
+
+  it("keeps the catalog match window stable without reloading to latest when searching in-session", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    renderDetailView({
+      matchFocus: {
+        eventId: "e6",
+        sequence: 6,
+        snippet: "catalog body match",
+        query: "catalog",
+      },
+    });
+    expect(queue.calls[0]?.args).toMatchObject({
+      anchor: { type: "around", sequence: 6 },
+      category: "all",
+    });
+    await resolveAct(initial, {
+      events: [
+        makeEvent(5, { text: "before catalog" }),
+        makeEvent(6, { text: "catalog body match" }),
+        makeEvent(7, { text: "in-window local hit" }),
+      ],
+      has_more_before: true,
+      has_more_after: true,
+      total_count: 50,
+    });
+
+    // Typing a non-matching in-session search query must NOT reload from latestPageAnchor()
+    const missSearch = queue.enqueue<ConversationEventSearchHit[]>("search_conversation_events");
+    const input = screen.getByRole("searchbox", { name: "搜索本场事件" });
+    fireEvent.change(input, { target: { value: "no-such-term" } });
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    await resolveAct(missSearch, []);
+
+    expect(queue.calls.filter((call) => call.cmd === "get_conversation_events")).toHaveLength(1);
+    expect(screen.getByText("catalog body match")).toBeTruthy();
+
+    // Typing a query matching an event already in the loaded window keeps that window with zero extra page IPC
+    const hitSearch = queue.enqueue<ConversationEventSearchHit[]>("search_conversation_events");
+    fireEvent.change(input, { target: { value: "local hit" } });
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    await resolveAct(hitSearch, [
+      { event_id: "e7", sequence: 7, snippet: "in-window local hit" },
+    ]);
+
+    expect(queue.calls.filter((call) => call.cmd === "get_conversation_events")).toHaveLength(1);
+    expect(screen.getByText("1 / 1")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLDivElement>("完整事件列表").scrollTop).toBe(280);
+  });
+
+  it("does not steal focus on Cmd+F/Ctrl+F while CommandPalette modal is open", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    const recentPage = queue.enqueue<ConversationPage>("get_conversation_sessions_page");
+    const session = conversationSession("conv-1");
+    const detail = conversationDetail(session, { event_count: 2, revision: "r1" });
+    const follow = stubTimelineFollow();
+    const emptyFilter = {
+      from: null,
+      to: null,
+      sources: [],
+      models: [],
+      projects: [],
+      providers: [],
+    };
+    const emptyOptions = { sources: [], models: [], projects: [], providers: [] };
+
+    const view = render(
+      <>
+        <ConversationDetailView
+          session={session}
+          detail={detail}
+          detailTab="events"
+          detailLoading={false}
+          detailError={null}
+          detailFileAvailable
+          pollError={null}
+          breadcrumb={null}
+          parentAvailable={false}
+          expandedRelationshipIds={[]}
+          matchFocus={null}
+          usageIdentity="u1"
+          exportFormat={null}
+          exportStatus={null}
+          exportError={false}
+          follow={follow}
+          onBack={vi.fn()}
+          onExport={vi.fn()}
+          onSummarize={vi.fn()}
+          onViewSummary={vi.fn()}
+          onTabChange={vi.fn()}
+          onRetry={vi.fn()}
+          onToggleChild={vi.fn()}
+          onOpenChild={vi.fn()}
+        />
+        <CommandPalette
+          open
+          view="conversations"
+          filter={emptyFilter}
+          options={emptyOptions}
+          filterPresets={[]}
+          onClose={vi.fn()}
+          onNavigate={vi.fn()}
+          onOpenSettingsAnchor={vi.fn()}
+          onRefresh={vi.fn()}
+          onClearFilters={vi.fn()}
+          onRestoreOnboarding={vi.fn()}
+          onApplyFilterPreset={vi.fn()}
+          onApplyDimensionFilter={vi.fn()}
+          onOpenConversation={vi.fn()}
+        />
+      </>,
+    );
+
+    await resolveAct(initial, conversationEventPage([1, 2], { totalCount: 2 }));
+    await resolveAct(recentPage, { rows: [], total: 0 });
+
+    const paletteInput = screen.getByRole<HTMLInputElement>("combobox", {
+      name: "搜索命令、视图、设置项、维度或对话记录",
+    });
+    const searchInput = screen.getByRole<HTMLInputElement>("searchbox", { name: "搜索本场事件" });
+    expect(document.activeElement).toBe(paletteInput);
+
+    const cmdF = new KeyboardEvent("keydown", {
+      key: "f",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    paletteInput.dispatchEvent(cmdF);
+    expect(document.activeElement).toBe(paletteInput);
+    expect(cmdF.defaultPrevented).toBe(false);
+
+    const ctrlF = new KeyboardEvent("keydown", {
+      key: "f",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    paletteInput.dispatchEvent(ctrlF);
+    expect(document.activeElement).toBe(paletteInput);
+    expect(ctrlF.defaultPrevented).toBe(false);
+
+    // Once the modal closes, Cmd+F focuses the in-session search input normally
+    view.rerender(
+      <>
+        <ConversationDetailView
+          session={session}
+          detail={detail}
+          detailTab="events"
+          detailLoading={false}
+          detailError={null}
+          detailFileAvailable
+          pollError={null}
+          breadcrumb={null}
+          parentAvailable={false}
+          expandedRelationshipIds={[]}
+          matchFocus={null}
+          usageIdentity="u1"
+          exportFormat={null}
+          exportStatus={null}
+          exportError={false}
+          follow={follow}
+          onBack={vi.fn()}
+          onExport={vi.fn()}
+          onSummarize={vi.fn()}
+          onViewSummary={vi.fn()}
+          onTabChange={vi.fn()}
+          onRetry={vi.fn()}
+          onToggleChild={vi.fn()}
+          onOpenChild={vi.fn()}
+        />
+        <CommandPalette
+          open={false}
+          view="conversations"
+          filter={emptyFilter}
+          options={emptyOptions}
+          filterPresets={[]}
+          onClose={vi.fn()}
+          onNavigate={vi.fn()}
+          onOpenSettingsAnchor={vi.fn()}
+          onRefresh={vi.fn()}
+          onClearFilters={vi.fn()}
+          onRestoreOnboarding={vi.fn()}
+          onApplyFilterPreset={vi.fn()}
+          onApplyDimensionFilter={vi.fn()}
+          onOpenConversation={vi.fn()}
+        />
+      </>,
+    );
+
+    fireEvent.keyDown(document, { key: "f", metaKey: true });
+    expect(document.activeElement).toBe(searchInput);
   });
 });

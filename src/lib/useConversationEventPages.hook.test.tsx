@@ -318,4 +318,64 @@ describe("useConversationEventPages", () => {
     expect(result.current.eventWindow.events.map((event) => event.sequence)).toEqual([25, 26]);
     expect(result.current.totalCount).toBe(30);
   });
+
+  it("cancels an in-flight page load when jumpToSequence targets an already-loaded sequence", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    const { result } = renderPages({
+      sessionId: "conv-a",
+      revision: "r1",
+      initialSequence: 11,
+    });
+    await resolveAct(
+      initial,
+      conversationEventPage([10, 11, 12], { before: true, after: true, totalCount: 30 }),
+    );
+
+    const pendingOffPage = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    let offPageDone: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      offPageDone = result.current.jumpToSequence(25);
+    });
+
+    // Jump back to sequence 11 which is still in the currently loaded window
+    let inPage = false;
+    await act(async () => {
+      inPage = await result.current.jumpToSequence(11);
+    });
+    expect(inPage).toBe(true);
+
+    // Late resolution of the superseded off-page request must NOT overwrite eventWindow
+    await resolveAct(
+      pendingOffPage,
+      conversationEventPage([24, 25, 26], { before: true, totalCount: 30 }),
+    );
+    await expect(offPageDone).resolves.toBe(false);
+    expect(result.current.eventWindow.events.map((event) => event.sequence)).toEqual([10, 11, 12]);
+  });
+
+  it("keeps the loaded window stable when initialSequence changes without changing query identity", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    const { result, rerender } = renderPages({
+      sessionId: "conv-a",
+      revision: "r1",
+      initialSequence: 6,
+    });
+    expect(queue.calls[0]?.args?.anchor).toEqual({ type: "around", sequence: 6 });
+    await resolveAct(
+      initial,
+      conversationEventPage([5, 6, 7], { before: true, after: true, totalCount: 30 }),
+    );
+
+    rerender({
+      source: "codex",
+      sessionId: "conv-a",
+      revision: "r1",
+      category: "all",
+      followLatest: false,
+      initialSequence: null,
+    });
+
+    expect(queue.calls).toHaveLength(1);
+    expect(result.current.eventWindow.events.map((event) => event.sequence)).toEqual([5, 6, 7]);
+  });
 });

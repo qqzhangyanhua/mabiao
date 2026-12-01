@@ -328,24 +328,28 @@ export const RANGE_PRESET_OPTIONS = [
 
 export type RangePreset = (typeof RANGE_PRESET_OPTIONS)[number]["value"];
 
+const DIRECT_RANGE_LABEL_PRESETS = new Set<RangePreset>([
+  "today",
+  "yesterday",
+  "last_week",
+  "month",
+  "last_month",
+  "all",
+]);
+
+const DIRECT_RANGE_LABELS: ReadonlyMap<string, string> = new Map(
+  RANGE_PRESET_OPTIONS.filter((option) => DIRECT_RANGE_LABEL_PRESETS.has(option.value)).map(
+    (option) => [option.value, option.label],
+  ),
+);
+
 export function formatRangeLabel(filter: Filter, preset: string): string {
-  if (preset === "today") {
-    return "今天";
+  const direct = DIRECT_RANGE_LABELS.get(preset);
+  if (direct) {
+    return direct;
   }
-  if (preset === "yesterday") {
-    return "昨天";
-  }
-  if (preset === "last_week") {
-    return "上周";
-  }
-  if (preset === "month") {
-    return "本月";
-  }
-  if (preset === "last_month") {
-    return "上月";
-  }
-  if (preset === "all" || !filter.from || !filter.to) {
-    return "全部历史";
+  if (!filter.from || !filter.to) {
+    return DIRECT_RANGE_LABELS.get("all") ?? "全部历史";
   }
   return `${filter.from.slice(0, 10)} ~ ${filter.to.slice(0, 10)}`;
 }

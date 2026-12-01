@@ -3,8 +3,8 @@
 @import "./styles/base/reset.css";
 @import "./styles/layout/shell.css";
 @import "./styles/ui/controls.css";
-@import "./styles/ui/filter-presets.css";
-@import "./styles/ui/command-palette.css";
+@import "./styles/layout/filter-presets.css";
+@import "./styles/layout/command-palette.css";
 @import "./styles/views/overview.css";
 @import "./styles/views/overview-guidance.css";
 @import "./styles/views/billing.css";

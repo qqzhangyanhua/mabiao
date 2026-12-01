@@ -275,13 +275,3 @@
 .overview-onboarding-action {
   flex-shrink: 0;
 }
-
-@media (max-width: 720px) {
-  .overview-onboarding-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-
-  .overview-onboarding-summary {
-    grid-column: 2 / -1;
-  }
-}

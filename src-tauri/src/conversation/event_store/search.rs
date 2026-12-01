@@ -156,7 +156,12 @@ fn find_case_insensitive_span(
     None
 }
 
-fn excerpt_span(text: &str, match_start: usize, match_end: usize, radius_bytes: usize) -> String {
+pub(in crate::conversation) fn excerpt_span(
+    text: &str,
+    match_start: usize,
+    match_end: usize,
+    radius_bytes: usize,
+) -> String {
     let start = floor_char_boundary(text, match_start.saturating_sub(radius_bytes));
     let end = ceil_char_boundary(text, (match_end + radius_bytes).min(text.len()));
     let mut out = String::new();

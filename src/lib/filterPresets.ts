@@ -1,4 +1,5 @@
 import type { Filter, View } from "../types";
+import { resolveBrowserStorage } from "./browserStorage";
 import { parseDateValue, toDateValue } from "./calendar";
 import {
   RANGE_PRESET_OPTIONS,
@@ -81,14 +82,6 @@ export function localDateFromIso(value: string | null | undefined): string | nul
   return toDateValue(parsed);
 }
 
-function defaultBrowserStorage(): Storage | null {
-  try {
-    return typeof localStorage !== "undefined" ? localStorage : null;
-  } catch {
-    return null;
-  }
-}
-
 export function parseFilterPresets(raw: string | null): FilterPreset[] {
   if (raw == null || raw === "") {
     return [];
@@ -151,7 +144,7 @@ export function parseFilterPresets(raw: string | null): FilterPreset[] {
 }
 
 export function readFilterPresets(storage?: Storage | null): FilterPreset[] {
-  const target = storage === undefined ? defaultBrowserStorage() : storage;
+  const target = resolveBrowserStorage(storage);
   if (!target) {
     return [];
   }
@@ -166,7 +159,7 @@ export function writeFilterPresets(
   presets: readonly FilterPreset[],
   storage?: Storage | null,
 ): void {
-  const target = storage === undefined ? defaultBrowserStorage() : storage;
+  const target = resolveBrowserStorage(storage);
   if (!target) {
     return;
   }

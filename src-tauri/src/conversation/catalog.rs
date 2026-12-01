@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use rusqlite::{params_from_iter, Connection};
 
 use crate::domain::{
-    ConversationPage, ConversationQuery, ConversationSessionRow, ConversationUsagePage,
-    ConversationUsageRow, PriceTable, Source,
+    ConversationPage, ConversationQuery, ConversationUsagePage, ConversationUsageRow, PriceTable,
+    Source,
 };
 
 use super::catalog_search;
@@ -299,11 +299,18 @@ pub fn sessions_page_with_prices(
 
 const LATEST_OPENABLE_BATCH_SIZE: i64 = 32;
 
+/// 可打开对话详情的最小会话键，避免向调用方暴露无价目表注水的半成品 `ConversationSessionRow`。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenableConversationRef {
+    pub source: String,
+    pub session_id: String,
+}
+
 /// 选出最新一条可打开对话详情的会话：来源具备对话正文能力、源文件可用、顶层会话、
-/// 且经工作纪要落痕判定不属于「码表生成」。按结束时间（缺则取开始时间）倒序扫描。
+/// 且经统一注水管线（含工作纪要落痕判定）不属于「码表生成」。按结束时间（缺则取开始时间）倒序扫描。
 pub fn latest_openable_session(
     conn: &Connection,
-) -> Result<Option<ConversationSessionRow>, String> {
+) -> Result<Option<OpenableConversationRef>, String> {
     let body_sources: Vec<String> = CONVERSATION_ADAPTERS
         .iter()
         .filter(|adapter| adapter.has_conversation_body)
@@ -360,9 +367,12 @@ pub fn latest_openable_session(
             return Ok(None);
         }
         let batch_len = batch.len();
-        crate::work_notes::decorate_sessions(conn, &mut batch)?;
+        hydrate::sessions(conn, None, &mut batch)?;
         if let Some(session) = batch.into_iter().find(|row| !row.generated_by_work_notes) {
-            return Ok(Some(session));
+            return Ok(Some(OpenableConversationRef {
+                source: session.source,
+                session_id: session.session_id,
+            }));
         }
         if batch_len < LATEST_OPENABLE_BATCH_SIZE as usize {
             return Ok(None);
