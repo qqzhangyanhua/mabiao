@@ -1,0 +1,216 @@
+src-tauri/src/commands/conversations.rs
+  h_4132837b09b7e7 6-9,68,72-105,110,113
+src-tauri/src/commands/io.rs
+  h_4132837b09b7e7 136-151
+src-tauri/src/conversation/catalog.rs
+  h_4132837b09b7e7 15,299-382
+src-tauri/src/conversation/catalog_search.rs
+  h_4132837b09b7e7 11,348
+src-tauri/src/conversation/event_store/mod.rs
+  h_4132837b09b7e7 13,26-29
+src-tauri/src/conversation/event_store/query.rs
+  h_4132837b09b7e7 7-10,79-92,98-107,118,121,135,148,151,162,165,179-180,182,195-196,198,208-209,211,216,218-227,241-242,250-251,254,263,294,309,315-318,432-455,461,465,470-472,488-489,500-501,511-512,523-524,532-533,542
+src-tauri/src/conversation/event_store/read.rs
+  h_4132837b09b7e7 13-15,236-255,259,262,273,283,296,302,405,434,469,472-477,482-483,485,488,492,495-496,499,502-503,512,515,519-520,527,531-534,539-541
+src-tauri/src/conversation/event_store/search.rs
+  h_4132837b09b7e7 1-196
+src-tauri/src/conversation/mod.rs
+  h_4132837b09b7e7 82-83,96-102,635,637,645,647
+src-tauri/src/domain.rs
+  h_4132837b09b7e7 12,28
+src-tauri/src/domain/conversation.rs
+  h_4132837b09b7e7 344-386,392-393
+src-tauri/src/domain/tray.rs
+  h_4132837b09b7e7 1-17
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 138,378,503,524-526
+src-tauri/src/tests/conversation_event_search.rs
+  h_4132837b09b7e7 1-242
+src-tauri/src/tests/conversation_events_page.rs
+  h_4132837b09b7e7 1,297-625
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 27
+src-tauri/src/tests/tray.rs
+  h_4132837b09b7e7 80-400
+src-tauri/src/tests/tray_popup.rs
+  h_4132837b09b7e7 47-51
+src-tauri/src/tray.rs
+  h_4132837b09b7e7 4,12,18-89,153-168,174-185,193-197,240-314
+src-tauri/src/tray_popup.rs
+  h_4132837b09b7e7 22,86,90-96
+src/App.tsx
+  h_4132837b09b7e7 1-2,7,10,36-38,45-49,76,81-83,122-123,125-131,226,238-239,297-323
+src/TrayQuotaApp.hook.test.tsx
+  h_4132837b09b7e7 1-87
+src/TrayQuotaApp.tsx
+  h_4132837b09b7e7 16,19,23-32,41,44-52,128-133,179-195,197-209
+src/components/Breakdown.tsx
+  h_4132837b09b7e7 6-12,98,137-138
+src/components/CommandPalette.hook.test.tsx
+  h_4132837b09b7e7 1-626
+src/components/CommandPalette.tsx
+  h_4132837b09b7e7 1-416
+src/components/ConversationChatTurn.tsx
+  h_4132837b09b7e7 7,42-55,57-61,71-81,83,87-89,92-108,202-218
+src/components/ConversationDetailView.hook.test.tsx
+  h_4132837b09b7e7 1-698
+src/components/ConversationDetailView.tsx
+  h_4132837b09b7e7 1,3-6,8,13,18,103-104,106,116-117,120-137,141-160,162-175,206,288-302,309,312-318,320
+src/components/ConversationEventToolbar.tsx
+  h_4132837b09b7e7 1-136
+src/components/ConversationTimeline.tsx
+  h_4132837b09b7e7 13,28-32,47,54-55,59,75,82-83,87,99,108,114,118-120,122-125,152,155-162,268-284,286-299,312-315,317,424,426,428,445
+src/components/ConversationUnadaptedGroup.tsx
+  h_4132837b09b7e7 15-21
+src/components/Conversations.tsx
+  h_4132837b09b7e7 3,197
+src/components/CostKpiDisplay.hook.test.tsx
+  h_4132837b09b7e7 1-210
+src/components/FilterPresetMenu.tsx
+  h_4132837b09b7e7 1-188
+src/components/OfficialQuotaPanel.hook.test.tsx
+  h_4132837b09b7e7 1-325
+src/components/OfficialQuotaPanel.tsx
+  h_4132837b09b7e7 135,183,198,262-271,324-338,341-351,360-369,377-381,385-389,397-424
+src/components/Overview.tsx
+  h_4132837b09b7e7 19-20,22-30,45-47,53,61-62,131-139,174-182,186-187,199,258,260-264,266-309,349,352-358,367-394
+src/components/OverviewBudgetStrip.tsx
+  h_4132837b09b7e7 1-83
+src/components/OverviewGuidance.hook.test.tsx
+  h_4132837b09b7e7 1-401
+src/components/OverviewOnboardingCard.tsx
+  h_4132837b09b7e7 1-60
+src/components/Sidebar.tsx
+  h_4132837b09b7e7 2,131-135
+src/components/Topbar.hook.test.tsx
+  h_4132837b09b7e7 1-301
+src/components/Topbar.tsx
+  h_4132837b09b7e7 10,24-30,32,41,57-63,71,76-78,86,91-93,96,104-105,146-155
+src/components/Trend.tsx
+  h_4132837b09b7e7 6,70,134-135
+src/components/WorkTimeline.hook.test.tsx
+  h_4132837b09b7e7 1-414
+src/components/WorkTimeline.tsx
+  h_4132837b09b7e7 17-39,44,52-70,97-103,105-134,163-253,255-266,269-290,294-298,310,325,330,334,392-414,417-421,423,425-653
+src/hooks/usage/usageBackend.ts
+  h_4132837b09b7e7 23,53,87-88
+src/hooks/usage/usageBackendFake.ts
+  h_4132837b09b7e7 26,191,875-881
+src/hooks/usage/usageViewController.test.ts
+  h_4132837b09b7e7 880-1154
+src/hooks/usage/usageViewController.ts
+  h_4132837b09b7e7 12,34,117-119,141,143,181,206,249-251,363-366,373-445,450-457,506-540,919-922
+src/hooks/usage/useTrayNavigation.ts
+  h_4132837b09b7e7 1-35
+src/hooks/useFilterPresets.hook.test.tsx
+  h_4132837b09b7e7 1-70
+src/hooks/useFilterPresets.ts
+  h_4132837b09b7e7 1-47
+src/hooks/useKeyboardShortcuts.hook.test.tsx
+  h_4132837b09b7e7 1-172
+src/hooks/useKeyboardShortcuts.ts
+  h_4132837b09b7e7 5-26,36-37,40,43-44,47,50-51,53-72,101
+src/hooks/useOnboardingChecklist.hook.test.tsx
+  h_4132837b09b7e7 1-46
+src/hooks/useOnboardingChecklist.ts
+  h_4132837b09b7e7 1-26
+src/hooks/useUsageData.hook.test.tsx
+  h_4132837b09b7e7 11-36,48,55,210-368
+src/hooks/useUsageData.ts
+  h_4132837b09b7e7 3,7-9,16,18,26,47-48,79-84,127-149,168,174-185,187-188,191-192,195-204,229-230,232,237-238
+src/icons.tsx
+  h_4132837b09b7e7 35-36,234-238
+src/lib/browserStorage.ts
+  h_4132837b09b7e7 1-11
+src/lib/chartTheme.test.ts
+  h_4132837b09b7e7 2,57-90
+src/lib/chartTheme.ts
+  h_4132837b09b7e7 11,116
+src/lib/commandPalette.test.ts
+  h_4132837b09b7e7 1-361
+src/lib/commandPalette.ts
+  h_4132837b09b7e7 1-517
+src/lib/conversationEventSearch.test.ts
+  h_4132837b09b7e7 1-58
+src/lib/conversationEventSearch.ts
+  h_4132837b09b7e7 1-67
+src/lib/conversationHookTestSupport.ts
+  h_4132837b09b7e7 137,143
+src/lib/exportRows.test.ts
+  h_4132837b09b7e7 99-114
+src/lib/filterChips.test.ts
+  h_4132837b09b7e7 14,75-80
+src/lib/filterChips.ts
+  h_4132837b09b7e7 46-49
+src/lib/filterPresets.test.ts
+  h_4132837b09b7e7 1-560
+src/lib/filterPresets.ts
+  h_4132837b09b7e7 1-367
+src/lib/format.test.ts
+  h_4132837b09b7e7 31-32,35-36,84-96,100-102,106-165,170,174-177,413-420,482-617,737-898
+src/lib/format.ts
+  h_4132837b09b7e7 38-63,68,71,73-74,76-117,127,317-345,347-349,351-352,377-388,392,398,401-419,421,424-431,509-512,524-550,558-604
+src/lib/officialQuotaDisplay.test.ts
+  h_4132837b09b7e7 178,301,306-321,326,328-333,336-343,348,354
+src/lib/officialQuotaDisplay.ts
+  h_4132837b09b7e7 273-282,286-287,292-298
+src/lib/onboardingChecklist.test.ts
+  h_4132837b09b7e7 1-411
+src/lib/onboardingChecklist.ts
+  h_4132837b09b7e7 1-276
+src/lib/overviewBudget.test.ts
+  h_4132837b09b7e7 1-124
+src/lib/overviewBudget.ts
+  h_4132837b09b7e7 1-56
+src/lib/overviewLayout.ts
+  h_4132837b09b7e7 2,195
+src/lib/settingsTabs.ts
+  h_4132837b09b7e7 3-5,15,25,31
+src/lib/trayQuotaLayout.test.ts
+  h_4132837b09b7e7 9,187-212
+src/lib/trayQuotaLayout.ts
+  h_4132837b09b7e7 142-154
+src/lib/useConversationEventPages.hook.test.tsx
+  h_4132837b09b7e7 3,26,35,44,67,103,188,201,217,230-380
+src/lib/useConversationEventPages.ts
+  h_4132837b09b7e7 6,29,36,41,46,57,63,70-71,79,81,84,94-99,119-122,132,138,142-181,247,256
+src/lib/useConversationEventSearch.hook.test.tsx
+  h_4132837b09b7e7 1-179
+src/lib/useConversationEventSearch.ts
+  h_4132837b09b7e7 1-170
+src/lib/workTimeline.test.ts
+  h_4132837b09b7e7 4-6,9-12,16-24,120-129,152-443
+src/lib/workTimeline.ts
+  h_4132837b09b7e7 6-64,90,93-98,103,132-345
+src/styles.css
+  h_4132837b09b7e7 6-7,9,18,22
+src/styles/layout/command-palette.css
+  h_4132837b09b7e7 1-243
+src/styles/layout/filter-presets.css
+  h_4132837b09b7e7 1-203
+src/styles/layout/responsive.css
+  h_4132837b09b7e7 191-198
+src/styles/views/conversation-events.css
+  h_4132837b09b7e7 246-329
+src/styles/views/official-quota-notice.css
+  h_4132837b09b7e7 1-86
+src/styles/views/overview-guidance.css
+  h_4132837b09b7e7 1-277
+src/styles/views/quota-tray.css
+  h_4132837b09b7e7 204-205,210-220,223-244
+src/styles/views/work-timeline-controls.css
+  h_4132837b09b7e7 1-269
+src/types.ts
+  h_4132837b09b7e7 349-355,641-648,653
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "a155812c7b3fbbb249419f88a9667d2f4b55b60f",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
