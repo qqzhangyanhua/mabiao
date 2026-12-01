@@ -1,0 +1,42 @@
+src/App.tsx
+  h_4132837b09b7e7 6,36,69,74-76
+src/components/FilterPresetMenu.tsx
+  h_4132837b09b7e7 1-188
+src/components/Topbar.hook.test.tsx
+  h_4132837b09b7e7 2-7,85-301
+src/components/Topbar.tsx
+  h_4132837b09b7e7 24-30,32,57-63,71,76-78,86,91-93,96,104-105,146-155
+src/hooks/usage/usageViewController.test.ts
+  h_4132837b09b7e7 1059-1154
+src/hooks/usage/usageViewController.ts
+  h_4132837b09b7e7 506-540
+src/hooks/useFilterPresets.hook.test.tsx
+  h_4132837b09b7e7 1-70
+src/hooks/useFilterPresets.ts
+  h_4132837b09b7e7 1-47
+src/hooks/useUsageData.hook.test.tsx
+  h_4132837b09b7e7 307-368
+src/hooks/useUsageData.ts
+  h_4132837b09b7e7 3,127-149,229-230
+src/icons.tsx
+  h_4132837b09b7e7 35-36,234-238
+src/lib/filterPresets.test.ts
+  h_4132837b09b7e7 1-560
+src/lib/filterPresets.ts
+  h_4132837b09b7e7 1-374
+src/styles.css
+  h_4132837b09b7e7 6
+src/styles/ui/filter-presets.css
+  h_4132837b09b7e7 1-203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "c1d72a9e78e027a8c92c4d16a515f531e4018075",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
