@@ -58,7 +58,12 @@ export interface SummaryResponse {
   by_project: Breakdown[];
 }
 
-export interface SessionListItem {
+export interface ResponseTiming {
+  ttft_ms?: number | null;
+  tokens_per_second?: number | null;
+}
+
+export interface SessionListItem extends ResponseTiming {
   id: number;
   account_id: number;
   account: string;
@@ -185,7 +190,7 @@ export interface UsageTokens {
   total: number;
 }
 
-export interface UsageRecord {
+export interface UsageRecord extends ResponseTiming {
   id: number;
   account_id: number;
   account: string;

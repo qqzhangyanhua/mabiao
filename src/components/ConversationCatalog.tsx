@@ -9,6 +9,7 @@ import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import { ConversationCatalogRow } from "./ConversationCatalogRow";
 import { EmptyState } from "./EmptyState";
 import { LoadingOverlay } from "./LoadingOverlay";
+import { ResponseTimingHeaders } from "./SessionTableParts";
 import { Pagination } from "./Pagination";
 import { Spinner } from "./Spinner";
 import { Button } from "./ui/Button";
@@ -145,6 +146,7 @@ export function ConversationCatalog({
                 <th>模型</th>
                 <th>token</th>
                 <th>费用</th>
+                <ResponseTimingHeaders averaged />
                 <th>起止</th>
                 <th>能力</th>
                 <th>状态</th>
@@ -154,7 +156,7 @@ export function ConversationCatalog({
               {catalogItems.map((item) =>
                 item.type === "heading" ? (
                   <tr key={`heading-${item.field}`} className="conversation-catalog-group-row">
-                    <td colSpan={9}>{item.field === "title" ? "标题命中" : "正文命中"}</td>
+                    <td colSpan={11}>{item.field === "title" ? "标题命中" : "正文命中"}</td>
                   </tr>
                 ) : (
                   <ConversationCatalogRow
@@ -171,7 +173,7 @@ export function ConversationCatalog({
               )}
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="analytics-empty">
+                  <td colSpan={11} className="analytics-empty">
                     {loading ? (
                       <EmptyState icon="chat" title="正在加载对话目录…" />
                     ) : (

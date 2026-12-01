@@ -58,6 +58,8 @@ pub struct ConversationSessionRow {
     pub cost: Option<f64>,
     #[serde(default)]
     pub unpriced: bool,
+    #[serde(flatten)]
+    pub timing: super::usage::SessionLatencyMetrics,
     /// 事件索引已发布当前适配器版本的代次。目录搜索在 false 时只保证标题可搜。
     #[serde(default)]
     pub event_index_ready: bool,

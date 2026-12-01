@@ -5,8 +5,8 @@
 
 use rusqlite::Connection;
 
-use crate::domain::{ConversationSessionRow, PriceTable};
-use crate::query;
+use crate::domain::{ConversationSessionRow, Filter, PriceTable};
+use crate::query::{self, session_timing::SessionTimingQuery};
 
 use super::cursor_bridge::hydrate_cursor_hash_models;
 use super::session_store::load_session_files;
@@ -23,7 +23,9 @@ pub(super) fn sessions(
     if rows.is_empty() {
         return Ok(());
     }
+    let mut timing = SessionTimingQuery::new(conn, &Filter::default())?;
     for row in rows.iter_mut() {
+        row.timing = timing.get(&row.source, &row.session_id)?;
         let paths = load_session_files(conn, &row.source, &row.session_id)?;
         if !paths.is_empty() {
             row.source_files = paths

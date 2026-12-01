@@ -7,6 +7,7 @@ use crate::domain::{
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
 
+use super::session_timing::SessionTimingQuery;
 use super::sql::*;
 
 pub fn top_sessions(
@@ -43,6 +44,7 @@ pub(super) fn top_sessions_installed(
     let mut params = inner.params;
     params.push(Value::Integer(i64::try_from(limit).unwrap_or(i64::MAX)));
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let mut timing = SessionTimingQuery::new(conn, filter)?;
     let rows = stmt
         .query_map(params_from_iter(params.iter()), |row| {
             Ok(SessionRow {
@@ -56,11 +58,16 @@ pub(super) fn top_sessions_installed(
                 source_file: row.get(7)?,
                 cost: row.get(8)?,
                 unpriced: row.get::<_, i64>(9)? > 0,
+                timing: Default::default(),
             })
         })
         .map_err(|e| e.to_string())?;
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())
+    rows.map(|row| {
+        let mut row = row.map_err(|e| e.to_string())?;
+        row.timing = timing.get(&row.source, &row.session_id)?;
+        Ok(row)
+    })
+    .collect()
 }
 
 /// 会话列表的分页查询：搜索（session/项目/模型/应用/原始文件）、排序、分页均在 SQL 层完成。
@@ -177,6 +184,7 @@ pub fn sessions_page(
     let mut total_tokens = 0;
     let mut last_ended = None;
     let mut rows = Vec::new();
+    let mut timing = SessionTimingQuery::new(conn, &query.filter)?;
     for (
         match_count,
         match_tokens,
@@ -199,9 +207,11 @@ pub fn sessions_page(
         let Some(session_id) = session_id else {
             continue;
         };
+        let source = source.unwrap_or_default();
         rows.push(SessionRow {
+            timing: timing.get(&source, &session_id)?,
             session_id,
-            source: source.unwrap_or_default(),
+            source,
             project: project.unwrap_or_default(),
             model: model.unwrap_or_default(),
             total_tokens: row_tokens.unwrap_or(0),

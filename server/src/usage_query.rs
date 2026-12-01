@@ -13,6 +13,8 @@ pub const MAX_LIMIT: i64 = 1000;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct UsageRow {
+    pub ttft_ms: Option<i64>,
+    pub tokens_per_second: Option<f64>,
     pub id: i64,
     pub account_id: i64,
     pub account: String,
@@ -71,7 +73,8 @@ pub async fn list(
                 u.project_path, u.project_id, u.session_id, s.id AS session_pk,
                 u.input_tokens, u.output_tokens, u.cache_read_tokens, u.cache_creation_tokens,
                 u.reasoning_tokens, u.total_tokens, u.native_cost, u.cost_snapshot,
-                u.pricing_source, u.unified_cost, u.unified_pricing_source, u.unified_cost_source
+                u.pricing_source, u.unified_cost, u.unified_pricing_source, u.unified_cost_source,
+                u.ttft_ms, u.tokens_per_second
          FROM usage_records u
          JOIN remote_accounts a ON a.id = u.account_id
          LEFT JOIN sessions s

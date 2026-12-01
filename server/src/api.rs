@@ -129,6 +129,8 @@ pub struct UsageRecordView {
     /// 对上已推送会话时是会话主键，网页用它打开详情。
     pub session_pk: Option<i64>,
     pub tokens: UsageTokens,
+    pub ttft_ms: Option<i64>,
+    pub tokens_per_second: Option<f64>,
     pub native_cost: Option<f64>,
     /// 推送当时客户端本机算的费用，只作对照。
     pub cost_snapshot: Option<f64>,
@@ -164,6 +166,8 @@ impl From<UsageRow> for UsageRecordView {
                 total: row.total_tokens,
             },
             native_cost: row.native_cost,
+            ttft_ms: row.ttft_ms,
+            tokens_per_second: row.tokens_per_second,
             cost_snapshot: row.cost_snapshot,
             pricing_source: row.pricing_source,
             unified_cost: row.unified_cost,
@@ -226,7 +230,7 @@ impl SessionListQuery {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionListResponse {
     pub sessions: Vec<SessionListRow>,
     /// 过滤条件下的会话总数，不受分页影响。
@@ -338,6 +342,8 @@ mod tests {
             event_count: 3,
             generated_by_work_notes: false,
             pushed_at: ts,
+            ttft_ms: None,
+            tokens_per_second: None,
         };
         let session_json = serde_json::to_value(&session).unwrap();
         assert_eq!(session_json["project"], "/w/alpha");

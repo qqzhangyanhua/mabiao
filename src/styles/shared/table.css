@@ -264,6 +264,15 @@ thead th {
   border-bottom: 1px solid var(--line-strong);
 }
 
+.timing-col-head,
+.timing-col {
+  white-space: nowrap;
+}
+
+.timing-col-head {
+  cursor: help;
+}
+
 tbody tr {
   transition: background 0.12s ease;
 }

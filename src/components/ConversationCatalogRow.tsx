@@ -12,6 +12,7 @@ import {
 } from "../lib/conversationDisplay";
 import { formatCost, formatTokens, projectLabel } from "../lib/format";
 import { HighlightedSnippet } from "../lib/highlightMatch";
+import { ResponseTimingCells } from "./SessionTableParts";
 import { SourceLabel } from "./SourceIcon";
 import type { ConversationCatalogRowProps } from "./type";
 import { Button } from "./ui/Button";
@@ -76,6 +77,7 @@ export function ConversationCatalogRow({
           <span className="muted"> *</span>
         ) : null}
       </td>
+      <ResponseTimingCells timing={row} />
       <td title={rangeTitle || undefined}>{conversationRangeLabel(row)}</td>
       <td>
         <div className="conversation-capabilities">

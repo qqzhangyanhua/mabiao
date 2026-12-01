@@ -45,6 +45,11 @@ pub struct UsageRecordPayload {
     /// 缺键是旧客户端；显式 0 才是「没有 1 小时缓存」。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_creation_1h_tokens: Option<i64>,
+    /// 可选响应耗时估算，不进入 [`usage_fingerprint`]。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ttft_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens_per_second: Option<f64>,
 }
 
 const FINGERPRINT_TAG: &[u8] = b"mabiao.usage.fingerprint.v1";

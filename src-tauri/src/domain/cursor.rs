@@ -191,6 +191,8 @@ pub struct CursorSessionListRow {
     pub last_seen_at: Option<String>,
     pub files_touched: i64,
     pub source_file: String,
+    #[serde(flatten)]
+    pub timing: super::usage::SessionLatencyMetrics,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

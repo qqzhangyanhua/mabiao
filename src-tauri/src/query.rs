@@ -13,6 +13,7 @@ pub mod ccusage;
 pub mod meta;
 pub mod overview;
 pub mod series;
+pub(crate) mod session_timing;
 pub mod sessions;
 pub mod sql;
 pub mod windows;

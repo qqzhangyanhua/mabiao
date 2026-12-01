@@ -79,6 +79,8 @@ impl<'a> Spec<'a> {
             cost_snapshot: self.client_cost,
             pricing_source: self.client_source,
             cache_creation_1h_tokens: self.one_hour,
+            ttft_ms: None,
+            tokens_per_second: None,
         }
     }
 }

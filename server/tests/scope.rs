@@ -152,6 +152,8 @@ fn make_usage(session_id: &str, project: &str, at: &str, input: i64) -> UsageRec
         cost_snapshot: Some(1.0),
         pricing_source: PricingSource::Native,
         cache_creation_1h_tokens: None,
+        ttft_ms: None,
+        tokens_per_second: None,
     }
 }
 

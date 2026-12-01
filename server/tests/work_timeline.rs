@@ -114,6 +114,8 @@ async fn push_usage(
         cost_snapshot: Some(cost),
         pricing_source: PricingSource::Exact,
         cache_creation_1h_tokens: None,
+        ttft_ms: None,
+        tokens_per_second: None,
     };
     let (status, body) = call(
         app,

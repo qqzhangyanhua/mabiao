@@ -333,6 +333,40 @@ pub struct CallLatencyMetrics {
     pub tokens_per_second: Option<f64>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct SessionLatencyMetrics {
+    pub ttft_ms: Option<f64>,
+    pub tokens_per_second: Option<f64>,
+}
+
+#[derive(Default)]
+pub(crate) struct SessionLatencyAccumulator {
+    // 两项独立记样本数，有首字估算的调用可能没有有效速度，反过来也一样。
+    ttft: (f64, u64),
+    speed: (f64, u64),
+}
+
+impl SessionLatencyAccumulator {
+    pub(crate) fn add(&mut self, call: CallLatencyMetrics) {
+        if let Some(ms) = call.ttft_ms {
+            self.ttft.0 += ms as f64;
+            self.ttft.1 += 1;
+        }
+        if let Some(speed) = call.tokens_per_second {
+            self.speed.0 += speed;
+            self.speed.1 += 1;
+        }
+    }
+
+    pub(crate) fn finish(self) -> SessionLatencyMetrics {
+        let average = |(sum, count): (f64, u64)| (count > 0).then(|| sum / count as f64);
+        SessionLatencyMetrics {
+            ttft_ms: average(self.ttft),
+            tokens_per_second: average(self.speed),
+        }
+    }
+}
+
 /// 归一化与查询共用的首字耗时护栏：仅保留 `0 < ms <= 600_000`。
 pub fn sanitize_ttft_ms(ttft_ms: Option<i64>) -> Option<i64> {
     ttft_ms.filter(|&ms| ms > 0 && ms <= MAX_VALID_TTFT_MS)

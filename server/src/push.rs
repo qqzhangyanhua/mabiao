@@ -61,6 +61,18 @@ fn check_usage_record(record: &UsageRecordPayload) -> Result<(), AppError> {
     {
         return Err(AppError::invalid("token 数不能为负"));
     }
+    if record
+        .ttft_ms
+        .is_some_and(|ms| !(1..=600_000).contains(&ms))
+    {
+        return Err(AppError::invalid("首字耗时超出有效范围"));
+    }
+    if record
+        .tokens_per_second
+        .is_some_and(|speed| !(speed > 0.0 && speed <= 10_000.0))
+    {
+        return Err(AppError::invalid("输出速度超出有效范围"));
+    }
     Ok(())
 }
 

@@ -155,6 +155,30 @@ fn dsh_adapter_handles_multiple_chunks_resets_and_non_monotonic_anchors() {
     // Turn 8 (ttft=600_001 -> None; decode=1000ms, generated=250 -> 250 tok/s)
     assert_eq!(page.rows[6].ttft_ms, None);
     assert!((page.rows[6].tokens_per_second.unwrap() - 250.0).abs() < 1e-6);
+
+    let catalog = conversation::sessions_page(&conn, &Default::default()).unwrap();
+    let session = catalog
+        .rows
+        .iter()
+        .find(|row| row.session_id == "dsh-edge-session")
+        .unwrap();
+    assert_eq!(session.timing.ttft_ms, Some(525.0));
+    assert_eq!(session.timing.tokens_per_second, Some(700.0 / 3.0));
+
+    let scoped = query::sessions_page(
+        &conn,
+        &PriceTable::default(),
+        &crate::domain::SessionQuery {
+            filter: Filter {
+                from: Some(persisted[2].occurred_at.clone()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(scoped.rows[0].timing.ttft_ms, Some(600.0));
+    assert_eq!(scoped.rows[0].timing.tokens_per_second, Some(225.0));
 }
 
 #[test]

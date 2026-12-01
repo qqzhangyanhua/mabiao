@@ -253,6 +253,13 @@ pub fn build_usage(records: &[UsageRecord], prices: &PriceTable) -> BuiltUsage {
             },
             false,
         );
+        let timing = crate::domain::call_latency_metrics(
+            Some(record.source),
+            record.ttft_ms,
+            record.decode_ms,
+            record.output_tokens,
+            record.reasoning_tokens,
+        );
         payloads.push(UsageRecordPayload {
             fingerprint,
             occurred_at: record.occurred_at.clone(),
@@ -267,6 +274,8 @@ pub fn build_usage(records: &[UsageRecord], prices: &PriceTable) -> BuiltUsage {
             cost_snapshot: priced.derived.amount,
             pricing_source: pricing_source(priced.basis),
             cache_creation_1h_tokens: Some(record.cache_creation_1h_tokens),
+            ttft_ms: timing.ttft_ms,
+            tokens_per_second: timing.tokens_per_second,
         });
     }
     BuiltUsage {

@@ -1,9 +1,11 @@
 import type { SessionListItem } from "../api/types";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, formatTokensPerSecond, formatTtft } from "../lib/format";
 import { useHref } from "../view";
 import { SourceBadge } from "./SourceBadge";
 import { Badge } from "./ui/badge";
 import { numCellClass, tableClass, thClass, theadRowClass, trClass } from "./ui/table";
+
+const TIMING_HINT = "会话内有有效估算的调用取平均值，缺少对应数据时显示 —";
 
 export function SessionTable({ sessions }: { sessions: SessionListItem[] }) {
   const href = useHref();
@@ -37,6 +39,12 @@ export function SessionTable({ sessions }: { sessions: SessionListItem[] }) {
             <th scope="col" className={`py-1 ${numCellClass} ${thClass}`}>
               事件
             </th>
+            <th scope="col" className={`py-1 ${numCellClass} ${thClass}`} title={TIMING_HINT}>
+              速度
+            </th>
+            <th scope="col" className={`py-1 ${numCellClass} ${thClass}`} title={TIMING_HINT}>
+              首字
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -67,6 +75,8 @@ export function SessionTable({ sessions }: { sessions: SessionListItem[] }) {
               <td className="py-1.5 pr-2">{s.device_name}</td>
               <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{formatDateTime(s.ended_at)}</td>
               <td className={`py-1.5 ${numCellClass}`}>{s.event_count}</td>
+              <td className={`whitespace-nowrap py-1.5 ${numCellClass}`}>{formatTokensPerSecond(s.tokens_per_second)}</td>
+              <td className={`whitespace-nowrap py-1.5 ${numCellClass}`}>{formatTtft(s.ttft_ms)}</td>
             </tr>
           ))}
         </tbody>

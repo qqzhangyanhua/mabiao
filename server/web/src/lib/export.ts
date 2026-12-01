@@ -40,7 +40,7 @@ export function summaryRows(summary: SummaryResponse): CsvCell[][] {
 
 export function sessionRows(sessions: SessionListItem[]): CsvCell[][] {
   return [
-    ["成员", "设备", "来源", "标题", "项目", "模型", "开始时间", "结束时间", "事件数", "推送时间"],
+    ["成员", "设备", "来源", "标题", "项目", "模型", "开始时间", "结束时间", "事件数", "推送时间", "速度 (tok/s)", "首字 (ms)"],
     ...sessions.map((s) => [
       s.account,
       s.device_name,
@@ -52,6 +52,8 @@ export function sessionRows(sessions: SessionListItem[]): CsvCell[][] {
       s.ended_at,
       s.event_count,
       s.pushed_at,
+      s.tokens_per_second ?? null,
+      s.ttft_ms ?? null,
     ]),
   ];
 }

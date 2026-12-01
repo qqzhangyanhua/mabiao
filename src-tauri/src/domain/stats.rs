@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::overview::Filter;
+use super::usage::SessionLatencyMetrics;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SeriesPoint {
@@ -118,6 +119,8 @@ pub struct LowCacheHitSessionRow {
     pub cache_hit_rate: Option<f64>,
     pub started_at: String,
     pub ended_at: String,
+    #[serde(flatten)]
+    pub timing: SessionLatencyMetrics,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -140,6 +143,8 @@ pub struct SessionRow {
     pub source_file: String,
     pub cost: Option<f64>,
     pub unpriced: bool,
+    #[serde(flatten)]
+    pub timing: SessionLatencyMetrics,
 }
 
 /// 会话列表分页查询参数：搜索/排序/分页均下沉到 SQL 层执行。

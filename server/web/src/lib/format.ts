@@ -22,6 +22,20 @@ export function formatChars(value: number): string {
   return `${value.toLocaleString("zh-CN")} 字符`;
 }
 
+export function formatTtft(ms: number | null | undefined): string {
+  if (ms == null) return "—";
+  const rounded = Math.round(ms);
+  if (!Number.isFinite(rounded) || rounded < 1) return "—";
+  if (rounded < 1000) return `≈${rounded}ms`;
+  return `≈${(ms / 1000).toFixed(1)}s`;
+}
+
+export function formatTokensPerSecond(speed: number | null | undefined): string {
+  const rounded = Math.round(speed ?? 0);
+  if (!Number.isFinite(rounded) || rounded < 1) return "—";
+  return `≈${rounded} tok/s`;
+}
+
 export function formatPercent(value: number): string {
   return `${(value * 100).toFixed(value < 0.1 ? 1 : 0)}%`;
 }

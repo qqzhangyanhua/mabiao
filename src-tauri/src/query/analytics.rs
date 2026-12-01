@@ -289,11 +289,18 @@ pub fn low_cache_hit_sessions(
                 project: row.get(8)?,
                 model: row.get(9)?,
                 cache_hit_rate: row.get(10)?,
+                timing: Default::default(),
             })
         })
-        .map_err(|e| e.to_string())?
-        .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
+    let mut timing = super::session_timing::SessionTimingQuery::new(conn, &scoped)?;
+    let rows = rows
+        .map(|row| {
+            let mut row = row.map_err(|e| e.to_string())?;
+            row.timing = timing.get(&row.source, &row.session_id)?;
+            Ok(row)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     Ok(LowCacheHitSessionsDto {
         source: source.to_string(),
         computable: !rows.is_empty(),

@@ -104,6 +104,8 @@ fn usage(file: &str, at: &str, input: i64, project: &str) -> UsageRecordPayload 
         cost_snapshot: Some(0.25),
         pricing_source: PricingSource::Exact,
         cache_creation_1h_tokens: None,
+        ttft_ms: None,
+        tokens_per_second: None,
     }
 }
 
@@ -378,6 +380,67 @@ async fn usage_dedups_by_fingerprint_so_repeat_pushes_do_not_double_count(pool: 
     assert_eq!(
         count(&pool, "SELECT sum(input_tokens)::bigint FROM usage_records").await,
         100
+    );
+}
+
+#[sqlx::test]
+async fn repeat_push_backfills_timing_and_session_lists_average_available_samples(pool: PgPool) {
+    seed_member(&pool, "alice").await;
+    let app = app(&pool);
+    let token = token_of(&app, "alice").await;
+    let laptop = device("laptop");
+    let desktop = device("desktop");
+    for device in [&laptop, &desktop] {
+        let (status, _) = push_session(&app, &token, device, session("codex", "s-1", 1)).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    let old = usage("/a", "2026-03-01T01:00:00Z", 10, "/p");
+    let (status, _) = push_usage(&app, &token, &laptop, vec![old.clone()]).await;
+    assert_eq!(status, StatusCode::OK);
+    let first_word = UsageRecordPayload {
+        ttft_ms: Some(500),
+        ..old.clone()
+    };
+    let speed = UsageRecordPayload {
+        tokens_per_second: Some(200.0),
+        ..old.clone()
+    };
+    let mut next = usage("/a", "2026-03-01T02:00:00Z", 20, "/p");
+    next.tokens_per_second = Some(400.0);
+    let (status, body) = push_usage(&app, &token, &laptop, vec![first_word, speed, next]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({"inserted": 1, "duplicates": 2}));
+
+    let (status, _) = push_usage(&app, &token, &laptop, vec![old]).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, body) = call(&app, Method::GET, "/api/v1/sessions", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let sessions = body["sessions"].as_array().unwrap();
+    let laptop_row = sessions
+        .iter()
+        .find(|row| row["device_name"] == laptop.device_name)
+        .unwrap();
+    assert_eq!(laptop_row["ttft_ms"].as_f64(), Some(500.0));
+    assert_eq!(laptop_row["tokens_per_second"].as_f64(), Some(300.0));
+    let desktop_row = sessions
+        .iter()
+        .find(|row| row["device_name"] == desktop.device_name)
+        .unwrap();
+    assert!(desktop_row["ttft_ms"].is_null());
+    assert!(desktop_row["tokens_per_second"].is_null());
+
+    let (status, body) = call(&app, Method::GET, "/api/v1/usage", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["records"][0]["tokens_per_second"].as_f64(),
+        Some(400.0)
+    );
+    assert!(body["records"][0]["ttft_ms"].is_null());
+    assert_eq!(body["records"][1]["ttft_ms"], 500);
+    assert_eq!(
+        body["records"][1]["tokens_per_second"].as_f64(),
+        Some(200.0)
     );
 }
 

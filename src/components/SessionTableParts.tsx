@@ -1,7 +1,33 @@
 import { useState, type MouseEvent } from "react";
 import { Icon } from "../icons";
-import type { SortDir } from "../types";
+import { formatTokensPerSecond, formatTtft, RESPONSE_TIMING_HEADER_HINT } from "../lib/format";
+import type { ResponseTiming, SortDir } from "../types";
 import { Button } from "./ui/Button";
+
+export function ResponseTimingHeaders({ averaged = false }: { averaged?: boolean }) {
+  const hint = averaged
+    ? "会话内有有效估算的调用取平均值，缺少对应数据时显示 —"
+    : RESPONSE_TIMING_HEADER_HINT;
+  return (
+    <>
+      <th scope="col" className="timing-col-head" title={hint}>
+        速度
+      </th>
+      <th scope="col" className="timing-col-head" title={hint}>
+        首字
+      </th>
+    </>
+  );
+}
+
+export function ResponseTimingCells({ timing }: { timing: ResponseTiming }) {
+  return (
+    <>
+      <td className="timing-col">{formatTokensPerSecond(timing.tokens_per_second)}</td>
+      <td className="timing-col">{formatTtft(timing.ttft_ms)}</td>
+    </>
+  );
+}
 
 export function SortArrow({ active, dir }: { active: boolean; dir: SortDir }) {
   return (

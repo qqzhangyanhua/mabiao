@@ -70,7 +70,7 @@ pub async fn upsert(
 }
 
 /// 列表里的一场会话：只有目录元数据，不带事件正文与上下文清单。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow)]
 pub struct SessionListRow {
     pub id: i64,
     pub account_id: i64,
@@ -89,6 +89,8 @@ pub struct SessionListRow {
     pub event_count: i32,
     pub generated_by_work_notes: bool,
     pub pushed_at: DateTime<Utc>,
+    pub ttft_ms: Option<f64>,
+    pub tokens_per_second: Option<f64>,
 }
 
 /// 会话列表的过滤条件：消耗记录那套范围，加上「码表生成」标记。
@@ -101,6 +103,15 @@ pub struct SessionFilter {
 
 const WORK_NOTES_FILTER: &str = "($5::boolean IS NULL OR s.generated_by_work_notes = $5)";
 
+const SESSION_TIMING_JOIN: &str = "
+    LEFT JOIN LATERAL (
+        SELECT avg(u.ttft_ms)::float8 AS ttft_ms, avg(u.tokens_per_second) AS tokens_per_second
+        FROM usage_records u
+        WHERE u.account_id = s.account_id AND u.device_pk = s.device_pk
+          AND u.source = s.source AND u.session_id = s.session_id
+          AND (u.ttft_ms IS NOT NULL OR u.tokens_per_second IS NOT NULL)
+    ) timing ON true";
+
 /// 按时间从新到旧。`from` 含、`to` 不含，与消耗记录查询一致。
 pub async fn list(
     pool: &PgPool,
@@ -109,7 +120,8 @@ pub async fn list(
     offset: i64,
 ) -> Result<Vec<SessionListRow>, AppError> {
     let sql = format!(
-        "SELECT s.id, s.account_id, a.account, d.device_name, s.source, s.session_id, s.title,
+        "WITH page AS MATERIALIZED (
+         SELECT s.id, s.account_id, s.device_pk, a.account, d.device_name, s.source, s.session_id, s.title,
                 s.project_path, s.project_id, p.name AS project_name, s.model,
                 s.started_at, s.ended_at, s.event_count, s.generated_by_work_notes, s.pushed_at
          FROM sessions s
@@ -119,7 +131,11 @@ pub async fn list(
          WHERE {session_where}
            AND {WORK_NOTES_FILTER}
          ORDER BY {session_time} DESC, s.id DESC
-         LIMIT $6 OFFSET $7",
+         LIMIT $6 OFFSET $7
+         )
+         SELECT s.*, timing.ttft_ms, timing.tokens_per_second FROM page s
+         {SESSION_TIMING_JOIN}
+         ORDER BY {session_time} DESC, s.id DESC",
         session_where = scope::SESSION_WHERE,
         session_time = scope::SESSION_TIME,
     );
@@ -162,20 +178,20 @@ pub struct SessionDetailRow {
 
 /// 单场会话全文。鉴权由调用方先用 `owner_of` + `can_access` 做；这里只读。
 pub async fn detail(pool: &PgPool, id: i64) -> Result<Option<SessionDetailRow>, AppError> {
-    let row = sqlx::query(
+    let sql = format!(
         "SELECT s.id, s.account_id, a.account, d.device_name, s.source, s.session_id, s.title,
                 s.project_path, s.project_id, p.name AS project_name, s.model,
                 s.started_at, s.ended_at, s.event_count, s.generated_by_work_notes, s.pushed_at,
-                s.device_pk, s.source_files, s.redaction_count, s.events, s.context_manifest
+                s.device_pk, s.source_files, s.redaction_count, s.events, s.context_manifest,
+                timing.ttft_ms, timing.tokens_per_second
          FROM sessions s
          JOIN remote_accounts a ON a.id = s.account_id
          JOIN devices d ON d.id = s.device_pk
          LEFT JOIN projects p ON p.id = s.project_id
-         WHERE s.id = $1",
-    )
-    .bind(id)
-    .fetch_optional(pool)
-    .await?;
+         {SESSION_TIMING_JOIN}
+         WHERE s.id = $1"
+    );
+    let row = sqlx::query(&sql).bind(id).fetch_optional(pool).await?;
     let Some(row) = row else {
         return Ok(None);
     };

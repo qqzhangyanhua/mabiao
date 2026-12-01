@@ -8,7 +8,7 @@ import {
   unifiedCostSourceLabel,
   type UnifiedCostSource,
 } from "../lib/cost";
-import { formatCost, formatDateTime, formatTokens } from "../lib/format";
+import { formatCost, formatDateTime, formatTokens, formatTokensPerSecond, formatTtft } from "../lib/format";
 import { sourceLabel } from "../lib/source";
 import { useHref } from "../view";
 import { ErrorNote, Loading } from "./Feedback";
@@ -164,7 +164,7 @@ export function UsageSection({
               <caption className="sr-only">消耗明细</caption>
               <thead>
                 <tr className={theadRowClass}>
-                  {["时间", showAccount ? "成员" : null, "来源", "模型", "提供商", "项目", "token", "统一价", "定价来源", "客户端快照"]
+                  {["时间", showAccount ? "成员" : null, "来源", "模型", "提供商", "项目", "token", "统一价", "定价来源", "客户端快照", "速度", "首字"]
                     .filter((label): label is string => label !== null)
                     .map((label) => (
                       <th key={label} scope="col" className={`px-3 py-2 ${thClass}`}>
@@ -204,6 +204,8 @@ export function UsageSection({
                     <td className={`px-3 py-2 ${numCellClass}`}>
                       {row.cost_snapshot === null ? "—" : formatCost(row.cost_snapshot)}
                     </td>
+                    <td className={`whitespace-nowrap px-3 py-2 ${numCellClass}`}>{formatTokensPerSecond(row.tokens_per_second)}</td>
+                    <td className={`whitespace-nowrap px-3 py-2 ${numCellClass}`}>{formatTtft(row.ttft_ms)}</td>
                   </tr>
                 ))}
               </tbody>

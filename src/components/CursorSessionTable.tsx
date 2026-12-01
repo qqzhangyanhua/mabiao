@@ -18,7 +18,7 @@ import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { Pagination } from "./Pagination";
-import { SessionIdCell, SortArrow } from "./SessionTableParts";
+import { ResponseTimingCells, ResponseTimingHeaders, SessionIdCell, SortArrow } from "./SessionTableParts";
 import { Spinner } from "./Spinner";
 import { SearchField } from "./ui/Field";
 import { Select } from "./ui/Select";
@@ -53,6 +53,8 @@ const EXPORT_HEADERS = [
   "开始时间",
   "最近活跃",
   "原始文件",
+  "速度 (tok/s)",
+  "首字 (ms)",
 ];
 
 function modelsLabel(models: string[]): string {
@@ -84,6 +86,8 @@ function sessionRowToExportCells(row: CursorSessionListRow): (string | number)[]
     formatClock(row.first_seen_at),
     formatClock(row.last_seen_at),
     row.source_file,
+    row.tokens_per_second ?? "",
+    row.ttft_ms ?? "",
   ];
 }
 
@@ -268,6 +272,7 @@ export function CursorSessionTable({
                   )}
                 </th>
               ))}
+              <ResponseTimingHeaders averaged />
             </tr>
           </thead>
           <tbody>
@@ -331,11 +336,12 @@ export function CursorSessionTable({
                 >
                   {row.last_seen_at ? relativeTime(row.last_seen_at) : "—"}
                 </td>
+                <ResponseTimingCells timing={row} />
               </tr>
             ))}
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="analytics-empty">
+                <td colSpan={TABLE_COLUMNS.length + 2} className="analytics-empty">
                   {loading ? (
                     <EmptyState icon="sessions" title="正在加载会话…" />
                   ) : (

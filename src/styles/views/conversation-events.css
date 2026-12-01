@@ -185,10 +185,6 @@
   min-width: 1120px;
 }
 
-.conversation-usage-table .timing-col-head {
-  cursor: help;
-}
-
 .conversation-usage-table th:not(:first-child),
 .conversation-usage-table td:not(:first-child):not(:nth-child(2)):not(:nth-child(3)) {
   text-align: right;

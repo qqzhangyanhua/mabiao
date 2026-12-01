@@ -102,6 +102,7 @@ fn list_row_from_record(
     tool_call_count: i64,
 ) -> CursorSessionListRow {
     CursorSessionListRow {
+        timing: Default::default(),
         session_id: record.session_id.clone(),
         project: if record.project.is_empty() {
             "未知项目".to_string()

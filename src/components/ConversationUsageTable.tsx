@@ -1,16 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
-import {
-  RESPONSE_TIMING_HEADER_HINT,
-  formatClock,
-  formatTokens,
-  formatTokensPerSecond,
-  formatTtft,
-} from "../lib/format";
+import { formatClock, formatTokens } from "../lib/format";
 import type { ConversationUsagePage, ConversationUsageRecord } from "../types";
 import { EmptyState } from "./EmptyState";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { Pagination } from "./Pagination";
+import { ResponseTimingCells, ResponseTimingHeaders } from "./SessionTableParts";
 import { ModelLabel } from "./VendorIcon";
 
 const PAGE_SIZE = 20;
@@ -86,12 +81,7 @@ export function ConversationUsageTable({
               <th>缓存写</th>
               <th>推理</th>
               <th>总量</th>
-              <th className="timing-col-head" title={RESPONSE_TIMING_HEADER_HINT}>
-                速度
-              </th>
-              <th className="timing-col-head" title={RESPONSE_TIMING_HEADER_HINT}>
-                首字
-              </th>
+              <ResponseTimingHeaders />
             </tr>
           </thead>
           <tbody>
@@ -135,8 +125,7 @@ function UsageRecordRow({ record }: { record: ConversationUsageRecord }) {
       <td>
         <strong>{formatTokens(record.total_tokens)}</strong>
       </td>
-      <td>{formatTokensPerSecond(record.tokens_per_second)}</td>
-      <td>{formatTtft(record.ttft_ms)}</td>
+      <ResponseTimingCells timing={record} />
     </tr>
   );
 }

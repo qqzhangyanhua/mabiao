@@ -379,6 +379,8 @@ pub fn sessions_page(
 
     let mut total = 0;
     let mut rows = Vec::new();
+    let mut timing =
+        crate::query::session_timing::SessionTimingQuery::new(conn, &Default::default())?;
     for (
         match_count,
         source_file,
@@ -403,6 +405,7 @@ pub fn sessions_page(
             continue;
         };
         rows.push(CursorSessionListRow {
+            timing: timing.get(crate::domain::Source::CursorAgent.as_str(), &session_id)?,
             session_id,
             project: project.unwrap_or_else(|| "未知项目".to_string()),
             turn_count: turn_count.unwrap_or(0),

@@ -210,12 +210,18 @@ fn push_usage_round_trip() {
         cost_snapshot,
         pricing_source,
         cache_creation_1h_tokens: None,
+        ttft_ms: None,
+        tokens_per_second: None,
     };
     let request = PushUsageRequest {
         protocol_version: PROTOCOL_VERSION,
         device: device(),
         records: vec![
-            record(PricingSource::Native, Some(0.5), Some(0.5)),
+            UsageRecordPayload {
+                ttft_ms: Some(450),
+                tokens_per_second: Some(100.5),
+                ..record(PricingSource::Native, Some(0.5), Some(0.5))
+            },
             record(PricingSource::Exact, Some(0.25), None),
             record(PricingSource::Fallback, Some(0.1), None),
             record(PricingSource::Unpriced, None, None),

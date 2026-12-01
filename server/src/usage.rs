@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use pricing::{PriceCache, PriceTable, PricedUsage};
 use push_protocol::{PricingSource, UsageRecordPayload};
 use sqlx::{PgConnection, QueryBuilder};
+use std::collections::BTreeMap;
 
 use crate::error::AppError;
 use crate::team_pricing::{unify, UnifiedCost};
@@ -100,8 +101,49 @@ pub async fn insert_new(
         query.push(" ON CONFLICT (account_id, device_pk, fingerprint) DO NOTHING");
         inserted += query.build().execute(&mut *conn).await?.rows_affected();
         store_present_one_hour_splits(&mut *conn, account_id, device_pk, chunk, &priced).await?;
+        store_present_response_timing(&mut *conn, account_id, device_pk, chunk).await?;
     }
     Ok(inserted)
+}
+
+/// 新客户端可用原指纹补齐旧记录，缺值不覆盖已存的另一项计时。
+async fn store_present_response_timing(
+    conn: &mut PgConnection,
+    account_id: i64,
+    device_pk: i64,
+    chunk: &[PreparedUsage<'_>],
+) -> Result<(), AppError> {
+    let mut samples = BTreeMap::new();
+    for item in chunk {
+        let record = item.record;
+        if record.ttft_ms.is_some() || record.tokens_per_second.is_some() {
+            let (ttft, speed) = samples.entry(record.fingerprint.as_str()).or_default();
+            *ttft = record.ttft_ms.or(*ttft);
+            *speed = record.tokens_per_second.or(*speed);
+        }
+    }
+    if samples.is_empty() {
+        return Ok(());
+    }
+    let (fingerprints, (ttft, speed)): (Vec<_>, (Vec<_>, Vec<_>)) = samples.into_iter().unzip();
+    sqlx::query(
+        "UPDATE usage_records AS u
+         SET ttft_ms = COALESCE(v.ttft_ms, u.ttft_ms),
+             tokens_per_second = COALESCE(v.tokens_per_second, u.tokens_per_second)
+         FROM UNNEST($3::text[], $4::bigint[], $5::float8[])
+              AS v(fingerprint, ttft_ms, tokens_per_second)
+         WHERE u.account_id = $1 AND u.device_pk = $2 AND u.fingerprint = v.fingerprint
+           AND ((v.ttft_ms IS NOT NULL AND v.ttft_ms IS DISTINCT FROM u.ttft_ms)
+             OR (v.tokens_per_second IS NOT NULL AND v.tokens_per_second IS DISTINCT FROM u.tokens_per_second))",
+    )
+    .bind(account_id)
+    .bind(device_pk)
+    .bind(fingerprints)
+    .bind(ttft)
+    .bind(speed)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 /// 键存在的行（含显式 0）覆盖已存拆分并重算统一费用。缺键的行不进这次更新。

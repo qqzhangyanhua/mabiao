@@ -429,7 +429,12 @@ export type ApplicationAnalyticsDto = {
   projects: ProjectApplicationRow[];
 };
 
-export type LowCacheHitSessionRow = {
+export type ResponseTiming = {
+  ttft_ms?: number | null;
+  tokens_per_second?: number | null;
+};
+
+export type LowCacheHitSessionRow = ResponseTiming & {
   session_id: string;
   source: string;
   project: string;
@@ -449,7 +454,7 @@ export type LowCacheHitSessionsDto = {
   rows: LowCacheHitSessionRow[];
 };
 
-export type SessionRow = {
+export type SessionRow = ResponseTiming & {
   session_id: string;
   source: string;
   project: string;
@@ -487,7 +492,7 @@ export type ConversationQuery = {
 
 export type ConversationMatchField = "title" | "body";
 
-export type ConversationSessionRow = {
+export type ConversationSessionRow = ResponseTiming & {
   source: string;
   session_id: string;
   title: string;
@@ -854,7 +859,7 @@ export type CursorAccountUsageDto = {
 export type CursorSessionSortKey =
   "session" | "project" | "model" | "turns" | "errors" | "tools" | "files" | "time";
 
-export type CursorSessionListRow = {
+export type CursorSessionListRow = ResponseTiming & {
   session_id: string;
   project: string;
   turn_count: number;

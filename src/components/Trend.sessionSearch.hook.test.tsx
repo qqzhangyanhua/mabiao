@@ -231,7 +231,7 @@ describe("时段本机会话搜索", () => {
     expect(screen.queryByText("page-one-also")).toBeNull();
   });
 
-  it("opens either source when two sessions share an id, and keeps cost, copy, and activity", async () => {
+  it("opens either source when two sessions share an id, and shows their own timing", async () => {
     const onOpenConversation = vi.fn();
     invokeMock.mockResolvedValue(
       page([
@@ -242,6 +242,8 @@ describe("时段本机会话搜索", () => {
           model: "gpt-5.1",
           cost: 1.5,
           unpriced: false,
+          tokens_per_second: 123.4,
+          ttft_ms: 450,
         }),
         row({
           session_id: "shared-id",
@@ -259,6 +261,11 @@ describe("时段本机会话搜索", () => {
 
     const codexRow = await screen.findByRole("row", { name: "打开对话记录：Codex shared-id" });
     const claudeRow = screen.getByRole("row", { name: "打开对话记录：Claude Code shared-id" });
+    expect(screen.getByRole("columnheader", { name: "速度" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "首字" })).toBeTruthy();
+    expect(within(codexRow).getByRole("cell", { name: "≈123 tok/s" })).toBeTruthy();
+    expect(within(codexRow).getByRole("cell", { name: "≈450ms" })).toBeTruthy();
+    expect(within(claudeRow).getAllByRole("cell", { name: "—" })).toHaveLength(2);
     expect(codexRow.textContent).toContain("mabiao");
     expect(codexRow.textContent).toContain("gpt-5.1");
     expect(codexRow.textContent).toContain("1.5000");
@@ -333,7 +340,7 @@ describe("时段本机会话搜索", () => {
     if (!(panel instanceof HTMLElement)) {
       throw new Error("no session panel");
     }
-    fireEvent.click(within(panel).getByRole("button", { name: "下一页" }));
+    fireEvent.click(await within(panel).findByRole("button", { name: "下一页" }));
     const sessionRow = await screen.findByRole("row", {
       name: "打开对话记录：Codex target-session",
     });

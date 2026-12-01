@@ -14,6 +14,7 @@ import type { ConversationPage, ConversationSessionRow, Filter } from "../types"
 import { EmptyState } from "./EmptyState";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { Pagination } from "./Pagination";
+import { ResponseTimingCells, ResponseTimingHeaders } from "./SessionTableParts";
 import { SourceLabel } from "./SourceIcon";
 import { ModelLabel } from "./VendorIcon";
 
@@ -118,6 +119,7 @@ export function BreakdownProjectSessions({
               <th>模型</th>
               <th>Token</th>
               <th>费用</th>
+              <ResponseTimingHeaders averaged />
               <th className="session-metric-range">时间</th>
             </tr>
           </thead>
@@ -131,7 +133,7 @@ export function BreakdownProjectSessions({
             ))}
             {data.rows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="analytics-empty">
+                <td colSpan={8} className="analytics-empty">
                   <EmptyState
                     compact
                     icon="sessions"
@@ -213,6 +215,7 @@ function ProjectSessionRow({
           <span className="muted"> *</span>
         ) : null}
       </td>
+      <ResponseTimingCells timing={row} />
       <td className="session-metric-range" title={conversationRangeTitle(row) || undefined}>
         {conversationRangeLabel(row)}
       </td>

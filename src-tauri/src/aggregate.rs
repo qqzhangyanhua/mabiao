@@ -8,10 +8,11 @@ use chrono::{DateTime, Datelike, Local, Timelike, Utc};
 use crate::billing_window;
 use crate::cost::{derive_cost, finish_unpriced_groups, overview_costs, UnpricedGroupAcc};
 use crate::domain::{
-    cache_hit_rate, ApplicationAnalyticsDto, ApplicationEfficiency, ApplicationTrendPoint,
-    BillingWindowsDto, EfficiencyMetrics, Filter, FilterOptions, NamedAmount,
-    OverviewCostBreakdown, OverviewCostSources, OverviewDto, PriceTable, ProjectApplicationRow,
-    SeriesPoint, SessionRow, TurnRow, UnpricedGroupDto, UsageRecord, WorkTimelineDto,
+    cache_hit_rate, call_latency_metrics, ApplicationAnalyticsDto, ApplicationEfficiency,
+    ApplicationTrendPoint, BillingWindowsDto, EfficiencyMetrics, Filter, FilterOptions,
+    NamedAmount, OverviewCostBreakdown, OverviewCostSources, OverviewDto, PriceTable,
+    ProjectApplicationRow, SeriesPoint, SessionLatencyAccumulator, SessionRow, TurnRow,
+    UnpricedGroupDto, UsageRecord, WorkTimelineDto,
 };
 use crate::work_timeline::assign_latest;
 
@@ -450,7 +451,15 @@ pub(crate) fn top_sessions(
             ended_at: record.occurred_at.clone(),
             cost: None,
             unpriced: false,
+            timing: SessionLatencyAccumulator::default(),
         });
+        entry.timing.add(call_latency_metrics(
+            Some(record.source),
+            record.ttft_ms,
+            record.decode_ms,
+            record.output_tokens,
+            record.reasoning_tokens,
+        ));
         entry.total_tokens += record.total_tokens;
         if record.occurred_at < entry.started_at || entry.started_at.is_empty() {
             entry.started_at = record.occurred_at.clone();
@@ -497,6 +506,7 @@ pub(crate) fn top_sessions(
             source_file: acc.source_file,
             cost: acc.cost,
             unpriced: acc.unpriced,
+            timing: acc.timing.finish(),
         })
         .collect();
     rows.sort_by_key(|r| std::cmp::Reverse(r.total_tokens));
@@ -518,6 +528,7 @@ struct SessionAcc {
     ended_at: String,
     cost: Option<f64>,
     unpriced: bool,
+    timing: SessionLatencyAccumulator,
 }
 
 pub(crate) fn session_turns(

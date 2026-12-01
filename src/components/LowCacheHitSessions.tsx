@@ -16,7 +16,7 @@ import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import type { Filter, LowCacheHitSessionRow, LowCacheHitSessionsDto } from "../types";
 import { EmptyState } from "./EmptyState";
 import { LoadingOverlay } from "./LoadingOverlay";
-import { SessionIdCell } from "./SessionTableParts";
+import { ResponseTimingCells, ResponseTimingHeaders, SessionIdCell } from "./SessionTableParts";
 import { ModelLabel } from "./VendorIcon";
 
 const emptyDto: LowCacheHitSessionsDto = {
@@ -111,6 +111,7 @@ export function LowCacheHitSessions({
               <th>模型</th>
               <th>缓存命中率</th>
               <th>总 Token</th>
+              <ResponseTimingHeaders averaged />
               <th className="session-metric-range">最近活动</th>
             </tr>
           </thead>
@@ -124,7 +125,7 @@ export function LowCacheHitSessions({
             ))}
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="analytics-empty">
+                <td colSpan={8} className="analytics-empty">
                   {loading && source ? (
                     <EmptyState icon="sessions" title="正在读取低命中会话…" />
                   ) : (
@@ -188,6 +189,7 @@ function LowCacheHitRow({
       </td>
       <td>{formatCacheHitRate(row.cache_hit_rate)}</td>
       <td>{formatCompact(row.total_tokens)}</td>
+      <ResponseTimingCells timing={row} />
       <td className="session-metric-range">{relativeTime(row.ended_at)}</td>
     </tr>
   );

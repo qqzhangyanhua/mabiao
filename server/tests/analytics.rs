@@ -53,6 +53,8 @@ fn record(
         cost_snapshot: Some(1.0),
         pricing_source: PricingSource::Exact,
         cache_creation_1h_tokens: None,
+        ttft_ms: None,
+        tokens_per_second: None,
     }
 }
 

@@ -15,13 +15,13 @@ import type { Filter, Grain, SessionPage, SessionRow } from "../types";
 import { EmptyState } from "./EmptyState";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { Pagination } from "./Pagination";
-import { SessionIdCell } from "./SessionTableParts";
+import { ResponseTimingCells, ResponseTimingHeaders, SessionIdCell } from "./SessionTableParts";
 import { SourceLabel } from "./SourceIcon";
 import { SearchField } from "./ui/Field";
 import { ModelLabel } from "./VendorIcon";
 
 const PAGE_SIZE = 20;
-const TABLE_COLUMNS = 7;
+const TABLE_COLUMNS = 9;
 const emptyPage: SessionPage = { rows: [], total: 0, total_tokens: 0, last_ended: null };
 
 function bucketHeading(grain: Grain, bucket: string): string {
@@ -204,6 +204,7 @@ export function TrendBucketSessions({
               <th>模型</th>
               <th>Token</th>
               <th>费用</th>
+              <ResponseTimingHeaders averaged />
               <th className="session-metric-range">最近活动</th>
             </tr>
           </thead>
@@ -304,6 +305,7 @@ function TrendSessionRow({
           <span className="muted"> *</span>
         ) : null}
       </td>
+      <ResponseTimingCells timing={row} />
       <td className="session-metric-range" title={row.ended_at || row.started_at}>
         {relativeTime(row.ended_at || row.started_at)}
       </td>
