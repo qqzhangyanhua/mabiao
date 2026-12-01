@@ -1,0 +1,54 @@
+src-tauri/src/conversation/catalog.rs
+  h_4132837b09b7e7 6-7,302-308,310,313,370,372-375
+src-tauri/src/conversation/catalog_search.rs
+  h_4132837b09b7e7 11,348
+src-tauri/src/conversation/event_store/mod.rs
+  h_4132837b09b7e7 27
+src-tauri/src/conversation/event_store/search.rs
+  h_4132837b09b7e7 159-164
+src-tauri/src/conversation/mod.rs
+  h_4132837b09b7e7 83
+src-tauri/src/tests/tray.rs
+  h_4132837b09b7e7 115-135
+src-tauri/src/tray.rs
+  h_4132837b09b7e7 55
+src/components/ConversationDetailView.hook.test.tsx
+  h_4132837b09b7e7 17,19,349-697
+src/components/ConversationDetailView.tsx
+  h_4132837b09b7e7 145-147,313
+src/components/ConversationTimeline.tsx
+  h_4132837b09b7e7 118-119,286-293,312-315
+src/components/Conversations.tsx
+  h_4132837b09b7e7 3,197
+src/hooks/useKeyboardShortcuts.ts
+  h_4132837b09b7e7 26
+src/lib/browserStorage.ts
+  h_4132837b09b7e7 1-11
+src/lib/filterPresets.ts
+  h_4132837b09b7e7 2,147,162
+src/lib/format.ts
+  h_4132837b09b7e7 331-345,347-349,351-352
+src/lib/onboardingChecklist.ts
+  h_4132837b09b7e7 9,58,71
+src/lib/overviewLayout.ts
+  h_4132837b09b7e7 2,195
+src/lib/useConversationEventPages.hook.test.tsx
+  h_4132837b09b7e7 321-380
+src/lib/useConversationEventPages.ts
+  h_4132837b09b7e7 94-96,99,147-149
+src/styles.css
+  h_4132837b09b7e7 6-7
+src/styles/layout/responsive.css
+  h_4132837b09b7e7 191-198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "a931c1ceab74b4495730acd38177d6a3821d15be",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
