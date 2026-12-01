@@ -1,0 +1,60 @@
+src-tauri/src/commands/io.rs
+  h_4132837b09b7e7 136-151
+src-tauri/src/conversation/catalog.rs
+  h_4132837b09b7e7 6-7,15,299-372
+src-tauri/src/conversation/mod.rs
+  h_4132837b09b7e7 82-83
+src-tauri/src/domain.rs
+  h_4132837b09b7e7 12,28
+src-tauri/src/domain/tray.rs
+  h_4132837b09b7e7 1-17
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 138,378,524-526
+src-tauri/src/tests/tray.rs
+  h_4132837b09b7e7 80-379
+src-tauri/src/tests/tray_popup.rs
+  h_4132837b09b7e7 47-51
+src-tauri/src/tray.rs
+  h_4132837b09b7e7 4,12,18-88,152-167,173-184,192-196,239-313
+src-tauri/src/tray_popup.rs
+  h_4132837b09b7e7 22,86,90-96
+src/App.tsx
+  h_4132837b09b7e7 213,225-226
+src/TrayQuotaApp.hook.test.tsx
+  h_4132837b09b7e7 1-87
+src/TrayQuotaApp.tsx
+  h_4132837b09b7e7 16,19,23-32,41,44-52,128-133,179-195,197-209
+src/hooks/usage/usageBackend.ts
+  h_4132837b09b7e7 23,53,87-88
+src/hooks/usage/usageBackendFake.ts
+  h_4132837b09b7e7 26,191,875-881
+src/hooks/usage/usageViewController.test.ts
+  h_4132837b09b7e7 931-1058
+src/hooks/usage/usageViewController.ts
+  h_4132837b09b7e7 12,34,117-119,141,143,181,206,249-251,363-366,373-445,450-457,884-887
+src/hooks/usage/useTrayNavigation.ts
+  h_4132837b09b7e7 1-35
+src/hooks/useUsageData.hook.test.tsx
+  h_4132837b09b7e7 11-36,48,55,244-306
+src/hooks/useUsageData.ts
+  h_4132837b09b7e7 15,25,46-47,78-83,144
+src/lib/trayQuotaLayout.test.ts
+  h_4132837b09b7e7 9,187-212
+src/lib/trayQuotaLayout.ts
+  h_4132837b09b7e7 142-154
+src/styles/views/quota-tray.css
+  h_4132837b09b7e7 204-205,210-220,223-244
+src/types.ts
+  h_4132837b09b7e7 349-355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "ed127904b4a191c76d092584c7349905e27e2d18",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
