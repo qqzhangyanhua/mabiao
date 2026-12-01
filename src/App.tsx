@@ -22,6 +22,7 @@ import {
   LazyCursorSessionPanel,
   LazyGlobalInstructionPanel,
   LazyOverview,
+  LazyProviderAnalytics,
   LazySettings,
   LazyTrend,
   LazyWorkTimeline,
@@ -173,23 +174,32 @@ export default function App() {
                     onError={data.reportError}
                   />
                 ) : null}
-                {["model", "provider", "project"].includes(view) ? (
+                {view === "provider" ? (
+                  <LazyProviderAnalytics
+                    analytics={data.providerAnalytics}
+                    grain={data.grain}
+                    setGrain={data.setGrain}
+                    theme={theme}
+                    filter={data.filter}
+                    revision={`${data.sessionsRevision}-${data.pricingRevision}`}
+                    onApplyGlobalProvider={(provider) =>
+                      data.applyFilter(withProviderFilter(data.filter, provider))
+                    }
+                    onOpenConversation={(session) => data.openConversations(session)}
+                    onOpenUnpricedDiagnosis={data.openUnpricedDiagnosis}
+                    onError={data.reportError}
+                  />
+                ) : null}
+                {["model", "project"].includes(view) ? (
                   <LazyBreakdown
-                    title={view === "model" ? "按模型" : view === "provider" ? "按接口" : "按项目"}
-                    icon={view === "model" ? "model" : view === "provider" ? "provider" : "project"}
+                    title={view === "model" ? "按模型" : "按项目"}
+                    icon={view === "model" ? "model" : "project"}
                     rows={data.breakdown}
-                    showProviderChannel={view === "provider"}
-                    showVendorIcon={view === "model" || view === "provider"}
+                    showVendorIcon={view === "model"}
                     projectNames={view === "project"}
-                    showCallDetails={view === "provider"}
-                    filter={view === "provider" || view === "project" ? data.filter : undefined}
+                    filter={view === "project" ? data.filter : undefined}
                     revision={`${data.sessionsRevision}-${data.pricingRevision}`}
                     theme={theme}
-                    onProviderClick={
-                      view === "provider"
-                        ? (provider) => data.applyFilter(withProviderFilter(data.filter, provider))
-                        : undefined
-                    }
                     onOpenConversation={(session) => data.openConversations(session)}
                     onOpenUnpricedDiagnosis={data.openUnpricedDiagnosis}
                     onError={data.reportError}

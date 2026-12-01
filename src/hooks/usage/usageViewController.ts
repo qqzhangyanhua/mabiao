@@ -28,6 +28,7 @@ import type {
   OfficialQuotaDto,
   OverviewDto,
   PriceTable,
+  ProviderAnalyticsDto,
   SeriesPoint,
   SessionRow,
   SourceDiagnostic,
@@ -93,9 +94,9 @@ export type UsageControllerSnapshot = {
   heatmap: SeriesPoint[];
   heatmapRange: { from: string; to: string };
   applicationAnalytics: ApplicationAnalyticsDto | null;
+  providerAnalytics: ProviderAnalyticsDto | null;
   models: NamedAmount[];
   projects: NamedAmount[];
-  providerBreakdown: NamedAmount[];
   breakdown: NamedAmount[];
   sessions: SessionRow[];
   prices: PriceTable;
@@ -160,12 +161,7 @@ function deriveSnapshot(
   hydratedViews: ReadonlySet<View>,
 ): UsageControllerSnapshot {
   const { filter, preset } = viewScopes[state.view];
-  const breakdown =
-    state.view === "provider"
-      ? state.providerBreakdown
-      : state.view === "project"
-        ? state.projects
-        : state.models;
+  const breakdown = state.view === "project" ? state.projects : state.models;
   return {
     ...state,
     filter,
@@ -227,9 +223,9 @@ export class UsageViewController {
       heatmap: [],
       heatmapRange: { from: heat.fromDate, to: heat.toDate },
       applicationAnalytics: null,
+      providerAnalytics: null,
       models: [],
       projects: [],
-      providerBreakdown: [],
       sessions: [],
       prices: { prices: [] },
       budgetStatus: null,
@@ -667,7 +663,7 @@ export class UsageViewController {
 
   refreshTrend = async (overrideFilter?: Filter): Promise<void> => {
     const view = this.state.view;
-    if (view !== "overview" && view !== "trend" && view !== "application") {
+    if (view !== "overview" && view !== "trend" && view !== "application" && view !== "provider") {
       return;
     }
     const activeScope = this.viewScopes[view];
@@ -711,6 +707,13 @@ export class UsageViewController {
         }),
       );
     }
+    if (view === "provider") {
+      tasks.push(
+        this.backend.getProviderAnalytics(nextFilter, grain).then((providerAnalytics) => {
+          commit({ providerAnalytics });
+        }),
+      );
+    }
 
     this.patch({ loading: true });
     try {
@@ -729,6 +732,9 @@ export class UsageViewController {
         }
         if (view === "application") {
           this.markHydrated("application", usedScope, grain, capturedRevisions);
+        }
+        if (view === "provider") {
+          this.markHydrated("provider", usedScope, grain, capturedRevisions);
         }
       }
     }
@@ -842,9 +848,9 @@ export class UsageViewController {
       trend: [],
       heatmap: [],
       applicationAnalytics: null,
+      providerAnalytics: null,
       models: [],
       projects: [],
-      providerBreakdown: [],
       sessions: [],
       codeVolume: null,
       cursorSessionSummary: null,
@@ -1115,8 +1121,8 @@ export class UsageViewController {
       }
       if (view === "provider") {
         tasks.push(
-          this.backend.getBreakdown(nextFilter, "provider").then((providerBreakdown) => {
-            commit({ providerBreakdown });
+          this.backend.getProviderAnalytics(nextFilter, grain).then((providerAnalytics) => {
+            commit({ providerAnalytics });
           }),
         );
       }

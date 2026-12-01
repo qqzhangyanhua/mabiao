@@ -429,6 +429,67 @@ export type ApplicationAnalyticsDto = {
   projects: ProjectApplicationRow[];
 };
 
+export type ProviderChannel = "official" | "relay" | "unlabeled";
+
+export type ProviderChannelSummary = {
+  channel: ProviderChannel;
+  provider_count: number;
+  call_count: number;
+  total_tokens: number;
+  share: number;
+  cost: number | null;
+  unpriced: boolean;
+};
+
+export type ProviderSummary = {
+  provider_count: number;
+  call_count: number;
+  session_count: number;
+  total_tokens: number;
+  cost: number | null;
+  unpriced_count: number;
+  cache_hit_rate: number | null;
+  channels: ProviderChannelSummary[];
+};
+
+export type ProviderRow = {
+  provider: string;
+  display_name: string;
+  channel: ProviderChannel;
+  call_count: number;
+  session_count: number;
+  model_count: number;
+  source_count: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_creation_tokens: number;
+  reasoning_tokens: number;
+  total_tokens: number;
+  share: number;
+  cost: number | null;
+  unpriced: boolean;
+  cache_hit_rate: number | null;
+  ttft_ms: number | null;
+  tokens_per_second: number | null;
+  top_models: NamedAmount[];
+  sources: string[];
+};
+
+export type ProviderTrendPoint = {
+  bucket: string;
+  total_tokens: number;
+  total_cost: number | null;
+  token_values: Record<string, number>;
+  cost_values: Record<string, number>;
+};
+
+export type ProviderAnalyticsDto = {
+  summary: ProviderSummary;
+  by_provider: ProviderRow[];
+  trend: ProviderTrendPoint[];
+};
+
 export type ResponseTiming = {
   ttft_ms?: number | null;
   tokens_per_second?: number | null;

@@ -18,6 +18,7 @@ import type {
   OverviewBundleDto,
   OverviewBundleRequest,
   PriceTable,
+  ProviderAnalyticsDto,
   SeriesPoint,
   SourceDiagnostic,
   TrayNavigationTarget,
@@ -31,6 +32,7 @@ export interface UsageBackend {
   getOverviewBundle(request: OverviewBundleRequest): Promise<OverviewBundleDto>;
   getTrend(filter: Filter, grain: Grain): Promise<SeriesPoint[]>;
   getApplicationAnalytics(filter: Filter, grain: Grain): Promise<ApplicationAnalyticsDto>;
+  getProviderAnalytics(filter: Filter, grain: Grain): Promise<ProviderAnalyticsDto>;
   getBreakdown(filter: Filter, dimension: BreakdownDimension): Promise<NamedAmount[]>;
   getCodeVolume(): Promise<CodeVolumeSummary>;
   getCursorSessionSummary(): Promise<CursorSessionSummaryDto>;
@@ -60,6 +62,8 @@ export const tauriUsageBackend: UsageBackend = {
   getTrend: (filter, grain) => invoke<SeriesPoint[]>("get_trend", { filter, grain }),
   getApplicationAnalytics: (filter, grain) =>
     invoke<ApplicationAnalyticsDto>("get_application_analytics", { filter, grain }),
+  getProviderAnalytics: (filter, grain) =>
+    invoke<ProviderAnalyticsDto>("get_provider_analytics", { filter, grain }),
   getBreakdown: (filter, dimension) =>
     invoke<NamedAmount[]>("get_breakdown", { query: { filter, dimension } }),
   getCodeVolume: () => invoke<CodeVolumeSummary>("get_code_volume"),

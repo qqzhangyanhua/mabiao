@@ -207,7 +207,9 @@
 }
 
 .usage-call-table.conversation-usage-table th:nth-child(-n + 4),
-.usage-call-table.conversation-usage-table td:nth-child(-n + 4) {
+.usage-call-table.conversation-usage-table td:nth-child(-n + 4),
+.usage-call-table.has-provider-col.conversation-usage-table th:nth-child(-n + 5),
+.usage-call-table.has-provider-col.conversation-usage-table td:nth-child(-n + 5) {
   text-align: left;
   vertical-align: middle;
 }

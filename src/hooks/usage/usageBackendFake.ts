@@ -20,11 +20,15 @@ import type {
   OverviewDto,
   PriceEntry,
   PriceTable,
+  ProviderAnalyticsDto,
+  ProviderChannelSummary,
+  ProviderRow,
   SeriesPoint,
   SessionRow,
   SourceDiagnostic,
   TrayNavigationTarget,
 } from "../../types";
+import { providerChannelKind } from "../../lib/format";
 import { DEFAULT_OFFICIAL_QUOTA_CONFIG } from "../../lib/officialQuotaConfig";
 import { sanitizeHiddenOfficialProviders } from "../../lib/overviewLayout";
 import type { BreakdownDimension, UsageBackend } from "./usageBackend";
@@ -646,6 +650,132 @@ export class StatefulUsageBackendFake implements UsageBackend {
       by_application: byApplication,
       trend: [],
       projects: [],
+    };
+  }
+
+  async getProviderAnalytics(filter: Filter, grain: Grain): Promise<ProviderAnalyticsDto> {
+    await this.intercept("getProviderAnalytics", [filter, grain]);
+    const matched = this.filterRecords(filter);
+    const groups = new Map<
+      string,
+      {
+        tokens: number;
+        calls: number;
+        sessions: Set<string>;
+        models: Map<string, { tokens: number; cost: number; hasCost: boolean; unpriced: boolean }>;
+        sources: Map<string, number>;
+        cost: number;
+        hasCost: boolean;
+        unpriced: boolean;
+      }
+    >();
+    const allSessions = new Set<string>();
+    for (const r of matched) {
+      allSessions.add(`${r.source}\u001f${r.session_id}`);
+      const entry = groups.get(r.provider) ?? {
+        tokens: 0,
+        calls: 0,
+        sessions: new Set<string>(),
+        models: new Map<
+          string,
+          { tokens: number; cost: number; hasCost: boolean; unpriced: boolean }
+        >(),
+        sources: new Map<string, number>(),
+        cost: 0,
+        hasCost: false,
+        unpriced: false,
+      };
+      entry.tokens += r.tokens;
+      entry.calls += 1;
+      entry.sessions.add(`${r.source}\u001f${r.session_id}`);
+      entry.sources.set(r.source, (entry.sources.get(r.source) ?? 0) + r.tokens);
+      const modelEntry = entry.models.get(r.model) ?? {
+        tokens: 0,
+        cost: 0,
+        hasCost: false,
+        unpriced: false,
+      };
+      modelEntry.tokens += r.tokens;
+      const c = this.recordCost(r).cost;
+      if (c != null) {
+        entry.cost += c;
+        entry.hasCost = true;
+        modelEntry.cost += c;
+        modelEntry.hasCost = true;
+      } else {
+        entry.unpriced = true;
+        modelEntry.unpriced = true;
+      }
+      entry.models.set(r.model, modelEntry);
+      groups.set(r.provider, entry);
+    }
+    const grandTokens = [...groups.values()].reduce((sum, item) => sum + item.tokens, 0);
+    const byProvider: ProviderRow[] = [...groups.entries()]
+      .map(([provider, item]) => ({
+        provider,
+        display_name: provider || "（未标注）",
+        channel: providerChannelKind(provider),
+        call_count: item.calls,
+        session_count: item.sessions.size,
+        model_count: item.models.size,
+        source_count: item.sources.size,
+        input_tokens: item.tokens,
+        output_tokens: 0,
+        cache_read_tokens: 0,
+        cache_creation_tokens: 0,
+        reasoning_tokens: 0,
+        total_tokens: item.tokens,
+        share: grandTokens === 0 ? 0 : item.tokens / grandTokens,
+        cost: item.hasCost ? item.cost : null,
+        unpriced: item.unpriced,
+        cache_hit_rate: null,
+        ttft_ms: null,
+        tokens_per_second: null,
+        top_models: [...item.models.entries()]
+          .map(([name, m]) => ({
+            name: name || "（未标注）",
+            total_tokens: m.tokens,
+            share: item.tokens === 0 ? 0 : m.tokens / item.tokens,
+            cost: m.hasCost ? m.cost : null,
+            unpriced: m.unpriced,
+          }))
+          .sort((a, b) => b.total_tokens - a.total_tokens || a.name.localeCompare(b.name)),
+        sources: [...item.sources.entries()]
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .map(([source]) => source),
+      }))
+      .sort((a, b) => b.total_tokens - a.total_tokens || a.display_name.localeCompare(b.display_name));
+
+    const channels: ProviderChannelSummary[] = [];
+    for (const channel of ["official", "relay", "unlabeled"] as const) {
+      const items = byProvider.filter((row) => row.channel === channel);
+      if (items.length === 0) continue;
+      const chTokens = items.reduce((s, r) => s + r.total_tokens, 0);
+      const hasCost = items.some((r) => r.cost != null);
+      channels.push({
+        channel,
+        provider_count: items.length,
+        call_count: items.reduce((s, r) => s + r.call_count, 0),
+        total_tokens: chTokens,
+        share: grandTokens === 0 ? 0 : chTokens / grandTokens,
+        cost: hasCost ? items.reduce((s, r) => s + (r.cost ?? 0), 0) : null,
+        unpriced: items.some((r) => r.unpriced),
+      });
+    }
+    const hasTotalCost = byProvider.some((r) => r.cost != null);
+    return {
+      summary: {
+        provider_count: byProvider.length,
+        call_count: matched.length,
+        session_count: allSessions.size,
+        total_tokens: grandTokens,
+        cost: hasTotalCost ? byProvider.reduce((s, r) => s + (r.cost ?? 0), 0) : null,
+        unpriced_count: byProvider.filter((r) => r.unpriced).length,
+        cache_hit_rate: null,
+        channels,
+      },
+      by_provider: byProvider,
+      trend: [],
     };
   }
 

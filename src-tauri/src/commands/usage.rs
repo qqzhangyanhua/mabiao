@@ -4,9 +4,9 @@ use tauri::Manager;
 
 use crate::domain::{
     ApplicationAnalyticsDto, BillingWindowsDto, Filter, FilterOptions, LowCacheHitSessionsDto,
-    NamedAmount, OverviewBundleDto, OverviewBundleRequest, OverviewDto, ReportDto, ReportPeriod,
-    SeriesPoint, SessionPage, SessionQuery, SessionRow, UnpricedGroupDto, UsageCallPage,
-    WorkTimelineDto,
+    NamedAmount, OverviewBundleDto, OverviewBundleRequest, OverviewDto, ProviderAnalyticsDto,
+    ReportDto, ReportPeriod, SeriesPoint, SessionPage, SessionQuery, SessionRow, UnpricedGroupDto,
+    UsageCallPage, WorkTimelineDto,
 };
 use crate::AppState;
 
@@ -119,6 +119,22 @@ pub async fn get_application_analytics(
 }
 
 #[tauri::command]
+pub async fn get_provider_analytics(
+    app: tauri::AppHandle,
+    filter: Filter,
+    grain: String,
+) -> Result<ProviderAnalyticsDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.lock_read()?;
+        let prices = state.effective_prices();
+        query::provider_analytics(&conn, &filter, &prices, &grain)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn get_low_cache_hit_sessions(
     app: tauri::AppHandle,
     filter: Filter,
@@ -166,17 +182,21 @@ pub async fn get_usage_calls_page(
     filter: Filter,
     page: Option<u32>,
     page_size: Option<u32>,
+    sort_by: Option<String>,
+    sort_dir: Option<String>,
 ) -> Result<UsageCallPage, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
         let prices = state.effective_prices();
-        query::usage_calls_page(
+        query::usage_calls_page_sorted(
             &conn,
             &filter,
             &prices,
             page.unwrap_or(1),
             page_size.unwrap_or(20),
+            sort_by.as_deref(),
+            sort_dir.as_deref(),
         )
     })
     .await

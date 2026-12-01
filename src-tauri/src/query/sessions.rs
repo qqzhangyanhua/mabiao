@@ -2,7 +2,8 @@ use rusqlite::{params_from_iter, types::Value, Connection};
 
 use crate::domain::{
     call_latency_metrics, CostSource, Filter, PriceTable, SessionPage, SessionQuery, SessionRow,
-    Source, TurnRow, UsageCallPage, UsageCallRow,
+    Source, TurnRow, UsageCallPage, UsageCallRow, MAX_VALID_TOKENS_PER_SECOND, MAX_VALID_TTFT_MS,
+    MIN_VALID_DECODE_MS, MIN_VALID_DECODE_TOKENS,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -289,6 +290,39 @@ pub fn session_turns(
 
 const MAX_USAGE_CALL_PAGE_SIZE: u32 = 200;
 
+fn usage_call_order_by(sort_by: Option<&str>, sort_dir: Option<&str>) -> String {
+    let dir = if sort_dir == Some("asc") {
+        "ASC"
+    } else {
+        "DESC"
+    };
+    match sort_by {
+        Some("tokens") => {
+            format!("r.total_tokens {dir}, r.occurred_at DESC, r.source ASC, r.session_id ASC")
+        }
+        Some("cost") => format!(
+            "CASE WHEN ({COST_EXPR}) IS NULL THEN 1 ELSE 0 END ASC, ({COST_EXPR}) {dir}, r.occurred_at DESC, r.source ASC, r.session_id ASC"
+        ),
+        Some("ttft") => format!(
+            "CASE WHEN r.ttft_ms > 0 AND r.ttft_ms <= {MAX_VALID_TTFT_MS} THEN 0 ELSE 1 END ASC, r.ttft_ms {dir}, r.occurred_at DESC, r.source ASC, r.session_id ASC"
+        ),
+        Some("speed") => {
+            // 与 domain::call_latency_metrics 及 Source::speed_uses_output_tokens_only 保持同口径
+            let generated = "CASE WHEN r.source IN ('agy', 'codex', 'trae') THEN r.output_tokens ELSE r.output_tokens + r.reasoning_tokens END";
+            let speed_expr = format!(
+                "CASE WHEN r.decode_ms >= {MIN_VALID_DECODE_MS} \
+                 AND ({generated}) >= {MIN_VALID_DECODE_TOKENS} \
+                 AND (({generated}) * 1000.0 / r.decode_ms) <= {MAX_VALID_TOKENS_PER_SECOND} \
+                 THEN (({generated}) * 1000.0 / r.decode_ms) ELSE NULL END"
+            );
+            format!(
+                "CASE WHEN ({speed_expr}) IS NULL THEN 1 ELSE 0 END ASC, ({speed_expr}) {dir}, r.occurred_at DESC, r.source ASC, r.session_id ASC"
+            )
+        }
+        _ => format!("r.occurred_at {dir}, r.source ASC, r.session_id ASC"),
+    }
+}
+
 /// 按当前筛选分页列出单条消耗记录，供 Provider 等聚合页下钻「明细调用」。
 pub fn usage_calls_page(
     conn: &Connection,
@@ -296,6 +330,19 @@ pub fn usage_calls_page(
     prices: &PriceTable,
     page: u32,
     page_size: u32,
+) -> Result<UsageCallPage, String> {
+    usage_calls_page_sorted(conn, filter, prices, page, page_size, None, None)
+}
+
+/// 支持按时间 / 总量 / 费用 / 速度 / 首字排序的明细调用分页查询。
+pub fn usage_calls_page_sorted(
+    conn: &Connection,
+    filter: &Filter,
+    prices: &PriceTable,
+    page: u32,
+    page_size: u32,
+    sort_by: Option<&str>,
+    sort_dir: Option<&str>,
 ) -> Result<UsageCallPage, String> {
     install_prices(conn, prices)?;
     let page = page.max(1);
@@ -313,6 +360,7 @@ pub fn usage_calls_page(
     let mut list_params = params;
     list_params.push(Value::Integer(i64::from(page_size)));
     list_params.push(Value::Integer(offset));
+    let order_by = usage_call_order_by(sort_by, sort_dir);
     let sql = format!(
         "SELECT r.occurred_at, r.source, r.model, r.provider, r.project, r.session_id,
             r.input_tokens, r.output_tokens, r.cache_read_tokens, r.cache_creation_tokens,
@@ -323,7 +371,7 @@ pub fn usage_calls_page(
         FROM usage_records r
         {PRICE_JOINS}
         {where_sql}
-        ORDER BY r.occurred_at DESC, r.source ASC, r.session_id ASC
+        ORDER BY {order_by}
         LIMIT ? OFFSET ?"
     );
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;

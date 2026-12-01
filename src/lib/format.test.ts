@@ -434,13 +434,21 @@ describe("providerChannel", () => {
     expect(providerChannel("（未标注）")).toBe("未标注");
   });
 
-  it("recognizes well-known official providers", () => {
+  it("recognizes well-known official providers case-insensitively", () => {
     expect(providerChannel("anthropic")).toBe("官方");
     expect(providerChannel("openai")).toBe("官方");
+    expect(providerChannel("OpenAI")).toBe("官方");
+    expect(providerChannel("Anthropic")).toBe("官方");
+    expect(providerChannel("deepseek")).toBe("官方");
+    expect(providerChannel("moonshot")).toBe("官方");
+    expect(providerChannel("qwen")).toBe("官方");
+    expect(providerChannel("cognition")).toBe("官方");
   });
 
   it("treats anything else as a relay/中转", () => {
     expect(providerChannel("some-third-party")).toBe("中转");
+    expect(providerChannel("openrouter")).toBe("中转");
+    expect(providerChannel("cpaApi")).toBe("中转");
   });
 });
 
@@ -700,6 +708,16 @@ describe("callRangeWindow", () => {
 });
 
 describe("filterWithCallRange", () => {
+  it("keeps the original filter untouched when preset is follow", () => {
+    const base: Filter = {
+      ...emptyFilter,
+      from: "2026-07-01T00:00:00.000Z",
+      to: "2026-07-31T23:59:59.999Z",
+      providers: ["anthropic"],
+    };
+    expect(filterWithCallRange(base, "follow", "", "")).toBe(base);
+  });
+
   it("overrides only the time window and keeps other dimensions", () => {
     const next = filterWithCallRange(
       { ...emptyFilter, providers: ["tongban"], models: ["gpt-5"] },

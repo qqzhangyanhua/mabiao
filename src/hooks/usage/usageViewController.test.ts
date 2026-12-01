@@ -125,10 +125,17 @@ describe("UsageViewController — overview bundle, warming, and loading", () => 
     expect(backend.count("getBreakdown")).toBe(0);
     expect(controller.getSnapshot().breakdown.map((p) => p.name)).toContain("/app");
 
-    // Provider was not warmed by overview, so navigating to it fetches provider breakdown only
+    // Provider was not warmed by overview, so navigating to it fetches provider analytics only
     await controller.navigate("provider");
-    expect(backend.count("getBreakdown")).toBe(1);
-    expect(controller.getSnapshot().breakdown.map((p) => p.name)).toEqual(["anthropic", "openai"]);
+    expect(backend.count("getProviderAnalytics")).toBe(1);
+    expect(
+      controller.getSnapshot().providerAnalytics?.by_provider.map((p) => p.provider),
+    ).toEqual(["anthropic", "openai"]);
+
+    // Changing grain on provider view refreshes provider analytics
+    backend.resetCounts();
+    await controller.setGrain("week");
+    expect(backend.count("getProviderAnalytics")).toBe(1);
   });
 
   it("uses independent loading flags for cursor and cursor-sessions and never enables global loading on local views", async () => {
@@ -162,10 +169,11 @@ describe("UsageViewController — pricing, LiteLLM snapshot, and budget invalida
     expect(controller.getSnapshot().overview?.cost).toBeCloseTo(2.5, 6);
 
     await controller.navigate("provider");
-    expect(controller.getSnapshot().breakdown.find((r) => r.name === "anthropic")?.cost).toBeCloseTo(
-      2.0,
-      6,
-    );
+    expect(
+      controller
+        .getSnapshot()
+        .providerAnalytics?.by_provider.find((r) => r.provider === "anthropic")?.cost,
+    ).toBeCloseTo(2.0, 6);
 
     await controller.navigate("settings");
     expect(controller.getSnapshot().budgetStatus?.month_to_date_cost).toBeCloseTo(2.5, 6);
@@ -201,10 +209,11 @@ describe("UsageViewController — pricing, LiteLLM snapshot, and budget invalida
     );
 
     await controller.navigate("provider");
-    expect(controller.getSnapshot().breakdown.find((r) => r.name === "anthropic")?.cost).toBeCloseTo(
-      10.0,
-      6,
-    );
+    expect(
+      controller
+        .getSnapshot()
+        .providerAnalytics?.by_provider.find((r) => r.provider === "anthropic")?.cost,
+    ).toBeCloseTo(10.0, 6);
 
     await controller.navigate("cursor");
     expect(controller.getSnapshot().codeVolume?.total_cost).toBeCloseTo(10.5, 6);

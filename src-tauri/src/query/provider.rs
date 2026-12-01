@@ -1,0 +1,427 @@
+use std::collections::BTreeMap;
+
+use rusqlite::{params_from_iter, Connection};
+
+use crate::domain::{
+    cache_hit_rate, call_latency_metrics, classify_provider_channel, Filter, NamedAmount,
+    PriceTable, ProviderAnalyticsDto, ProviderChannel, ProviderChannelSummary, ProviderRow,
+    ProviderSummary, ProviderTrendPoint, SessionLatencyAccumulator, Source,
+};
+use crate::rollup_source::rollup_source;
+use crate::rollup_split::rollup_plan;
+
+use super::sql::*;
+
+const MAX_PROVIDER_TOP_MODELS: usize = 8;
+
+struct RawProviderAggregate {
+    provider: String,
+    call_count: i64,
+    session_count: i64,
+    model_count: u32,
+    source_count: u32,
+    input_tokens: i64,
+    output_tokens: i64,
+    cache_read_tokens: i64,
+    cache_creation_tokens: i64,
+    reasoning_tokens: i64,
+    total_tokens: i64,
+    cost: Option<f64>,
+    unpriced: bool,
+}
+
+struct RawProviderModel {
+    name: String,
+    total_tokens: i64,
+    cost: Option<f64>,
+    unpriced: bool,
+}
+
+fn provider_display_name(raw: &str) -> String {
+    if raw.is_empty() {
+        "（未标注）".to_string()
+    } else {
+        raw.to_string()
+    }
+}
+
+fn model_display_name(raw: &str) -> String {
+    if raw.is_empty() {
+        "（未标注）".to_string()
+    } else {
+        raw.to_string()
+    }
+}
+
+fn query_provider_timings(
+    conn: &Connection,
+    filter: &Filter,
+) -> Result<BTreeMap<String, crate::domain::SessionLatencyMetrics>, String> {
+    let (mut clauses, params) = filter_clauses(filter);
+    clauses.push("(r.ttft_ms IS NOT NULL OR r.decode_ms IS NOT NULL)".to_string());
+    let sql = format!(
+        "SELECT r.provider, r.source, r.ttft_ms, r.decode_ms, r.output_tokens, r.reasoning_tokens
+         FROM usage_records r {}",
+        where_sql(&clauses),
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params_from_iter(params.iter()), |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<i64>>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, i64>(5)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut accs: BTreeMap<String, SessionLatencyAccumulator> = BTreeMap::new();
+    for row in rows {
+        let (provider, source, ttft_ms, decode_ms, output_tokens, reasoning_tokens) =
+            row.map_err(|e| e.to_string())?;
+        let metrics = call_latency_metrics(
+            Source::parse(&source),
+            ttft_ms,
+            decode_ms,
+            output_tokens,
+            reasoning_tokens,
+        );
+        accs.entry(provider).or_default().add(metrics);
+    }
+    Ok(accs
+        .into_iter()
+        .map(|(provider, acc)| (provider, acc.finish()))
+        .collect())
+}
+
+fn build_channel_summaries(rows: &[ProviderRow], grand_tokens: i64) -> Vec<ProviderChannelSummary> {
+    let mut result = Vec::new();
+    for channel in [
+        ProviderChannel::Official,
+        ProviderChannel::Relay,
+        ProviderChannel::Unlabeled,
+    ] {
+        let matching: Vec<&ProviderRow> = rows.iter().filter(|r| r.channel == channel).collect();
+        if matching.is_empty() {
+            continue;
+        }
+        let provider_count = matching.len() as u32;
+        let call_count: i64 = matching.iter().map(|r| r.call_count).sum();
+        let total_tokens: i64 = matching.iter().map(|r| r.total_tokens).sum();
+        let has_cost = matching.iter().any(|r| r.cost.is_some());
+        let cost = has_cost.then(|| matching.iter().filter_map(|r| r.cost).sum());
+        let unpriced = matching.iter().any(|r| r.unpriced);
+        result.push(ProviderChannelSummary {
+            channel,
+            provider_count,
+            call_count,
+            total_tokens,
+            share: if grand_tokens == 0 {
+                0.0
+            } else {
+                total_tokens as f64 / grand_tokens as f64
+            },
+            cost,
+            unpriced,
+        });
+    }
+    result
+}
+
+/// 接口统计分析：按实际调用的 API 聚合用量、费用、渠道、缓存命中率、响应估算与时间趋势。
+///
+/// 不叠加 Cursor 账号用量（账号级事件不含实际 API provider 信息）。
+pub fn provider_analytics(
+    conn: &Connection,
+    filter: &Filter,
+    prices: &PriceTable,
+    grain: &str,
+) -> Result<ProviderAnalyticsDto, String> {
+    install_prices(conn, prices)?;
+    let inner = rollup_source(
+        &rollup_plan(
+            filter.from.as_deref(),
+            filter.to.as_deref(),
+            crate::store::rollup_is_ready(conn),
+            Some(grain),
+        ),
+        filter,
+    );
+    conn.execute("DROP TABLE IF EXISTS provider_analytics_src", [])
+        .map_err(|e| e.to_string())?;
+    conn.execute(
+        &format!("CREATE TEMP TABLE provider_analytics_src AS {}", inner.sql),
+        params_from_iter(inner.params.iter()),
+    )
+    .map_err(|e| e.to_string())?;
+
+    let result = query_provider_analytics_from_temp(conn, filter, grain);
+    let _ = conn.execute("DROP TABLE IF EXISTS provider_analytics_src", []);
+    result
+}
+
+fn query_provider_analytics_from_temp(
+    conn: &Connection,
+    filter: &Filter,
+    grain: &str,
+) -> Result<ProviderAnalyticsDto, String> {
+    let session_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(DISTINCT d.source || char(31) || d.session_id)
+             FROM provider_analytics_src d",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+
+    let by_provider_sql = format!(
+        "SELECT d.provider,
+            COALESCE(SUM(d.record_count), 0),
+            COUNT(DISTINCT d.source || char(31) || d.session_id),
+            COUNT(DISTINCT CASE WHEN d.model != '' THEN d.model END),
+            COUNT(DISTINCT CASE WHEN d.source != '' THEN d.source END),
+            COALESCE(SUM(d.input_tokens), 0),
+            COALESCE(SUM(d.output_tokens), 0),
+            COALESCE(SUM(d.cache_read_tokens), 0),
+            COALESCE(SUM(d.cache_creation_tokens), 0),
+            COALESCE(SUM(d.reasoning_tokens), 0),
+            COALESCE(SUM(d.total_tokens), 0),
+            SUM({ROLLUP_COST_EXPR}),
+            COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0)
+         FROM provider_analytics_src d
+         {ROLLUP_PRICE_JOINS}
+         GROUP BY d.provider"
+    );
+    let mut stmt = conn.prepare(&by_provider_sql).map_err(|e| e.to_string())?;
+    let raw_providers = stmt
+        .query_map([], |row| {
+            Ok(RawProviderAggregate {
+                provider: row.get(0)?,
+                call_count: row.get(1)?,
+                session_count: row.get(2)?,
+                model_count: row.get::<_, u32>(3)?,
+                source_count: row.get::<_, u32>(4)?,
+                input_tokens: row.get(5)?,
+                output_tokens: row.get(6)?,
+                cache_read_tokens: row.get(7)?,
+                cache_creation_tokens: row.get(8)?,
+                reasoning_tokens: row.get(9)?,
+                total_tokens: row.get(10)?,
+                cost: row.get(11)?,
+                unpriced: row.get::<_, i64>(12)? > 0,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+
+    let models_sql = format!(
+        "SELECT d.provider, d.model,
+            COALESCE(SUM(d.total_tokens), 0),
+            SUM({ROLLUP_COST_EXPR}),
+            COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0)
+         FROM provider_analytics_src d
+         {ROLLUP_PRICE_JOINS}
+         GROUP BY d.provider, d.model"
+    );
+    let mut stmt = conn.prepare(&models_sql).map_err(|e| e.to_string())?;
+    let raw_models = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, Option<f64>>(3)?,
+                row.get::<_, i64>(4)? > 0,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    let mut models_by_provider: BTreeMap<String, Vec<RawProviderModel>> = BTreeMap::new();
+    for (provider, model, total_tokens, cost, unpriced) in raw_models {
+        models_by_provider
+            .entry(provider)
+            .or_default()
+            .push(RawProviderModel {
+                name: model_display_name(&model),
+                total_tokens,
+                cost,
+                unpriced,
+            });
+    }
+
+    let sources_sql = "SELECT d.provider, d.source, COALESCE(SUM(d.total_tokens), 0)
+         FROM provider_analytics_src d
+         WHERE d.source != ''
+         GROUP BY d.provider, d.source";
+    let mut stmt = conn.prepare(sources_sql).map_err(|e| e.to_string())?;
+    let raw_sources = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    let mut sources_by_provider: BTreeMap<String, Vec<(String, i64)>> = BTreeMap::new();
+    for (provider, source, total_tokens) in raw_sources {
+        sources_by_provider
+            .entry(provider)
+            .or_default()
+            .push((source, total_tokens));
+    }
+
+    let bucket = bucket_expr(grain);
+    let trend_sql = format!(
+        "SELECT {bucket} AS bucket, d.provider,
+            COALESCE(SUM(d.total_tokens), 0),
+            SUM({ROLLUP_COST_EXPR})
+         FROM provider_analytics_src d
+         {ROLLUP_PRICE_JOINS}
+         GROUP BY 1, 2
+         ORDER BY 1, 2"
+    );
+    let mut stmt = conn.prepare(&trend_sql).map_err(|e| e.to_string())?;
+    let trend_rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, Option<f64>>(3)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    let mut trend_map: BTreeMap<String, ProviderTrendPoint> = BTreeMap::new();
+    for (bucket_key, provider, total_tokens, cost) in trend_rows {
+        let point = trend_map
+            .entry(bucket_key.clone())
+            .or_insert_with(|| ProviderTrendPoint {
+                bucket: bucket_key,
+                total_tokens: 0,
+                total_cost: None,
+                token_values: BTreeMap::new(),
+                cost_values: BTreeMap::new(),
+            });
+        point.total_tokens += total_tokens;
+        *point.token_values.entry(provider.clone()).or_default() += total_tokens;
+        if let Some(c) = cost {
+            point.total_cost = Some(point.total_cost.unwrap_or(0.0) + c);
+            *point.cost_values.entry(provider).or_default() += c;
+        }
+    }
+
+    let mut timings = query_provider_timings(conn, filter)?;
+
+    let grand_tokens: i64 = raw_providers.iter().map(|row| row.total_tokens).sum();
+    let total_input: i64 = raw_providers.iter().map(|row| row.input_tokens).sum();
+    let total_cache_read: i64 = raw_providers.iter().map(|row| row.cache_read_tokens).sum();
+    let total_cache_creation: i64 = raw_providers
+        .iter()
+        .map(|row| row.cache_creation_tokens)
+        .sum();
+    let total_calls: i64 = raw_providers.iter().map(|row| row.call_count).sum();
+    let has_total_cost = raw_providers.iter().any(|row| row.cost.is_some());
+    let total_cost = has_total_cost.then(|| raw_providers.iter().filter_map(|row| row.cost).sum());
+
+    let mut by_provider: Vec<ProviderRow> = raw_providers
+        .into_iter()
+        .map(|raw| {
+            let mut model_entries = models_by_provider.remove(&raw.provider).unwrap_or_default();
+            model_entries.sort_by(|a, b| {
+                b.total_tokens
+                    .cmp(&a.total_tokens)
+                    .then_with(|| a.name.cmp(&b.name))
+            });
+            let top_models = model_entries
+                .into_iter()
+                .take(MAX_PROVIDER_TOP_MODELS)
+                .map(|item| NamedAmount {
+                    name: item.name,
+                    total_tokens: item.total_tokens,
+                    share: if raw.total_tokens == 0 {
+                        0.0
+                    } else {
+                        item.total_tokens as f64 / raw.total_tokens as f64
+                    },
+                    cost: item.cost,
+                    unpriced: item.unpriced,
+                })
+                .collect();
+
+            let mut source_entries = sources_by_provider
+                .remove(&raw.provider)
+                .unwrap_or_default();
+            source_entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            let sources = source_entries.into_iter().map(|(src, _)| src).collect();
+
+            let display_name = provider_display_name(&raw.provider);
+            let channel = classify_provider_channel(&raw.provider);
+            let timing = timings.remove(&raw.provider).unwrap_or_default();
+            let cache_hit = cache_hit_rate(
+                raw.cache_read_tokens,
+                raw.cache_creation_tokens,
+                raw.input_tokens,
+            );
+            ProviderRow {
+                provider: raw.provider,
+                display_name,
+                channel,
+                call_count: raw.call_count,
+                session_count: raw.session_count,
+                model_count: raw.model_count,
+                source_count: raw.source_count,
+                input_tokens: raw.input_tokens,
+                output_tokens: raw.output_tokens,
+                cache_read_tokens: raw.cache_read_tokens,
+                cache_creation_tokens: raw.cache_creation_tokens,
+                reasoning_tokens: raw.reasoning_tokens,
+                total_tokens: raw.total_tokens,
+                share: if grand_tokens == 0 {
+                    0.0
+                } else {
+                    raw.total_tokens as f64 / grand_tokens as f64
+                },
+                cost: raw.cost,
+                unpriced: raw.unpriced,
+                cache_hit_rate: cache_hit,
+                timing,
+                top_models,
+                sources,
+            }
+        })
+        .collect();
+
+    by_provider.sort_by(|a, b| {
+        b.total_tokens
+            .cmp(&a.total_tokens)
+            .then_with(|| a.display_name.cmp(&b.display_name))
+    });
+
+    let unpriced_count = by_provider.iter().filter(|row| row.unpriced).count() as u32;
+    let channels = build_channel_summaries(&by_provider, grand_tokens);
+
+    Ok(ProviderAnalyticsDto {
+        summary: ProviderSummary {
+            provider_count: by_provider.len() as u32,
+            call_count: total_calls,
+            session_count,
+            total_tokens: grand_tokens,
+            cost: total_cost,
+            unpriced_count,
+            cache_hit_rate: cache_hit_rate(total_cache_read, total_cache_creation, total_input),
+            channels,
+        },
+        by_provider,
+        trend: trend_map.into_values().collect(),
+    })
+}

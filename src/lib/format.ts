@@ -354,25 +354,47 @@ export function formatRangeLabel(filter: Filter, preset: string): string {
   return `${filter.from.slice(0, 10)} ~ ${filter.to.slice(0, 10)}`;
 }
 
-export function providerChannel(name: string): string {
-  const official = [
-    "official",
-    "anthropic",
-    "openai",
-    "google",
-    "gemini",
-    "xai",
-    "grok",
-    "codex_local_access",
-    "deepseek-official",
-  ];
-  if (!name || name === "（未标注）") {
-    return "未标注";
+const OFFICIAL_PROVIDERS = new Set([
+  "official",
+  "anthropic",
+  "openai",
+  "google",
+  "gemini",
+  "xai",
+  "grok",
+  "codex_local_access",
+  "deepseek",
+  "deepseek-official",
+  "moonshot",
+  "kimi",
+  "qwen",
+  "meta",
+  "mistral",
+  "cognition",
+  "warp",
+  "copilot",
+  "github-copilot",
+]);
+
+export function providerChannelKind(name: string): "official" | "relay" | "unlabeled" {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed === "（未标注）") {
+    return "unlabeled";
   }
-  return official.includes(name) ? "官方" : "中转";
+  return OFFICIAL_PROVIDERS.has(trimmed.toLowerCase()) ? "official" : "relay";
 }
 
-export type CallRangePreset = "today" | "3" | "7" | "custom";
+export function providerChannelLabel(channel: "official" | "relay" | "unlabeled"): string {
+  if (channel === "official") return "官方";
+  if (channel === "relay") return "中转";
+  return "未标注";
+}
+
+export function providerChannel(name: string): string {
+  return providerChannelLabel(providerChannelKind(name));
+}
+
+export type CallRangePreset = "follow" | "today" | "3" | "7" | "custom";
 
 function localDayStart(year: number, month: number, day: number): Date {
   return new Date(year, month, day, 0, 0, 0, 0);
@@ -479,6 +501,9 @@ export function callRangeWindow(
   customFrom: string,
   customTo: string,
 ): { from: string | null; to: string | null } {
+  if (preset === "follow") {
+    return { from: null, to: null };
+  }
   if (preset !== "custom") {
     return rangeFromPreset(preset);
   }
@@ -495,6 +520,9 @@ export function filterWithCallRange(
   customFrom: string,
   customTo: string,
 ): Filter {
+  if (preset === "follow") {
+    return filter;
+  }
   const range = callRangeWindow(preset, customFrom, customTo);
   return { ...filter, from: range.from, to: range.to };
 }

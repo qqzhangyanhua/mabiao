@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::overview::Filter;
@@ -173,4 +175,113 @@ pub struct SessionPage {
     pub total: u32,
     pub total_tokens: i64,
     pub last_ended: Option<String>,
+}
+
+/// 接口渠道归类：官方直连、第三方中转/聚合、未标注。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderChannel {
+    Official,
+    Relay,
+    Unlabeled,
+}
+
+const OFFICIAL_PROVIDERS: &[&str] = &[
+    "official",
+    "anthropic",
+    "openai",
+    "google",
+    "gemini",
+    "xai",
+    "grok",
+    "codex_local_access",
+    "deepseek",
+    "deepseek-official",
+    "moonshot",
+    "kimi",
+    "qwen",
+    "meta",
+    "mistral",
+    "cognition",
+    "warp",
+    "copilot",
+    "github-copilot",
+];
+
+/// 判断接口属于「官方 / 中转 / 未标注」，大小写不敏感，与前端 `providerChannel` 保持同口径。
+pub fn classify_provider_channel(raw: &str) -> ProviderChannel {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "（未标注）" {
+        return ProviderChannel::Unlabeled;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if OFFICIAL_PROVIDERS.contains(&lower.as_str()) {
+        ProviderChannel::Official
+    } else {
+        ProviderChannel::Relay
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderChannelSummary {
+    pub channel: ProviderChannel,
+    pub provider_count: u32,
+    pub call_count: i64,
+    pub total_tokens: i64,
+    pub share: f64,
+    pub cost: Option<f64>,
+    pub unpriced: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderSummary {
+    pub provider_count: u32,
+    pub call_count: i64,
+    pub session_count: i64,
+    pub total_tokens: i64,
+    pub cost: Option<f64>,
+    pub unpriced_count: u32,
+    pub cache_hit_rate: Option<f64>,
+    pub channels: Vec<ProviderChannelSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderRow {
+    pub provider: String,
+    pub display_name: String,
+    pub channel: ProviderChannel,
+    pub call_count: i64,
+    pub session_count: i64,
+    pub model_count: u32,
+    pub source_count: u32,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub cache_read_tokens: i64,
+    pub cache_creation_tokens: i64,
+    pub reasoning_tokens: i64,
+    pub total_tokens: i64,
+    pub share: f64,
+    pub cost: Option<f64>,
+    pub unpriced: bool,
+    pub cache_hit_rate: Option<f64>,
+    #[serde(flatten)]
+    pub timing: SessionLatencyMetrics,
+    pub top_models: Vec<NamedAmount>,
+    pub sources: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderTrendPoint {
+    pub bucket: String,
+    pub total_tokens: i64,
+    pub total_cost: Option<f64>,
+    pub token_values: BTreeMap<String, i64>,
+    pub cost_values: BTreeMap<String, f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderAnalyticsDto {
+    pub summary: ProviderSummary,
+    pub by_provider: Vec<ProviderRow>,
+    pub trend: Vec<ProviderTrendPoint>,
 }

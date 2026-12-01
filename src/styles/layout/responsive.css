@@ -255,7 +255,8 @@
 }
 
 @container workspace (max-width: 960px) {
-  .usage-trend .trend-kpis {
+  .usage-trend .trend-kpis,
+  .provider-analytics .provider-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Filter, UsageCallPage } from "../types";
 import { BreakdownCallTable } from "./BreakdownCallTable";
@@ -9,9 +9,9 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (cmd: string, args?: unknown) => invokeMock(cmd, args),
 }));
 
-const EMPTY_FILTER: Filter = {
-  from: null,
-  to: null,
+const BASE_FILTER: Filter = {
+  from: "2026-08-01T00:00:00.000Z",
+  to: "2026-08-31T23:59:59.999Z",
   sources: [],
   models: [],
   providers: [],
@@ -30,7 +30,7 @@ describe("BreakdownCallTable", () => {
     cleanup();
   });
 
-  it("renders speed and ttft columns with header tooltip and formatted values", async () => {
+  it("follows parent filter date range by default, renders cache/speed/ttft columns, and passes sort params", async () => {
     const page: UsageCallPage = {
       total: 3,
       rows: [
@@ -43,10 +43,10 @@ describe("BreakdownCallTable", () => {
           session_id: "s-1",
           input_tokens: 13672,
           output_tokens: 442,
-          cache_read_tokens: 0,
-          cache_creation_tokens: 0,
+          cache_read_tokens: 2000,
+          cache_creation_tokens: 500,
           reasoning_tokens: 321,
-          total_tokens: 14435,
+          total_tokens: 16935,
           cost: 0.0123,
           unpriced: false,
           ttft_ms: 450,
@@ -92,7 +92,15 @@ describe("BreakdownCallTable", () => {
     };
     invokeMock.mockResolvedValue(page);
 
-    render(<BreakdownCallTable filter={EMPTY_FILTER} revision="r1" />);
+    render(<BreakdownCallTable filter={BASE_FILTER} revision="r1" />);
+
+    expect(invokeMock).toHaveBeenCalledWith("get_usage_calls_page", {
+      filter: BASE_FILTER,
+      page: 1,
+      pageSize: 20,
+      sortBy: "time",
+      sortDir: "desc",
+    });
 
     const speedHeader = screen.getByRole("columnheader", { name: "速度" });
     const ttftHeader = screen.getByRole("columnheader", { name: "首字" });
@@ -107,28 +115,49 @@ describe("BreakdownCallTable", () => {
     expect(rows).toHaveLength(3);
 
     const cells0 = within(rows[0]).getAllByRole("cell");
-    expect(cells0[8].textContent).toBe("≈100 tok/s");
-    expect(cells0[9].textContent).toBe("≈450ms");
+    expect(cells0[6].textContent).toBe("2,500");
+    expect(cells0[8].textContent).toBe("$0.01");
+    expect(cells0[9].textContent).toBe("≈100 tok/s");
+    expect(cells0[10].textContent).toBe("≈450ms");
 
     const cells1 = within(rows[1]).getAllByRole("cell");
-    expect(cells1[8].textContent).toBe("≈763 tok/s");
-    expect(cells1[9].textContent).toBe("≈5.5s");
+    expect(cells1[6].textContent).toBe("—");
+    expect(cells1[9].textContent).toBe("≈763 tok/s");
+    expect(cells1[10].textContent).toBe("≈5.5s");
 
     const cells2 = within(rows[2]).getAllByRole("cell");
-    expect(cells2[8].textContent).toBe("—");
     expect(cells2[9].textContent).toBe("—");
+    expect(cells2[10].textContent).toBe("—");
+
+    fireEvent.click(screen.getByRole("button", { name: "首字" }));
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenLastCalledWith("get_usage_calls_page", {
+        filter: BASE_FILTER,
+        page: 1,
+        pageSize: 20,
+        sortBy: "ttft",
+        sortDir: "asc",
+      });
+    });
   });
 
-  it("uses colSpan 10 for the empty state row", async () => {
+  it("uses dynamic colSpan for the empty state row with or without provider column", async () => {
     invokeMock.mockResolvedValue({ rows: [], total: 0 } satisfies UsageCallPage);
 
-    render(<BreakdownCallTable filter={EMPTY_FILTER} revision="r2" />);
+    const { rerender } = render(<BreakdownCallTable filter={BASE_FILTER} revision="r2" />);
 
     await waitFor(() => {
       expect(screen.getByText("当前筛选条件下暂无明细调用")).toBeTruthy();
     });
 
     const emptyCell = screen.getByText("当前筛选条件下暂无明细调用").closest("td");
-    expect(emptyCell?.getAttribute("colspan")).toBe("10");
+    expect(emptyCell?.getAttribute("colspan")).toBe("11");
+
+    rerender(<BreakdownCallTable filter={BASE_FILTER} revision="r3" showProviderColumn />);
+    await waitFor(() => {
+      expect(screen.getByText("当前筛选条件下暂无明细调用").closest("td")?.getAttribute("colspan")).toBe(
+        "12",
+      );
+    });
   });
 });

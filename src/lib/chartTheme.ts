@@ -5,10 +5,13 @@ import type {
   CodeVolumeDailyPoint,
   CursorSessionDailyPoint,
   NamedAmount,
+  ProviderChannel,
+  ProviderRow,
+  ProviderTrendPoint,
   SeriesPoint,
 } from "../types";
 import { chartClickDataIndex } from "./chartClick";
-import { formatCompact, formatUsd } from "./format";
+import { formatCompact, formatUsd, formatUsdAmount } from "./format";
 import type { ResolvedTheme } from "../hooks/useTheme";
 
 export type ChartTheme = ResolvedTheme;
@@ -441,6 +444,145 @@ export function applicationStackedTrendOption(
         borderRadius: index === applications.length - 1 ? [5, 5, 0, 0] : 0,
       },
       data: points.map((point) => point.values[application.source] ?? 0),
+    })),
+  };
+}
+
+export const providerTrendPalette = [
+  "#8b6cff",
+  "#22d3ee",
+  "#34d399",
+  "#3b82f6",
+  "#f59e0b",
+  "#f472b6",
+];
+
+const PROVIDER_OTHER_COLOR = "#64748b";
+const MAX_PROVIDER_TREND_SERIES = 6;
+
+export type ProviderTrendMetric = "tokens" | "cost";
+
+export type ProviderTrendSeriesItem = {
+  key: string;
+  label: string;
+  color: string;
+  isOther: boolean;
+  channel?: ProviderChannel;
+  provider?: string;
+};
+
+/** 拆出接口趋势堆叠图的图例与系列：前 6 个独立着色，其余归入「其他接口」。 */
+export function providerTrendSeries(providers: ProviderRow[]): ProviderTrendSeriesItem[] {
+  const top = providers.slice(0, MAX_PROVIDER_TREND_SERIES);
+  const items: ProviderTrendSeriesItem[] = top.map((row, index) => ({
+    key: row.provider,
+    label: row.display_name,
+    color: providerTrendPalette[index % providerTrendPalette.length],
+    isOther: false,
+    channel: row.channel,
+    provider: row.provider,
+  }));
+  if (providers.length > MAX_PROVIDER_TREND_SERIES) {
+    items.push({
+      key: "__other__",
+      label: `其他 ${providers.length - MAX_PROVIDER_TREND_SERIES} 个接口`,
+      color: PROVIDER_OTHER_COLOR,
+      isOther: true,
+    });
+  }
+  return items;
+}
+
+function providerPointValue(
+  point: ProviderTrendPoint,
+  item: ProviderTrendSeriesItem,
+  topKeys: ReadonlySet<string>,
+  metric: ProviderTrendMetric,
+): number {
+  const map = metric === "cost" ? point.cost_values : point.token_values;
+  if (!item.isOther) {
+    return map[item.key] ?? 0;
+  }
+  let sum = 0;
+  for (const [key, value] of Object.entries(map)) {
+    if (!topKeys.has(key)) {
+      sum += value;
+    }
+  }
+  return sum;
+}
+
+export function providerStackedTrendOption(
+  points: ProviderTrendPoint[],
+  providers: ProviderRow[],
+  metric: ProviderTrendMetric,
+  theme: ChartTheme = "dark",
+): EChartsOption {
+  const p = paletteFor(theme);
+  const seriesItems = providerTrendSeries(providers);
+  const topKeys = new Set(seriesItems.filter((item) => !item.isOther).map((item) => item.key));
+  const formatVal = (v: number) => (metric === "cost" ? formatUsdAmount(v) : formatCompact(v));
+
+  return {
+    tooltip: {
+      ...tooltipBase(theme),
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      formatter: (raw: unknown): string => {
+        const items = Array.isArray(raw) ? raw : [raw];
+        const index = chartClickDataIndex(items[0]);
+        const point = index == null ? undefined : points[index];
+        if (!point) {
+          return "";
+        }
+        const totalLine =
+          metric === "cost"
+            ? `合计 ${point.total_cost == null ? "—" : formatUsdAmount(point.total_cost)}`
+            : `合计 ${formatCompact(point.total_tokens)}`;
+        const lines = [formatBucket(point.bucket), totalLine];
+        for (const item of seriesItems) {
+          const val = providerPointValue(point, item, topKeys, metric);
+          if (val <= 0) {
+            continue;
+          }
+          const dot = `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:${item.color}"></span>`;
+          lines.push(`${dot}${item.label}: ${formatVal(val)}`);
+        }
+        return lines.join("<br/>");
+      },
+    },
+    legend: { show: false },
+    grid: { left: 8, right: 18, top: 18, bottom: 8, containLabel: true },
+    xAxis: {
+      type: "category",
+      data: points.map((point) => formatBucket(point.bucket)),
+      axisLine: { lineStyle: { color: p.axis } },
+      axisTick: { show: false },
+      axisLabel: { color: p.text, fontSize: 11 },
+    },
+    yAxis: {
+      type: "value",
+      name: metric === "cost" ? "费用 (USD)" : "Token",
+      nameTextStyle: { color: p.text, fontSize: 11 },
+      splitLine: { lineStyle: { color: p.split } },
+      axisLabel: {
+        color: p.text,
+        fontSize: 11,
+        formatter: (value: number) =>
+          metric === "cost" ? (value === 0 ? "$0" : formatUsdAmount(value)) : formatCompact(value),
+      },
+    },
+    series: seriesItems.map((item, index) => ({
+      name: item.label,
+      type: "bar",
+      stack: "providers",
+      barMaxWidth: 38,
+      emphasis: { focus: "series" },
+      itemStyle: {
+        color: item.color,
+        borderRadius: index === seriesItems.length - 1 ? [5, 5, 0, 0] : 0,
+      },
+      data: points.map((point) => providerPointValue(point, item, topKeys, metric)),
     })),
   };
 }

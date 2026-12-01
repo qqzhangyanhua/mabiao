@@ -1,0 +1,358 @@
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "../icons";
+import type { ResolvedTheme } from "../hooks/useTheme";
+import type { ProviderTrendMetric } from "../lib/chartTheme";
+import { providerAnalyticsTable } from "../lib/exportRows";
+import {
+  formatCacheHitRate,
+  formatCompact,
+  formatTokens,
+  formatUsdKpi,
+} from "../lib/format";
+import {
+  channelCountSubtitle,
+  filterAndSortProviders,
+  nextProviderSort,
+  type ProviderChannelFilter,
+  type ProviderSortKey,
+} from "../lib/providerAnalytics";
+import { unpricedKpiLink } from "../lib/unpricedKpi";
+import type {
+  Filter,
+  Grain,
+  ProviderAnalyticsDto,
+  ProviderChannelSummary,
+  SortDir,
+} from "../types";
+import { EmptyState } from "./EmptyState";
+import { ExportButton } from "./ExportButton";
+import { KpiCard } from "./Kpi";
+import {
+  ProviderChannelStrip,
+  ProviderTableHead,
+  ProviderTableRow,
+  ProviderTrendPanel,
+} from "./ProviderAnalyticsParts";
+import { ProviderDetailDrawer } from "./ProviderDetailDrawer";
+import { Segmented } from "./ui/Segmented";
+import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
+
+const PROVIDER_DRAWER_TITLE_ID = "provider-detail-drawer-title";
+
+const EMPTY_ANALYTICS: ProviderAnalyticsDto = {
+  summary: {
+    provider_count: 0,
+    call_count: 0,
+    session_count: 0,
+    total_tokens: 0,
+    cost: null,
+    unpriced_count: 0,
+    cache_hit_rate: null,
+    channels: [],
+  },
+  by_provider: [],
+  trend: [],
+};
+
+export const ProviderAnalytics = memo(function ProviderAnalytics({
+  analytics,
+  grain,
+  setGrain,
+  theme,
+  filter,
+  revision,
+  onApplyGlobalProvider,
+  onOpenConversation,
+  onOpenUnpricedDiagnosis,
+  onError,
+}: {
+  analytics: ProviderAnalyticsDto | null;
+  grain: Grain;
+  setGrain: (grain: Grain) => void;
+  theme: ResolvedTheme;
+  filter: Filter;
+  revision: string;
+  onApplyGlobalProvider?: (provider: string) => void;
+  onOpenConversation?: (session: { id: string; source: string }) => void;
+  onOpenUnpricedDiagnosis?: () => void;
+  onError?: (error: unknown) => void;
+}) {
+  const data = analytics ?? EMPTY_ANALYTICS;
+  const [trendMetric, setTrendMetric] = useState<ProviderTrendMetric>("tokens");
+  const [channelFilter, setChannelFilter] = useState<ProviderChannelFilter>("all");
+  const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState<ProviderSortKey>("total_tokens");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
+  const drawerBodyRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
+  const pendingFocusRef = useRef<string | null>(null);
+
+  const hasUnlabeled = useMemo(
+    () => data.by_provider.some((row) => row.channel === "unlabeled"),
+    [data.by_provider],
+  );
+  const effectiveChannelFilter: ProviderChannelFilter =
+    channelFilter === "unlabeled" && !hasUnlabeled ? "all" : channelFilter;
+
+  const channelOptions = useMemo(() => {
+    const base: { value: ProviderChannelFilter; label: string }[] = [
+      { value: "all", label: "全部" },
+      { value: "official", label: "官方" },
+      { value: "relay", label: "中转" },
+    ];
+    if (hasUnlabeled) {
+      base.push({ value: "unlabeled", label: "未标注" });
+    }
+    return base;
+  }, [hasUnlabeled]);
+
+  const visibleRows = useMemo(
+    () =>
+      filterAndSortProviders(
+        data.by_provider,
+        effectiveChannelFilter,
+        search,
+        sortBy,
+        sortDir,
+      ),
+    [data.by_provider, effectiveChannelFilter, search, sortBy, sortDir],
+  );
+
+  const selectedIndex =
+    selectedProvider != null
+      ? visibleRows.findIndex((row) => row.provider === selectedProvider)
+      : -1;
+  const selectedRow =
+    selectedIndex >= 0
+      ? visibleRows[selectedIndex]
+      : selectedProvider != null
+        ? (data.by_provider.find((row) => row.provider === selectedProvider) ?? null)
+        : null;
+  const prevProvider = selectedIndex > 0 ? visibleRows[selectedIndex - 1].provider : null;
+  const nextProvider =
+    selectedIndex >= 0 && selectedIndex < visibleRows.length - 1
+      ? visibleRows[selectedIndex + 1].provider
+      : null;
+
+  function openDrawer(provider: string) {
+    pendingFocusRef.current = null;
+    if (provider !== selectedRow?.provider && drawerBodyRef.current) {
+      drawerBodyRef.current.scrollTop = 0;
+    }
+    setSelectedProvider(provider);
+  }
+
+  function closeDrawer() {
+    if (selectedRow) {
+      pendingFocusRef.current = selectedRow.provider;
+    }
+    setSelectedProvider(null);
+  }
+
+  useLayoutEffect(() => {
+    const target = pendingFocusRef.current;
+    if (target == null || selectedRow != null) {
+      return;
+    }
+    rowRefs.current.get(target)?.focus();
+    pendingFocusRef.current = null;
+  });
+
+  function toggleSort(column: ProviderSortKey) {
+    const next = nextProviderSort(sortBy, sortDir, column);
+    setSortBy(next.sortBy);
+    setSortDir(next.sortDir);
+  }
+
+  function toggleChannelCard(channel: ProviderChannelSummary["channel"]) {
+    setChannelFilter((current) => (current === channel ? "all" : channel));
+  }
+
+  const costKpi = formatUsdKpi(data.summary.cost, data.summary.cost == null);
+  const unpricedLink =
+    onOpenUnpricedDiagnosis != null ? unpricedKpiLink(data.summary.unpriced_count) : null;
+  const exportTable = useMemo(() => providerAnalyticsTable(visibleRows), [visibleRows]);
+
+  return (
+    <div className="stack provider-analytics">
+      <section className="kpi-row provider-kpis">
+        <KpiCard
+          icon="provider"
+          tone="purple"
+          label="覆盖接口"
+          value={formatTokens(data.summary.provider_count)}
+          hint={channelCountSubtitle(data.summary.channels)}
+        />
+        <KpiCard
+          icon="tokens"
+          tone="cyan"
+          label="合计 Token"
+          value={formatCompact(data.summary.total_tokens)}
+          title={formatTokens(data.summary.total_tokens)}
+          hint={`${formatTokens(data.summary.call_count)} 次调用 · ${formatTokens(data.summary.session_count)} 个会话`}
+        />
+        <KpiCard
+          icon="cost"
+          tone="orange"
+          label="合计费用"
+          value={costKpi.value}
+          title={costKpi.title}
+          hint={`缓存命中率 ${formatCacheHitRate(data.summary.cache_hit_rate)}`}
+        />
+        <KpiCard
+          icon="filter"
+          tone="blue"
+          label="单价未配置"
+          value={`${data.summary.unpriced_count} 项`}
+          hint={unpricedLink?.hint}
+          actionLabel={unpricedLink?.actionLabel}
+          onClick={unpricedLink ? onOpenUnpricedDiagnosis : undefined}
+        />
+      </section>
+
+      {data.summary.channels.length > 0 ? (
+        <ProviderChannelStrip
+          channels={data.summary.channels}
+          activeChannel={effectiveChannelFilter}
+          onToggle={toggleChannelCard}
+        />
+      ) : null}
+
+      <ProviderTrendPanel
+        trend={data.trend}
+        providers={data.by_provider}
+        metric={trendMetric}
+        setMetric={setTrendMetric}
+        grain={grain}
+        setGrain={setGrain}
+        theme={theme}
+      />
+
+      <section className="panel">
+        <div className="panel-head provider-table-head">
+          <div>
+            <h2>接口明细</h2>
+            <p className="panel-note">
+              {visibleRows.length !== data.by_provider.length
+                ? `已筛出 ${visibleRows.length} / ${data.by_provider.length} 个接口；点击行在右侧抽屉查看模型构成与明细调用。`
+                : "横向对比各接口的调用量、缓存复用、估算速度与费用；点击行在右侧抽屉查看详情。"}
+            </p>
+          </div>
+          <div className="provider-table-tools">
+            <Segmented
+              value={effectiveChannelFilter}
+              options={channelOptions}
+              ariaLabel="按渠道筛选接口"
+              onChange={setChannelFilter}
+            />
+            <label className="search-field provider-search">
+              <Icon name="search" size={14} />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="搜接口、模型或来源…"
+                aria-label="搜索接口"
+              />
+            </label>
+            <ExportButton
+              filename="接口统计"
+              headers={exportTable.headers}
+              rows={exportTable.rows}
+              ccusageFilter={filter}
+            />
+          </div>
+        </div>
+        {visibleRows.length > 0 ? (
+          <p className="session-below-bridge" role="note">
+            <Icon name="chevron" size={14} className="flip" />
+            点下面一行，在右侧抽屉查看该接口的模型分布与明细调用
+          </p>
+        ) : null}
+        <div className="table-scroll">
+          <table className="provider-table">
+            <ProviderTableHead sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} />
+            <tbody>
+              {visibleRows.map((row) => (
+                <ProviderTableRow
+                  key={row.provider}
+                  row={row}
+                  selected={selectedRow?.provider === row.provider}
+                  rowRef={(node) => {
+                    if (node) {
+                      rowRefs.current.set(row.provider, node);
+                    } else {
+                      rowRefs.current.delete(row.provider);
+                    }
+                  }}
+                  onSelect={() => openDrawer(row.provider)}
+                />
+              ))}
+              {visibleRows.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="analytics-empty">
+                    <EmptyState
+                      icon="provider"
+                      title={
+                        data.by_provider.length > 0
+                          ? "没有匹配的接口"
+                          : "当前筛选条件下暂无接口数据"
+                      }
+                    />
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {selectedRow ? (
+        <SideDrawer
+          titleId={PROVIDER_DRAWER_TITLE_ID}
+          backdropTestId="provider-detail-backdrop"
+          onClose={closeDrawer}
+        >
+          <ProviderDetailDrawer
+            row={selectedRow}
+            titleId={PROVIDER_DRAWER_TITLE_ID}
+            bodyRef={drawerBodyRef}
+            headerActions={
+              <SideDrawerToolbar
+                nav={
+                  visibleRows.length > 1
+                    ? {
+                        groupLabel: "切换接口",
+                        prevLabel: "上一接口",
+                        nextLabel: "下一接口",
+                        canPrev: prevProvider != null,
+                        canNext: nextProvider != null,
+                        onPrev: () => {
+                          if (prevProvider != null) {
+                            openDrawer(prevProvider);
+                          }
+                        },
+                        onNext: () => {
+                          if (nextProvider != null) {
+                            openDrawer(nextProvider);
+                          }
+                        },
+                      }
+                    : undefined
+                }
+                closeLabel="关闭接口详情"
+                onClose={closeDrawer}
+              />
+            }
+            filter={filter}
+            revision={revision}
+            onApplyGlobalProvider={onApplyGlobalProvider}
+            onOpenConversation={onOpenConversation}
+            onError={onError}
+          />
+        </SideDrawer>
+      ) : null}
+    </div>
+  );
+});

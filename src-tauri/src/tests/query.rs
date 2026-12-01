@@ -2334,3 +2334,306 @@ fn sql_queries_match_memory_for_prefixed_dated_and_hyphen_version_models() {
         assert_eq!(sql_ud, mem_ud);
     }
 }
+
+#[test]
+fn classify_provider_channel_handles_case_and_model_family_providers() {
+    use crate::domain::{classify_provider_channel, ProviderChannel};
+
+    assert_eq!(classify_provider_channel(""), ProviderChannel::Unlabeled);
+    assert_eq!(
+        classify_provider_channel("（未标注）"),
+        ProviderChannel::Unlabeled
+    );
+    for official in [
+        "anthropic",
+        "Anthropic",
+        "OpenAI",
+        "deepseek",
+        "deepseek-official",
+        "moonshot",
+        "qwen",
+        "meta",
+        "mistral",
+        "cognition",
+        "codex_local_access",
+    ] {
+        assert_eq!(
+            classify_provider_channel(official),
+            ProviderChannel::Official,
+            "{official} should be official"
+        );
+    }
+    for relay in ["openrouter", "cpaApi", "subapi", "custom-proxy"] {
+        assert_eq!(
+            classify_provider_channel(relay),
+            ProviderChannel::Relay,
+            "{relay} should be relay"
+        );
+    }
+}
+
+#[test]
+fn provider_analytics_aggregates_channels_timing_models_and_trend_across_rollup_modes() {
+    use crate::domain::ProviderChannel;
+
+    let mut r1 = rec(
+        "2026-08-10T10:00:00Z",
+        Source::Claude,
+        "claude-sonnet-4",
+        "anthropic",
+        "/work/a",
+        "s1",
+        1000,
+    );
+    r1.input_tokens = 200;
+    r1.output_tokens = 200;
+    r1.cache_read_tokens = 600;
+    r1.total_tokens = 1000;
+    r1.native_cost = Some(2.0);
+    r1.ttft_ms = Some(500);
+    r1.decode_ms = Some(2000); // 200 / 2s = 100 tok/s
+
+    let mut r2 = rec(
+        "2026-08-11T10:00:00Z",
+        Source::Opencode,
+        "deepseek-v3",
+        "deepseek",
+        "/work/a",
+        "s2",
+        500,
+    );
+    r2.input_tokens = 300;
+    r2.output_tokens = 200;
+    r2.total_tokens = 500;
+    r2.native_cost = Some(0.5);
+    r2.ttft_ms = Some(1000);
+    r2.decode_ms = Some(1000); // 200 / 1s = 200 tok/s
+
+    let mut r3 = rec(
+        "2026-08-11T12:00:00Z",
+        Source::Opencode,
+        "gpt-5",
+        "openrouter",
+        "/work/b",
+        "s3",
+        400,
+    );
+    r3.input_tokens = 200;
+    r3.output_tokens = 200;
+    r3.total_tokens = 400;
+    r3.ttft_ms = Some(800_000); // 超出 600s 护栏，应被剔除
+    r3.decode_ms = Some(50); // 低于 200ms 护栏，应被剔除
+
+    let mut r4 = rec(
+        "2026-08-11T15:00:00Z",
+        Source::Codex,
+        "gpt-5",
+        "",
+        "/work/b",
+        "s4",
+        100,
+    );
+    r4.input_tokens = 100;
+    r4.total_tokens = 100;
+
+    let records = vec![r1, r2, r3, r4];
+    let conn = store::open_memory().unwrap();
+    store::insert_records(&conn, &records).unwrap();
+    let prices = PriceTable::default();
+
+    for ready in [false, true] {
+        if ready {
+            store::backfill_rollup(&conn).unwrap();
+        }
+        let dto = query::provider_analytics(&conn, &Filter::default(), &prices, "day").unwrap();
+        assert_eq!(dto.summary.provider_count, 4, "ready={ready}");
+        assert_eq!(dto.summary.call_count, 4, "ready={ready}");
+        assert_eq!(dto.summary.session_count, 4, "ready={ready}");
+        assert_eq!(dto.summary.total_tokens, 2000, "ready={ready}");
+        assert_opt_f64_eq(dto.summary.cost, Some(2.5));
+        assert_eq!(dto.summary.unpriced_count, 2, "ready={ready}");
+        assert_eq!(dto.summary.channels.len(), 3, "ready={ready}");
+
+        let official = dto
+            .summary
+            .channels
+            .iter()
+            .find(|c| c.channel == ProviderChannel::Official)
+            .unwrap();
+        assert_eq!(official.provider_count, 2); // anthropic + deepseek
+        assert_eq!(official.total_tokens, 1500);
+        assert_opt_f64_eq(official.cost, Some(2.5));
+
+        let relay = dto
+            .summary
+            .channels
+            .iter()
+            .find(|c| c.channel == ProviderChannel::Relay)
+            .unwrap();
+        assert_eq!(relay.provider_count, 1); // openrouter
+        assert_eq!(relay.total_tokens, 400);
+
+        let anthropic = dto
+            .by_provider
+            .iter()
+            .find(|r| r.provider == "anthropic")
+            .unwrap();
+        assert_eq!(anthropic.channel, ProviderChannel::Official);
+        assert_opt_f64_eq(anthropic.cache_hit_rate, Some(600.0 / 800.0));
+        assert_opt_f64_eq(anthropic.timing.ttft_ms, Some(500.0));
+        assert_opt_f64_eq(anthropic.timing.tokens_per_second, Some(100.0));
+        assert_eq!(anthropic.top_models.len(), 1);
+        assert_eq!(anthropic.top_models[0].name, "claude-sonnet-4");
+        assert_eq!(anthropic.sources, vec!["claude"]);
+
+        let openrouter = dto
+            .by_provider
+            .iter()
+            .find(|r| r.provider == "openrouter")
+            .unwrap();
+        assert_eq!(openrouter.timing.ttft_ms, None);
+        assert_eq!(openrouter.timing.tokens_per_second, None);
+
+        let unlabeled = dto
+            .by_provider
+            .iter()
+            .find(|r| r.provider.is_empty())
+            .unwrap();
+        assert_eq!(unlabeled.display_name, "（未标注）");
+        assert_eq!(unlabeled.channel, ProviderChannel::Unlabeled);
+
+        assert_eq!(dto.trend.len(), 2);
+        assert_eq!(dto.trend[0].bucket, "2026-08-10");
+        assert_eq!(dto.trend[0].token_values.get("anthropic"), Some(&1000));
+        assert_opt_f64_eq(dto.trend[0].total_cost, Some(2.0));
+        assert_eq!(dto.trend[1].bucket, "2026-08-11");
+        assert_eq!(dto.trend[1].total_tokens, 1000);
+    }
+}
+
+#[test]
+fn usage_calls_page_sorted_orders_metrics_and_keeps_invalid_timings_last() {
+    let mut fast = rec(
+        "2026-08-10T10:00:00Z",
+        Source::Dsh,
+        "deepseek-v3",
+        "deepseek",
+        "/p",
+        "s-fast",
+        300,
+    );
+    fast.output_tokens = 200;
+    fast.total_tokens = 300;
+    fast.native_cost = Some(0.1);
+    fast.ttft_ms = Some(300);
+    fast.decode_ms = Some(1000); // 200 tok/s
+
+    let mut slow = rec(
+        "2026-08-10T11:00:00Z",
+        Source::Dsh,
+        "deepseek-v3",
+        "deepseek",
+        "/p",
+        "s-slow",
+        900,
+    );
+    slow.output_tokens = 200;
+    slow.total_tokens = 900;
+    slow.native_cost = Some(0.8);
+    slow.ttft_ms = Some(1500);
+    slow.decode_ms = Some(4000); // 50 tok/s
+
+    let mut missing = rec(
+        "2026-08-10T12:00:00Z",
+        Source::Dsh,
+        "deepseek-v3",
+        "deepseek",
+        "/p",
+        "s-none",
+        500,
+    );
+    missing.output_tokens = 50; // 低于 100 token 护栏
+    missing.total_tokens = 500;
+    missing.ttft_ms = Some(999_999); // 超出 600s 护栏
+    missing.decode_ms = Some(500);
+
+    let conn = store::open_memory().unwrap();
+    store::insert_records(&conn, &[fast, slow, missing]).unwrap();
+    let prices = PriceTable::default();
+
+    let by_ttft_asc = query::usage_calls_page_sorted(
+        &conn,
+        &Filter::default(),
+        &prices,
+        1,
+        10,
+        Some("ttft"),
+        Some("asc"),
+    )
+    .unwrap();
+    assert_eq!(
+        by_ttft_asc
+            .rows
+            .iter()
+            .map(|r| r.session_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["s-fast", "s-slow", "s-none"]
+    );
+
+    let by_speed_desc = query::usage_calls_page_sorted(
+        &conn,
+        &Filter::default(),
+        &prices,
+        1,
+        10,
+        Some("speed"),
+        Some("desc"),
+    )
+    .unwrap();
+    assert_eq!(
+        by_speed_desc
+            .rows
+            .iter()
+            .map(|r| r.session_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["s-fast", "s-slow", "s-none"]
+    );
+
+    let by_cost_desc = query::usage_calls_page_sorted(
+        &conn,
+        &Filter::default(),
+        &prices,
+        1,
+        10,
+        Some("cost"),
+        Some("desc"),
+    )
+    .unwrap();
+    assert_eq!(
+        by_cost_desc
+            .rows
+            .iter()
+            .map(|r| r.session_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["s-slow", "s-fast", "s-none"]
+    );
+
+    let by_tokens_desc = query::usage_calls_page_sorted(
+        &conn,
+        &Filter::default(),
+        &prices,
+        1,
+        10,
+        Some("tokens"),
+        Some("desc"),
+    )
+    .unwrap();
+    assert_eq!(
+        by_tokens_desc
+            .rows
+            .iter()
+            .map(|r| r.session_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["s-slow", "s-none", "s-fast"]
+    );
+}

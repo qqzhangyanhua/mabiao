@@ -10,17 +10,10 @@ import {
 import { Icon, type IconName } from "../icons";
 import { breakdownBarOption } from "../lib/chartTheme";
 import type { ResolvedTheme } from "../hooks/useTheme";
-import { canExpandProjectSessions, rawProviderName } from "../lib/filterChips";
-import {
-  formatCost,
-  formatTokens,
-  formatUsdKpi,
-  projectLabel,
-  providerChannel,
-} from "../lib/format";
+import { canExpandProjectSessions } from "../lib/filterChips";
+import { formatCost, formatTokens, formatUsdKpi, projectLabel } from "../lib/format";
 import { unpricedKpiLink } from "../lib/unpricedKpi";
 import type { Filter, NamedAmount } from "../types";
-import { BreakdownCallTable } from "./BreakdownCallTable";
 import { BreakdownProjectSessions } from "./BreakdownProjectSessions";
 import { EmptyState } from "./EmptyState";
 import { ExportableChart } from "./ExportableChart";
@@ -45,24 +38,15 @@ function projectRowTitle(name: string, selected: boolean): string {
   return selected ? "会话明细已在抽屉中打开" : "在右侧抽屉查看该项目会话";
 }
 
-function channelClass(channel: string): string {
-  if (channel === "官方") return "official";
-  if (channel === "中转") return "relay";
-  return "unlabeled";
-}
-
 export const Breakdown = memo(function Breakdown({
   title,
   icon,
   rows,
-  showProviderChannel,
   showVendorIcon,
   projectNames,
-  showCallDetails,
   filter,
   revision,
   theme,
-  onProviderClick,
   onOpenConversation,
   onOpenUnpricedDiagnosis,
   onError,
@@ -70,14 +54,11 @@ export const Breakdown = memo(function Breakdown({
   title: string;
   icon: IconName;
   rows: NamedAmount[];
-  showProviderChannel?: boolean;
   showVendorIcon?: boolean;
   projectNames?: boolean;
-  showCallDetails?: boolean;
   filter?: Filter;
   revision?: string;
   theme: ResolvedTheme;
-  onProviderClick?: (provider: string) => void;
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onOpenUnpricedDiagnosis?: () => void;
   onError?: (error: unknown) => void;
@@ -87,11 +68,8 @@ export const Breakdown = memo(function Breakdown({
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   const pendingFocusRef = useRef<string | null>(null);
   const label = useCallback(
-    (row: NamedAmount): string => {
-      const name = projectNames ? projectLabel(row.name) : row.name;
-      return showProviderChannel ? `${name}（${providerChannel(row.name)}）` : name;
-    },
-    [projectNames, showProviderChannel],
+    (row: NamedAmount): string => (projectNames ? projectLabel(row.name) : row.name),
+    [projectNames],
   );
 
   const option = useMemo(() => {
@@ -225,16 +203,12 @@ export const Breakdown = memo(function Breakdown({
         <div className="panel-head">
           <div>
             <h2>明细列表</h2>
-            {onProviderClick ? (
-              <p className="panel-note">点击名称可只看该接口的明细调用。</p>
-            ) : null}
           </div>
           <ExportButton
             filename={title}
-            headers={["名称", ...(showProviderChannel ? ["渠道"] : []), "占比", "Token", "费用"]}
+            headers={["名称", "占比", "Token", "费用"]}
             rows={rows.map((row) => [
               projectNames ? projectLabel(row.name) : row.name,
-              ...(showProviderChannel ? [providerChannel(row.name)] : []),
               `${(row.share * 100).toFixed(1)}%`,
               row.total_tokens,
               row.cost ?? "",
@@ -253,7 +227,6 @@ export const Breakdown = memo(function Breakdown({
             <thead>
               <tr>
                 <th>名称</th>
-                {showProviderChannel ? <th>渠道</th> : null}
                 <th>占比</th>
                 <th>Token</th>
                 <th>费用</th>
@@ -265,9 +238,7 @@ export const Breakdown = memo(function Breakdown({
                   key={row.name}
                   row={row}
                   projectNames={projectNames}
-                  showProviderChannel={showProviderChannel}
                   showVendorIcon={showVendorIcon}
-                  showCallDetails={showCallDetails}
                   filter={filter}
                   selectedProjectName={selectedProjectName}
                   rowRef={(node) => {
@@ -279,12 +250,11 @@ export const Breakdown = memo(function Breakdown({
                   }}
                   onSelectProject={selectProject}
                   onProjectRowKeyDown={onProjectRowKeyDown}
-                  onProviderClick={onProviderClick}
                 />
               ))}
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={showProviderChannel ? 5 : 4} className="analytics-empty">
+                  <td colSpan={4} className="analytics-empty">
                     <EmptyState icon={icon} title="当前筛选条件下暂无数据" />
                   </td>
                 </tr>
@@ -337,14 +307,6 @@ export const Breakdown = memo(function Breakdown({
           />
         </SideDrawer>
       ) : null}
-      {showCallDetails && filter ? (
-        <BreakdownCallTable
-          filter={filter}
-          revision={revision ?? ""}
-          onOpenConversation={onOpenConversation}
-          onError={onError}
-        />
-      ) : null}
     </div>
   );
 });
@@ -352,35 +314,25 @@ export const Breakdown = memo(function Breakdown({
 function BreakdownListRow({
   row,
   projectNames,
-  showProviderChannel,
   showVendorIcon,
-  showCallDetails,
   filter,
   selectedProjectName,
   rowRef,
   onSelectProject,
   onProjectRowKeyDown,
-  onProviderClick,
 }: {
   row: NamedAmount;
   projectNames?: boolean;
-  showProviderChannel?: boolean;
   showVendorIcon?: boolean;
-  showCallDetails?: boolean;
   filter?: Filter;
   selectedProjectName: string | null;
   rowRef?: (node: HTMLTableRowElement | null) => void;
   onSelectProject: (name: string) => void;
   onProjectRowKeyDown: (event: KeyboardEvent<HTMLTableRowElement>, name: string) => void;
-  onProviderClick?: (provider: string) => void;
 }) {
   const displayName = projectNames ? projectLabel(row.name) : row.name;
   const projectClickable = Boolean(projectNames && filter);
-  const selected = projectClickable
-    ? selectedProjectName === row.name
-    : Boolean(
-        showCallDetails && filter != null && filter.providers.includes(rawProviderName(row.name)),
-      );
+  const selected = projectClickable && selectedProjectName === row.name;
   const nameCell = showVendorIcon ? (
     <ModelLabel name={row.name} fallback={displayName} />
   ) : (
@@ -398,15 +350,7 @@ function BreakdownListRow({
       onKeyDown={projectClickable ? (event) => onProjectRowKeyDown(event, row.name) : undefined}
     >
       <td title={row.name}>
-        {onProviderClick ? (
-          <button
-            type="button"
-            className="rank-link"
-            onClick={() => onProviderClick(rawProviderName(row.name))}
-          >
-            {nameCell}
-          </button>
-        ) : projectClickable ? (
+        {projectClickable ? (
           <span className="breakdown-expand-toggle">
             <Icon name="chevron" size={12} className="breakdown-expand-caret" />
             {nameCell}
@@ -415,13 +359,6 @@ function BreakdownListRow({
           nameCell
         )}
       </td>
-      {showProviderChannel ? (
-        <td>
-          <span className={`channel-badge ${channelClass(providerChannel(row.name))}`}>
-            {providerChannel(row.name)}
-          </span>
-        </td>
-      ) : null}
       <td>
         <span className="cell-bar">
           <i style={{ width: `${row.share * 100}%` }} />

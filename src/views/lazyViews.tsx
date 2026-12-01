@@ -20,6 +20,10 @@ export const LazyApplicationAnalytics = namedLazy(
   () => import("../components/ApplicationAnalytics"),
   "ApplicationAnalytics",
 );
+export const LazyProviderAnalytics = namedLazy(
+  () => import("../components/ProviderAnalytics"),
+  "ProviderAnalytics",
+);
 export const LazyBreakdown = namedLazy(() => import("../components/Breakdown"), "Breakdown");
 export const LazyConversations = namedLazy(
   () => import("../components/Conversations"),

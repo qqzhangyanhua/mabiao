@@ -43,6 +43,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
         -- (overview/trend/billing_windows); a composite index lets those use one index instead of
         -- a full scan + occurred_at index-only scan.
         CREATE INDEX IF NOT EXISTS idx_usage_source_occurred ON usage_records(source, occurred_at);
+        CREATE INDEX IF NOT EXISTS idx_usage_provider_occurred ON usage_records(provider, occurred_at);
 
         -- 按 UTC 天预聚合。时间窗切成中间完整 UTC 天 + 两端 partial：整天走这张表，
         -- 两端补差走明细。无时间窗时整段走这张表；小时粒度无法从日级还原，仍走明细。

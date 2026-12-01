@@ -4,16 +4,20 @@ import { toDateValue } from "../lib/calendar";
 import {
   filterWithCallRange,
   formatClock,
-  formatCost,
+  formatCompact,
   formatTokens,
+  formatUsd,
   projectLabel,
+  providerChannel,
+  providerChannelKind,
+  RESPONSE_TIMING_HEADER_HINT,
   type CallRangePreset,
 } from "../lib/format";
-import { ResponseTimingCells, ResponseTimingHeaders } from "./SessionTableParts";
-import type { Filter, UsageCallPage, UsageCallRow } from "../types";
+import type { Filter, SortDir, UsageCallPage, UsageCallRow } from "../types";
 import { EmptyState } from "./EmptyState";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { Pagination } from "./Pagination";
+import { ResponseTimingCells, SortArrow } from "./SessionTableParts";
 import { SourceLabel } from "./SourceIcon";
 import { DatePicker } from "./ui/DatePicker";
 import { Segmented } from "./ui/Segmented";
@@ -22,11 +26,16 @@ import { ModelLabel } from "./VendorIcon";
 const PAGE_SIZE = 20;
 
 const CALL_RANGE_OPTIONS = [
+  { value: "follow", label: "跟随筛选" },
   { value: "today", label: "当天" },
   { value: "3", label: "近 3 天" },
   { value: "7", label: "近 7 天" },
   { value: "custom", label: "区间" },
 ] as const;
+
+type CallSortKey = "time" | "tokens" | "cost" | "speed" | "ttft";
+
+const EMPTY_PAGE: UsageCallPage = { rows: [], total: 0 };
 
 function seedCustomRange(): { from: string; to: string } {
   const today = new Date();
@@ -35,29 +44,62 @@ function seedCustomRange(): { from: string; to: string } {
   return { from: toDateValue(start), to: toDateValue(today) };
 }
 
+function cacheBreakdownTitle(row: UsageCallRow): string | undefined {
+  const parts: string[] = [];
+  if (row.cache_read_tokens > 0) {
+    parts.push(`缓存读 ${formatTokens(row.cache_read_tokens)}`);
+  }
+  if (row.cache_creation_tokens > 0) {
+    parts.push(`缓存写 ${formatTokens(row.cache_creation_tokens)}`);
+  }
+  if (row.reasoning_tokens > 0) {
+    parts.push(`推理 ${formatTokens(row.reasoning_tokens)}`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
 export function BreakdownCallTable({
   filter,
   revision,
+  embedded = false,
+  showProviderColumn = false,
   onOpenConversation,
   onError,
 }: {
   filter: Filter;
   revision: string;
+  embedded?: boolean;
+  showProviderColumn?: boolean;
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) {
-  const [page, setPage] = useState(1);
-  const [rangePreset, setRangePreset] = useState<CallRangePreset>("7");
+  const [rangePreset, setRangePreset] = useState<CallRangePreset>("follow");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
-  const [data, setData] = useState<UsageCallPage>({ rows: [], total: 0 });
-  const [loading, setLoading] = useState(true);
-  const generationRef = useRef(0);
+  const [sortBy, setSortBy] = useState<CallSortKey>("time");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
   const callFilter = useMemo(
     () => filterWithCallRange(filter, rangePreset, customFrom, customTo),
     [filter, rangePreset, customFrom, customTo],
   );
-  const filterKey = JSON.stringify(callFilter);
+  const resetKey = `${JSON.stringify(callFilter)}\n${revision}\n${sortBy}:${sortDir}`;
+  const [page, setPage] = useState(1);
+  const [seenResetKey, setSeenResetKey] = useState(resetKey);
+  const requestKey = `${resetKey}\n${page}`;
+  const [seenRequestKey, setSeenRequestKey] = useState(requestKey);
+  const [data, setData] = useState<UsageCallPage>(EMPTY_PAGE);
+  const [loading, setLoading] = useState(true);
+  const generationRef = useRef(0);
+
+  if (seenResetKey !== resetKey) {
+    setSeenResetKey(resetKey);
+    setSeenRequestKey(`${resetKey}\n1`);
+    setPage(1);
+    setLoading(true);
+  } else if (seenRequestKey !== requestKey) {
+    setSeenRequestKey(requestKey);
+    setLoading(true);
+  }
 
   function selectRange(next: CallRangePreset) {
     if (next === "custom" && (!customFrom || !customTo)) {
@@ -68,19 +110,23 @@ export function BreakdownCallTable({
     setRangePreset(next);
   }
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 筛选或缓存刷新时回到第一页
-    setPage(1);
-  }, [filterKey, revision]);
+  function toggleSort(column: CallSortKey) {
+    if (sortBy === column) {
+      setSortDir((dir) => (dir === "desc" ? "asc" : "desc"));
+    } else {
+      setSortBy(column);
+      setSortDir(column === "ttft" ? "asc" : "desc");
+    }
+  }
 
   useEffect(() => {
     const generation = ++generationRef.current;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 标准的“发起请求前先置 loading”写法
-    setLoading(true);
     invoke<UsageCallPage>("get_usage_calls_page", {
       filter: callFilter,
       page,
       pageSize: PAGE_SIZE,
+      sortBy,
+      sortDir,
     })
       .then((next) => {
         if (generation === generationRef.current) {
@@ -100,17 +146,18 @@ export function BreakdownCallTable({
     return () => {
       generationRef.current += 1;
     };
-  }, [filterKey, page, revision, onError, callFilter]);
+  }, [callFilter, page, sortBy, sortDir, revision, onError]);
 
   const pageCount = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
+  const columnCount = showProviderColumn ? 12 : 11;
 
-  return (
-    <div className="panel">
-      <div className="panel-head">
+  const content = (
+    <>
+      <div className={embedded ? "provider-drawer-calls-head" : "panel-head"}>
         <div>
-          <h2>明细调用</h2>
+          {embedded ? <h3>明细调用</h3> : <h2>明细调用</h2>}
           <p className="panel-note">
-            日期只作用于明细调用，不影响上方聚合。有会话 ID 的行可点开对应会话。
+            默认跟随顶部时间范围，也可在此临时切短区间。有会话 ID 的行可点开对应会话。
           </p>
         </div>
         <span className="muted">共 {formatTokens(data.total)} 条</span>
@@ -140,23 +187,56 @@ export function BreakdownCallTable({
           </div>
         ) : null}
       </div>
-      <Pagination page={page} pageCount={pageCount} totalCount={data.total} onPageChange={setPage} />
       <LoadingOverlay
         active={loading && data.rows.length > 0}
         className="table-scroll conversation-usage-scroll"
       >
-        <table className="conversation-usage-table usage-call-table">
+        <table
+          className={
+            showProviderColumn
+              ? "conversation-usage-table usage-call-table has-provider-col"
+              : "conversation-usage-table usage-call-table"
+          }
+        >
           <thead>
             <tr>
-              <th>时间</th>
+              <th>
+                <button type="button" className="sort-th" onClick={() => toggleSort("time")}>
+                  <span>时间</span>
+                  <SortArrow active={sortBy === "time"} dir={sortDir} />
+                </button>
+              </th>
+              {showProviderColumn ? <th>接口</th> : null}
               <th>来源</th>
               <th>模型</th>
               <th>项目</th>
               <th>输入</th>
               <th>输出</th>
-              <th>总量</th>
-              <th>费用</th>
-              <ResponseTimingHeaders />
+              <th title="缓存读 + 缓存写 Token，悬停数值查看明细">缓存</th>
+              <th>
+                <button type="button" className="sort-th" onClick={() => toggleSort("tokens")}>
+                  <span>总量</span>
+                  <SortArrow active={sortBy === "tokens"} dir={sortDir} />
+                </button>
+              </th>
+              <th>
+                <button type="button" className="sort-th" onClick={() => toggleSort("cost")}>
+                  <span>费用</span>
+                  <SortArrow active={sortBy === "cost"} dir={sortDir} />
+                </button>
+              </th>
+              <th scope="col" className="timing-col-head" title={RESPONSE_TIMING_HEADER_HINT}>
+                <button type="button" className="sort-th" onClick={() => toggleSort("speed")}>
+                  <span>速度</span>
+                  <SortArrow active={sortBy === "speed"} dir={sortDir} />
+                </button>
+              </th>
+              <th scope="col" className="timing-col-head" title={RESPONSE_TIMING_HEADER_HINT}>
+                <button type="button" className="sort-th" onClick={() => toggleSort("ttft")}>
+                  <span>首字</span>
+                  <SortArrow active={sortBy === "ttft"} dir={sortDir} />
+                </button>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -164,16 +244,21 @@ export function BreakdownCallTable({
               <UsageCallRowView
                 key={`${row.occurred_at}-${row.source}-${row.session_id}-${index}`}
                 row={row}
+                showProviderColumn={showProviderColumn}
                 onOpenConversation={onOpenConversation}
               />
             ))}
             {data.rows.length === 0 ? (
               <tr>
-                <td colSpan={10} className="analytics-empty">
+                <td colSpan={columnCount} className="analytics-empty">
                   {loading ? (
-                    <EmptyState icon="provider" title="正在读取明细调用…" />
+                    <EmptyState compact={embedded} icon="provider" title="正在读取明细调用…" />
                   ) : (
-                    <EmptyState icon="provider" title="当前筛选条件下暂无明细调用" />
+                    <EmptyState
+                      compact={embedded}
+                      icon="provider"
+                      title="当前筛选条件下暂无明细调用"
+                    />
                   )}
                 </td>
               </tr>
@@ -181,15 +266,23 @@ export function BreakdownCallTable({
           </tbody>
         </table>
       </LoadingOverlay>
-    </div>
+      <Pagination page={page} pageCount={pageCount} totalCount={data.total} onPageChange={setPage} />
+    </>
   );
+
+  if (embedded) {
+    return <div className="provider-drawer-calls">{content}</div>;
+  }
+  return <div className="panel">{content}</div>;
 }
 
 function UsageCallRowView({
   row,
+  showProviderColumn,
   onOpenConversation,
 }: {
   row: UsageCallRow;
+  showProviderColumn: boolean;
   onOpenConversation?: (session: { id: string; source: string }) => void;
 }) {
   const canOpen = Boolean(row.session_id && onOpenConversation);
@@ -208,6 +301,11 @@ function UsageCallRowView({
     }
   };
 
+  const cacheTotal = row.cache_read_tokens + row.cache_creation_tokens;
+  const cacheTitle = cacheBreakdownTitle(row);
+  const providerDisplay = row.provider || "（未标注）";
+  const channelKind = providerChannelKind(row.provider);
+
   return (
     <tr
       className={canOpen ? "clickable" : undefined}
@@ -217,6 +315,14 @@ function UsageCallRowView({
       title={canOpen ? "打开对应会话" : undefined}
     >
       <td>{formatClock(row.occurred_at)}</td>
+      {showProviderColumn ? (
+        <td>
+          <span className="provider-call-cell">
+            <span>{providerDisplay}</span>
+            <span className={`channel-badge ${channelKind}`}>{providerChannel(row.provider)}</span>
+          </span>
+        </td>
+      ) : null}
       <td>
         <SourceLabel source={row.source} size={14} />
       </td>
@@ -224,13 +330,16 @@ function UsageCallRowView({
         <ModelLabel name={row.model} provider={row.provider} size={14} />
       </td>
       <td title={row.project}>{projectLabel(row.project) || "—"}</td>
-      <td>{formatTokens(row.input_tokens)}</td>
-      <td>{formatTokens(row.output_tokens)}</td>
-      <td>
-        <strong>{formatTokens(row.total_tokens)}</strong>
+      <td title={formatTokens(row.input_tokens)}>{formatCompact(row.input_tokens)}</td>
+      <td title={formatTokens(row.output_tokens)}>{formatCompact(row.output_tokens)}</td>
+      <td className={cacheTotal > 0 ? undefined : "muted"} title={cacheTitle}>
+        {cacheTotal > 0 ? formatCompact(cacheTotal) : "—"}
+      </td>
+      <td title={formatTokens(row.total_tokens)}>
+        <strong>{formatCompact(row.total_tokens)}</strong>
       </td>
       <td>
-        {formatCost(row.cost, row.unpriced)}
+        {formatUsd(row.cost, row.unpriced)}
         {row.unpriced ? " · 单价未配置" : ""}
       </td>
       <ResponseTimingCells timing={row} />

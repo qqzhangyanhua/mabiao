@@ -48,7 +48,7 @@ export const VIEW_DEPENDENCIES: Record<View, ViewDependency> = {
   trend: { grain: true, pricing: true, cursor: true },
   application: { grain: true, pricing: false, cursor: true },
   model: { grain: false, pricing: true, cursor: false },
-  provider: { grain: false, pricing: true, cursor: false },
+  provider: { grain: true, pricing: true, cursor: false },
   project: { grain: false, pricing: true, cursor: true },
   conversations: { grain: false, pricing: false, cursor: false },
   "work-notes": { grain: false, pricing: false, cursor: false },

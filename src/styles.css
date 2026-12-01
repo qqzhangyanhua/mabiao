@@ -15,6 +15,7 @@
 @import "./styles/views/charts.css";
 @import "./styles/views/sessions.css";
 @import "./styles/views/trend.css";
+@import "./styles/views/provider.css";
 @import "./styles/shared/tones.css";
 @import "./styles/views/work-timeline.css";
 @import "./styles/views/work-timeline-controls.css";

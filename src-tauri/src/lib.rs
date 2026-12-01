@@ -415,6 +415,7 @@ pub fn run() {
             commands::get_trend,
             commands::get_ccusage_daily_json,
             commands::get_application_analytics,
+            commands::get_provider_analytics,
             commands::get_low_cache_hit_sessions,
             commands::get_breakdown,
             commands::get_usage_calls_page,

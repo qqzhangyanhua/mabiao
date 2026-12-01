@@ -1,0 +1,314 @@
+import { useMemo, type KeyboardEvent } from "react";
+import { Icon } from "../icons";
+import type { ResolvedTheme } from "../hooks/useTheme";
+import {
+  providerStackedTrendOption,
+  providerTrendSeries,
+  type ProviderTrendMetric,
+} from "../lib/chartTheme";
+import {
+  formatCacheHitRate,
+  formatCompact,
+  formatTokens,
+  formatTokensPerSecond,
+  formatTtft,
+  formatUsd,
+  providerChannelLabel,
+  RESPONSE_TIMING_HEADER_HINT,
+} from "../lib/format";
+import type { ProviderChannelFilter, ProviderSortKey } from "../lib/providerAnalytics";
+import type {
+  Grain,
+  ProviderChannelSummary,
+  ProviderRow,
+  ProviderTrendPoint,
+  SortDir,
+} from "../types";
+import { EmptyState } from "./EmptyState";
+import { ExportableChart } from "./ExportableChart";
+import { SortArrow } from "./SessionTableParts";
+import { GrainSwitch } from "./ui/GrainSwitch";
+import { Segmented } from "./ui/Segmented";
+import { ModelLabel, VendorIcon } from "./VendorIcon";
+
+const TREND_METRIC_OPTIONS = [
+  { value: "tokens", label: "Token" },
+  { value: "cost", label: "费用" },
+] as const;
+
+export function ProviderTrendPanel({
+  trend,
+  providers,
+  metric,
+  setMetric,
+  grain,
+  setGrain,
+  theme,
+}: {
+  trend: ProviderTrendPoint[];
+  providers: ProviderRow[];
+  metric: ProviderTrendMetric;
+  setMetric: (metric: ProviderTrendMetric) => void;
+  grain: Grain;
+  setGrain: (grain: Grain) => void;
+  theme: ResolvedTheme;
+}) {
+  const seriesItems = useMemo(() => providerTrendSeries(providers), [providers]);
+  const hasTrendCost = useMemo(
+    () => trend.some((point) => (point.total_cost ?? 0) > 0),
+    [trend],
+  );
+  const option = useMemo(
+    () => providerStackedTrendOption(trend, providers, metric, theme),
+    [trend, providers, metric, theme],
+  );
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>接口趋势</h2>
+          <p className="panel-note">
+            按时间比较各接口消耗变化，支持切换 Token 与费用口径。
+          </p>
+        </div>
+        <div className="provider-trend-controls">
+          <Segmented
+            value={metric}
+            options={TREND_METRIC_OPTIONS}
+            ariaLabel="趋势指标"
+            onChange={setMetric}
+          />
+          <GrainSwitch value={grain} onChange={setGrain} />
+        </div>
+      </div>
+      {trend.length > 0 && (metric === "tokens" || hasTrendCost) ? (
+        <>
+          <div className="application-trend-legend" role="list">
+            {seriesItems.map((item) => (
+              <span key={item.key} className="application-trend-legend-item" role="listitem">
+                <span
+                  className="application-trend-swatch"
+                  style={{ background: item.color }}
+                  aria-hidden
+                />
+                {!item.isOther ? (
+                  <VendorIcon name={item.provider || item.label} size={14} />
+                ) : null}
+                <span>{item.label}</span>
+                {item.channel ? (
+                  <span className={`channel-badge ${item.channel} is-compact`}>
+                    {providerChannelLabel(item.channel)}
+                  </span>
+                ) : null}
+              </span>
+            ))}
+          </div>
+          <ExportableChart
+            option={option}
+            style={{ height: 260 }}
+            filename={metric === "cost" ? "接口费用趋势图" : "接口Token趋势图"}
+          />
+        </>
+      ) : (
+        <div className="analytics-empty">
+          <EmptyState
+            icon="trend"
+            title={
+              trend.length > 0 && metric === "cost"
+                ? "当前筛选范围内暂无可统计的费用趋势"
+                : "当前筛选条件下暂无趋势数据"
+            }
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function ProviderChannelStrip({
+  channels,
+  activeChannel,
+  onToggle,
+}: {
+  channels: readonly ProviderChannelSummary[];
+  activeChannel: ProviderChannelFilter;
+  onToggle: (channel: ProviderChannelSummary["channel"]) => void;
+}) {
+  return (
+    <section className="panel provider-channel-panel" aria-label="官方与中转渠道占比">
+      <div className="provider-channel-head">
+        <h2>官方 vs 中转占比</h2>
+        <span className="muted">点击下方卡片可快速按渠道筛选接口</span>
+      </div>
+      <div className="provider-channel-bar" role="presentation">
+        {channels.map((item) => (
+          <i
+            key={item.channel}
+            className={`provider-channel-seg ${item.channel}`}
+            style={{ width: `${Math.max(item.share * 100, item.total_tokens > 0 ? 1.5 : 0)}%` }}
+            title={`${providerChannelLabel(item.channel)} ${(item.share * 100).toFixed(1)}%`}
+          />
+        ))}
+      </div>
+      <div className="provider-channel-cards">
+        {channels.map((item) => {
+          const active = activeChannel === item.channel;
+          return (
+            <button
+              key={item.channel}
+              type="button"
+              className={active ? "provider-channel-card is-active" : "provider-channel-card"}
+              aria-pressed={active}
+              onClick={() => onToggle(item.channel)}
+            >
+              <div className="provider-channel-card-top">
+                <span className={`channel-badge ${item.channel}`}>
+                  {providerChannelLabel(item.channel)}
+                </span>
+                <strong>{(item.share * 100).toFixed(1)}%</strong>
+              </div>
+              <div className="provider-channel-card-meta">
+                <span title={formatTokens(item.total_tokens)}>
+                  {formatCompact(item.total_tokens)} Token
+                </span>
+                <span>{formatUsd(item.cost, item.unpriced)}</span>
+                <span>
+                  {item.provider_count} 接口 · {formatTokens(item.call_count)} 次
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function ProviderTableHead({
+  sortBy,
+  sortDir,
+  onSort,
+}: {
+  sortBy: ProviderSortKey;
+  sortDir: SortDir;
+  onSort: (column: ProviderSortKey) => void;
+}) {
+  return (
+    <thead>
+      <tr>
+        <th>
+          <button type="button" className="sort-th" onClick={() => onSort("display_name")}>
+            <span>接口</span>
+            <SortArrow active={sortBy === "display_name"} dir={sortDir} />
+          </button>
+        </th>
+        <th>渠道</th>
+        <th className="num-col">
+          <button type="button" className="sort-th" onClick={() => onSort("call_count")}>
+            <span>调用数</span>
+            <SortArrow active={sortBy === "call_count"} dir={sortDir} />
+          </button>
+        </th>
+        <th>
+          <button type="button" className="sort-th" onClick={() => onSort("total_tokens")}>
+            <span>Token / 占比</span>
+            <SortArrow active={sortBy === "total_tokens"} dir={sortDir} />
+          </button>
+        </th>
+        <th
+          className="num-col"
+          title="缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算"
+        >
+          <button type="button" className="sort-th" onClick={() => onSort("cache_hit_rate")}>
+            <span>缓存命中</span>
+            <SortArrow active={sortBy === "cache_hit_rate"} dir={sortDir} />
+          </button>
+        </th>
+        <th scope="col" className="timing-col-head num-col" title={RESPONSE_TIMING_HEADER_HINT}>
+          <button type="button" className="sort-th" onClick={() => onSort("tokens_per_second")}>
+            <span>速度</span>
+            <SortArrow active={sortBy === "tokens_per_second"} dir={sortDir} />
+          </button>
+        </th>
+        <th scope="col" className="timing-col-head num-col" title={RESPONSE_TIMING_HEADER_HINT}>
+          <button type="button" className="sort-th" onClick={() => onSort("ttft_ms")}>
+            <span>首字</span>
+            <SortArrow active={sortBy === "ttft_ms"} dir={sortDir} />
+          </button>
+        </th>
+        <th className="num-col">
+          <button type="button" className="sort-th" onClick={() => onSort("cost")}>
+            <span>费用</span>
+            <SortArrow active={sortBy === "cost"} dir={sortDir} />
+          </button>
+        </th>
+      </tr>
+    </thead>
+  );
+}
+
+export function ProviderTableRow({
+  row,
+  selected,
+  rowRef,
+  onSelect,
+}: {
+  row: ProviderRow;
+  selected: boolean;
+  rowRef?: (node: HTMLTableRowElement | null) => void;
+  onSelect: () => void;
+}) {
+  const onKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onSelect();
+    }
+  };
+  return (
+    <tr
+      ref={rowRef}
+      className={selected ? "clickable selected" : "clickable"}
+      tabIndex={0}
+      aria-selected={selected}
+      aria-expanded={selected}
+      title={selected ? "接口详情已在抽屉中打开" : "在右侧抽屉查看该接口的模型分布与明细调用"}
+      onClick={onSelect}
+      onKeyDown={onKeyDown}
+    >
+      <td title={row.display_name}>
+        <div className="provider-name-cell">
+          <span className="breakdown-expand-toggle">
+            <Icon name="chevron" size={12} className="breakdown-expand-caret" />
+            <ModelLabel name={row.provider || row.display_name} fallback={row.display_name} />
+          </span>
+          <small className="provider-row-sub">
+            {row.model_count} 模型 · {row.source_count} 来源
+          </small>
+        </div>
+      </td>
+      <td>
+        <span className={`channel-badge ${row.channel}`}>{providerChannelLabel(row.channel)}</span>
+      </td>
+      <td className="num-col">{formatTokens(row.call_count)}</td>
+      <td>
+        <div className="provider-token-cell">
+          <strong title={formatTokens(row.total_tokens)}>{formatCompact(row.total_tokens)}</strong>
+          <span className="cell-bar">
+            <i style={{ width: `${row.share * 100}%` }} />
+          </span>
+          <span className="cell-bar-label">{(row.share * 100).toFixed(1)}%</span>
+        </div>
+      </td>
+      <td className={row.cache_hit_rate == null ? "num-col muted" : "num-col"}>
+        {formatCacheHitRate(row.cache_hit_rate)}
+      </td>
+      <td className="timing-col num-col">{formatTokensPerSecond(row.tokens_per_second)}</td>
+      <td className="timing-col num-col">{formatTtft(row.ttft_ms)}</td>
+      <td className="num-col">
+        {formatUsd(row.cost, row.unpriced)}
+        {row.unpriced ? <span className="muted"> · 未定价</span> : null}
+      </td>
+    </tr>
+  );
+}

@@ -1,4 +1,4 @@
-import { projectLabel } from "./format";
+import { projectLabel, providerChannelLabel } from "./format";
 import { formatBucket } from "./chartTheme";
 import { cacheTokens, trendTableRows } from "./trendStats";
 import type {
@@ -9,6 +9,7 @@ import type {
   CursorAccountUsageDto,
   CursorSessionDetailDto,
   CursorSessionSummaryDto,
+  ProviderRow,
   SeriesPoint,
 } from "../types";
 
@@ -52,6 +53,37 @@ export function applicationEfficiencyTable(data: ApplicationAnalyticsDto): Expor
       ratioCell(row.metrics.average_session_tokens),
       ratioCell(row.metrics.cache_hit_rate),
       ratioCell(row.metrics.reasoning_share),
+    ]),
+  };
+}
+
+export function providerAnalyticsTable(rows: ProviderRow[]): ExportTable {
+  return {
+    headers: [
+      "接口",
+      "渠道",
+      "调用数",
+      "会话数",
+      "模型数",
+      "占比",
+      "总 Token",
+      "缓存命中率",
+      "平均速度 (tok/s)",
+      "平均首字 (ms)",
+      "费用 (USD)",
+    ],
+    rows: rows.map((row) => [
+      row.display_name,
+      providerChannelLabel(row.channel),
+      row.call_count,
+      row.session_count,
+      row.model_count,
+      `${(row.share * 100).toFixed(1)}%`,
+      row.total_tokens,
+      ratioCell(row.cache_hit_rate),
+      row.tokens_per_second == null ? "" : Number(row.tokens_per_second.toFixed(1)),
+      row.ttft_ms == null ? "" : Math.round(row.ttft_ms),
+      costCell(row.cost),
     ]),
   };
 }
