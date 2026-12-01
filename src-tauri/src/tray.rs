@@ -1,6 +1,7 @@
 //! 菜单栏今日花费：本地时区当天合计，关闭主窗口后继续刷新。
 //! 左键打开自定义额度悬浮窗；打开主窗口 / 刷新 / 退出留在右键原生菜单。
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use chrono::{DateTime, Local, SecondsFormat, Utc};
@@ -8,11 +9,82 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder};
 
-use crate::domain::{Filter, OfficialQuotaDto, OverviewDto};
+use crate::domain::{Filter, OfficialQuotaDto, OverviewDto, TrayNavigationTarget, TrayQuickAction};
 use crate::{ingest, official_quota, query, staged, tray_popup, AppState};
 
 const TRAY_ID: &str = "today-cost";
 const REFRESH_INTERVAL: Duration = Duration::from_secs(300);
+
+pub const EVENT_NAVIGATE: &str = "tray-navigate";
+
+#[derive(Default)]
+struct PendingSlotState {
+    sequence: u64,
+    target: Option<TrayNavigationTarget>,
+}
+
+#[derive(Default)]
+pub struct PendingTrayNavigation {
+    state: Mutex<PendingSlotState>,
+}
+
+impl PendingTrayNavigation {
+    pub fn set(&self, target: TrayNavigationTarget) {
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.sequence += 1;
+        guard.target = Some(target);
+    }
+
+    pub fn take(&self) -> Option<TrayNavigationTarget> {
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.target.take()
+    }
+
+    pub fn begin_request(&self) -> u64 {
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.sequence += 1;
+        guard.sequence
+    }
+
+    pub fn set_if_latest(&self, ticket: u64, target: TrayNavigationTarget) -> bool {
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.sequence != ticket {
+            return false;
+        }
+        guard.target = Some(target);
+        true
+    }
+}
+
+pub fn today_work_timeline_target(now: DateTime<Local>) -> TrayNavigationTarget {
+    TrayNavigationTarget::WorkTimeline {
+        day: now.date_naive().format("%Y-%m-%d").to_string(),
+    }
+}
+
+pub fn resolve_recent_conversation_target(
+    conn: &rusqlite::Connection,
+) -> Result<TrayNavigationTarget, String> {
+    Ok(match crate::conversation::latest_openable_session(conn)? {
+        Some(session) => TrayNavigationTarget::ConversationDetail {
+            source: session.source,
+            session_id: session.session_id,
+        },
+        None => TrayNavigationTarget::ConversationCatalog,
+    })
+}
 
 pub fn local_day_filter(now: DateTime<Local>) -> Filter {
     let date = now.date_naive();
@@ -77,13 +149,39 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
 
     let show = MenuItem::with_id(app, "show", "打开主窗口", true, None::<&str>)
         .map_err(|e| e.to_string())?;
+    let today_worktime = MenuItem::with_id(
+        app,
+        "open-today-worktime",
+        "打开今日工作时间线",
+        true,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
+    let recent_conversation = MenuItem::with_id(
+        app,
+        "open-recent-conversation",
+        "打开最近对话记录",
+        true,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
     let refresh_item =
         MenuItem::with_id(app, "refresh", "刷新", true, None::<&str>).map_err(|e| e.to_string())?;
     let quit =
         MenuItem::with_id(app, "quit", "退出", true, None::<&str>).map_err(|e| e.to_string())?;
     let sep = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
-    let menu =
-        Menu::with_items(app, &[&show, &refresh_item, &sep, &quit]).map_err(|e| e.to_string())?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &show,
+            &today_worktime,
+            &recent_conversation,
+            &refresh_item,
+            &sep,
+            &quit,
+        ],
+    )
+    .map_err(|e| e.to_string())?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
@@ -91,7 +189,11 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
         .show_menu_on_left_click(cfg!(target_os = "linux"))
         .tooltip("今日花费")
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main(app),
+            "show" => open_quick_action(app, TrayQuickAction::ShowMain),
+            "open-today-worktime" => open_quick_action(app, TrayQuickAction::TodayWorkTimeline),
+            "open-recent-conversation" => {
+                open_quick_action(app, TrayQuickAction::RecentConversation)
+            }
             "refresh" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
@@ -132,6 +234,81 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
     });
 
     Ok(())
+}
+
+pub fn open_quick_action(app: &AppHandle, action: TrayQuickAction) {
+    match action {
+        TrayQuickAction::ShowMain => {
+            let state = app.state::<AppState>();
+            state.pending_tray_navigation.begin_request();
+            let app_main = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                tray_popup::hide(&app_main);
+                show_main(&app_main);
+            });
+        }
+        TrayQuickAction::TodayWorkTimeline => {
+            let target = today_work_timeline_target(Local::now());
+            let state = app.state::<AppState>();
+            state.pending_tray_navigation.set(target.clone());
+            let app_main = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                tray_popup::hide(&app_main);
+                show_main(&app_main);
+                emit_navigate(&app_main, &target);
+            });
+        }
+        TrayQuickAction::RecentConversation => {
+            let state = app.state::<AppState>();
+            let ticket = state.pending_tray_navigation.begin_request();
+            let app_hide = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                tray_popup::hide(&app_hide);
+            });
+            let app_async = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let app_query = app_async.clone();
+                let target = tauri::async_runtime::spawn_blocking(move || {
+                    let state = app_query.state::<AppState>();
+                    let resolved = match state.lock_read() {
+                        Ok(conn) => {
+                            resolve_recent_conversation_target(&conn).unwrap_or_else(|error| {
+                                eprintln!("查询最近对话记录失败，回退目录页：{error}");
+                                TrayNavigationTarget::ConversationCatalog
+                            })
+                        }
+                        Err(error) => {
+                            eprintln!("获取只读连接失败，回退目录页：{error}");
+                            TrayNavigationTarget::ConversationCatalog
+                        }
+                    };
+                    resolved
+                })
+                .await
+                .unwrap_or(TrayNavigationTarget::ConversationCatalog);
+
+                let state = app_async.state::<AppState>();
+                if !state
+                    .pending_tray_navigation
+                    .set_if_latest(ticket, target.clone())
+                {
+                    return;
+                }
+                let app_main = app_async.clone();
+                let _ = app_async.run_on_main_thread(move || {
+                    tray_popup::hide(&app_main);
+                    show_main(&app_main);
+                    emit_navigate(&app_main, &target);
+                });
+            });
+        }
+    }
+}
+
+fn emit_navigate(app: &AppHandle, target: &TrayNavigationTarget) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.emit(EVENT_NAVIGATE, target);
+    }
 }
 
 pub fn show_main(app: &AppHandle) {

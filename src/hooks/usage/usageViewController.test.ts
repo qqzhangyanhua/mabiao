@@ -928,3 +928,131 @@ describe("UsageViewController — calendar range presets and strict previous-per
     expect(snap.previous?.total_tokens).toBe(2_000);
   });
 });
+
+describe("UsageViewController — tray navigation consumption", () => {
+  it("consumes pending work_timeline target once on cold start without fetching overview and never re-jumps", async () => {
+    const backend = new StatefulUsageBackendFake();
+    backend.pendingTrayNavigation = { kind: "work_timeline", day: "2026-08-18" };
+    const hashes: string[] = [];
+    const controller = new UsageViewController({
+      backend,
+      initialView: "overview",
+      initialPreset: "all",
+      storage: makeMemoryStorage(),
+      onSyncLocationHash: (hash) => hashes.push(hash),
+    });
+
+    await controller.connectAndStart();
+
+    expect(backend.count("takePendingTrayNavigation")).toBe(1);
+    expect(backend.count("getOverviewBundle")).toBe(0);
+    expect(controller.getSnapshot().view).toBe("worktime");
+    expect(controller.getSnapshot().worktimeDay).toBe("2026-08-18");
+    expect(controller.getSnapshot().worktimeNavigationKey).toBe(1);
+    expect(hashes).toEqual(["worktime/2026-08-18"]);
+
+    // User switches away and triggers a manual refresh -> slot is empty, must never re-jump
+    await controller.navigate("overview");
+    expect(controller.getSnapshot().view).toBe("overview");
+    expect(controller.getSnapshot().worktimeDay).toBeNull();
+    await controller.runIngest("刷新");
+    expect(controller.getSnapshot().view).toBe("overview");
+    expect(await controller.consumePendingTrayNavigation()).toBeNull();
+    expect(controller.getSnapshot().view).toBe("overview");
+  });
+
+  it("consumes pending conversation_detail and conversation_catalog targets on cold start", async () => {
+    const detailBackend = new StatefulUsageBackendFake();
+    detailBackend.pendingTrayNavigation = {
+      kind: "conversation_detail",
+      source: "claude",
+      session_id: "sess-latest",
+    };
+    const detailHashes: string[] = [];
+    const detailController = new UsageViewController({
+      backend: detailBackend,
+      initialView: "overview",
+      initialPreset: "all",
+      storage: makeMemoryStorage(),
+      onSyncLocationHash: (hash) => detailHashes.push(hash),
+    });
+
+    await detailController.connectAndStart();
+
+    expect(detailBackend.count("getOverviewBundle")).toBe(0);
+    expect(detailController.getSnapshot().view).toBe("conversations");
+    expect(detailController.getSnapshot().conversationFocus).toEqual({
+      source: "claude",
+      session_id: "sess-latest",
+    });
+    expect(detailHashes).toEqual(["conversations/claude/sess-latest"]);
+
+    const catalogBackend = new StatefulUsageBackendFake();
+    catalogBackend.pendingTrayNavigation = { kind: "conversation_catalog" };
+    const catalogHashes: string[] = [];
+    const catalogController = new UsageViewController({
+      backend: catalogBackend,
+      initialView: "overview",
+      initialPreset: "all",
+      storage: makeMemoryStorage(),
+      onSyncLocationHash: (hash) => catalogHashes.push(hash),
+    });
+
+    await catalogController.connectAndStart();
+
+    expect(catalogController.getSnapshot().view).toBe("conversations");
+    expect(catalogController.getSnapshot().conversationFocus).toBeNull();
+    expect(catalogHashes).toEqual(["conversations"]);
+  });
+
+  it("resets already-mounted worktime and conversations views on hot wake and consumes strictly once", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const hashes: string[] = [];
+    const controller = new UsageViewController({
+      backend,
+      initialView: "worktime",
+      initialWorktimeDay: "2026-08-01",
+      initialPreset: "all",
+      storage: makeMemoryStorage(),
+      onSyncLocationHash: (hash) => hashes.push(hash),
+    });
+    await controller.connectAndStart();
+    expect(controller.getSnapshot().worktimeDay).toBe("2026-08-01");
+    expect(controller.getSnapshot().worktimeNavigationKey).toBe(0);
+
+    // Hot wake while already on worktime viewing another date
+    backend.pendingTrayNavigation = { kind: "work_timeline", day: "2026-08-18" };
+    const consumedWorktime = await controller.consumePendingTrayNavigation();
+    expect(consumedWorktime).toEqual({ kind: "work_timeline", day: "2026-08-18" });
+    expect(controller.getSnapshot().view).toBe("worktime");
+    expect(controller.getSnapshot().worktimeDay).toBe("2026-08-18");
+    expect(controller.getSnapshot().worktimeNavigationKey).toBe(1);
+    expect(hashes.at(-1)).toBe("worktime/2026-08-18");
+
+    // Duplicate wake event is a no-op because backend cleared the slot
+    expect(await controller.consumePendingTrayNavigation()).toBeNull();
+    expect(controller.getSnapshot().worktimeNavigationKey).toBe(1);
+
+    // Hot wake to a conversation detail
+    backend.pendingTrayNavigation = {
+      kind: "conversation_detail",
+      source: "codex",
+      session_id: "sess-a",
+    };
+    await controller.consumePendingTrayNavigation();
+    expect(controller.getSnapshot().view).toBe("conversations");
+    expect(controller.getSnapshot().conversationFocus).toEqual({
+      source: "codex",
+      session_id: "sess-a",
+    });
+    const resetBefore = controller.getSnapshot().conversationsResetKey;
+
+    // Hot wake to catalog fallback while already on conversations detail -> bumps reset key
+    backend.pendingTrayNavigation = { kind: "conversation_catalog" };
+    await controller.consumePendingTrayNavigation();
+    expect(controller.getSnapshot().view).toBe("conversations");
+    expect(controller.getSnapshot().conversationFocus).toBeNull();
+    expect(controller.getSnapshot().conversationsResetKey).toBe(resetBefore + 1);
+    expect(hashes.at(-1)).toBe("conversations");
+  });
+});

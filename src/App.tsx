@@ -210,6 +210,7 @@ export default function App() {
                 ) : null}
                 {view === "conversations" ? (
                   <LazyConversations
+                    key={data.conversationsResetKey}
                     filter={data.filter}
                     revision={data.sessionsRevision + data.pricingRevision}
                     focus={data.conversationFocus}
@@ -221,7 +222,8 @@ export default function App() {
                 {view === "work-notes" ? <LazyWorkNotes /> : null}
                 {view === "worktime" ? (
                   <LazyWorkTimeline
-                    initialDay={parseWorktimeDay(window.location.hash)}
+                    key={data.worktimeNavigationKey}
+                    initialDay={data.worktimeDay ?? parseWorktimeDay(window.location.hash)}
                     onSessionClick={(session) => data.openConversations(session)}
                   />
                 ) : null}

@@ -79,7 +79,8 @@ pub use backfill::{
     event_index_progress, session_needs_event_backfill,
 };
 pub use catalog::{
-    catalog_tool_names, sessions_page, sessions_page_with_prices, usage_records_page,
+    catalog_tool_names, latest_openable_session, sessions_page, sessions_page_with_prices,
+    usage_records_page,
 };
 pub use context_content::load_context_item_content;
 #[cfg(test)]
@@ -176,7 +177,6 @@ pub(crate) struct ConversationAdapter {
     /// 各读一遍整库。
     catalog_writes_events: bool,
     /// 该来源本机是否存储会话正文；为 false 时目录按设计为空（驱动前端生成元数据）。
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) has_conversation_body: bool,
 }
 

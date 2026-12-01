@@ -9,6 +9,7 @@ import {
   sameRange,
   type RangeSnapshot,
 } from "../../lib/rangeHistory";
+import { hashForConversation, worktimeHashForDay } from "../../lib/viewHash";
 import type {
   ApplicationAnalyticsDto,
   BillingWindowsDto,
@@ -30,6 +31,7 @@ import type {
   SeriesPoint,
   SessionRow,
   SourceDiagnostic,
+  TrayNavigationTarget,
   View,
 } from "../../types";
 import { emptyFilter } from "./constants";
@@ -112,6 +114,9 @@ export type UsageControllerSnapshot = {
   restoreRevision: number;
   cursorAccountRefreshError: string | null;
   conversationFocus: ConversationFocus | null;
+  conversationsResetKey: number;
+  worktimeDay: string | null;
+  worktimeNavigationKey: number;
   savingBudget: boolean;
   lastIngestReport: IngestReport | null;
   conversationIssues: IngestIssue[];
@@ -133,7 +138,9 @@ export type UsageControllerOptions = {
   initialView?: View;
   initialPreset?: string;
   initialConversationFocus?: ConversationFocus | null;
+  initialWorktimeDay?: string | null;
   storage?: Storage | null;
+  onSyncLocationHash?: (hash: string) => void;
   onClearSessionDetailCache?: () => void;
   onBeginUsageStage?: () => void;
   onPublishUsageStatus?: (text: string) => void;
@@ -171,6 +178,7 @@ function deriveSnapshot(
 export class UsageViewController {
   private readonly backend: UsageBackend;
   private readonly legacyQuotaVisibility: LegacyQuotaVisibilityMigrator;
+  private readonly onSyncLocationHash: (hash: string) => void;
   private readonly onClearSessionDetailCache: () => void;
   private onBeginUsageStage: () => void;
   private onPublishUsageStatus: (text: string) => void;
@@ -195,6 +203,7 @@ export class UsageViewController {
     this.backend = options.backend;
     const storage = options.storage === undefined ? defaultControllerStorage() : options.storage;
     this.legacyQuotaVisibility = new LegacyQuotaVisibilityMigrator(storage);
+    this.onSyncLocationHash = options.onSyncLocationHash ?? (() => undefined);
     this.onClearSessionDetailCache = options.onClearSessionDetailCache ?? (() => undefined);
     this.onBeginUsageStage = options.onBeginUsageStage ?? (() => undefined);
     this.onPublishUsageStatus =
@@ -237,6 +246,9 @@ export class UsageViewController {
       restoreRevision: 0,
       cursorAccountRefreshError: null,
       conversationFocus: options.initialConversationFocus ?? null,
+      conversationsResetKey: 0,
+      worktimeDay: options.initialWorktimeDay ?? null,
+      worktimeNavigationKey: 0,
       savingBudget: false,
       lastIngestReport: null,
       conversationIssues: [],
@@ -348,17 +360,101 @@ export class UsageViewController {
   };
 
   setConversationFocus = (focus: ConversationFocus | null): void => {
-    this.patch({ conversationFocus: focus });
+    this.patch({
+      conversationFocus: focus,
+      ...(focus === null ? { conversationsResetKey: this.state.conversationsResetKey + 1 } : {}),
+    });
   };
 
   clearConversationFocus = (): void => {
     this.patch({ conversationFocus: null });
   };
 
+  openWorktimeTarget = (day: string): void => {
+    const hash = worktimeHashForDay(day);
+    if (!hash) {
+      return;
+    }
+    this.onSyncLocationHash(hash);
+    this.patch({
+      view: "worktime",
+      worktimeDay: day,
+      worktimeNavigationKey: this.state.worktimeNavigationKey + 1,
+    });
+  };
+
+  private applyTrayNavigationTarget(target: TrayNavigationTarget): void {
+    switch (target.kind) {
+      case "work_timeline": {
+        const hash = worktimeHashForDay(target.day);
+        if (hash) {
+          this.onSyncLocationHash(hash);
+          this.patch({
+            view: "worktime",
+            worktimeDay: target.day,
+            worktimeNavigationKey: this.state.worktimeNavigationKey + 1,
+          });
+        } else {
+          this.onSyncLocationHash("worktime");
+          this.patch({
+            view: "worktime",
+            worktimeDay: null,
+            worktimeNavigationKey: this.state.worktimeNavigationKey + 1,
+          });
+        }
+        return;
+      }
+      case "conversation_detail": {
+        const focus: ConversationFocus = {
+          source: target.source,
+          session_id: target.session_id,
+        };
+        this.onSyncLocationHash(hashForConversation(focus.source, focus.session_id));
+        this.patch({
+          view: "conversations",
+          conversationFocus: focus,
+          worktimeDay: null,
+        });
+        return;
+      }
+      case "conversation_catalog": {
+        this.onSyncLocationHash("conversations");
+        this.patch({
+          view: "conversations",
+          conversationFocus: null,
+          conversationsResetKey: this.state.conversationsResetKey + 1,
+          worktimeDay: null,
+        });
+      }
+    }
+  }
+
+  consumePendingTrayNavigation = async (): Promise<TrayNavigationTarget | null> => {
+    const pending = await this.backend.takePendingTrayNavigation();
+    if (!pending) {
+      return null;
+    }
+    this.applyTrayNavigationTarget(pending);
+    const nextView = this.state.view;
+    const scope = this.viewScopes[nextView];
+    if (!isEntryFresh(this.freshness[nextView], nextView, scope, this.state.grain, this.revisions)) {
+      await this.refreshActiveView();
+    }
+    return pending;
+  };
+
   connectAndStart = async (): Promise<void> => {
     try {
       await this.backend.ping();
       this.patch({ connected: true, status: "正在加载缓存…" });
+      try {
+        const pending = await this.backend.takePendingTrayNavigation();
+        if (pending) {
+          this.applyTrayNavigationTarget(pending);
+        }
+      } catch {
+        // 读取待跳转目标失败不阻断首屏加载
+      }
       try {
         await this.refreshActiveView();
       } catch (error: unknown) {
@@ -785,7 +881,10 @@ export class UsageViewController {
   }
 
   navigate = async (next: View): Promise<void> => {
-    this.patch({ view: next });
+    this.patch({
+      view: next,
+      ...(next !== "worktime" ? { worktimeDay: null } : {}),
+    });
     const scope = this.viewScopes[next];
     if (isEntryFresh(this.freshness[next], next, scope, this.state.grain, this.revisions)) {
       return;

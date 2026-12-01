@@ -346,6 +346,13 @@ export type ConversationFocus = {
   session_id: string;
 };
 
+export type TrayQuickAction = "show_main" | "today_work_timeline" | "recent_conversation";
+
+export type TrayNavigationTarget =
+  | { kind: "work_timeline"; day: string }
+  | { kind: "conversation_detail"; source: string; session_id: string }
+  | { kind: "conversation_catalog" };
+
 export type SeriesPoint = {
   bucket: string;
   total_tokens: number;

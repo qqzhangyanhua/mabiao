@@ -201,13 +201,47 @@
 }
 
 .tray-quota-app .official-quota-panel {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: auto;
   max-height: 100%;
   min-width: 0;
+  overflow: hidden;
+  box-shadow: 0 18px 50px var(--shadow-strong);
+}
+
+.tray-quota-app .official-quota-panel > .panel-head {
+  flex: 0 0 auto;
+}
+
+.tray-quota-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  box-shadow: 0 18px 50px var(--shadow-strong);
+}
+
+.tray-quota-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.tray-quota-action-btn {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 5px 6px;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .tray-quota-app .official-quota-window {

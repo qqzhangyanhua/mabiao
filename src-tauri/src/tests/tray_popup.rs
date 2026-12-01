@@ -44,6 +44,11 @@ fn popup_height_clamps_and_empty_state_still_has_room() {
     let empty = popup_logical_size(0, 0);
     assert_eq!(empty.0, 372.0);
     assert!(empty.1 >= 120.0);
+    assert!(
+        empty.1 >= 160.0,
+        "empty popup should reserve room for footer quick bar, got {}",
+        empty.1
+    );
     assert!(empty.1 < 200.0);
 
     let crowded = popup_logical_size(12, 40);

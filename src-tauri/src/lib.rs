@@ -135,6 +135,7 @@ pub struct AppState {
     pub snapshot: Mutex<PriceSnapshot>,
     pub work_notes: work_notes::WorkNotesJob,
     pub(crate) staged: staged::StagedState,
+    pub pending_tray_navigation: tray::PendingTrayNavigation,
 }
 
 impl AppState {
@@ -374,6 +375,7 @@ pub fn run() {
                 snapshot: Mutex::new(snapshot),
                 work_notes: work_notes::WorkNotesJob::new(),
                 staged: staged::StagedState::default(),
+                pending_tray_navigation: tray::PendingTrayNavigation::default(),
             });
             tray::setup(app.handle()).map_err(std::io::Error::other)?;
             spawn_rollup_backfill(app.handle());
@@ -519,7 +521,9 @@ pub fn run() {
             commands::export_image,
             commands::backup_data,
             commands::restore_data,
-            commands::refresh_tray
+            commands::refresh_tray,
+            commands::take_pending_tray_navigation,
+            commands::open_from_tray
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

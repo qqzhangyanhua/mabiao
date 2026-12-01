@@ -13,12 +13,22 @@ import { officialQuotaEmptyCopy } from "./lib/officialQuotaDisplay";
 import { visibleOfficialQuotaRows } from "./lib/overviewLayout";
 import { readSectionOpen, writeSectionOpen } from "./lib/sectionCollapse";
 import {
-  clampTrayQuotaWindowHeight,
+  measureTrayQuotaWindowHeight,
   TRAY_QUOTA_WIDTH,
 } from "./lib/trayQuotaLayout";
-import type { OfficialQuotaDto } from "./types";
+import type { OfficialQuotaDto, TrayQuickAction } from "./types";
 
 const TRAY_QUOTA_SECTION_ID = "tray-official-quota";
+
+const TRAY_QUICK_ACTIONS: ReadonlyArray<{
+  action: TrayQuickAction;
+  label: string;
+  icon: "overview" | "clock" | "chat";
+}> = [
+  { action: "show_main", label: "打开主窗口", icon: "overview" },
+  { action: "today_work_timeline", label: "今日工作时间线", icon: "clock" },
+  { action: "recent_conversation", label: "最近对话记录", icon: "chat" },
+];
 
 export default function TrayQuotaApp() {
   useTheme();
@@ -28,7 +38,17 @@ export default function TrayQuotaApp() {
   const [open, setOpen] = useState(() => readSectionOpen(TRAY_QUOTA_SECTION_ID, true));
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   useOfficialQuotaUpdates(setQuota);
+
+  function triggerQuickAction(action: TrayQuickAction) {
+    void getCurrentWebviewWindow()
+      .hide()
+      .catch(() => undefined);
+    void invoke("open_from_tray", { action }).catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    });
+  }
 
   // 面板空间小，不方便像主窗口那样先弹一句「还要等 N 分钟」再让用户决定要不要硬刷——
   // 点了就是要现在就试一次，所以这里走跳过退避冷却的强制刷新。
@@ -105,7 +125,12 @@ export default function TrayQuotaApp() {
     if (!panel) {
       return;
     }
-    const height = clampTrayQuotaWindowHeight(panel.scrollHeight + 16);
+    const body = bodyRef.current;
+    const height = measureTrayQuotaWindowHeight({
+      panelScrollHeight: panel.scrollHeight,
+      bodyScrollHeight: body?.scrollHeight ?? 0,
+      bodyClientHeight: body?.clientHeight ?? 0,
+    });
     void getCurrentWebviewWindow()
       .setSize(new LogicalSize(TRAY_QUOTA_WIDTH, height))
       .catch(() => undefined);
@@ -151,22 +176,37 @@ export default function TrayQuotaApp() {
           </div>
         </div>
         {open ? (
-          error ? (
-            <EmptyState compact icon="clock" title="无法读取官方额度" hint={error} />
-          ) : rows.length === 0 ? (
-            <EmptyState compact icon="clock" {...officialQuotaEmptyCopy(quota)} />
-          ) : (
-            <OfficialQuotaList
-              rows={rows}
-              staleAfterMinutes={quota?.stale_after_minutes}
-              compactReset
-              arrangeable
-              busyProvider={busyProvider}
-              onRefresh={(provider) => void refreshProvider(provider)}
-              onArrange={() => setArrangeTick((tick) => tick + 1)}
-            />
-          )
+          <div ref={bodyRef} className="tray-quota-body">
+            {error ? (
+              <EmptyState compact icon="clock" title="无法读取官方额度" hint={error} />
+            ) : rows.length === 0 ? (
+              <EmptyState compact icon="clock" {...officialQuotaEmptyCopy(quota)} />
+            ) : (
+              <OfficialQuotaList
+                rows={rows}
+                staleAfterMinutes={quota?.stale_after_minutes}
+                compactReset
+                arrangeable
+                busyProvider={busyProvider}
+                onRefresh={(provider) => void refreshProvider(provider)}
+                onArrange={() => setArrangeTick((tick) => tick + 1)}
+              />
+            )}
+          </div>
         ) : null}
+        <footer className="tray-quota-actions" aria-label="快捷入口">
+          {TRAY_QUICK_ACTIONS.map((item) => (
+            <Button
+              key={item.action}
+              size="sm"
+              className="tray-quota-action-btn"
+              onClick={() => triggerQuickAction(item.action)}
+            >
+              <Icon name={item.icon} size={12} />
+              <span>{item.label}</span>
+            </Button>
+          ))}
+        </footer>
       </article>
     </div>
   );

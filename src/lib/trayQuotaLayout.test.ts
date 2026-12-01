@@ -6,6 +6,7 @@ import {
   ensureTrayQuotaOrder,
   isTrayQuotaCollapsed,
   loadTrayQuotaLayout,
+  measureTrayQuotaWindowHeight,
   moveTrayQuotaProvider,
   parseTrayQuotaLayout,
   persistTrayQuotaMove,
@@ -180,6 +181,32 @@ describe("clampTrayQuotaWindowHeight", () => {
     expect(clampTrayQuotaWindowHeight(80)).toBe(120);
     expect(clampTrayQuotaWindowHeight(900)).toBe(640);
     expect(clampTrayQuotaWindowHeight(240.4)).toBe(240);
+  });
+});
+
+describe("measureTrayQuotaWindowHeight", () => {
+  it("adds scrollable body overflow so a growing popup expands up to the max height", () => {
+    expect(
+      measureTrayQuotaWindowHeight({
+        panelScrollHeight: 104,
+        bodyScrollHeight: 320,
+        bodyClientHeight: 30,
+      }),
+    ).toBe(410);
+    expect(
+      measureTrayQuotaWindowHeight({
+        panelScrollHeight: 104,
+        bodyScrollHeight: 800,
+        bodyClientHeight: 30,
+      }),
+    ).toBe(640);
+    expect(
+      measureTrayQuotaWindowHeight({
+        panelScrollHeight: 80,
+        bodyScrollHeight: 0,
+        bodyClientHeight: 0,
+      }),
+    ).toBe(120);
   });
 });
 
