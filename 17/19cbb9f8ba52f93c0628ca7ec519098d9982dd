@@ -1,0 +1,57 @@
+src-tauri/src/adapters/agy.rs
+  s_95327fcf3918e9::t_0deac285277d91 10-12,51,53-54,57-60,101,109,167-174,176-182,189,191,193,249,255-264,268-281,287,305,309-311,324-325
+src-tauri/src/adapters/codex.rs
+  s_2c5b8f9ce7fa3c::t_1afb1e9ba33453 137-138,147-152,170,173-175,183,186,193,196-206,213-215,260-267,290-294,312-443,456-464,467-468,471-477
+src-tauri/src/store.rs
+  s_29479954aa594b::t_0d57fed3aada00 1
+CONTEXT.md
+  s_95327fcf3918e9::t_ada28eea84e76c 8,27-30
+docs/adr/0031-local-response-timing-estimates.md
+  s_95327fcf3918e9::t_08c2a8678f40ce 1-23
+src-tauri/src/domain/conversation.rs
+  s_95327fcf3918e9::t_90c88b4fc05ba5 120
+src-tauri/src/domain/usage.rs
+  s_95327fcf3918e9::t_894b8f1bf73ca2 246-251,325,348,359-363
+src-tauri/src/query/sessions.rs
+  s_95327fcf3918e9::t_a9eadf0130fb98 5,322,325-331,334
+src-tauri/src/test_support/agy_fixture.rs
+  s_95327fcf3918e9::t_2a1d2ec41762cc 11-13,104-149
+src-tauri/src/tests/mod.rs
+  s_95327fcf3918e9::t_b65f144e410244 94
+src-tauri/src/tests/response_timing_agy.rs
+  s_95327fcf3918e9::t_cbd99adbd2b3a3 1-76
+src-tauri/src/tests/response_timing_codex.rs
+  s_95327fcf3918e9::t_3a386b0522483f 48,50-53,65-66,76-77,110-111,150,164,217,219,252,278,283-284,297,333,348,460,470,477-571
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "1719cbb9f8ba52f93c0628ca7ec519098d9982dd",
+  "prompts": {},
+  "sessions": {
+    "s_29479954aa594b": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a22a33-f65d-74f0-8715-87b31fb33406",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_2c5b8f9ce7fa3c": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a22f87-1343-7600-b7d1-d5c387592b84",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_95327fcf3918e9": {
+      "agent_id": {
+        "tool": "droid",
+        "id": "5487f1e2-7990-4cbb-b53f-5fb91f66612a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
