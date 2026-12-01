@@ -1,0 +1,109 @@
+crates/push-protocol/src/usage.rs
+  s_937eb898714473::t_1d24c7a3af1ac7 48-52
+crates/push-protocol/tests/round_trip.rs
+  s_937eb898714473::t_d3d971c9b92627 213-214,220-224
+server/migrations/0006_usage_response_timing.sql
+  s_937eb898714473::t_02e5691812f7fd 1-8
+server/src/api.rs
+  s_937eb898714473::t_398e5b9400d90a 132-133,169-170,233,345-346
+server/src/push.rs
+  s_937eb898714473::t_8919410a55f526 64-75
+server/src/sessions.rs
+  s_937eb898714473::t_a491103b7f2bcc 73,92-93,106-114,123-124,134-138,181,185-186,191-194
+server/src/usage.rs
+  s_937eb898714473::t_93cd04908a08db 5,104,109-148
+server/src/usage_query.rs
+  s_937eb898714473::t_ce9548e20e5e59 16-17,76-77
+server/tests/analytics.rs
+  s_937eb898714473::t_28b1a631bb0fb5 56-57
+server/tests/detail.rs
+  s_937eb898714473::t_1bcedd518aa389 132-133
+server/tests/pricing.rs
+  s_937eb898714473::t_05738bc24d8fbb 82-83
+server/tests/push.rs
+  s_937eb898714473::t_6302033249221c 107-108,386-446
+server/tests/scope.rs
+  s_937eb898714473::t_4135b3c519fbe0 155-156
+server/tests/summary.rs
+  s_937eb898714473::t_e3830a781f1eac 60-61
+server/tests/work_timeline.rs
+  s_937eb898714473::t_cf9b9b41d70f63 117-118
+server/web/src/api/types.ts
+  s_937eb898714473::t_914abb756f8476 61-66,193
+server/web/src/components/SessionTable.tsx
+  s_937eb898714473::t_28efb054f75adb 2,8-9,42-47,78-79
+server/web/src/components/UsageSection.tsx
+  s_937eb898714473::t_9d6a7a7808a6e0 11,167,207-208
+server/web/src/lib/export.ts
+  s_937eb898714473::t_63219ee2a7ecea 43,55-56
+server/web/src/lib/format.ts
+  s_937eb898714473::t_e40bdf7b174b1e 25-38
+src-tauri/src/aggregate.rs
+  s_937eb898714473::t_1fee9aa77909bd 11-15,454,456-462,509,531
+src-tauri/src/conversation/hydrate.rs
+  s_937eb898714473::t_dc3e659ce5c725 8-9,26,28
+src-tauri/src/cursor_session_detail.rs
+  s_937eb898714473::t_71d3cde7582dc9 105
+src-tauri/src/cursor_session_query.rs
+  s_937eb898714473::t_818c9bdb321812 382-383,408
+src-tauri/src/domain/conversation.rs
+  s_937eb898714473::t_18d3c6acc63394 61-62
+src-tauri/src/domain/cursor.rs
+  s_937eb898714473::t_598649a2ba14fd 194-195
+src-tauri/src/domain/stats.rs
+  s_937eb898714473::t_22e53c81dcc9a7 4,122-123,146-147
+src-tauri/src/domain/usage.rs
+  s_937eb898714473::t_f750c41b88f6ed 336-369
+src-tauri/src/push/payload.rs
+  s_937eb898714473::t_7f015cb0d6a46b 256-262,277-278
+src-tauri/src/query.rs
+  s_937eb898714473::t_7a629ae4f0f4da 16
+src-tauri/src/query/analytics.rs
+  s_937eb898714473::t_48f4a24842b79a 292,296-303
+src-tauri/src/query/session_timing.rs
+  s_937eb898714473::t_ae477be1fa022c 1-60
+src-tauri/src/query/sessions.rs
+  s_937eb898714473::t_9587214b540ad9 10,47,61,65-70,187,210,212,214
+src-tauri/src/tests/response_timing.rs
+  s_937eb898714473::t_3fb01510f7a6fc 158-181
+src/components/BreakdownCallTable.tsx
+  s_937eb898714473::t_fc09ec56df6562 12,159,236
+src/components/BreakdownProjectSessions.tsx
+  s_937eb898714473::t_4517f932f91e52 17,122,136,218
+src/components/ConversationCatalog.tsx
+  s_937eb898714473::t_8cbaf976a789f0 12,149,159,176
+src/components/ConversationCatalogRow.tsx
+  s_937eb898714473::t_5a69f1c4fd15e5 15,80
+src/components/ConversationUsageTable.tsx
+  s_937eb898714473::t_12b78f166be28c 3,8,84,128
+src/components/CursorSessionTable.tsx
+  s_937eb898714473::t_6431bd04cc58fd 21,56-57,89-90,275,339,344
+src/components/LowCacheHitSessions.tsx
+  s_937eb898714473::t_86e49c1fad6c37 19,114,128,192
+src/components/SessionTableParts.tsx
+  s_937eb898714473::t_50e3bc5310caf8 3-4,7-31
+src/components/Trend.sessionSearch.hook.test.tsx
+  s_937eb898714473::t_c70cf7ad5d9675 234,245-246,264-268,343
+src/components/TrendBucketSessions.tsx
+  s_937eb898714473::t_9007daa6d13703 18,24,207,308
+src/styles/shared/table.css
+  s_937eb898714473::t_68d2d874c6b35e 267-275
+src/types.ts
+  s_937eb898714473::t_bc98a7dc4e12fa 432-437,457,495,862
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "031e224391d36e21e34fcaa93b5147649e01b76e",
+  "prompts": {},
+  "sessions": {
+    "s_937eb898714473": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23201-c9a4-7e70-a05e-1af638a00b14",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
