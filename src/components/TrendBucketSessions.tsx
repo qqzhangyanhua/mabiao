@@ -28,6 +28,22 @@ function bucketHeading(grain: Grain, bucket: string): string {
   return grain === "day" ? bucket : formatBucket(bucket);
 }
 
+function sessionScopeCopy(
+  searching: boolean,
+  total: number,
+  tokens: number,
+): { note: string; summary: string } {
+  const counts = `${formatTokens(total)} 个 · ${formatTokens(tokens)} Token`;
+  const tail = "按最近活动倒序。Cursor 账号用量不在此列。点行打开对话记录。";
+  if (!searching) {
+    return { note: `这是该时段的全部本机会话，${tail}`, summary: `本机共 ${counts}` };
+  }
+  return {
+    note: `当前匹配 ${formatTokens(total)} 个本机会话，${formatTokens(tokens)} Token。${tail}`,
+    summary: `本机当前匹配 ${counts}`,
+  };
+}
+
 export function TrendBucketSessions({
   filter,
   grain,
@@ -134,10 +150,14 @@ export function TrendBucketSessions({
   }
 
   const pageCount = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
-  const heading = `${bucketHeading(grain, bucket)} 的会话`;
-  const note =
-    "这是该时段的全部本机会话，按最近活动倒序。Cursor 账号用量不在此列。点行打开对话记录。";
+  const heading = `${bucketHeading(grain, bucket)} 的本机会话`;
   const searching = search.trim().length > 0;
+  const settled = !loading && !error;
+  const scope = sessionScopeCopy(searching, data.total, data.total_tokens);
+  const note =
+    searching && !settled
+      ? "按当前搜索匹配本机会话。按最近活动倒序。Cursor 账号用量不在此列。点行打开对话记录。"
+      : scope.note;
   const emptyTitle = error
     ? "加载失败"
     : loading
@@ -160,11 +180,7 @@ export function TrendBucketSessions({
           <h2>{heading}</h2>
           <p className="panel-note">{note}</p>
         </div>
-        {!loading && !error ? (
-          <span className="muted">
-            共 {formatTokens(data.total)} 个 · {formatTokens(data.total_tokens)} Token
-          </span>
-        ) : null}
+        {!loading && !error ? <span className="muted">{scope.summary}</span> : null}
       </div>
       <SearchField
         value={search}

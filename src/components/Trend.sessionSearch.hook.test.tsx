@@ -126,7 +126,9 @@ describe("时段本机会话搜索", () => {
     invokeMock.mockImplementation((_cmd, args) => {
       const record = args as { search?: string; page?: number };
       if (record?.search) {
-        return Promise.resolve(page([row({ session_id: "page-two-target", source: "claude" })], 2, 18));
+        return Promise.resolve(
+          page([row({ session_id: "page-two-target", source: "claude" })], 2, 18),
+        );
       }
       const id = record?.page === 2 ? "page-two-target" : "page-one-also";
       return Promise.resolve(page([row({ session_id: id, source: "codex" })], 25, 572));
@@ -146,7 +148,8 @@ describe("时段本机会话搜索", () => {
       expect(lastSessionArgs()).toMatchObject({ page: 1, pageSize: 20 });
     });
     expect(lastSessionArgs()).not.toHaveProperty("search");
-    expect(await screen.findByText("共 25 个 · 572 Token")).toBeTruthy();
+    expect(await screen.findByText("本机共 25 个 · 572 Token")).toBeTruthy();
+    expect(screen.getByText(/这是该时段的全部本机会话/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     await waitFor(() => expect(lastSessionArgs().page).toBe(2));
@@ -164,7 +167,9 @@ describe("时段本机会话搜索", () => {
         filter: openFilter,
       });
     });
-    expect(await screen.findByText("共 2 个 · 18 Token")).toBeTruthy();
+    expect(await screen.findByText("本机当前匹配 2 个 · 18 Token")).toBeTruthy();
+    expect(screen.getByText(/当前匹配 2 个本机会话，18 Token/)).toBeTruthy();
+    expect(screen.queryByText(/全部本机会话/)).toBeNull();
     expect(screen.queryByRole("button", { name: "下一页" })).toBeNull();
 
     fireEvent.change(screen.getByRole("searchbox", { name: "搜索本时段会话" }), {
@@ -172,7 +177,8 @@ describe("时段本机会话搜索", () => {
     });
     await waitFor(() => expect(lastSessionArgs().page).toBe(1));
     expect(lastSessionArgs()).not.toHaveProperty("search");
-    expect(await screen.findByText("共 25 个 · 572 Token")).toBeTruthy();
+    expect(await screen.findByText("本机共 25 个 · 572 Token")).toBeTruthy();
+    expect(screen.getByText(/这是该时段的全部本机会话/)).toBeTruthy();
   });
 
   it("drops a slower response when the search term changes", async () => {
@@ -198,11 +204,12 @@ describe("时段本机会话搜索", () => {
       await jobs[1].promise;
     });
     expect(screen.queryByText("stale-alpha")).toBeNull();
-    expect(screen.queryByText("共 9 个 · 90 Token")).toBeNull();
+    expect(screen.queryByText("本机当前匹配 9 个 · 90 Token")).toBeNull();
 
     jobs[2].resolve(page([row({ session_id: "fresh-beta", source: "claude" })], 3, 30));
     expect(await screen.findByText("fresh-beta")).toBeTruthy();
-    expect(screen.getByText("共 3 个 · 30 Token")).toBeTruthy();
+    expect(screen.getByText("本机当前匹配 3 个 · 30 Token")).toBeTruthy();
+    expect(screen.getByText(/当前匹配 3 个本机会话，30 Token/)).toBeTruthy();
     expect(screen.queryByText("stale-alpha")).toBeNull();
   });
 
@@ -217,6 +224,9 @@ describe("时段本机会话搜索", () => {
     });
 
     expect(await screen.findByText("没有匹配的本机会话")).toBeTruthy();
+    expect(screen.getByText("本机当前匹配 0 个 · 0 Token")).toBeTruthy();
+    expect(screen.getByText(/当前匹配 0 个本机会话，0 Token/)).toBeTruthy();
+    expect(screen.queryByText(/全部本机会话/)).toBeNull();
     expect(screen.queryByText("该时段没有本机会话")).toBeNull();
     expect(screen.queryByText("page-one-also")).toBeNull();
   });
@@ -268,15 +278,24 @@ describe("时段本机会话搜索", () => {
     expect(onOpenConversation).toHaveBeenNthCalledWith(2, { id: "shared-id", source: "codex" });
   });
 
-  it("clears the search when another bucket is selected, and Escape inside the field does not close the panel", async () => {
+  it("clears the search when another bucket is selected, and Escape in the search field closes the panel", async () => {
     renderTrend({ filter: { ...openFilter, from: null, to: null } });
-    fireEvent.click(trendRow("08-01"));
+    const row = trendRow("08-01");
+    fireEvent.click(row);
     const input = await screen.findByRole("searchbox", { name: "搜索本时段会话" });
     fireEvent.change(input, { target: { value: "needle" } });
     await waitFor(() => expect(lastSessionArgs().search).toBe("needle"));
 
+    input.focus();
     fireEvent.keyDown(input, { key: "Escape" });
-    expect(screen.getByRole("heading", { name: "2026-08-01 的会话" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
+    expect(document.activeElement).toBe(row);
+
+    fireEvent.click(row);
+    fireEvent.change(await screen.findByRole("searchbox", { name: "搜索本时段会话" }), {
+      target: { value: "needle" },
+    });
+    await waitFor(() => expect(lastSessionArgs().search).toBe("needle"));
 
     fireEvent.click(trendRow("08-02"));
     await waitFor(() => {
@@ -290,7 +309,7 @@ describe("时段本机会话搜索", () => {
     );
 
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("heading", { name: /的会话$/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
   });
 
   it("restores metric, bucket, search, page, and scroll once after opening a conversation", async () => {
@@ -315,7 +334,9 @@ describe("时段本机会话搜索", () => {
       throw new Error("no session panel");
     }
     fireEvent.click(within(panel).getByRole("button", { name: "下一页" }));
-    const sessionRow = await screen.findByRole("row", { name: "打开对话记录：Codex target-session" });
+    const sessionRow = await screen.findByRole("row", {
+      name: "打开对话记录：Codex target-session",
+    });
     await waitFor(() => expect(lastSessionArgs()).toMatchObject({ search: "needle", page: 2 }));
     panel.scrollTop = 160;
     sessionRow.focus();
@@ -325,13 +346,15 @@ describe("时段本机会话搜索", () => {
     first.unmount();
 
     renderTrend({ points, filter: openFilter, grain: "day" });
-    expect(await screen.findByRole("heading", { name: "2026-08-01 的会话" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "2026-08-01 的本机会话" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "费用" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "搜索本时段会话" }).value).toBe(
       "needle",
     );
     expect(trendRow("08-01").getAttribute("aria-selected")).toBe("true");
-    expect(await screen.findByRole("row", { name: "打开对话记录：Codex target-session" })).toBeTruthy();
+    expect(
+      await screen.findByRole("row", { name: "打开对话记录：Codex target-session" }),
+    ).toBeTruthy();
     expect(screen.getAllByText("第 2 / 2 页")).toHaveLength(2);
     await waitFor(() => {
       expect(lastSessionArgs()).toMatchObject({
@@ -349,7 +372,7 @@ describe("时段本机会话搜索", () => {
     });
     cleanup();
     renderTrend({ points, filter: openFilter, grain: "day" });
-    expect(screen.queryByRole("heading", { name: /的会话$/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
     expect(screen.getByRole("radio", { name: "总量" }).getAttribute("aria-checked")).toBe("true");
     setItem.mockRestore();
   });

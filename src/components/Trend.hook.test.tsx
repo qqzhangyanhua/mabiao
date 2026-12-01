@@ -159,7 +159,7 @@ describe("使用统计的时段会话", () => {
   it("starts closed and does not query sessions", () => {
     const { container } = renderTrend();
 
-    expect(screen.queryByRole("heading", { name: /的会话$/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
     expect(invokeMock).not.toHaveBeenCalled();
     expect(container.querySelector(".usage-trend")).toBeTruthy();
     expect(container.querySelector(".usage-trend-open")).toBeNull();
@@ -170,14 +170,14 @@ describe("使用统计的时段会话", () => {
     renderTrend({ onRangeSelect });
 
     fireEvent.click(screen.getByRole("button", { name: "趋势点 08-02" }));
-    expect(await screen.findByRole("heading", { name: "2026-08-02 的会话" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "2026-08-02 的本机会话" })).toBeTruthy();
     expect(trendRow("08-02").getAttribute("aria-selected")).toBe("true");
     expect(trendRow("08-02").classList.contains("selected")).toBe(true);
     expect(onRangeSelect).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "查看当天" })).toBeNull();
 
     fireEvent.click(trendRow("08-01"));
-    expect(screen.getByRole("heading", { name: "2026-08-01 的会话" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "2026-08-01 的本机会话" })).toBeTruthy();
     expect(trendRow("08-01").getAttribute("aria-selected")).toBe("true");
     expect(trendRow("08-02").getAttribute("aria-selected")).toBe("false");
     expect(onRangeSelect).not.toHaveBeenCalled();
@@ -203,15 +203,15 @@ describe("使用统计的时段会话", () => {
     row.focus();
     fireEvent.keyDown(row, { key: "Enter" });
 
-    expect(screen.getByRole("heading", { name: "2026-08-01 的会话" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "2026-08-01 的本机会话" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "关闭时段会话" }));
-    expect(screen.queryByRole("heading", { name: /的会话$/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
     expect(document.activeElement).toBe(row);
 
     fireEvent.keyDown(row, { key: " " });
-    expect(screen.getByRole("heading", { name: "2026-08-01 的会话" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "2026-08-01 的本机会话" })).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("heading", { name: /的会话$/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
     expect(document.activeElement).toBe(row);
   });
 
@@ -226,7 +226,7 @@ describe("使用统计的时段会话", () => {
     fireEvent.click(screen.getByRole("button", { name: "返回上一级时间范围" }));
     expect(onRangeBack).toHaveBeenCalledOnce();
     fireEvent.click(trendRow("08-01"));
-    expect(screen.getByRole("heading", { name: "2026-08-01 的会话" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "2026-08-01 的本机会话" })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -315,7 +315,8 @@ describe("使用统计的时段会话", () => {
     renderTrend({ points: [point("2026-08-01"), point("2026-08-02")] });
     fireEvent.click(trendRow("08-01"));
 
-    expect(await screen.findByText("共 25 个 · 12,345 Token")).toBeTruthy();
+    expect(await screen.findByText("本机共 25 个 · 12,345 Token")).toBeTruthy();
+    expect(screen.getByText(/这是该时段的全部本机会话/)).toBeTruthy();
     expect(screen.getByText(/按最近活动倒序/)).toBeTruthy();
     await waitFor(() => expect(lastSessionQuery().pageSize).toBe(20));
 
@@ -397,7 +398,7 @@ describe("使用统计的时段会话", () => {
     });
     expect(screen.queryByText("sess-a")).toBeNull();
     expect(screen.getByText("sess-b")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "2026-08-02 的会话" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "2026-08-02 的本机会话" })).toBeTruthy();
   });
 
   it("closes when the filter or grain changes", async () => {
@@ -405,20 +406,20 @@ describe("使用统计的时段会话", () => {
       points: [point("2026-08-01"), point("2026-08-02"), point("2026-08-03")],
     });
     fireEvent.click(trendRow("08-02"));
-    expect(await screen.findByRole("heading", { name: "2026-08-02 的会话" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "2026-08-02 的本机会话" })).toBeTruthy();
 
     rerender(<Trend {...props} filter={{ ...openFilter, sources: ["claude"] }} />);
-    expect(screen.queryByRole("heading", { name: /的会话$/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
 
     rerender(<Trend {...props} />);
     fireEvent.click(trendRow("08-02"));
-    expect(screen.getByRole("heading", { name: "2026-08-02 的会话" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "2026-08-02 的本机会话" })).toBeTruthy();
 
     rerender(<Trend {...props} grain="week" points={[point("2026-W32")]} />);
-    expect(screen.queryByRole("heading", { name: /的会话$/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
   });
 
-  it("keeps a bucket that is still present after refresh and closes when it is gone", async () => {
+  it("keeps the selected bucket when revision and series ends change across two renders, and closes when it is gone", async () => {
     const points = [point("2026-08-01"), point("2026-08-02"), point("2026-08-03")];
     invokeMock.mockResolvedValue(sessions("sess-a"));
     const { rerender, props } = renderTrend({ points });
@@ -429,23 +430,49 @@ describe("使用统计的时段会话", () => {
     rerender(<Trend {...props} revision="r2" />);
     expect(await screen.findByText("sess-b")).toBeTruthy();
     expect(screen.queryByText("sess-a")).toBeNull();
-    expect(screen.getByRole("heading", { name: "2026-08-02 的会话" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "2026-08-02 的本机会话" })).toBeTruthy();
 
     rerender(
-      <Trend {...props} revision="r3" points={[point("2026-08-01"), point("2026-08-03")]} />,
+      <Trend
+        {...props}
+        revision="r2"
+        points={[point("2026-07-31"), ...points, point("2026-08-04")]}
+      />,
     );
-    expect(screen.queryByRole("heading", { name: /的会话$/ })).toBeNull();
-    expect(screen.queryByText("sess-b")).toBeNull();
+    expect(screen.getByRole("heading", { name: "2026-08-02 的本机会话" })).toBeTruthy();
+    expect(trendRow("08-02").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("sess-b")).toBeTruthy();
+
+    invokeMock.mockResolvedValue(sessions("sess-c"));
+    rerender(
+      <Trend
+        {...props}
+        revision="r3"
+        points={[point("2026-07-30"), point("2026-08-02"), point("2026-08-05")]}
+      />,
+    );
+    expect(await screen.findByText("sess-c")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "2026-08-02 的本机会话" })).toBeTruthy();
+
+    rerender(
+      <Trend {...props} revision="r4" points={[point("2026-08-01"), point("2026-08-03")]} />,
+    );
+    expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
+    expect(screen.queryByText("sess-c")).toBeNull();
   });
 
-  it("closes when the series range changes outside a refresh", () => {
+  it("does not close just because the first or last bucket changed", () => {
     const points = [point("2026-08-01"), point("2026-08-02"), point("2026-08-03")];
     const { rerender, props } = renderTrend({ points });
     fireEvent.click(trendRow("08-02"));
-    expect(screen.getByRole("heading", { name: "2026-08-02 的会话" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "2026-08-02 的本机会话" })).toBeTruthy();
 
-    rerender(<Trend {...props} points={[...points, point("2026-08-04")]} />);
-    expect(screen.queryByRole("heading", { name: /的会话$/ })).toBeNull();
+    rerender(<Trend {...props} points={[point("2026-07-31"), ...points, point("2026-08-04")]} />);
+    expect(screen.getByRole("heading", { name: "2026-08-02 的本机会话" })).toBeTruthy();
+    expect(trendRow("08-02").getAttribute("aria-selected")).toBe("true");
+
+    rerender(<Trend {...props} points={[point("2026-08-01"), point("2026-08-03")]} />);
+    expect(screen.queryByRole("heading", { name: /的本机会话$/ })).toBeNull();
   });
 });
 

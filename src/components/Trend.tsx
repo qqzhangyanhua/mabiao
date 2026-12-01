@@ -29,11 +29,7 @@ import {
   metricValue,
   type TrendMetric,
 } from "../lib/trendMetric";
-import {
-  clearTrendSessionReturn,
-  peekTrendSessionReturn,
-  rememberTrendSessionReturn,
-} from "../lib/trendSessionReturn";
+import { clearTrendSessionReturn, peekTrendSessionReturn } from "../lib/trendSessionReturn";
 import { useTrendSessionSeed } from "../lib/useTrendSessionReturn";
 import { cacheTokens, summarizeTrend } from "../lib/trendStats";
 import type { ResolvedTheme } from "../hooks/useTheme";
@@ -45,8 +41,7 @@ import { ExportButton } from "./ExportButton";
 import { KpiCard } from "./Kpi";
 import { Pagination } from "./Pagination";
 import { RangeBackButton } from "./RangeBackButton";
-import { TrendBucketSessions } from "./TrendBucketSessions";
-import { Button } from "./ui/Button";
+import { TrendSessionAside } from "./TrendSessionAside";
 import { GrainSwitch, grainDetailTitle, grainSparsePrev, grainUnit } from "./ui/GrainSwitch";
 import { Segmented } from "./ui/Segmented";
 
@@ -122,15 +117,16 @@ export const Trend = memo(function Trend({
   const [seenEnds, setSeenEnds] = useState(endsKey);
   const [seenRevision, setSeenRevision] = useState(revision);
   const restored = useState(() => peekTrendSessionReturn())[0];
-  const [page, setPage] = useState(() =>
-    restored ? pageOfBucket(points, restored.bucket) : 1,
-  );
+  const [page, setPage] = useState(() => (restored ? pageOfBucket(points, restored.bucket) : 1));
   const [selectedBucket, setSelectedBucket] = useState<string | null>(restored?.bucket ?? null);
   const [metric, setMetric] = useState<TrendMetric>(restored?.metric ?? "total");
   const seed = useTrendSessionSeed(selectedBucket);
   const panelRef = useRef<HTMLElement>(null);
   const pendingScroll = useRef<number | null>(restored ? restored.scrollTop : null);
-  const [listed, setListed] = useState({ search: restored?.search ?? "", page: restored?.page ?? 1 });
+  const [listed, setListed] = useState({
+    search: restored?.search ?? "",
+    page: restored?.page ?? 1,
+  });
   const [scrollEpoch, setScrollEpoch] = useState(0);
   const onSessionsSettled = useCallback(() => {
     setScrollEpoch((value) => value + 1);
@@ -154,14 +150,13 @@ export const Trend = memo(function Trend({
     panel.scrollTop = pendingScroll.current;
     pendingScroll.current = null;
   }, [scrollEpoch, selectedBucket]);
-  // 筛选或粒度，以及非刷新造成的序列首尾变化，清掉选中。刷新只保留仍在的桶。切指标不经过这里。
+  // 筛选或粒度变了就关掉。桶还在就不因首尾或刷新关掉。切指标不经过这里。
   if (seenScope !== scopeKey || seenEnds !== endsKey || seenRevision !== revision) {
     const scopeChanged = seenScope !== scopeKey;
     const endsChanged = seenEnds !== endsKey;
-    const revisionChanged = seenRevision !== revision;
     const bucketLive =
       selectedBucket != null && points.some((item) => item.bucket === selectedBucket);
-    const keep = !scopeChanged && revisionChanged && bucketLive;
+    const keep = !scopeChanged && bucketLive;
     setSeenScope(scopeKey);
     setSeenEnds(endsKey);
     setSeenRevision(revision);
@@ -263,7 +258,11 @@ export const Trend = memo(function Trend({
         return;
       }
       const target = event.target;
-      if (target instanceof Element && target.closest("input, textarea, select")) {
+      if (
+        target instanceof Element &&
+        target.closest("input, textarea, select") &&
+        !target.closest(".trend-session-panel")
+      ) {
         return;
       }
       event.preventDefault();
@@ -457,41 +456,25 @@ export const Trend = memo(function Trend({
       </div>
 
       {selectedBucket ? (
-        <aside ref={panelRef} className="trend-session-panel" aria-label="时段本机会话">
-          <div className="trend-session-toolbar">
-            {grain === "hour" && onRangeSelect ? (
-              <Button variant="text" onClick={viewSelectedDay}>
-                查看当天
-              </Button>
-            ) : null}
-            <Button variant="icon" aria-label="关闭时段会话" onClick={closePanel}>
-              <Icon name="close" size={14} />
-            </Button>
-          </div>
-          <TrendBucketSessions
-            filter={filter}
-            grain={grain}
-            bucket={selectedBucket}
-            revision={revision}
-            initialSearch={seed.initialSearch}
-            initialPage={seed.initialPage}
-            onListState={setListed}
-            onSettled={onSessionsSettled}
-            onOpenConversation={(session) => {
-              if (selectedBucket) {
-                rememberTrendSessionReturn({
-                  metric,
-                  bucket: selectedBucket,
-                  search: listed.search,
-                  page: listed.page,
-                  scrollTop: panelRef.current?.scrollTop ?? 0,
-                });
-              }
-              onOpenConversation?.(session);
-            }}
-            onError={onError}
-          />
-        </aside>
+        <TrendSessionAside
+          panelRef={panelRef}
+          grain={grain}
+          bucket={selectedBucket}
+          filter={filter}
+          revision={revision}
+          metric={metric}
+          search={listed.search}
+          page={listed.page}
+          initialSearch={seed.initialSearch}
+          initialPage={seed.initialPage}
+          showViewDay={grain === "hour" && onRangeSelect != null}
+          onViewDay={viewSelectedDay}
+          onClose={closePanel}
+          onListState={setListed}
+          onSettled={onSessionsSettled}
+          onOpenConversation={onOpenConversation}
+          onError={onError}
+        />
       ) : null}
     </div>
   );
