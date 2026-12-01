@@ -1176,6 +1176,7 @@ fn grok_adapter_decodes_project_and_dedups_prompt() {
         &fixture("grok-updates.jsonl"),
         "/Users/zhangyanhua/.grok/sessions/%2FUsers%2Fzhangyanhua%2FAI%2FTradingAgents-CN/019fd235/updates.jsonl",
         "grok-4.5",
+        "",
     );
     assert_eq!(records.len(), 2);
     assert_eq!(records[0].source, Source::Grok);
@@ -1198,6 +1199,7 @@ fn grok_adapter_reads_turn_completed_usage_not_context_total() {
         &fixture("grok-turn-completed.jsonl"),
         "/Users/zhangyanhua/.grok/sessions/%2FUsers%2Fzhangyanhua%2FAI%2FTradingAgents-CN/019fd235/updates.jsonl",
         "grok-4.5",
+        "",
     );
     assert_eq!(records.len(), 2);
     assert_eq!(records[0].source, Source::Grok);

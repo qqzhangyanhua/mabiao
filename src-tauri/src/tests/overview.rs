@@ -156,6 +156,7 @@ fn overview_from_grok_fixture_uses_last_total_per_prompt() {
         &fixture("grok-updates.jsonl"),
         "/Users/zhangyanhua/.grok/sessions/%2FUsers%2Fzhangyanhua%2FAI%2FTradingAgents-CN/019fd235/updates.jsonl",
         "grok-4.5",
+        "",
     );
     let conn = store::open_memory().unwrap();
     store::insert_records(&conn, &records).unwrap();
@@ -177,6 +178,7 @@ fn overview_from_grok_turn_completed_uses_usage_not_context_total() {
         &fixture("grok-turn-completed.jsonl"),
         "/Users/zhangyanhua/.grok/sessions/%2FUsers%2Fzhangyanhua%2FAI%2FTradingAgents-CN/019fd235/updates.jsonl",
         "grok-4.5",
+        "",
     );
     let conn = store::open_memory().unwrap();
     store::insert_records(&conn, &records).unwrap();

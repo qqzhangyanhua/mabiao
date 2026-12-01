@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -9,6 +10,8 @@ use crate::adapters::{finish, i64_field, parse_jsonl_values, text_field};
 use crate::domain::{Source, UsageRecord};
 use crate::ingest;
 use crate::session_files;
+
+mod timing;
 
 pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
@@ -23,7 +26,11 @@ pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 }
 
 pub(crate) fn sidecar_fingerprint(path: &Path, _dirs: &[PathBuf]) -> String {
-    ingest::content_fingerprint(&summary_path(path))
+    format!(
+        "{}:{}",
+        ingest::content_fingerprint(&summary_path(path)),
+        session_files::metadata_fingerprint(&path.with_file_name("events.jsonl"))
+    )
 }
 
 pub(crate) fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, String> {
@@ -31,7 +38,20 @@ pub(crate) fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, S
     let bytes = fs::read(path).map_err(|error| error.to_string())?;
     let content = std::str::from_utf8(&bytes).map_err(|error| error.to_string())?;
     session_files::validate_jsonl(content)?;
-    Ok(parse_grok_updates(content, &path.to_string_lossy(), &model))
+    let events_path = path.with_file_name("events.jsonl");
+    let events = match fs::read_to_string(&events_path) {
+        Ok(events) => events,
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!("{}：{error}", events_path.display())),
+    };
+    session_files::validate_jsonl(&events)
+        .map_err(|error| format!("{}：{error}", events_path.display()))?;
+    Ok(parse_grok_updates(
+        content,
+        &path.to_string_lossy(),
+        &model,
+        &events,
+    ))
 }
 
 fn summary_path(path: &Path) -> PathBuf {
@@ -69,10 +89,18 @@ pub fn parse_grok_updates(
     content: &str,
     source_file: &str,
     fallback_model: &str,
+    events: &str,
 ) -> Vec<UsageRecord> {
     let session_id = path_session_id(source_file);
     let project = path_project(source_file);
-    let turns = parse_turn_completed(content, source_file, &session_id, &project, fallback_model);
+    let turns = parse_turn_completed(
+        content,
+        source_file,
+        &session_id,
+        &project,
+        fallback_model,
+        events,
+    );
     if !turns.is_empty() {
         return turns;
     }
@@ -87,14 +115,23 @@ fn parse_turn_completed(
     session_id: &str,
     project: &str,
     fallback_model: &str,
+    events: &str,
 ) -> Vec<UsageRecord> {
     let mut last_by_key: HashMap<(String, String), UsageRecord> = HashMap::new();
     let mut order: Vec<(String, String)> = Vec::new();
+    let timings = timing::turn_timings(events);
+    let mut streams = HashMap::new();
 
     for value in parse_jsonl_values(content) {
-        let params = value.get("params").cloned().unwrap_or_default();
-        let update = params.get("update").cloned().unwrap_or_default();
-        if !is_turn_completed(&value, &update) {
+        let params = &value["params"];
+        let update = &params["update"];
+        let meta = &params["_meta"];
+        if !is_turn_completed(&value, update) {
+            if !timings.is_empty() {
+                if let Some((prompt_id, stream)) = timing::model_stream(update, meta) {
+                    streams.entry(prompt_id.to_string()).or_insert(stream);
+                }
+            }
             continue;
         }
         let usage = match update.get("usage") {
@@ -102,12 +139,16 @@ fn parse_turn_completed(
             _ => continue,
         };
 
-        let prompt_id = text_field(&update, &["prompt_id"]);
-        let occurred = event_occurred_at(&value, &params);
+        let prompt_id = text_field(update, &["prompt_id"]);
+        let occurred = event_occurred_at(&value, params);
         let mut per_model = model_usages(usage);
         if per_model.is_empty() {
             per_model.push((fallback_model.to_string(), usage.clone()));
         }
+        let (ttft_ms, decode_ms) = match (per_model.len(), streams.get(&prompt_id)) {
+            (1, Some(stream)) => stream.response_timing(&timings, meta, usage),
+            _ => (None, None),
+        };
         per_model.sort_by(|a, b| a.0.cmp(&b.0));
 
         for (mut model, counters) in per_model {
@@ -150,8 +191,8 @@ fn parse_turn_completed(
                         input + output
                     },
                     native_cost: ticks_to_usd(&counters),
-                    ttft_ms: None,
-                    decode_ms: None,
+                    ttft_ms,
+                    decode_ms,
                 }),
             );
         }
