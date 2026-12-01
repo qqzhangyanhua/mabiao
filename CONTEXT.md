@@ -5,7 +5,7 @@
 ## Language
 
 **消耗记录 (Usage Record)**：
-统一的标准化用量条目，是所有工具数据归一化后的通用模型。至少包含：时间、来源工具、模型、provider、项目、会话 ID（及原始文件定位）、各口径 token（输入/输出/缓存/推理/总量）、可选费用。不含会话正文。
+统一的标准化用量条目，是所有工具数据归一化后的通用模型。至少包含：时间、来源工具、模型、provider、项目、会话 ID（及原始文件定位）、各口径 token（输入/输出/缓存/推理/总量）、可选费用与可选响应耗时估算。不含会话正文。
 _Avoid_: 日志、log、message（这些是原始数据，不是归一后的记录）
 
 **来源 (Source)**：
@@ -23,6 +23,10 @@ _Avoid_: parser、解析器、插件；不要用它指对话正文/事件的解�
 **Token 口径 (Token Dimension)**：
 token 的分类计量：输入 (input)、输出 (output)、缓存读 (cache read)、缓存写/创建 (cache creation)、推理 (reasoning)、总量 (total)。不同工具暴露的口径不完全一致。
 _Avoid_: token 类型
+
+**响应耗时估算 (Response Timing Estimate)**：
+单条消耗记录上的首字响应时间与输出速度近似值。多数来源由本机会话时间戳推算，仅在原始记录同时具备请求触发、首块到达与响应完成三段时间戳证据时给出；agy 直接读来源自记的首字等待与流式时长。其余场景留空。见 ADR 0031。
+_Avoid_: 网络实测延迟、网关 TTFT、把单点整轮总耗时冒充首字响应时间
 
 **代码量 (Code Volume)**：
 Cursor `~/.cursor/ai-tracking/ai-code-tracking.db` 表 `scored_commits` 记录的提交行数：新增/删除/净增、Composer、Tab、人工，以及按天、按分支、提交明细。与 token 无关，是独立维度，**不写 sqlite 缓存**。AI 占比 = Composer 新增 ÷ 新增行，Tab 单独展示、不计入该百分比。面板可附带跨维度 ROI 提示（`total_cost` = 全来源累计费用；`cost_per_thousand_ai_lines` = 该费用 ÷ Composer 行数），**不是** token KPI。

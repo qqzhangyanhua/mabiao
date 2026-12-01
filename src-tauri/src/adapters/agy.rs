@@ -7,8 +7,9 @@
 //!
 //! 一条消耗记录 = `steps.metadata`（`CortexStepMetadata`）里的一次模型用量：
 //! 字段 9 是 `ModelUsageStats`（服务端计费六元组 + request id），字段 1 是创建时间。
-//! 模型名只从 `gen_metadata.data` 的 `ChatModelMetadata` 字段 19 按 request id 拼接；
-//! 那里的字段 4 用量是客户端 prompt 估算，不进消耗记录。
+//! 模型名（字段 19）、首字等待（字段 11）与流式出字时长（字段 12）从 `gen_metadata.data`
+//! 的 `ChatModelMetadata` 按 request id 拼接；那里的字段 4 用量是客户端 prompt 估算，
+//! 不进消耗记录。
 //!
 //! 项目取 `trajectory_metadata_blob.data` 会话级元数据里的 workspace URI
 //!（字段号来自 agy 二进制内 FileDescriptorProto，与 step/gen 同一权威）：
@@ -47,9 +48,15 @@ const USAGE_CACHE_READ: u32 = 5;
 const USAGE_THINKING: u32 = 9;
 const USAGE_REQUEST_ID: u32 = 11;
 
-/// `ChatModelMetadata`：只取模型名与 request id，不用字段 4 的估算用量。
+/// `ChatModelMetadata`：模型名、request id 与两段 `Duration` 耗时，不用字段 4 的估算用量。
 const GEN_USAGE: u32 = 4;
+const GEN_TIME_TO_FIRST_TOKEN: u32 = 11;
+const GEN_STREAMING_DURATION: u32 = 12;
 const GEN_MODEL: u32 = 19;
+
+/// `google.protobuf.Duration`
+const DURATION_SECONDS: u32 = 1;
+const DURATION_NANOS: u32 = 2;
 
 /// `trajectory_metadata_blob.data`：会话级 workspace。
 /// FileDescriptorProto：字段 1（嵌套消息）→ 字段 1（workspace URI string）。
@@ -91,7 +98,7 @@ pub(crate) fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, S
     if mid_parse_failure_forced() {
         return Err("agy 会话库已确认是本源数据，但解析中途失败".to_string());
     }
-    let models = load_model_names(&conn);
+    let generations = load_generations(&conn);
     let project = load_project(&conn);
     let session_id = session_id_from_source_file(&path.to_string_lossy());
     let source_file = path.to_string_lossy().into_owned();
@@ -99,7 +106,7 @@ pub(crate) fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, S
     let mut index: HashMap<String, usize> = HashMap::new();
     for blob in load_step_blobs(&conn)? {
         let Some((request_id, record)) =
-            record_from_step(&blob, &session_id, &source_file, &project, &models)
+            record_from_step(&blob, &session_id, &source_file, &project, &generations)
         else {
             continue;
         };
@@ -157,18 +164,33 @@ fn load_step_blobs(conn: &rusqlite::Connection) -> Result<Vec<Vec<u8>>, String> 
     Ok(rows.filter_map(Result::ok).collect())
 }
 
+/// 一次生成（request id）的元数据。耗时是 agy 自己记下的，不是本机按时间戳估算的。
+#[derive(Default)]
+struct Generation {
+    model: Option<String>,
+    ttft_ms: Option<i64>,
+    decode_ms: Option<i64>,
+}
+
 pub(crate) fn load_model_names(conn: &rusqlite::Connection) -> HashMap<String, String> {
+    load_generations(conn)
+        .into_iter()
+        .filter_map(|(request_id, generation)| Some((request_id, generation.model?)))
+        .collect()
+}
+
+fn load_generations(conn: &rusqlite::Connection) -> HashMap<String, Generation> {
     let Ok(mut stmt) = conn.prepare("SELECT data FROM gen_metadata WHERE data IS NOT NULL") else {
         return HashMap::new();
     };
     let Ok(rows) = stmt.query_map([], |row| row.get::<_, Vec<u8>>(0)) else {
         return HashMap::new();
     };
-    let mut models = HashMap::new();
+    let mut generations = HashMap::new();
     for blob in rows.filter_map(Result::ok) {
-        collect_model_names(&blob, &mut models);
+        collect_generations(&blob, &mut generations);
     }
-    models
+    generations
 }
 
 pub(crate) fn load_project(conn: &rusqlite::Connection) -> String {
@@ -224,17 +246,37 @@ fn project_from_workspace_uri(uri: &str) -> String {
     last_path_segment(&fs_path)
 }
 
-fn collect_model_names(blob: &[u8], models: &mut HashMap<String, String>) {
+fn collect_generations(blob: &[u8], generations: &mut HashMap<String, Generation>) {
     proto_wire::for_each_bytes_field(blob, |_field, inner| {
-        let Some(model) = proto_wire::text_at_path(inner, &[GEN_MODEL]) else {
-            return;
-        };
         let Some(request_id) = proto_wire::text_at_path(inner, &[GEN_USAGE, USAGE_REQUEST_ID])
         else {
             return;
         };
-        models.insert(request_id.to_string(), model.to_string());
+        let generation = generations.entry(request_id.to_string()).or_default();
+        if let Some(model) = proto_wire::text_at_path(inner, &[GEN_MODEL]) {
+            generation.model = Some(model.to_string());
+        }
+        if let Some(ms) = duration_ms_at(inner, GEN_TIME_TO_FIRST_TOKEN) {
+            generation.ttft_ms = Some(ms);
+        }
+        if let Some(ms) = duration_ms_at(inner, GEN_STREAMING_DURATION) {
+            generation.decode_ms = Some(ms);
+        }
     });
+}
+
+/// 负值 Duration 按 varint 编码会超出 i64，与越界 nanos 一样当作缺失。
+fn duration_ms_at(message: &[u8], field: u32) -> Option<i64> {
+    let raw = proto_wire::bytes_at_path(message, &[field])?;
+    let seconds =
+        i64::try_from(proto_wire::varint_at_path(raw, &[DURATION_SECONDS]).unwrap_or(0)).ok()?;
+    let nanos = proto_wire::varint_at_path(raw, &[DURATION_NANOS]).unwrap_or(0);
+    if nanos >= 1_000_000_000 {
+        return None;
+    }
+    seconds
+        .checked_mul(1000)?
+        .checked_add((nanos / 1_000_000) as i64)
 }
 
 fn record_from_step(
@@ -242,7 +284,7 @@ fn record_from_step(
     session_id: &str,
     source_file: &str,
     project: &str,
-    models: &HashMap<String, String>,
+    generations: &HashMap<String, Generation>,
 ) -> Option<(String, UsageRecord)> {
     let usage = proto_wire::bytes_at_path(blob, &[STEP_USAGE])?;
     let request_id = proto_wire::text_at_path(usage, &[USAGE_REQUEST_ID])?.to_string();
@@ -260,10 +302,13 @@ fn record_from_step(
     }
     // 必须显式写 total：领域兜底会再加 reasoning，而 thinking 已含在 output 里。
     let total_tokens = input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens;
+    let generation = generations.get(&request_id);
     let record = finish(UsageRecord {
         occurred_at: timestamp_at(blob, &[STEP_CREATED_AT]),
         source: Source::Agy,
-        model: models.get(&request_id).cloned().unwrap_or_default(),
+        model: generation
+            .and_then(|generation| generation.model.clone())
+            .unwrap_or_default(),
         provider: String::new(),
         project: project.to_string(),
         session_id: session_id.to_string(),
@@ -276,8 +321,8 @@ fn record_from_step(
         reasoning_tokens,
         total_tokens,
         native_cost: None,
-        ttft_ms: None,
-        decode_ms: None,
+        ttft_ms: generation.and_then(|generation| generation.ttft_ms),
+        decode_ms: generation.and_then(|generation| generation.decode_ms),
     });
     Some((request_id, record))
 }

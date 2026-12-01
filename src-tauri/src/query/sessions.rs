@@ -2,7 +2,7 @@ use rusqlite::{params_from_iter, types::Value, Connection};
 
 use crate::domain::{
     call_latency_metrics, CostSource, Filter, PriceTable, SessionPage, SessionQuery, SessionRow,
-    TurnRow, UsageCallPage, UsageCallRow,
+    Source, TurnRow, UsageCallPage, UsageCallRow,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -319,13 +319,19 @@ pub fn usage_calls_page(
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map(params_from_iter(list_params.iter()), |row| {
+            let source: String = row.get(1)?;
             let output_tokens: i64 = row.get(7)?;
             let reasoning_tokens: i64 = row.get(10)?;
-            let metrics =
-                call_latency_metrics(row.get(14)?, row.get(15)?, output_tokens, reasoning_tokens);
+            let metrics = call_latency_metrics(
+                Source::parse(&source),
+                row.get(14)?,
+                row.get(15)?,
+                output_tokens,
+                reasoning_tokens,
+            );
             Ok(UsageCallRow {
                 occurred_at: row.get(0)?,
-                source: row.get(1)?,
+                source,
                 model: row.get(2)?,
                 provider: row.get(3)?,
                 project: row.get(4)?,

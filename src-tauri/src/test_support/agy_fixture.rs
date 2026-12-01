@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 ///                         9 thinking, 10 response, 11 request id }
 ///
 /// `gen_metadata.data` 包装一层后是 `ChatModelMetadata`
-///   4 → 客户端估算用量（不进消耗记录）
+///   4 → 客户端估算用量（不进消耗记录；其中 11 是 request id）
+///   11 → 首字等待 Duration { 1 seconds, 2 nanos }
+///   12 → 流式出字时长 Duration
 ///   19 → 模型名
 ///
 /// `trajectory_metadata_blob.data` 会话级元数据
@@ -97,6 +99,52 @@ pub fn trajectory_workspace_hex(uri: &str, decoy_remote: Option<&str>) -> String
         outer.extend(encode_bytes_field(2, remote.as_bytes()));
     }
     to_hex(&outer)
+}
+
+/// 拼 `steps.metadata`：字段 1 创建时间 + 字段 9 用量（2 input、3 output、9 thinking、11 request id）。
+pub fn usage_step_hex(
+    seconds: u64,
+    request_id: &str,
+    input: u64,
+    output: u64,
+    thinking: u64,
+) -> String {
+    let mut usage = encode_varint_field(2, input);
+    usage.extend(encode_varint_field(3, output));
+    usage.extend(encode_varint_field(9, thinking));
+    usage.extend(encode_bytes_field(11, request_id.as_bytes()));
+    let mut out = encode_bytes_field(1, &encode_varint_field(1, seconds));
+    out.extend(encode_bytes_field(9, &usage));
+    to_hex(&out)
+}
+
+/// 拼 `gen_metadata.data`：包装字段 1 → ChatModelMetadata（4 → 11 request id、
+/// 11 首字等待、12 流式时长、19 模型名）。Duration 写成 `(seconds, nanos)`，零分量照 proto3 省略。
+pub fn generation_hex(
+    request_id: &str,
+    model: &str,
+    time_to_first_token: Option<(u64, u64)>,
+    streaming: Option<(u64, u64)>,
+) -> String {
+    let mut metadata = encode_bytes_field(4, &encode_bytes_field(11, request_id.as_bytes()));
+    for (field, duration) in [(11, time_to_first_token), (12, streaming)] {
+        if let Some((seconds, nanos)) = duration {
+            metadata.extend(encode_bytes_field(field, &encode_duration(seconds, nanos)));
+        }
+    }
+    metadata.extend(encode_bytes_field(19, model.as_bytes()));
+    to_hex(&encode_bytes_field(1, &metadata))
+}
+
+fn encode_duration(seconds: u64, nanos: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    if seconds != 0 {
+        out.extend(encode_varint_field(1, seconds));
+    }
+    if nanos != 0 {
+        out.extend(encode_varint_field(2, nanos));
+    }
+    out
 }
 
 fn encode_varint(mut value: u64) -> Vec<u8> {

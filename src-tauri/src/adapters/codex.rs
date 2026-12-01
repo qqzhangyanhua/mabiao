@@ -134,6 +134,8 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
     let mut total_high_water: Option<CodexUsage> = None;
     let mut trigger_ms: Option<i64> = None;
     let mut first_delta_ms: Option<i64> = None;
+    let mut first_visible_delta_ms: Option<i64> = None;
+    let mut items = ItemTimer::default();
     let mut records = Vec::new();
 
     for value in parse_jsonl_value_lines(lines()) {
@@ -142,6 +144,12 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
         let timestamp = text_field(&value, &["timestamp"]);
 
         match kind {
+            "token_usage_record" => {
+                items.on_usage_record(
+                    parse_rfc3339_ms(&timestamp),
+                    parse_codex_usage(payload.get("usage")),
+                );
+            }
             "session_meta" => {
                 session_id = text_field(&payload, &["id", "session_id"]);
                 project = text_field(&payload, &["cwd"]);
@@ -159,8 +167,12 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
             }
             "response_item" => {
                 if is_trigger_response_item(&payload) {
+                    items.on_trigger(false);
                     trigger_ms = parse_rfc3339_ms(&timestamp);
                     first_delta_ms = None;
+                    first_visible_delta_ms = None;
+                } else if is_model_output_item(&payload) {
+                    items.observe_model_output(parse_rfc3339_ms(&timestamp));
                 }
             }
             "message"
@@ -168,21 +180,38 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
             | "custom_tool_call_output"
             | "tool_search_output" => {
                 if is_trigger_response_item(&value) {
+                    items.on_trigger(false);
                     trigger_ms = parse_rfc3339_ms(&timestamp);
                     first_delta_ms = None;
+                    first_visible_delta_ms = None;
                 }
             }
             "event_msg" => {
                 let event_type = payload.get("type").and_then(|v| v.as_str()).unwrap_or("");
                 match event_type {
                     "user_message" | "task_started" => {
+                        items.on_trigger(event_type == "task_started");
                         trigger_ms = parse_rfc3339_ms(&timestamp);
                         first_delta_ms = None;
+                        first_visible_delta_ms = None;
+                        continue;
+                    }
+                    "turn_aborted" => {
+                        items.abort();
+                        continue;
+                    }
+                    "item_completed" => {
+                        if let Some(started_at_ms) = output_item_started_ms(&payload) {
+                            items.observe_output_item(started_at_ms, trigger_ms);
+                        }
                         continue;
                     }
                     kind if is_streaming_delta_event(kind) => {
                         if first_delta_ms.is_none() {
                             first_delta_ms = parse_rfc3339_ms(&timestamp);
+                        }
+                        if first_visible_delta_ms.is_none() && is_visible_delta_event(kind) {
+                            first_visible_delta_ms = parse_rfc3339_ms(&timestamp);
                         }
                         continue;
                     }
@@ -228,8 +257,14 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
                 }
                 last_usage = Some(fingerprint);
                 let snapshot_ms = parse_rfc3339_ms(&timestamp);
-                let (ttft_ms, decode_ms) =
-                    compute_turn_timing(trigger_ms, first_delta_ms, snapshot_ms);
+                let (ttft_ms, decode_ms) = items.claim(snapshot_ms, last).unwrap_or_else(|| {
+                    compute_turn_timing(
+                        trigger_ms,
+                        first_delta_ms,
+                        first_visible_delta_ms,
+                        snapshot_ms,
+                    )
+                });
                 let record = finish(UsageRecord {
                     occurred_at: timestamp,
                     source: Source::Codex,
@@ -252,8 +287,11 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
                 if !has_billable_tokens(&record) {
                     continue;
                 }
-                trigger_ms = None;
-                first_delta_ms = None;
+                if !items.take_trigger_follows_output() {
+                    trigger_ms = None;
+                    first_delta_ms = None;
+                    first_visible_delta_ms = None;
+                }
                 records.push(record);
             }
             _ => {}
@@ -271,6 +309,138 @@ fn is_trigger_response_item(item: &Value) -> bool {
     }
 }
 
+/// 模型这次响应写出的项：思考、回复、各类工具调用。
+fn is_model_output_item(item: &Value) -> bool {
+    match item.get("type").and_then(Value::as_str).unwrap_or("") {
+        "reasoning" => true,
+        "message" => item.get("role").and_then(Value::as_str) == Some("assistant"),
+        other => other.ends_with("_call"),
+    }
+}
+
+/// `item_completed` 里思考 / 回复项开始生成的时刻；工具执行、用户消息等不是模型输出。
+fn output_item_started_ms(payload: &Value) -> Option<Option<i64>> {
+    let item_type = payload
+        .get("item")
+        .and_then(|item| item.get("type"))
+        .and_then(Value::as_str)?;
+    matches!(item_type, "Reasoning" | "AgentMessage")
+        .then(|| payload.get("started_at_ms").and_then(Value::as_i64))
+}
+
+/// 新版 Codex 的计时：`item_completed` 给思考 / 回复项记了 `started_at_ms`（首字 t1），
+/// 更新的版本还在响应结束时写 `token_usage_record`（完成点 t2）。`token_count` 常等工具
+/// 跑完才写，排在下一次请求的起点（工具结果）之后，所以在用量记录或下一个起点处先结算，
+/// 留给随后的 `token_count` 认领。没有用量记录时用最后一个模型输出项的写出时刻当 t2。
+#[derive(Default)]
+struct ItemTimer {
+    start_ms: Option<i64>,
+    first_output_ms: Option<i64>,
+    last_output_ms: Option<i64>,
+    output_since_trigger: bool,
+    trigger_follows_output: bool,
+    pending: Option<PendingTiming>,
+}
+
+#[derive(Clone, Copy)]
+struct PendingTiming {
+    timing: (Option<i64>, Option<i64>),
+    usage: Option<CodexUsage>,
+}
+
+impl ItemTimer {
+    fn observe_model_output(&mut self, at_ms: Option<i64>) {
+        self.output_since_trigger = true;
+        self.trigger_follows_output = false;
+        if at_ms.is_some() {
+            self.last_output_ms = at_ms;
+        }
+    }
+
+    fn observe_output_item(&mut self, started_at_ms: Option<i64>, trigger_ms: Option<i64>) {
+        // 早于当前起点的是上一次响应补写的项：不算这次的输出，也不能把首字钉回去。
+        if let (Some(started), Some(t0)) = (started_at_ms, trigger_ms) {
+            if started <= t0 {
+                return;
+            }
+        }
+        self.output_since_trigger = true;
+        self.trigger_follows_output = false;
+        let Some(started) = started_at_ms else {
+            return;
+        };
+        if self.first_output_ms.is_none() {
+            self.start_ms = trigger_ms;
+        }
+        self.first_output_ms = Some(self.first_output_ms.map_or(started, |at| at.min(started)));
+    }
+
+    fn settle_window(&mut self, end_ms: Option<i64>) -> Option<(Option<i64>, Option<i64>)> {
+        let start_ms = self.start_ms.take();
+        let first_output_ms = self.first_output_ms.take();
+        self.last_output_ms = None;
+        first_output_ms.map(|t1| compute_turn_timing(start_ms, Some(t1), Some(t1), end_ms))
+    }
+
+    fn on_usage_record(&mut self, at_ms: Option<i64>, usage: Option<CodexUsage>) {
+        self.pending = self
+            .settle_window(at_ms)
+            .map(|timing| PendingTiming { timing, usage });
+    }
+
+    fn on_trigger(&mut self, turn_start: bool) {
+        let end_ms = self.last_output_ms;
+        if let Some(timing) = self.settle_window(end_ms) {
+            self.pending = Some(PendingTiming {
+                timing,
+                usage: None,
+            });
+        }
+        if turn_start {
+            self.pending = None;
+        }
+        self.trigger_follows_output = self.output_since_trigger;
+        self.output_since_trigger = false;
+    }
+
+    fn abort(&mut self) {
+        self.settle_window(None);
+        self.pending = None;
+    }
+
+    /// 给这条 `token_count` 认领耗时；`None` 表示新版锚点不适用，回落到流式增量事件。
+    fn claim(
+        &mut self,
+        snapshot_ms: Option<i64>,
+        last: Option<CodexUsage>,
+    ) -> Option<(Option<i64>, Option<i64>)> {
+        let end_ms = self.last_output_ms.or(snapshot_ms);
+        if let Some(timing) = self.settle_window(end_ms) {
+            self.pending = None;
+            return Some(timing);
+        }
+        let pending = self.pending.take()?;
+        let same_request = match (pending.usage, last) {
+            (Some(record), Some(last)) => {
+                record.input == last.input
+                    && record.cached == last.cached
+                    && record.output == last.output
+            }
+            _ => true,
+        };
+        Some(if same_request {
+            pending.timing
+        } else {
+            (None, None)
+        })
+    }
+
+    /// 结算后是否保留起点：起点出现在这次响应的输出之后，它属于下一次请求。
+    fn take_trigger_follows_output(&mut self) -> bool {
+        std::mem::take(&mut self.trigger_follows_output)
+    }
+}
+
 fn is_streaming_delta_event(event_type: &str) -> bool {
     matches!(
         event_type,
@@ -283,20 +453,29 @@ fn is_streaming_delta_event(event_type: &str) -> bool {
     )
 }
 
+/// 回复正文的增量。思考增量只算首字，不开出字窗口：速度只按可见输出 token 算。
+fn is_visible_delta_event(event_type: &str) -> bool {
+    matches!(
+        event_type,
+        "agent_message_delta" | "agent_message_content_delta"
+    )
+}
+
+/// 首字 = 起点到第一块输出（含思考）；出字时长 = 第一块可见输出到完成点。
 fn compute_turn_timing(
     trigger_ms: Option<i64>,
-    first_delta_ms: Option<i64>,
+    first_output_ms: Option<i64>,
+    first_visible_ms: Option<i64>,
     snapshot_ms: Option<i64>,
 ) -> (Option<i64>, Option<i64>) {
-    let Some(t1) = first_delta_ms else {
-        return (None, None);
+    let ttft_ms = match (trigger_ms, first_output_ms) {
+        (Some(t0), Some(t1)) if t0 < t1 => t1.checked_sub(t0),
+        _ => None,
     };
-    let ttft_ms = trigger_ms
-        .filter(|&t0| t0 < t1)
-        .and_then(|t0| t1.checked_sub(t0));
-    let decode_ms = snapshot_ms
-        .filter(|&t2| t1 < t2)
-        .and_then(|t2| t2.checked_sub(t1));
+    let decode_ms = match (first_visible_ms, snapshot_ms) {
+        (Some(t1), Some(t2)) if t1 < t2 => t2.checked_sub(t1),
+        _ => None,
+    };
     (ttft_ms, decode_ms)
 }
 
