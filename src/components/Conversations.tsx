@@ -193,7 +193,14 @@ export function Conversations({
       if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) {
         return;
       }
-      if (consumeRefreshShortcut(event)) {
+      const target = event.target;
+      const typing =
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (!typing && consumeRefreshShortcut(event)) {
         return;
       }
       if (!consumeEscape(event)) {

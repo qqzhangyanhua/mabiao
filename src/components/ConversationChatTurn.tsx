@@ -4,6 +4,7 @@ import { chatStepCount, type ChatPart, type ChatToolStep, type ChatTurn } from "
 import { actorLabel, compactionBoundaryLabel } from "../lib/conversationEventDisplay";
 import { conversationSourceLabel } from "../lib/conversationDisplay";
 import { formatClock } from "../lib/format";
+import { HighlightedSnippet } from "../lib/highlightMatch";
 import type { ConversationAgentLink, ConversationEventContentDto } from "../types";
 import { ConversationEventItem } from "./ConversationEventItem";
 import { SourceIcon } from "./SourceIcon";
@@ -38,8 +39,26 @@ function ToolRun({
   onEventContentLoaded: (content: ConversationEventContentDto) => void;
 }) {
   const names = stepNames(steps);
+  const containsHighlight =
+    highlightEventId !== null &&
+    steps.some(
+      (step) =>
+        step.call.event_id === highlightEventId || step.result?.event_id === highlightEventId,
+    );
+  const [open, setOpen] = useState(containsHighlight);
+  const [lastHighlight, setLastHighlight] = useState<string | null>(
+    containsHighlight ? highlightEventId : null,
+  );
+  if (containsHighlight && highlightEventId !== lastHighlight) {
+    setLastHighlight(highlightEventId);
+    setOpen(true);
+  }
   return (
-    <details className="conversation-chat-op">
+    <details
+      className="conversation-chat-op"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary>
         <span className="conversation-chat-check" aria-hidden>
           <Icon name="check" size={12} />
@@ -49,33 +68,44 @@ function ToolRun({
         <Icon name="chevron" size={12} className="conversation-chat-chevron" />
       </summary>
       <div className="conversation-chat-op-body">
-        {steps.map((step) => (
-          <div key={step.call.event_id} className="conversation-chat-op-step">
-            <strong>{step.call.name || "操作"}</strong>
-            <ConversationEventItem
-              event={step.call}
-              source={source}
-              sessionId={sessionId}
-              chrome="body"
-              highlighted={step.call.event_id === highlightEventId}
-              highlightQuery={step.call.event_id === highlightEventId ? highlightQuery : null}
-              highlightSnippet={step.call.event_id === highlightEventId ? highlightSnippet : null}
-              onEventContentLoaded={onEventContentLoaded}
-            />
-            {step.result ? (
+        {steps.map((step) => {
+          const callHighlighted = step.call.event_id === highlightEventId;
+          return (
+            <div key={step.call.event_id} className="conversation-chat-op-step">
+              <strong>
+                {callHighlighted && highlightQuery && step.call.name ? (
+                  <HighlightedSnippet text={step.call.name} query={highlightQuery} />
+                ) : (
+                  step.call.name || "操作"
+                )}
+              </strong>
               <ConversationEventItem
-                event={step.result}
+                event={step.call}
                 source={source}
                 sessionId={sessionId}
                 chrome="body"
-                highlighted={step.result.event_id === highlightEventId}
-                highlightQuery={step.result.event_id === highlightEventId ? highlightQuery : null}
-                highlightSnippet={step.result.event_id === highlightEventId ? highlightSnippet : null}
+                highlighted={callHighlighted}
+                highlightQuery={callHighlighted ? highlightQuery : null}
+                highlightSnippet={callHighlighted ? highlightSnippet : null}
                 onEventContentLoaded={onEventContentLoaded}
               />
-            ) : null}
-          </div>
-        ))}
+              {step.result ? (
+                <ConversationEventItem
+                  event={step.result}
+                  source={source}
+                  sessionId={sessionId}
+                  chrome="body"
+                  highlighted={step.result.event_id === highlightEventId}
+                  highlightQuery={step.result.event_id === highlightEventId ? highlightQuery : null}
+                  highlightSnippet={
+                    step.result.event_id === highlightEventId ? highlightSnippet : null
+                  }
+                  onEventContentLoaded={onEventContentLoaded}
+                />
+              ) : null}
+            </div>
+          );
+        })}
       </div>
     </details>
   );
@@ -169,6 +199,23 @@ export function ConversationChatTurn({
 }) {
   const steps = chatStepCount(turn);
   const [stepsOpen, setStepsOpen] = useState(true);
+  const hasHighlightedTool =
+    highlightEventId !== null &&
+    turn.parts.some(
+      (part) =>
+        part.type === "tools" &&
+        part.steps.some(
+          (step) =>
+            step.call.event_id === highlightEventId || step.result?.event_id === highlightEventId,
+        ),
+    );
+  const [lastToolHighlight, setLastToolHighlight] = useState<string | null>(
+    hasHighlightedTool ? highlightEventId : null,
+  );
+  if (hasHighlightedTool && highlightEventId !== lastToolHighlight) {
+    setLastToolHighlight(highlightEventId);
+    setStepsOpen(true);
+  }
   const speaker =
     turn.role === "user"
       ? actorLabel("user")

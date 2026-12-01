@@ -498,6 +498,7 @@ pub fn run() {
             commands::get_conversation_tool_names,
             commands::get_conversation_detail,
             commands::get_conversation_events,
+            commands::search_conversation_events,
             commands::get_conversation_index_progress,
             commands::get_conversation_usage_records,
             commands::get_conversation_detail_state,

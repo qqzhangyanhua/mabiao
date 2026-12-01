@@ -10,6 +10,7 @@ mod incremental;
 mod query;
 mod read;
 mod readiness;
+mod search;
 mod storage;
 mod tables;
 mod write;
@@ -22,7 +23,9 @@ pub(in crate::conversation) use read::{
     indexed_event_count, read_event_by_id, read_indexed_event_if_ready, read_session_events,
     stream_events_for_export, ExportRecord, ReadOptions,
 };
-pub use read::{indexed_events, load_events};
+pub use read::{indexed_events, load_events, load_events_with_category};
+pub use search::search_session_events;
+pub(crate) use search::{finish_prepared_session_search, prepare_session_search};
 
 pub(crate) use readiness::event_index_ready;
 pub(in crate::conversation) use readiness::{
