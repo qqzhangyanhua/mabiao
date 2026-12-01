@@ -67,6 +67,8 @@ pub fn parse_pi_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<UsageRe
                     reasoning_tokens: i64_field(&usage, &["reasoning"]),
                     total_tokens: i64_field(&usage, &["totalTokens"]),
                     native_cost,
+                    ttft_ms: None,
+                    decode_ms: None,
                 });
                 // 与其它 adapter 保持一致：usage 对象存在但四个分项全 0 的消息不计入会话/费用统计。
                 if !has_billable_tokens(&record) {

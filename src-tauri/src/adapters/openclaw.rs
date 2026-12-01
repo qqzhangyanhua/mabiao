@@ -157,6 +157,8 @@ pub fn parse_openclaw_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<U
                     reasoning_tokens: i64_field(&usage, &["reasoningTokens", "reasoning"]),
                     total_tokens: i64_field(&usage, &["totalTokens", "total"]),
                     native_cost,
+                    ttft_ms: None,
+                    decode_ms: None,
                 });
                 if !has_billable_tokens(&record) {
                     continue;

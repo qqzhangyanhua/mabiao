@@ -126,6 +126,8 @@ fn parse_model_usage(
         reasoning_tokens: 0,
         total_tokens: total,
         native_cost: None,
+        ttft_ms: None,
+        decode_ms: None,
     });
     has_billable_tokens(&record).then_some(record)
 }

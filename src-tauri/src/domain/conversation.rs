@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::cursor::CursorSessionDetailDto;
-use super::usage::UsageRecord;
+use super::usage::{call_latency_metrics, Source, UsageRecord};
 
 /// 与 Topbar 共用时间 / 模型 / provider / 项目；来源仍与用量筛选隔离。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -93,8 +93,60 @@ pub struct ConversationPage {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConversationUsageRow {
+    pub occurred_at: String,
+    pub source: Source,
+    pub model: String,
+    pub provider: String,
+    pub project: String,
+    pub session_id: String,
+    pub source_file: String,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub cache_read_tokens: i64,
+    pub cache_creation_tokens: i64,
+    #[serde(default)]
+    pub cache_creation_1h_tokens: i64,
+    pub reasoning_tokens: i64,
+    pub total_tokens: i64,
+    pub native_cost: Option<f64>,
+    pub ttft_ms: Option<i64>,
+    pub tokens_per_second: Option<f64>,
+}
+
+impl From<UsageRecord> for ConversationUsageRow {
+    fn from(record: UsageRecord) -> Self {
+        let metrics = call_latency_metrics(
+            record.ttft_ms,
+            record.decode_ms,
+            record.output_tokens,
+            record.reasoning_tokens,
+        );
+        Self {
+            occurred_at: record.occurred_at,
+            source: record.source,
+            model: record.model,
+            provider: record.provider,
+            project: record.project,
+            session_id: record.session_id,
+            source_file: record.source_file,
+            input_tokens: record.input_tokens,
+            output_tokens: record.output_tokens,
+            cache_read_tokens: record.cache_read_tokens,
+            cache_creation_tokens: record.cache_creation_tokens,
+            cache_creation_1h_tokens: record.cache_creation_1h_tokens,
+            reasoning_tokens: record.reasoning_tokens,
+            total_tokens: record.total_tokens,
+            native_cost: record.native_cost,
+            ttft_ms: metrics.ttft_ms,
+            tokens_per_second: metrics.tokens_per_second,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConversationUsagePage {
-    pub rows: Vec<UsageRecord>,
+    pub rows: Vec<ConversationUsageRow>,
     pub total: u32,
 }
 

@@ -182,7 +182,11 @@
 }
 
 .conversation-usage-table {
-  min-width: 980px;
+  min-width: 1120px;
+}
+
+.conversation-usage-table .timing-col-head {
+  cursor: help;
 }
 
 .conversation-usage-table th:not(:first-child),

@@ -127,6 +127,8 @@ fn record(model: &str, provider: &str) -> UsageRecord {
         reasoning_tokens: 0,
         total_tokens: 0,
         native_cost: None,
+        ttft_ms: None,
+        decode_ms: None,
     }
 }
 

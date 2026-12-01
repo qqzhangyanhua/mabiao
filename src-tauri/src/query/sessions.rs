@@ -1,8 +1,8 @@
 use rusqlite::{params_from_iter, types::Value, Connection};
 
 use crate::domain::{
-    CostSource, Filter, PriceTable, SessionPage, SessionQuery, SessionRow, TurnRow, UsageCallPage,
-    UsageCallRow,
+    call_latency_metrics, CostSource, Filter, PriceTable, SessionPage, SessionQuery, SessionRow,
+    TurnRow, UsageCallPage, UsageCallRow,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -308,7 +308,8 @@ pub fn usage_calls_page(
             r.input_tokens, r.output_tokens, r.cache_read_tokens, r.cache_creation_tokens,
             r.reasoning_tokens, r.total_tokens,
             {COST_EXPR},
-            {UNPRICED_EXPR}
+            {UNPRICED_EXPR},
+            r.ttft_ms, r.decode_ms
         FROM usage_records r
         {PRICE_JOINS}
         {where_sql}
@@ -318,6 +319,10 @@ pub fn usage_calls_page(
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map(params_from_iter(list_params.iter()), |row| {
+            let output_tokens: i64 = row.get(7)?;
+            let reasoning_tokens: i64 = row.get(10)?;
+            let metrics =
+                call_latency_metrics(row.get(14)?, row.get(15)?, output_tokens, reasoning_tokens);
             Ok(UsageCallRow {
                 occurred_at: row.get(0)?,
                 source: row.get(1)?,
@@ -326,13 +331,15 @@ pub fn usage_calls_page(
                 project: row.get(4)?,
                 session_id: row.get(5)?,
                 input_tokens: row.get(6)?,
-                output_tokens: row.get(7)?,
+                output_tokens,
                 cache_read_tokens: row.get(8)?,
                 cache_creation_tokens: row.get(9)?,
-                reasoning_tokens: row.get(10)?,
+                reasoning_tokens,
                 total_tokens: row.get(11)?,
                 cost: row.get(12)?,
                 unpriced: row.get::<_, i64>(13)? > 0,
+                ttft_ms: metrics.ttft_ms,
+                tokens_per_second: metrics.tokens_per_second,
             })
         })
         .map_err(|e| e.to_string())?

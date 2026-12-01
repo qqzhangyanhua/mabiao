@@ -19,7 +19,7 @@ pub fn usage_rows(
     conn: &rusqlite::Connection,
     source: &str,
     session_id: &str,
-) -> Vec<crate::domain::UsageRecord> {
+) -> Vec<crate::domain::ConversationUsageRow> {
     crate::conversation::usage_records_page(conn, source, session_id, 1, 200)
         .unwrap()
         .rows
@@ -102,6 +102,8 @@ pub fn rec(
         reasoning_tokens: 0,
         total_tokens: total,
         native_cost: None,
+        ttft_ms: None,
+        decode_ms: None,
     }
 }
 

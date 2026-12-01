@@ -166,6 +166,8 @@ fn finish_record(
         reasoning_tokens: 0,
         total_tokens: 0,
         native_cost: None,
+        ttft_ms: None,
+        decode_ms: None,
     });
     if has_billable_tokens(&record) {
         Some(record)

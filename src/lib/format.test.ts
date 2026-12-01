@@ -24,6 +24,8 @@ import {
   formatRangeLabel,
   formatRatio,
   formatTokens,
+  formatTokensPerSecond,
+  formatTtft,
   formatUsd,
   formatUsdAmount,
   formatWindowClock,
@@ -504,5 +506,59 @@ describe("previousFilter", () => {
     expect(previous).not.toBeNull();
     expect(previous!.to).toBe(filter.from);
     expect(previous!.from).toBe("2026-08-01T00:00:00.000Z");
+  });
+});
+
+describe("formatTtft", () => {
+  it("formats sub-second values as approximate integer milliseconds", () => {
+    expect(formatTtft(0.5)).toBe("≈1ms");
+    expect(formatTtft(1)).toBe("≈1ms");
+    expect(formatTtft(450)).toBe("≈450ms");
+    expect(formatTtft(999)).toBe("≈999ms");
+  });
+
+  it("returns em-dash when positive sub-millisecond input rounds down to zero", () => {
+    expect(formatTtft(0.2)).toBe("—");
+    expect(formatTtft(0.49)).toBe("—");
+  });
+
+  it("formats values of at least 1000ms as approximate seconds with one decimal place", () => {
+    expect(formatTtft(1000)).toBe("≈1.0s");
+    expect(formatTtft(3258)).toBe("≈3.3s");
+    expect(formatTtft(5500)).toBe("≈5.5s");
+    expect(formatTtft(999.6)).toBe("≈1.0s");
+  });
+
+  it("returns em-dash for null, zero, negative, or non-finite values", () => {
+    expect(formatTtft(null)).toBe("—");
+    expect(formatTtft(undefined)).toBe("—");
+    expect(formatTtft(0)).toBe("—");
+    expect(formatTtft(-10)).toBe("—");
+    expect(formatTtft(Number.NaN)).toBe("—");
+    expect(formatTtft(Number.POSITIVE_INFINITY)).toBe("—");
+  });
+});
+
+describe("formatTokensPerSecond", () => {
+  it("formats positive speeds as approximate rounded integers with tok/s unit", () => {
+    expect(formatTokensPerSecond(0.5)).toBe("≈1 tok/s");
+    expect(formatTokensPerSecond(99.6)).toBe("≈100 tok/s");
+    expect(formatTokensPerSecond(100)).toBe("≈100 tok/s");
+    expect(formatTokensPerSecond(763.4)).toBe("≈763 tok/s");
+    expect(formatTokensPerSecond(1250.5)).toBe("≈1251 tok/s");
+  });
+
+  it("returns em-dash when positive speed rounds down to zero", () => {
+    expect(formatTokensPerSecond(0.33)).toBe("—");
+    expect(formatTokensPerSecond(0.49)).toBe("—");
+  });
+
+  it("returns em-dash for null, zero, negative, or non-finite values", () => {
+    expect(formatTokensPerSecond(null)).toBe("—");
+    expect(formatTokensPerSecond(undefined)).toBe("—");
+    expect(formatTokensPerSecond(0)).toBe("—");
+    expect(formatTokensPerSecond(-5)).toBe("—");
+    expect(formatTokensPerSecond(Number.NaN)).toBe("—");
+    expect(formatTokensPerSecond(Number.POSITIVE_INFINITY)).toBe("—");
   });
 });

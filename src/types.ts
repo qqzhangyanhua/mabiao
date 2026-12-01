@@ -380,6 +380,8 @@ export type UsageCallRow = {
   total_tokens: number;
   cost: number | null;
   unpriced: boolean;
+  ttft_ms: number | null;
+  tokens_per_second: number | null;
 };
 
 export type UsageCallPage = {
@@ -599,6 +601,8 @@ export type ConversationUsageRecord = {
   reasoning_tokens: number;
   total_tokens: number;
   native_cost: number | null;
+  ttft_ms: number | null;
+  tokens_per_second: number | null;
 };
 
 export type ConversationAgentLinkStatus =

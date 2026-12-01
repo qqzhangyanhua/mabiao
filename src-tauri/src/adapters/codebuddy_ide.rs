@@ -168,6 +168,8 @@ fn parse_conversation(path: &Path) -> Result<Option<UsageRecord>, String> {
         total_tokens: 0,
         // statsSnapshot.credit 是 CodeBuddy 积分，不是 USD。
         native_cost: None,
+        ttft_ms: None,
+        decode_ms: None,
     });
     Ok(has_billable_tokens(&record).then_some(record))
 }

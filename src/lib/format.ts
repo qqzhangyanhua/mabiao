@@ -394,3 +394,31 @@ export function previousFilter(filter: Filter, preset: string): Filter | null {
     to: filter.from,
   };
 }
+
+export const RESPONSE_TIMING_HEADER_HINT =
+  "基于本机会话事件时间戳估算，非网络层实测；证据不足或输出过短时显示 —";
+
+export function formatTtft(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms <= 0) {
+    return "—";
+  }
+  const roundedMs = Math.round(ms);
+  if (roundedMs < 1) {
+    return "—";
+  }
+  if (roundedMs < 1000) {
+    return `≈${roundedMs}ms`;
+  }
+  return `≈${(ms / 1000).toFixed(1)}s`;
+}
+
+export function formatTokensPerSecond(tps: number | null | undefined): string {
+  if (tps === null || tps === undefined || !Number.isFinite(tps) || tps <= 0) {
+    return "—";
+  }
+  const rounded = Math.round(tps);
+  if (rounded < 1) {
+    return "—";
+  }
+  return `≈${rounded} tok/s`;
+}

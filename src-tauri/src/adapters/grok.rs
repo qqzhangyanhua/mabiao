@@ -150,6 +150,8 @@ fn parse_turn_completed(
                         input + output
                     },
                     native_cost: ticks_to_usd(&counters),
+                    ttft_ms: None,
+                    decode_ms: None,
                 }),
             );
         }
@@ -215,6 +217,8 @@ fn parse_context_totals(
                 reasoning_tokens: 0,
                 total_tokens: total.unwrap_or(0),
                 native_cost: None,
+                ttft_ms: None,
+                decode_ms: None,
             }),
         );
     }

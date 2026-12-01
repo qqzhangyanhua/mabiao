@@ -133,6 +133,8 @@ impl ParsedSession {
             reasoning_tokens: 0,
             total_tokens: total,
             native_cost: None,
+            ttft_ms: None,
+            decode_ms: None,
         });
         if !has_billable_tokens(&record) && record.total_tokens <= 0 {
             None

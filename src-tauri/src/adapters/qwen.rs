@@ -84,6 +84,8 @@ fn parse_usage_line(
         reasoning_tokens: i64_field(meta, &["thoughtsTokenCount"]).max(0),
         total_tokens: i64_field(meta, &["totalTokenCount"]).max(0),
         native_cost: None,
+        ttft_ms: None,
+        decode_ms: None,
     });
     has_billable_tokens(&record).then_some(record)
 }
