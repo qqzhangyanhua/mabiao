@@ -1,0 +1,66 @@
+src-tauri/src/commands/conversations.rs
+  h_4132837b09b7e7 6-9,68,72-105,110,113
+src-tauri/src/conversation/event_store/mod.rs
+  h_4132837b09b7e7 13,26-28
+src-tauri/src/conversation/event_store/query.rs
+  h_4132837b09b7e7 7-10,79-92,98-107,118,121,135,148,151,162,165,179-180,182,195-196,198,208-209,211,216,218-227,241-242,250-251,254,263,294,309,315-318,432-455,461,465,470-472,488-489,500-501,511-512,523-524,532-533,542
+src-tauri/src/conversation/event_store/read.rs
+  h_4132837b09b7e7 13-15,236-255,259,262,273,283,296,302,405,434,469,472-477,482-483,485,488,492,495-496,499,502-503,512,515,519-520,527,531-534,539-541
+src-tauri/src/conversation/event_store/search.rs
+  h_4132837b09b7e7 1-191
+src-tauri/src/conversation/mod.rs
+  h_4132837b09b7e7 95-101,635,637,645,647
+src-tauri/src/domain/conversation.rs
+  h_4132837b09b7e7 344-386,392-393
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 501
+src-tauri/src/tests/conversation_event_search.rs
+  h_4132837b09b7e7 1-242
+src-tauri/src/tests/conversation_events_page.rs
+  h_4132837b09b7e7 1,297-625
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 27
+src/components/ConversationChatTurn.tsx
+  h_4132837b09b7e7 7,42-55,57-61,71-81,83,87-89,92-108,202-218
+src/components/ConversationDetailView.hook.test.tsx
+  h_4132837b09b7e7 1-347
+src/components/ConversationDetailView.tsx
+  h_4132837b09b7e7 1,3-6,8,13,18,103-104,106,116-117,120-137,141-157,159-172,203,285-299,306,309-315,317
+src/components/ConversationEventToolbar.tsx
+  h_4132837b09b7e7 1-136
+src/components/ConversationTimeline.tsx
+  h_4132837b09b7e7 13,28-32,47,54-55,59,75,82-83,87,99,108,114,119-120,122-125,152,155-162,268-292,297-302,315,422,424,426,443
+src/components/ConversationUnadaptedGroup.tsx
+  h_4132837b09b7e7 15-21
+src/components/Conversations.tsx
+  h_4132837b09b7e7 196-203
+src/lib/conversationEventSearch.test.ts
+  h_4132837b09b7e7 1-58
+src/lib/conversationEventSearch.ts
+  h_4132837b09b7e7 1-67
+src/lib/conversationHookTestSupport.ts
+  h_4132837b09b7e7 137,143
+src/lib/useConversationEventPages.hook.test.tsx
+  h_4132837b09b7e7 3,26,35,44,67,103,188,201,217,230-320
+src/lib/useConversationEventPages.ts
+  h_4132837b09b7e7 6,29,36,41,46,57,63,70-71,79,81,84,101-103,123-126,136,142,146-185,251,260
+src/lib/useConversationEventSearch.hook.test.tsx
+  h_4132837b09b7e7 1-179
+src/lib/useConversationEventSearch.ts
+  h_4132837b09b7e7 1-170
+src/styles/views/conversation-events.css
+  h_4132837b09b7e7 246-329
+src/types.ts
+  h_4132837b09b7e7 634-641,646
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "647a41222bfb56f3286225877d548136e425fa7d",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
