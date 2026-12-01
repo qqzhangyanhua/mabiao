@@ -304,4 +304,66 @@ describe("useUsageData hook seam", () => {
     expect(result.current.worktimeNavigationKey).toBe(2);
     expect(window.location.hash).toBe("#worktime/2026-08-19");
   });
+
+  it("applies saved filter presets atomically and falls back to overview from non-filter views", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const { result } = renderHook(() => useUsageData({ backend, initialPreset: "all" }));
+    await flushAsync();
+    backend.resetCounts();
+
+    const preset = {
+      id: "preset-1",
+      name: "昨日 Claude",
+      preset: "yesterday" as const,
+      projects: ["/app"],
+      sources: ["claude"],
+      models: ["claude-opus-4"],
+      providers: ["anthropic"],
+    };
+
+    act(() => {
+      result.current.applyFilterPreset(preset, new Date(2026, 7, 17, 10, 0, 0));
+    });
+    await flushAsync();
+
+    expect(backend.count("getOverviewBundle")).toBe(1);
+    expect(result.current.preset).toBe("yesterday");
+    expect(result.current.filter.from).toBe(new Date(2026, 7, 16, 0, 0, 0, 0).toISOString());
+    expect(result.current.filter.to).toBe(new Date(2026, 7, 16, 23, 59, 59, 999).toISOString());
+    expect(result.current.filter.projects).toEqual(["/app"]);
+    expect(result.current.filter.sources).toEqual(["claude"]);
+
+    // Navigate to settings (non-shared-filter view), then invoke applyFilterPreset
+    act(() => {
+      result.current.navigate("settings");
+    });
+    await flushAsync();
+    expect(result.current.view).toBe("settings");
+    backend.resetCounts();
+
+    const customPreset = {
+      id: "preset-2",
+      name: "自定义八月",
+      preset: "custom" as const,
+      customFrom: "2026-08-01",
+      customTo: "2026-08-05",
+      projects: [],
+      sources: ["codex"],
+      models: [],
+      providers: [],
+    };
+    act(() => {
+      result.current.applyFilterPreset(customPreset);
+    });
+    await flushAsync();
+
+    expect(result.current.view).toBe("overview");
+    expect(window.location.hash).toBe("#overview");
+    expect(result.current.preset).toBe("custom");
+    expect(result.current.filter.from).toBe(new Date(2026, 7, 1, 0, 0, 0, 0).toISOString());
+    expect(result.current.filter.to).toBe(new Date(2026, 7, 5, 23, 59, 59, 999).toISOString());
+    expect(result.current.filter.sources).toEqual(["codex"]);
+    expect(result.current.filter.projects).toEqual([]);
+    expect(backend.count("getOverviewBundle")).toBe(1);
+  });
 });
