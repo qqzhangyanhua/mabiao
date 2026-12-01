@@ -1,0 +1,24 @@
+src/components/OfficialQuotaPanel.hook.test.tsx
+  h_4132837b09b7e7 1-325
+src/components/OfficialQuotaPanel.tsx
+  h_4132837b09b7e7 135,183,198,262-271,324-338,341-351,360-369,377-381,385-389,397-424
+src/lib/officialQuotaDisplay.test.ts
+  h_4132837b09b7e7 178,301,306-321,326,328-333,336-343,348,354
+src/lib/officialQuotaDisplay.ts
+  h_4132837b09b7e7 273-282,286-287,292-298
+src/styles.css
+  h_4132837b09b7e7 18
+src/styles/views/official-quota-notice.css
+  h_4132837b09b7e7 1-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "d86bb4ddb2dbbe1ce3f55a4239ab16157fd10dee",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
