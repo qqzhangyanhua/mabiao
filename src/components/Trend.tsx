@@ -1,10 +1,26 @@
 import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { areaTrendOption, formatBucket } from "../lib/chartTheme";
+import { formatBucket } from "../lib/chartTheme";
 import { bucketToDateRange } from "../lib/calendar";
 import { chartClickDataIndex } from "../lib/chartClick";
 import { trendSeriesTable } from "../lib/exportRows";
-import { formatCompact, formatDelta, formatTokens, formatUsd, formatUsdKpi } from "../lib/format";
-import { cacheTokens, summarizeTrend, trendTableRowsNewestFirst } from "../lib/trendStats";
+import {
+  formatCompact,
+  formatDelta,
+  formatTokens,
+  formatUsd,
+  formatUsdCompact,
+  formatUsdKpi,
+} from "../lib/format";
+import {
+  TREND_METRICS,
+  metricMean,
+  metricPeak,
+  metricTableRowsNewestFirst,
+  metricTrendOption,
+  metricValue,
+  type TrendMetric,
+} from "../lib/trendMetric";
+import { cacheTokens, summarizeTrend } from "../lib/trendStats";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import { Icon } from "../icons";
 import type { Filter, Grain, SeriesPoint } from "../types";
@@ -16,9 +32,22 @@ import { Pagination } from "./Pagination";
 import { RangeBackButton } from "./RangeBackButton";
 import { TrendBucketSessions } from "./TrendBucketSessions";
 import { GrainSwitch, grainDetailTitle, grainSparsePrev, grainUnit } from "./ui/GrainSwitch";
+import { Segmented } from "./ui/Segmented";
 
 const PAGE_SIZE = 20;
 const TABLE_COLUMNS = 9;
+
+function metricAverageLabel(metric: TrendMetric, grain: Grain): string {
+  if (metric === "total") {
+    return `平均每${grainUnit[grain]} Token`;
+  }
+  const label = TREND_METRICS.find((item) => item.value === metric)?.label ?? "";
+  return `平均每${grainUnit[grain]}${label}`;
+}
+
+function formatMetricAmount(metric: TrendMetric, value: number): string {
+  return metric === "cost" ? formatUsdCompact(value, false) : formatCompact(value);
+}
 
 function TokenCell({ value }: { value: number }) {
   return <td title={formatCompact(value)}>{formatTokens(value)}</td>;
@@ -53,6 +82,7 @@ export const Trend = memo(function Trend({
   const [page, setPage] = useState(1);
   const [pageKey, setPageKey] = useState(pagingKey);
   const [selectedBucket, setSelectedBucket] = useState<string | null>(null);
+  const [metric, setMetric] = useState<TrendMetric>("total");
   const sessionsPanelRef = useRef<HTMLDivElement>(null);
   if (pageKey !== pagingKey) {
     setPageKey(pagingKey);
@@ -65,10 +95,16 @@ export const Trend = memo(function Trend({
       ? selectedBucket
       : newestBucket;
 
-  const option = useMemo(() => areaTrendOption(points, theme), [points, theme]);
+  const option = useMemo(() => metricTrendOption(points, metric, theme), [points, metric, theme]);
   const stats = useMemo(() => summarizeTrend(points), [points]);
+  const mean = useMemo(() => metricMean(points, metric), [points, metric]);
+  const peak = useMemo(() => metricPeak(points, metric), [points, metric]);
+  const meanKpi =
+    metric === "cost"
+      ? formatUsdKpi(mean, mean == null)
+      : { value: mean == null ? "—" : formatCompact(Math.round(mean)), title: undefined };
   const costKpi = formatUsdKpi(stats.hasCost ? stats.totalCost : null, !stats.hasCost);
-  const tableRows = useMemo(() => trendTableRowsNewestFirst(points), [points]);
+  const tableRows = useMemo(() => metricTableRowsNewestFirst(points, metric), [points, metric]);
   const exportTable = useMemo(() => trendSeriesTable(points), [points]);
 
   const pageCount = Math.max(1, Math.ceil(tableRows.length / PAGE_SIZE));
@@ -138,16 +174,17 @@ export const Trend = memo(function Trend({
         <KpiCard
           icon="daily"
           tone="blue"
-          label={`平均每${grainUnit[grain]} Token`}
-          value={formatCompact(Math.round(stats.bucketAvg))}
-          spark={stats.sparkTokens}
+          label={metricAverageLabel(metric, grain)}
+          value={meanKpi.value}
+          title={meanKpi.title}
+          spark={points.map((point) => metricValue(point, metric) ?? 0)}
         />
         <KpiCard
           icon="trend"
           tone="cyan"
           label="峰值时段"
-          value={stats.peak ? formatCompact(stats.peak.total_tokens) : "—"}
-          delta={stats.peak ? { text: formatBucket(stats.peak.bucket), tone: "flat" } : null}
+          value={peak == null ? "—" : formatMetricAmount(metric, peak.value)}
+          delta={peak ? { text: formatBucket(peak.bucket), tone: "flat" } : null}
         />
       </section>
 
@@ -156,13 +193,19 @@ export const Trend = memo(function Trend({
           <div>
             <h2>时间趋势</h2>
             <p className="panel-note">
-              按{grainUnit[grain]}查看输入 / 输出 Token。Cursor 为账号用量，叠加在本机消耗之上
-              {onRangeSelect ? "。点击数据点可下钻到该时段" : ""}
-              {onRangeBack ? "，返回上一级可回到之前的范围" : ""}
+              趋势叠加 Cursor 账号用量。账号部分只跟随时间和模型筛选；本机部分跟随当前全部筛选。
+              {onRangeSelect ? "点击数据点可下钻到该时段。" : null}
+              {onRangeBack ? "返回上一级可回到之前的范围。" : null}
             </p>
           </div>
           <div className="panel-head-actions">
             {onRangeBack ? <RangeBackButton onClick={onRangeBack} /> : null}
+            <Segmented
+              value={metric}
+              options={TREND_METRICS}
+              ariaLabel="趋势指标"
+              onChange={setMetric}
+            />
             <GrainSwitch value={grain} onChange={setGrain} />
           </div>
         </div>
@@ -212,7 +255,7 @@ export const Trend = memo(function Trend({
             <thead>
               <tr>
                 <th>时间</th>
-                <th>占总量</th>
+                <th>占比</th>
                 <th>总量</th>
                 <th>输入</th>
                 <th>输出</th>
@@ -248,10 +291,16 @@ export const Trend = memo(function Trend({
                       </span>
                     </td>
                     <td>
-                      <span className="cell-bar">
-                        <i style={{ width: `${row.shareOfTotal}%` }} />
-                      </span>
-                      <span className="cell-bar-label">{row.shareOfTotal.toFixed(1)}%</span>
+                      {row.share == null ? (
+                        "—"
+                      ) : (
+                        <>
+                          <span className="cell-bar">
+                            <i style={{ width: `${row.share}%` }} />
+                          </span>
+                          <span className="cell-bar-label">{row.share.toFixed(1)}%</span>
+                        </>
+                      )}
                     </td>
                     <TokenCell value={point.total_tokens} />
                     <TokenCell value={point.input_tokens} />
