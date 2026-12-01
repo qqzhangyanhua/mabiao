@@ -7,6 +7,7 @@ import {
   conversationSourceOptions,
 } from "../lib/conversationDisplay";
 import {
+  RANGE_PRESET_OPTIONS,
   sourceLabel,
   sourceFilterOptions,
   customRangeFilter,
@@ -29,14 +30,7 @@ import { Select } from "./ui/Select";
 import { SourceIcon } from "./SourceIcon";
 import { VendorIcon } from "./VendorIcon";
 
-const RANGE_OPTIONS = [
-  { value: "today", label: "今天" },
-  { value: "7", label: "近 7 天" },
-  { value: "30", label: "近 30 天" },
-  { value: "month", label: "本月" },
-  { value: "all", label: "全部历史" },
-  { value: "custom", label: "自定义区间" },
-];
+const RANGE_OPTIONS = [...RANGE_PRESET_OPTIONS];
 
 function chipLabel(chip: FilterChip): string {
   if (chip.kind === "project") {

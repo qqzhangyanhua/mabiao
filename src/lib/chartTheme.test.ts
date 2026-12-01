@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { donutOption, donutTooltipPosition } from "./chartTheme";
+import { areaTrendOption, donutOption, donutTooltipPosition } from "./chartTheme";
 
 const wideTooltip = {
   contentSize: [220, 48],
@@ -52,5 +52,39 @@ describe("donutOption tooltip", () => {
     expect(
       format({ name: "cursor-grok-4.6-high-fast", value: 971_668_192, percent: 19.3 }, ""),
     ).toBe("cursor-grok-4.6-high-fast<br/>971.67M (19.3%)");
+  });
+});
+
+describe("areaTrendOption tooltip", () => {
+  it("formats grouped USD and sub-cent 4-decimal USD in series point tooltip", () => {
+    const option = areaTrendOption([
+      {
+        bucket: "2026-08-01",
+        total_tokens: 1_000,
+        input_tokens: 800,
+        output_tokens: 200,
+        cache_read_tokens: 0,
+        cache_creation_tokens: 0,
+        reasoning_tokens: 0,
+        cost: 94_502.41,
+      },
+      {
+        bucket: "2026-08-02",
+        total_tokens: 100,
+        input_tokens: 80,
+        output_tokens: 20,
+        cache_read_tokens: 0,
+        cache_creation_tokens: 0,
+        reasoning_tokens: 0,
+        cost: 0.0031,
+      },
+    ]);
+    const tooltip = option.tooltip;
+    if (!tooltip || Array.isArray(tooltip) || typeof tooltip.formatter !== "function") {
+      throw new Error("expected a tooltip formatter");
+    }
+    const format = tooltip.formatter as (params: { dataIndex: number }[], ticket: string) => string;
+    expect(format([{ dataIndex: 0 }], "")).toContain("费用 $94,502.41");
+    expect(format([{ dataIndex: 1 }], "")).toContain("费用 $0.0031");
   });
 });
