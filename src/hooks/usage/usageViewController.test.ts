@@ -877,3 +877,54 @@ describe("UsageViewController — Official Quota visibility authority and legacy
     expect(controller.getSnapshot().officialQuota?.alerts_enabled).toBe(false);
   });
 });
+
+describe("UsageViewController — calendar range presets and strict previous-period comparison", () => {
+  it("compares last_month strictly against the prior full calendar month without ms-span drift", async () => {
+    const snapshot = makeDefaultFakeSnapshot();
+    snapshot.records = [
+      // Jan 30 (would leak into a naive 31-day ms subtraction from March 1..31!)
+      {
+        occurred_at: new Date(2026, 0, 30, 12, 0, 0).toISOString(),
+        source: "claude",
+        model: "claude-opus-4",
+        provider: "anthropic",
+        project: "/work/app",
+        session_id: "s-jan",
+        tokens: 9_000,
+      },
+      // Feb 15 (strict previous calendar month for March 2026)
+      {
+        occurred_at: new Date(2026, 1, 15, 12, 0, 0).toISOString(),
+        source: "claude",
+        model: "claude-opus-4",
+        provider: "anthropic",
+        project: "/work/app",
+        session_id: "s-feb",
+        tokens: 2_000,
+      },
+      // Mar 15 (last_month = March 2026)
+      {
+        occurred_at: new Date(2026, 2, 15, 12, 0, 0).toISOString(),
+        source: "claude",
+        model: "claude-opus-4",
+        provider: "anthropic",
+        project: "/work/app",
+        session_id: "s-mar",
+        tokens: 5_000,
+      },
+    ];
+    const backend = new StatefulUsageBackendFake(snapshot);
+    const controller = makeController(backend, "overview");
+    await controller.refreshActiveView();
+
+    await controller.applyPreset("last_month", {
+      from: new Date(2026, 2, 1, 0, 0, 0, 0).toISOString(),
+      to: new Date(2026, 2, 31, 23, 59, 59, 999).toISOString(),
+    });
+
+    const snap = controller.getSnapshot();
+    expect(snap.preset).toBe("last_month");
+    expect(snap.overview?.total_tokens).toBe(5_000);
+    expect(snap.previous?.total_tokens).toBe(2_000);
+  });
+});

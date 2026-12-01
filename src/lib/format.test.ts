@@ -28,8 +28,12 @@ import {
   formatTtft,
   formatUsd,
   formatUsdAmount,
+  formatUsdCompact,
+  formatUsdKpi,
   formatWindowClock,
   previousFilter,
+  presetPeriodDays,
+  previousPresetPeriodDays,
   projectLabel,
   providerChannel,
   rangeFromPreset,
@@ -77,21 +81,100 @@ describe("formatUsd", () => {
     expect(formatUsd(null, false)).toBe("$0.00");
     expect(formatUsd(1.5, false)).toBe("$1.50");
   });
+
+  it("uses en-US grouping with 2 decimals for zero or >= $0.01 and 4 decimals for sub-cent non-zero", () => {
+    expect(formatUsd(0, false)).toBe("$0.00");
+    expect(formatUsd(-0, false)).toBe("$0.00");
+    expect(formatUsd(0, true)).toBe("$0.00");
+    expect(formatUsd(0.01, false)).toBe("$0.01");
+    expect(formatUsd(0.0031, false)).toBe("$0.0031");
+    expect(formatUsd(0.0031, true)).toBe("$0.0031");
+    expect(formatUsd(-0.0031, false)).toBe("-$0.0031");
+    expect(formatUsd(94_502.41, false)).toBe("$94,502.41");
+    expect(formatUsd(1_234_567.89, false)).toBe("$1,234,567.89");
+    expect(formatUsd(-1_234.56, false)).toBe("-$1,234.56");
+  });
 });
 
 describe("formatUsdAmount", () => {
-  it("uses 2 decimals at a cent and above, 4 below", () => {
+  it("uses 2 decimals at a cent and above (or zero), 4 below, with en-US grouping", () => {
+    expect(formatUsdAmount(0)).toBe("$0.00");
+    expect(formatUsdAmount(-0)).toBe("$0.00");
     expect(formatUsdAmount(1.5)).toBe("$1.50");
     expect(formatUsdAmount(0.02)).toBe("$0.02");
     expect(formatUsdAmount(0.0031)).toBe("$0.0031");
+    expect(formatUsdAmount(94_502.41)).toBe("$94,502.41");
+    expect(formatUsdAmount(-1_234.56)).toBe("-$1,234.56");
+  });
+});
+
+describe("formatUsdCompact", () => {
+  it("preserves null and unpriced semantics and uses standard grouped format below $100,000", () => {
+    expect(formatUsdCompact(null, true)).toBe("—");
+    expect(formatUsdCompact(null, false)).toBe("$0.00");
+    expect(formatUsdCompact(0, false)).toBe("$0.00");
+    expect(formatUsdCompact(0.0031, false)).toBe("$0.0031");
+    expect(formatUsdCompact(94_502.41, false)).toBe("$94,502.41");
+    expect(formatUsdCompact(99_999.99, false)).toBe("$99,999.99");
+    expect(formatUsdCompact(-99_999.99, false)).toBe("-$99,999.99");
+  });
+
+  it("abbreviates >= $100,000 using K / M / B with sign handling and carry-over at 1000", () => {
+    expect(formatUsdCompact(100_000, false)).toBe("$100K");
+    expect(formatUsdCompact(125_432.1, false)).toBe("$125.4K");
+    expect(formatUsdCompact(999_949, false)).toBe("$999.9K");
+    expect(formatUsdCompact(999_950, false)).toBe("$1M");
+    expect(formatUsdCompact(1_250_000, false)).toBe("$1.25M");
+    expect(formatUsdCompact(1_254_321, false)).toBe("$1.25M");
+    expect(formatUsdCompact(125_430_000, false)).toBe("$125.4M");
+    expect(formatUsdCompact(999_950_000, false)).toBe("$1B");
+    expect(formatUsdCompact(1_500_000_000, false)).toBe("$1.5B");
+    expect(formatUsdCompact(-125_432.1, false)).toBe("-$125.4K");
+    expect(formatUsdCompact(-1_250_000, false)).toBe("-$1.25M");
+  });
+});
+
+describe("formatUsdKpi", () => {
+  it("keeps standard format and extra title without duplication below $100,000", () => {
+    expect(formatUsdKpi(94_502.41, false)).toEqual({
+      value: "$94,502.41",
+      title: undefined,
+    });
+    expect(formatUsdKpi(94_502.41, false, "输入 $10.00")).toEqual({
+      value: "$94,502.41",
+      title: "输入 $10.00",
+    });
+    expect(formatUsdKpi(null, true, "单价未配置")).toEqual({
+      value: "—",
+      title: "单价未配置",
+    });
+  });
+
+  it("exposes exact grouped USD in hover title when compacted at >= $100,000", () => {
+    expect(formatUsdKpi(125_432.1, false)).toEqual({
+      value: "$125.4K",
+      title: "$125,432.10",
+    });
+    expect(formatUsdKpi(125_432.1, true, "部分模型未定价")).toEqual({
+      value: "$125.4K",
+      title: "$125,432.10 · 部分模型未定价",
+    });
+    expect(formatUsdKpi(-1_254_321.5, false)).toEqual({
+      value: "-$1.25M",
+      title: "-$1,254,321.50",
+    });
   });
 });
 
 describe("formatCost", () => {
-  it("shows a dash only when unpriced and null, else 4 decimals", () => {
+  it("shows a dash only when unpriced and null, else 4 decimals with en-US grouping", () => {
     expect(formatCost(null, true)).toBe("—");
     expect(formatCost(null, false)).toBe("0");
     expect(formatCost(0.06434, false)).toBe("0.0643");
+    expect(formatCost(0, false)).toBe("0.0000");
+    expect(formatCost(-0, false)).toBe("0.0000");
+    expect(formatCost(94_502.41, false)).toBe("94,502.4100");
+    expect(formatCost(-1_234.5, false)).toBe("-1,234.5000");
   });
 });
 
@@ -327,6 +410,14 @@ describe("formatRangeLabel", () => {
     expect(formatRangeLabel(emptyFilter, "7")).toBe("全部历史");
   });
 
+  it("shows Chinese names directly for named calendar presets", () => {
+    expect(formatRangeLabel(emptyFilter, "today")).toBe("今天");
+    expect(formatRangeLabel(emptyFilter, "yesterday")).toBe("昨天");
+    expect(formatRangeLabel(emptyFilter, "last_week")).toBe("上周");
+    expect(formatRangeLabel(emptyFilter, "month")).toBe("本月");
+    expect(formatRangeLabel(emptyFilter, "last_month")).toBe("上月");
+  });
+
   it("shows the date-only range for a bounded preset", () => {
     const filter: Filter = {
       ...emptyFilter,
@@ -387,6 +478,142 @@ describe("rangeFromPreset", () => {
     expect(todayStart.getMinutes()).toBe(0);
     expect(monthStart.getDate()).toBe(1);
     expect(monthStart.getHours()).toBe(0);
+  });
+
+  it("computes yesterday as a full local day across normal, month, leap-year, and year boundaries", () => {
+    const expectFullLocalRange = (
+      range: { from: string | null; to: string | null },
+      fromY: number,
+      fromM: number,
+      fromD: number,
+      toY: number,
+      toM: number,
+      toD: number,
+    ) => {
+      expect(range.from).not.toBeNull();
+      expect(range.to).not.toBeNull();
+      const start = new Date(range.from!);
+      const end = new Date(range.to!);
+      expect([
+        start.getFullYear(),
+        start.getMonth() + 1,
+        start.getDate(),
+        start.getHours(),
+        start.getMinutes(),
+        start.getSeconds(),
+        start.getMilliseconds(),
+      ]).toEqual([fromY, fromM, fromD, 0, 0, 0, 0]);
+      expect([
+        end.getFullYear(),
+        end.getMonth() + 1,
+        end.getDate(),
+        end.getHours(),
+        end.getMinutes(),
+        end.getSeconds(),
+        end.getMilliseconds(),
+      ]).toEqual([toY, toM, toD, 23, 59, 59, 999]);
+    };
+
+    expectFullLocalRange(
+      rangeFromPreset("yesterday", new Date(2026, 7, 15, 14, 30)),
+      2026,
+      8,
+      14,
+      2026,
+      8,
+      14,
+    );
+    expectFullLocalRange(
+      rangeFromPreset("yesterday", new Date(2026, 2, 1, 8, 0)),
+      2026,
+      2,
+      28,
+      2026,
+      2,
+      28,
+    );
+    expectFullLocalRange(
+      rangeFromPreset("yesterday", new Date(2024, 2, 1, 8, 0)),
+      2024,
+      2,
+      29,
+      2024,
+      2,
+      29,
+    );
+    expectFullLocalRange(
+      rangeFromPreset("yesterday", new Date(2026, 0, 1, 0, 5)),
+      2025,
+      12,
+      31,
+      2025,
+      12,
+      31,
+    );
+  });
+
+  it("computes last_week as Monday 00:00:00.000 through Sunday 23:59:59.999 in local time", () => {
+    const checkWeek = (now: Date, expectedMon: [number, number, number], expectedSun: [number, number, number]) => {
+      const range = rangeFromPreset("last_week", now);
+      const start = new Date(range.from!);
+      const end = new Date(range.to!);
+      expect([start.getFullYear(), start.getMonth() + 1, start.getDate(), start.getDay()]).toEqual([
+        ...expectedMon,
+        1,
+      ]);
+      expect([start.getHours(), start.getMinutes(), start.getSeconds(), start.getMilliseconds()]).toEqual([
+        0, 0, 0, 0,
+      ]);
+      expect([end.getFullYear(), end.getMonth() + 1, end.getDate(), end.getDay()]).toEqual([
+        ...expectedSun,
+        0,
+      ]);
+      expect([end.getHours(), end.getMinutes(), end.getSeconds(), end.getMilliseconds()]).toEqual([
+        23, 59, 59, 999,
+      ]);
+    };
+
+    // Monday, Wednesday, and Sunday within 2026-08-10..2026-08-16 all map to 2026-08-03..2026-08-09
+    checkWeek(new Date(2026, 7, 10, 9, 0), [2026, 8, 3], [2026, 8, 9]);
+    checkWeek(new Date(2026, 7, 12, 15, 0), [2026, 8, 3], [2026, 8, 9]);
+    checkWeek(new Date(2026, 7, 16, 23, 50), [2026, 8, 3], [2026, 8, 9]);
+    // Cross-year boundary: Thu 2026-01-01 -> Mon 2025-12-22 .. Sun 2025-12-28
+    checkWeek(new Date(2026, 0, 1, 12, 0), [2025, 12, 22], [2025, 12, 28]);
+  });
+
+  it("computes last_month as a complete local calendar month across 31-day, leap, and year boundaries", () => {
+    const checkMonth = (
+      now: Date,
+      expectedStart: [number, number, number],
+      expectedEnd: [number, number, number],
+    ) => {
+      const range = rangeFromPreset("last_month", now);
+      const start = new Date(range.from!);
+      const end = new Date(range.to!);
+      expect([
+        start.getFullYear(),
+        start.getMonth() + 1,
+        start.getDate(),
+        start.getHours(),
+        start.getMinutes(),
+        start.getSeconds(),
+        start.getMilliseconds(),
+      ]).toEqual([...expectedStart, 0, 0, 0, 0]);
+      expect([
+        end.getFullYear(),
+        end.getMonth() + 1,
+        end.getDate(),
+        end.getHours(),
+        end.getMinutes(),
+        end.getSeconds(),
+        end.getMilliseconds(),
+      ]).toEqual([...expectedEnd, 23, 59, 59, 999]);
+    };
+
+    checkMonth(new Date(2026, 2, 31, 18, 0), [2026, 2, 1], [2026, 2, 28]);
+    checkMonth(new Date(2024, 2, 31, 18, 0), [2024, 2, 1], [2024, 2, 29]);
+    checkMonth(new Date(2026, 0, 15, 10, 0), [2025, 12, 1], [2025, 12, 31]);
+    checkMonth(new Date(2026, 4, 1, 0, 1), [2026, 4, 1], [2026, 4, 30]);
   });
 });
 
@@ -506,6 +733,168 @@ describe("previousFilter", () => {
     expect(previous).not.toBeNull();
     expect(previous!.to).toBe(filter.from);
     expect(previous!.from).toBe("2026-08-01T00:00:00.000Z");
+  });
+
+  it("aligns yesterday comparison strictly to the full calendar day before yesterday", () => {
+    const checkDay = (
+      fromDate: [number, number, number],
+      expectedPrev: [number, number, number],
+    ) => {
+      const [y, m, d] = fromDate;
+      const filter: Filter = {
+        ...emptyFilter,
+        sources: ["claude"],
+        from: new Date(y, m - 1, d, 0, 0, 0, 0).toISOString(),
+        to: new Date(y, m - 1, d, 23, 59, 59, 999).toISOString(),
+      };
+      const prev = previousFilter(filter, "yesterday");
+      expect(prev).not.toBeNull();
+      expect(prev!.sources).toEqual(["claude"]);
+      const start = new Date(prev!.from!);
+      const end = new Date(prev!.to!);
+      expect([
+        start.getFullYear(),
+        start.getMonth() + 1,
+        start.getDate(),
+        start.getHours(),
+        start.getMinutes(),
+        start.getSeconds(),
+        start.getMilliseconds(),
+      ]).toEqual([...expectedPrev, 0, 0, 0, 0]);
+      expect([
+        end.getFullYear(),
+        end.getMonth() + 1,
+        end.getDate(),
+        end.getHours(),
+        end.getMinutes(),
+        end.getSeconds(),
+        end.getMilliseconds(),
+      ]).toEqual([...expectedPrev, 23, 59, 59, 999]);
+    };
+
+    checkDay([2026, 8, 15], [2026, 8, 14]);
+    checkDay([2026, 3, 1], [2026, 2, 28]);
+    checkDay([2024, 3, 1], [2024, 2, 29]);
+    checkDay([2026, 1, 1], [2025, 12, 31]);
+  });
+
+  it("aligns last_week comparison strictly to Monday–Sunday two weeks ago", () => {
+    const checkPrevWeek = (
+      currentMon: [number, number, number],
+      currentSun: [number, number, number],
+      expectedMon: [number, number, number],
+      expectedSun: [number, number, number],
+    ) => {
+      const filter: Filter = {
+        ...emptyFilter,
+        projects: ["/repo/app"],
+        from: new Date(currentMon[0], currentMon[1] - 1, currentMon[2], 0, 0, 0, 0).toISOString(),
+        to: new Date(currentSun[0], currentSun[1] - 1, currentSun[2], 23, 59, 59, 999).toISOString(),
+      };
+      const prev = previousFilter(filter, "last_week");
+      expect(prev).not.toBeNull();
+      expect(prev!.projects).toEqual(["/repo/app"]);
+      const start = new Date(prev!.from!);
+      const end = new Date(prev!.to!);
+      expect([start.getFullYear(), start.getMonth() + 1, start.getDate(), start.getDay()]).toEqual([
+        ...expectedMon,
+        1,
+      ]);
+      expect([start.getHours(), start.getMinutes(), start.getSeconds(), start.getMilliseconds()]).toEqual([
+        0, 0, 0, 0,
+      ]);
+      expect([end.getFullYear(), end.getMonth() + 1, end.getDate(), end.getDay()]).toEqual([
+        ...expectedSun,
+        0,
+      ]);
+      expect([end.getHours(), end.getMinutes(), end.getSeconds(), end.getMilliseconds()]).toEqual([
+        23, 59, 59, 999,
+      ]);
+    };
+
+    checkPrevWeek([2026, 8, 3], [2026, 8, 9], [2026, 7, 27], [2026, 8, 2]);
+    checkPrevWeek([2026, 1, 5], [2026, 1, 11], [2025, 12, 29], [2026, 1, 4]);
+    checkPrevWeek([2025, 12, 29], [2026, 1, 4], [2025, 12, 22], [2025, 12, 28]);
+  });
+
+  it("aligns last_month comparison strictly to the full calendar month prior with zero ms drift", () => {
+    const checkPrevMonth = (
+      currentStart: [number, number, number],
+      currentEnd: [number, number, number],
+      expectedStart: [number, number, number],
+      expectedEnd: [number, number, number],
+    ) => {
+      const filter: Filter = {
+        ...emptyFilter,
+        models: ["claude-opus-4"],
+        from: new Date(
+          currentStart[0],
+          currentStart[1] - 1,
+          currentStart[2],
+          0,
+          0,
+          0,
+          0,
+        ).toISOString(),
+        to: new Date(
+          currentEnd[0],
+          currentEnd[1] - 1,
+          currentEnd[2],
+          23,
+          59,
+          59,
+          999,
+        ).toISOString(),
+      };
+      const prev = previousFilter(filter, "last_month");
+      expect(prev).not.toBeNull();
+      expect(prev!.models).toEqual(["claude-opus-4"]);
+      const start = new Date(prev!.from!);
+      const end = new Date(prev!.to!);
+      expect([
+        start.getFullYear(),
+        start.getMonth() + 1,
+        start.getDate(),
+        start.getHours(),
+        start.getMinutes(),
+        start.getSeconds(),
+        start.getMilliseconds(),
+      ]).toEqual([...expectedStart, 0, 0, 0, 0]);
+      expect([
+        end.getFullYear(),
+        end.getMonth() + 1,
+        end.getDate(),
+        end.getHours(),
+        end.getMinutes(),
+        end.getSeconds(),
+        end.getMilliseconds(),
+      ]).toEqual([...expectedEnd, 23, 59, 59, 999]);
+    };
+
+    // 31-day March -> 28-day Feb (non-leap) and 29-day Feb (leap)
+    checkPrevMonth([2026, 3, 1], [2026, 3, 31], [2026, 2, 1], [2026, 2, 28]);
+    checkPrevMonth([2024, 3, 1], [2024, 3, 31], [2024, 2, 1], [2024, 2, 29]);
+    // 28-day Feb -> 31-day Jan
+    checkPrevMonth([2026, 2, 1], [2026, 2, 28], [2026, 1, 1], [2026, 1, 31]);
+    // Cross-year: Jan -> previous Dec
+    checkPrevMonth([2026, 1, 1], [2026, 1, 31], [2025, 12, 1], [2025, 12, 31]);
+    // 31-day May -> 30-day Apr
+    checkPrevMonth([2026, 5, 1], [2026, 5, 31], [2026, 4, 1], [2026, 4, 30]);
+  });
+});
+
+describe("presetPeriodDays / previousPresetPeriodDays", () => {
+  it("returns exact calendar day counts for yesterday, last_week, and last_month", () => {
+    expect(presetPeriodDays("yesterday", "hour", 48, new Date(2026, 3, 15))).toBe(1);
+    expect(presetPeriodDays("last_week", "day", 2, new Date(2026, 3, 15))).toBe(7);
+    // April -> last_month is March (31 days), previous is Feb (28 days)
+    expect(presetPeriodDays("last_month", "day", 5, new Date(2026, 3, 15))).toBe(31);
+    expect(previousPresetPeriodDays("last_month", "day", 5, new Date(2026, 3, 15))).toBe(28);
+    // Leap year: April 2024 -> last_month is March 2024 (31 days), previous is Feb 2024 (29 days)
+    expect(previousPresetPeriodDays("last_month", "day", 5, new Date(2024, 3, 15))).toBe(29);
+    // Cross-year: Jan 2026 -> last_month is Dec 2025 (31 days), previous is Nov 2025 (30 days)
+    expect(presetPeriodDays("last_month", "day", 5, new Date(2026, 0, 15))).toBe(31);
+    expect(previousPresetPeriodDays("last_month", "day", 5, new Date(2026, 0, 15))).toBe(30);
   });
 });
 
