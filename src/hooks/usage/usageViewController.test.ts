@@ -1152,3 +1152,32 @@ describe("UsageViewController — atomic filter scope application", () => {
     expect(backend.count("getOverviewBundle")).toBe(1);
   });
 });
+
+describe("UsageViewController — trend filter survives the conversation view", () => {
+  it("keeps the trend grain and filter when leaving for conversations and coming back", async () => {
+    const controller = makeController(new StatefulUsageBackendFake(), "trend");
+    await controller.setGrain("week");
+    await controller.applyFilter({
+      from: "2026-08-01T00:00:00.000Z",
+      to: "2026-08-07T23:59:59.999Z",
+      sources: ["codex"],
+      models: ["gpt-5.1"],
+      projects: ["mabiao"],
+      providers: ["openai"],
+    });
+
+    await controller.navigate("conversations");
+    await controller.navigate("trend");
+
+    const snap = controller.getSnapshot();
+    expect(snap.grain).toBe("week");
+    expect(snap.filter).toEqual({
+      from: "2026-08-01T00:00:00.000Z",
+      to: "2026-08-07T23:59:59.999Z",
+      sources: ["codex"],
+      models: ["gpt-5.1"],
+      projects: ["mabiao"],
+      providers: ["openai"],
+    });
+  });
+});

@@ -224,6 +224,16 @@
   .dash-bottom {
     min-height: 160px;
   }
+
+  .usage-trend .trend-chart {
+    height: 180px;
+  }
+}
+
+@media (max-height: 620px) {
+  .usage-trend .trend-chart {
+    height: 150px;
+  }
 }
 
 @media (max-width: 840px) {
@@ -239,3 +249,20 @@
   }
 }
 
+@container workspace (max-width: 960px) {
+  .usage-trend .trend-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .usage-trend.usage-trend-open {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .usage-trend .trend-session-panel {
+    position: static;
+    top: auto;
+    max-height: none;
+    overflow: visible;
+  }
+}

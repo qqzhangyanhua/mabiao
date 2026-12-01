@@ -2,20 +2,22 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { formatBucket } from "../lib/chartTheme";
 import {
-  filterForBucket,
   formatCost,
   formatTokens,
+  humanStatus,
   projectLabel,
   relativeTime,
+  sourceLabel,
 } from "../lib/format";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
+import { trendBucketSessionFilter } from "../lib/trendBucketSessionFilter";
 import type { Filter, Grain, SessionPage, SessionRow } from "../types";
 import { EmptyState } from "./EmptyState";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { Pagination } from "./Pagination";
 import { SessionIdCell } from "./SessionTableParts";
 import { SourceLabel } from "./SourceIcon";
-import { grainDetailTitle } from "./ui/GrainSwitch";
+import { SearchField } from "./ui/Field";
 import { ModelLabel } from "./VendorIcon";
 
 const PAGE_SIZE = 20;
@@ -26,16 +28,20 @@ function bucketHeading(grain: Grain, bucket: string): string {
   return grain === "day" ? bucket : formatBucket(bucket);
 }
 
-function idleNote(grain: Grain): string {
-  return grain === "day"
-    ? "点上方按日明细的一行，列出当日所有会话。"
-    : `点上方${grainDetailTitle[grain]}的一行，列出该时段所有会话。`;
-}
-
-function idleEmptyTitle(grain: Grain): string {
-  return grain === "day"
-    ? "点上方按日明细的一行，查看当日会话"
-    : `点上方${grainDetailTitle[grain]}的一行，查看该时段会话`;
+function sessionScopeCopy(
+  searching: boolean,
+  total: number,
+  tokens: number,
+): { note: string; summary: string } {
+  const counts = `${formatTokens(total)} 个 · ${formatTokens(tokens)} Token`;
+  const tail = "按最近活动倒序。Cursor 账号用量不在此列。点行打开对话记录。";
+  if (!searching) {
+    return { note: `这是该时段的全部本机会话，${tail}`, summary: `本机共 ${counts}` };
+  }
+  return {
+    note: `当前匹配 ${formatTokens(total)} 个本机会话，${formatTokens(tokens)} Token。${tail}`,
+    summary: `本机当前匹配 ${counts}`,
+  };
 }
 
 export function TrendBucketSessions({
@@ -43,6 +49,10 @@ export function TrendBucketSessions({
   grain,
   bucket,
   revision,
+  initialSearch = "",
+  initialPage = 1,
+  onListState,
+  onSettled,
   onOpenConversation,
   onError,
 }: {
@@ -50,85 +60,137 @@ export function TrendBucketSessions({
   grain: Grain;
   bucket: string | null;
   revision: string;
+  initialSearch?: string;
+  initialPage?: number;
+  onListState?: (state: { search: string; page: number }) => void;
+  onSettled?: () => void;
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) {
-  const [page, setPage] = useState(1);
-  const [data, setData] = useState<SessionPage>(emptyPage);
-  const [loading, setLoading] = useState(false);
-  const generationRef = useRef(0);
-  const queryFilter = useMemo(
-    () => (bucket ? filterForBucket(filter, grain, bucket) : null),
+  const sessionQuery = useMemo(
+    () => (bucket ? trendBucketSessionFilter(filter, grain, bucket) : null),
     [bucket, filter, grain],
   );
-  const filterKey = JSON.stringify(queryFilter);
+  const resetKey = JSON.stringify({
+    bucket,
+    revision,
+    grain,
+    status: sessionQuery?.status ?? "closed",
+    filter: sessionQuery?.status === "ready" ? sessionQuery.filter : null,
+  });
+  const [page, setPage] = useState(initialPage);
+  const [search, setSearch] = useState(initialSearch);
+  const [seenKey, setSeenKey] = useState(resetKey);
+  const requestKey = `${resetKey}\n${page}\n${search}`;
+  const [seenRequest, setSeenRequest] = useState(requestKey);
+  const [data, setData] = useState<SessionPage>(emptyPage);
+  const [loading, setLoading] = useState(sessionQuery?.status === "ready");
+  const [error, setError] = useState<string | null>(null);
+  const generationRef = useRef(0);
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 换时段或筛选时回到第一页
+  if (seenKey !== resetKey) {
+    setSeenKey(resetKey);
+    setSeenRequest(`${resetKey}\n1\n`);
     setPage(1);
-  }, [filterKey, revision, bucket]);
+    setSearch("");
+    setData(emptyPage);
+    setError(null);
+    setLoading(sessionQuery?.status === "ready");
+  } else if (seenRequest !== requestKey) {
+    setSeenRequest(requestKey);
+    setData(emptyPage);
+    setError(null);
+    setLoading(sessionQuery?.status === "ready");
+  }
 
   useEffect(() => {
-    if (!queryFilter) {
+    onListState?.({ search, page });
+  }, [onListState, page, search]);
+
+  useEffect(() => {
+    if (sessionQuery?.status !== "ready") {
       generationRef.current += 1;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 非法 bucket 时清掉上一时段列表
-      setData(emptyPage);
-      setLoading(false);
+      onSettled?.();
       return;
     }
     const generation = ++generationRef.current;
-    setLoading(true);
+    const query = sessionQuery.filter;
+    const trimmed = search.trim();
     invoke<SessionPage>("get_sessions_page", {
-      filter: queryFilter,
+      filter: query,
       page,
       pageSize: PAGE_SIZE,
+      ...(trimmed ? { search: trimmed } : {}),
     })
       .then((next) => {
-        if (generation === generationRef.current) {
-          setData(next);
+        if (generation !== generationRef.current) {
+          return;
         }
+        setData(next);
+        setLoading(false);
+        onSettled?.();
       })
-      .catch((error: unknown) => {
-        if (generation === generationRef.current) {
-          onError?.(error);
+      .catch((caught: unknown) => {
+        if (generation !== generationRef.current) {
+          return;
         }
-      })
-      .finally(() => {
-        if (generation === generationRef.current) {
-          setLoading(false);
-        }
+        setData(emptyPage);
+        setError(humanStatus(caught));
+        setLoading(false);
+        onError?.(caught);
+        onSettled?.();
       });
     return () => {
       generationRef.current += 1;
     };
-  }, [bucket, filterKey, onError, page, queryFilter, revision]);
+  }, [onError, onSettled, page, revision, search, sessionQuery]);
+
+  if (!bucket) {
+    return null;
+  }
 
   const pageCount = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
-  const selected = Boolean(bucket && queryFilter);
-  const heading = selected && bucket ? `${bucketHeading(grain, bucket)} 的会话` : "会话明细";
-  const note = selected
-    ? "这是上方选中时段的全部本机会话。Cursor 账号用量不在此列。点行打开对话记录。"
-    : idleNote(grain);
-  const emptyTitle = loading
-    ? "正在读取会话…"
-    : selected
-      ? "该时段没有本机会话"
-      : idleEmptyTitle(grain);
-  const emptyHint = selected ? undefined : "按会话汇总本机消耗；Cursor 账号用量不在此列。";
+  const heading = `${bucketHeading(grain, bucket)} 的本机会话`;
+  const searching = search.trim().length > 0;
+  const settled = !loading && !error;
+  const scope = sessionScopeCopy(searching, data.total, data.total_tokens);
+  const note =
+    searching && !settled
+      ? "按当前搜索匹配本机会话。按最近活动倒序。Cursor 账号用量不在此列。点行打开对话记录。"
+      : scope.note;
+  const emptyTitle = error
+    ? "加载失败"
+    : loading
+      ? "正在读取会话…"
+      : searching
+        ? "没有匹配的本机会话"
+        : "该时段没有本机会话";
+  const emptyHint = error
+    ? error
+    : loading
+      ? undefined
+      : searching
+        ? "换个会话、项目、模型、来源或源文件再试。"
+        : "Cursor 账号用量不在此列。";
 
   return (
-    <section className="panel">
+    <section className="panel" aria-busy={loading}>
       <div className="panel-head">
         <div>
           <h2>{heading}</h2>
           <p className="panel-note">{note}</p>
         </div>
-        {selected ? (
-          <span className="muted">
-            共 {formatTokens(data.total)} 个 · {formatTokens(data.total_tokens)} Token
-          </span>
-        ) : null}
+        {!loading && !error ? <span className="muted">{scope.summary}</span> : null}
       </div>
+      <SearchField
+        value={search}
+        onChange={(value) => {
+          setSearch(value);
+          setPage(1);
+        }}
+        placeholder="会话、项目、模型、来源或源文件"
+        ariaLabel="搜索本时段会话"
+      />
       <LoadingOverlay
         active={loading && data.rows.length > 0}
         className="table-scroll session-metric-table"
@@ -156,7 +218,13 @@ export function TrendBucketSessions({
             {data.rows.length === 0 ? (
               <tr>
                 <td colSpan={TABLE_COLUMNS} className="analytics-empty">
-                  <EmptyState compact icon="sessions" title={emptyTitle} hint={emptyHint} />
+                  <EmptyState
+                    compact
+                    icon={error ? "alertTriangle" : "sessions"}
+                    tone={error ? "warn" : "muted"}
+                    title={emptyTitle}
+                    hint={emptyHint}
+                  />
                 </td>
               </tr>
             ) : null}
@@ -204,7 +272,9 @@ function TrendSessionRow({
       tabIndex={canOpen ? 0 : undefined}
       title={canOpen ? SESSION_ENTRY_COPY.openConversationRowTitle : undefined}
       aria-label={
-        canOpen ? `${SESSION_ENTRY_COPY.openConversationRow}：${row.session_id}` : undefined
+        canOpen
+          ? `${SESSION_ENTRY_COPY.openConversationRow}：${sourceLabel(row.source)} ${row.session_id}`
+          : undefined
       }
       onClick={canOpen ? open : undefined}
       onKeyDown={canOpen ? onKeyDown : undefined}

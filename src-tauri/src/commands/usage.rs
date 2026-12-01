@@ -199,10 +199,39 @@ pub async fn get_top_sessions(
     .map_err(|e| e.to_string())?
 }
 
+/// 桌面会话分页固定按最近活动倒序。空搜索保持 `search: None`，不改查询 SQL。
+pub fn sessions_page_query(
+    filter: Filter,
+    search: Option<String>,
+    page: Option<u32>,
+    page_size: Option<u32>,
+) -> SessionQuery {
+    SessionQuery {
+        filter,
+        search: nonempty_search(search),
+        sort_by: Some("time".into()),
+        sort_dir: Some("desc".into()),
+        page,
+        page_size,
+        include_cost: Some(true),
+    }
+}
+
+fn nonempty_search(search: Option<String>) -> Option<String> {
+    let text = search?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
 #[tauri::command]
 pub async fn get_sessions_page(
     app: tauri::AppHandle,
     filter: Filter,
+    search: Option<String>,
     page: Option<u32>,
     page_size: Option<u32>,
 ) -> Result<SessionPage, String> {
@@ -213,15 +242,7 @@ pub async fn get_sessions_page(
         query::sessions_page(
             &conn,
             &prices,
-            &SessionQuery {
-                filter,
-                sort_by: Some("time".into()),
-                sort_dir: Some("desc".into()),
-                page,
-                page_size,
-                include_cost: Some(true),
-                ..SessionQuery::default()
-            },
+            &sessions_page_query(filter, search, page, page_size),
         )
     })
     .await

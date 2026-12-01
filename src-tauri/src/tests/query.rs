@@ -677,6 +677,183 @@ fn sessions_page_supports_search_sort_and_pagination() {
 }
 
 #[test]
+fn sessions_page_search_finds_the_second_page_match() {
+    let mut records = Vec::new();
+    records.push(rec(
+        "2026-08-01T10:00:00Z",
+        Source::Claude,
+        "needle-model",
+        "anthropic",
+        "/work/needle-project",
+        "page-two-target",
+        7,
+    ));
+    for minute in 1..19 {
+        records.push(rec(
+            &format!("2026-08-01T10:{minute:02}:00Z"),
+            Source::Codex,
+            "gpt-5.1",
+            "official",
+            "/work/other",
+            &format!("fill-{minute:02}"),
+            3,
+        ));
+    }
+    records.push(rec(
+        "2026-08-01T10:19:00Z",
+        Source::Codex,
+        "gpt-5.1",
+        "official",
+        "/work/other",
+        "fill-19",
+        500,
+    ));
+    records.push(rec(
+        "2026-08-01T10:20:00Z",
+        Source::Codex,
+        "other-model",
+        "official",
+        "/work/needle-project",
+        "page-one-also",
+        11,
+    ));
+    records.push(rec(
+        "2026-07-01T10:00:00Z",
+        Source::Codex,
+        "needle-model",
+        "official",
+        "/work/needle-project",
+        "out-of-range",
+        100,
+    ));
+    let conn = store::open_memory().unwrap();
+    store::insert_records(&conn, &records).unwrap();
+    let prices = PriceTable::default();
+    let filter = Filter {
+        from: Some("2026-08-01T00:00:00Z".into()),
+        to: Some("2026-08-01T23:59:59Z".into()),
+        ..Filter::default()
+    };
+
+    let listed = crate::commands::sessions_page_query(filter.clone(), None, Some(1), Some(20));
+    assert_eq!(listed.search, None);
+    assert_eq!(listed.sort_by.as_deref(), Some("time"));
+    assert_eq!(listed.sort_dir.as_deref(), Some("desc"));
+    let page1 = query::sessions_page(&conn, &prices, &listed).unwrap();
+    assert_eq!(page1.total, 21);
+    assert_eq!(page1.total_tokens, 572);
+    assert_eq!(page1.rows.len(), 20);
+    assert_eq!(page1.rows[0].session_id, "page-one-also");
+    assert!(page1
+        .rows
+        .iter()
+        .all(|row| row.session_id != "page-two-target"));
+
+    let page2 = query::sessions_page(
+        &conn,
+        &prices,
+        &crate::commands::sessions_page_query(filter.clone(), None, Some(2), Some(20)),
+    )
+    .unwrap();
+    assert_eq!(page2.rows.len(), 1);
+    assert_eq!(page2.rows[0].session_id, "page-two-target");
+    assert_eq!(page2.rows[0].source, "claude");
+    assert_eq!(page2.rows[0].project, "/work/needle-project");
+    assert_eq!(page2.rows[0].model, "needle-model");
+    assert_eq!(page2.rows[0].source_file, "/page-two-target.jsonl");
+    assert_eq!(page2.total, 21);
+    assert_eq!(page2.total_tokens, 572);
+
+    let by_project = query::sessions_page(
+        &conn,
+        &prices,
+        &crate::commands::sessions_page_query(
+            filter.clone(),
+            Some("needle-project".into()),
+            Some(1),
+            Some(1),
+        ),
+    )
+    .unwrap();
+    assert_eq!(by_project.rows.len(), 1);
+    assert_eq!(by_project.rows[0].session_id, "page-one-also");
+    assert_eq!(by_project.total, 2);
+    assert_eq!(by_project.total_tokens, 18);
+
+    let by_session = query::sessions_page(
+        &conn,
+        &prices,
+        &crate::commands::sessions_page_query(
+            filter.clone(),
+            Some("page-two-target".into()),
+            Some(1),
+            Some(20),
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        by_session
+            .rows
+            .iter()
+            .map(|row| row.session_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["page-two-target"]
+    );
+    assert_eq!(by_session.total, 1);
+    assert_eq!(by_session.total_tokens, 7);
+
+    let by_model = query::sessions_page(
+        &conn,
+        &prices,
+        &crate::commands::sessions_page_query(
+            filter.clone(),
+            Some("needle-model".into()),
+            Some(1),
+            Some(20),
+        ),
+    )
+    .unwrap();
+    assert_eq!(by_model.total, 1);
+    assert_eq!(by_model.rows[0].session_id, "page-two-target");
+    assert_eq!(by_model.total_tokens, 7);
+
+    let by_source = query::sessions_page(
+        &conn,
+        &prices,
+        &crate::commands::sessions_page_query(
+            filter.clone(),
+            Some("claude".into()),
+            Some(1),
+            Some(20),
+        ),
+    )
+    .unwrap();
+    assert_eq!(by_source.total, 1);
+    assert_eq!(by_source.rows[0].session_id, "page-two-target");
+
+    let by_file = query::sessions_page(
+        &conn,
+        &prices,
+        &crate::commands::sessions_page_query(
+            filter.clone(),
+            Some("page-two-target.jsonl".into()),
+            Some(1),
+            Some(20),
+        ),
+    )
+    .unwrap();
+    assert_eq!(by_file.total, 1);
+    assert_eq!(by_file.rows[0].source_file, "/page-two-target.jsonl");
+    assert_eq!(by_file.total_tokens, 7);
+
+    let blank = crate::commands::sessions_page_query(filter, Some("   ".into()), Some(1), Some(20));
+    assert_eq!(blank.search, None);
+    let unfiltered = query::sessions_page(&conn, &prices, &blank).unwrap();
+    assert_eq!(unfiltered.total, 21);
+    assert_eq!(unfiltered.total_tokens, 572);
+}
+
+#[test]
 fn sessions_page_follows_project_filter_including_unlabeled() {
     let mut records = seed_records();
     records.push(rec(
