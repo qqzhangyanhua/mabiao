@@ -11,6 +11,7 @@ src-tauri/gen/
 .scratch/
 .worktrees/
 .playwright-cli/
+.agent/
 docs/probe/.captures/
 
 deploy/.env
