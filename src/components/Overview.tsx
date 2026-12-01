@@ -16,7 +16,18 @@ import { Icon } from "../icons";
 import { Button } from "./ui/Button";
 import { ReportDialog } from "./ReportDialog";
 import { EmptyState } from "./EmptyState";
+import { OverviewBudgetStrip } from "./OverviewBudgetStrip";
+import { OverviewOnboardingCard } from "./OverviewOnboardingCard";
 import { OverviewSourcePresence } from "./OverviewSourcePresence";
+import {
+  buildOnboardingChecklist,
+  resolveOnboardingGuidanceMode,
+} from "../lib/onboardingChecklist";
+import {
+  SETTINGS_OFFICIAL_QUOTA_ANCHOR,
+  SETTINGS_SCAN_PATHS_ANCHOR,
+  SETTINGS_UNPRICED_ANCHOR,
+} from "../lib/settingsTabs";
 import type { SourcePresenceDto } from "../lib/sourcePresence";
 import { OverviewKpiSection, OverviewStatusBar } from "./OverviewKpiSection";
 import { OverviewLayoutBar } from "./OverviewLayoutBar";
@@ -31,11 +42,15 @@ import {
   formatDelta,
   formatPercent,
   formatUsd,
+  formatUsdKpi,
+  presetPeriodDays,
+  previousPresetPeriodDays,
 } from "../lib/format";
 import { formatCostBucketLine, formatCostSourceLine } from "../lib/costBreakdown";
 import { costEstimateKpiLink } from "../lib/unpricedKpi";
 import type {
   BillingWindowsDto,
+  BudgetStatusDto,
   Grain,
   OfficialQuotaDto,
   NamedAmount,
@@ -43,6 +58,8 @@ import type {
   OverviewDto,
   SeriesPoint,
   SessionRow,
+  SourceDiagnostic,
+  SourceIngestReport,
 } from "../types";
 
 /** 各粒度下一个 trend bucket 覆盖的分钟数，用于把「最后一个 bucket 的 token 量」换算成「每分钟速率」。 */
@@ -111,6 +128,15 @@ export const Overview = memo(function Overview({
   onQuotaError,
   onOpenUnpricedDiagnosis,
   onOpenScanPaths,
+  budgetStatus = null,
+  onOpenBudgetSettings,
+  onOpenOfficialQuotaSettings,
+  onboardingDismissed = false,
+  onDismissOnboarding,
+  optionSources,
+  ingestSources,
+  diagnostics,
+  presenceRevision = 0,
 }: {
   overview: OverviewDto | null;
   billingWindows: BillingWindowsDto | null;
@@ -145,10 +171,20 @@ export const Overview = memo(function Overview({
   onQuotaError: (error: unknown) => void;
   onOpenUnpricedDiagnosis?: () => void;
   onOpenScanPaths?: () => void;
+  budgetStatus?: BudgetStatusDto | null;
+  onOpenBudgetSettings?: () => void;
+  onOpenOfficialQuotaSettings?: () => void;
+  onboardingDismissed?: boolean;
+  onDismissOnboarding?: () => void;
+  optionSources?: string[];
+  ingestSources?: SourceIngestReport[];
+  diagnostics?: SourceDiagnostic[];
+  presenceRevision?: number;
 }) {
   const data = overview ?? emptyOverview;
   const palette = chartPalette(theme);
-  const days = periodDays(preset, grain, trend.length);
+  const days = presetPeriodDays(preset, grain, trend.length);
+  const prevDays = previousPresetPeriodDays(preset, grain, trend.length);
   const dailyAvg = data.total_tokens / days;
   const costLink = costEstimateKpiLink(data.unpriced);
   const costDiagnosis =
@@ -160,6 +196,7 @@ export const Overview = memo(function Overview({
   const costExtraLine = [costLink.hint, costBucketLine, costSourceLine]
     .filter((part): part is string => Boolean(part))
     .join(" · ");
+  const costKpi = formatUsdKpi(data.cost, data.unpriced, costExtraLine || undefined);
   const last = trend[trend.length - 1];
   const rate = last ? Math.round(last.total_tokens / BUCKET_MINUTES[grain]) : 0;
   const spark = trend.map((point) => point.total_tokens);
@@ -218,10 +255,58 @@ export const Overview = memo(function Overview({
   const [presence, setPresence] = useState<SourcePresenceDto | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     void invoke<SourcePresenceDto>("detect_source_presence")
-      .then(setPresence)
+      .then((next) => {
+        if (!cancelled) {
+          setPresence(next);
+        }
+      })
       .catch(() => undefined);
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [presenceRevision]);
+
+  const guidanceMode = resolveOnboardingGuidanceMode(presence, onboardingDismissed);
+  const onboardingChecklist = useMemo(
+    () =>
+      guidanceMode === "onboarding-checklist"
+        ? buildOnboardingChecklist({
+            presence,
+            ingestSources,
+            optionSources,
+            diagnostics,
+            officialQuota,
+            overview: data,
+            budgetStatus,
+          })
+        : null,
+    [
+      guidanceMode,
+      presence,
+      ingestSources,
+      optionSources,
+      diagnostics,
+      officialQuota,
+      data,
+      budgetStatus,
+    ],
+  );
+
+  function openOnboardingAnchor(anchor: string) {
+    if (anchor === SETTINGS_SCAN_PATHS_ANCHOR) {
+      onOpenScanPaths?.();
+      return;
+    }
+    if (anchor === SETTINGS_OFFICIAL_QUOTA_ANCHOR) {
+      onOpenOfficialQuotaSettings?.();
+      return;
+    }
+    if (anchor === SETTINGS_UNPRICED_ANCHOR) {
+      onOpenUnpricedDiagnosis?.();
+    }
+  }
 
   if (!overview) {
     return (
@@ -261,8 +346,15 @@ export const Overview = memo(function Overview({
         </div>
       </div>
       {reportOpen ? <ReportDialog onClose={() => setReportOpen(false)} /> : null}
-      {presence && !presence.has_usage_records && onOpenScanPaths ? (
+      {guidanceMode === "source-presence" && presence && onOpenScanPaths ? (
         <OverviewSourcePresence data={presence} onOpenScanPaths={onOpenScanPaths} />
+      ) : null}
+      {guidanceMode === "onboarding-checklist" && onboardingChecklist ? (
+        <OverviewOnboardingCard
+          items={onboardingChecklist.items}
+          onOpenAnchor={openOnboardingAnchor}
+          onDismiss={onDismissOnboarding}
+        />
       ) : null}
       {!hasVisibleModule ? (
         <EmptyState
@@ -272,27 +364,34 @@ export const Overview = memo(function Overview({
         />
       ) : null}
       {showKpi ? (
-        <OverviewKpiSection
-          tokenValue={formatCompact(data.total_tokens)}
-          tokenDelta={tokenDelta}
-          sessionValue={data.session_count.toLocaleString("zh-CN")}
-          sessionDelta={formatDelta(deltaPct(data.session_count, previous?.session_count ?? null))}
-          costValue={formatUsd(data.cost, data.unpriced)}
-          costDelta={costDiagnosis ? null : costDelta}
-          costTitle={costExtraLine || undefined}
-          costDetail={costExtraLine ? <p>{costExtraLine}</p> : undefined}
-          costActionLabel={costDiagnosis ? costLink.actionLabel : undefined}
-          onCostClick={costDiagnosis}
-          dailyValue={formatCompact(Math.round(dailyAvg))}
-          dailyDelta={formatDelta(
-            deltaPct(dailyAvg, previous ? previous.total_tokens / Math.max(days, 1) : null),
-          )}
-          cacheHitValue={cacheHitKpiValue}
-          cacheHitHint={cacheHitHint}
-          spark={spark}
-          costSpark={trend.map((point) => point.cost ?? 0)}
-          live={live}
-        />
+        <>
+          <OverviewKpiSection
+            tokenValue={formatCompact(data.total_tokens)}
+            tokenDelta={tokenDelta}
+            sessionValue={data.session_count.toLocaleString("zh-CN")}
+            sessionDelta={formatDelta(deltaPct(data.session_count, previous?.session_count ?? null))}
+            costValue={costKpi.value}
+            costDelta={costDiagnosis ? null : costDelta}
+            costTitle={costKpi.title}
+            costDetail={costExtraLine ? <p>{costExtraLine}</p> : undefined}
+            costActionLabel={costDiagnosis ? costLink.actionLabel : undefined}
+            onCostClick={costDiagnosis}
+            dailyValue={formatCompact(Math.round(dailyAvg))}
+            dailyDelta={formatDelta(
+              deltaPct(dailyAvg, previous ? previous.total_tokens / Math.max(prevDays, 1) : null),
+            )}
+            cacheHitValue={cacheHitKpiValue}
+            cacheHitHint={cacheHitHint}
+            spark={spark}
+            costSpark={trend.map((point) => point.cost ?? 0)}
+            live={live}
+          />
+          <OverviewBudgetStrip
+            status={budgetStatus}
+            showKpi={showKpi}
+            onOpenBudgetSettings={onOpenBudgetSettings}
+          />
+        </>
       ) : null}
 
       <OverviewPanels
@@ -350,28 +449,3 @@ export const Overview = memo(function Overview({
     </div>
   );
 });
-
-function periodDays(preset: string, grain: Grain, bucketCount: number): number {
-  if (preset === "today") {
-    return 1;
-  }
-  if (preset === "month") {
-    return Math.max(new Date().getDate(), 1);
-  }
-  if (preset === "7") {
-    return 7;
-  }
-  if (preset === "30") {
-    return 30;
-  }
-  if (grain === "week") {
-    return Math.max(bucketCount * 7, 1);
-  }
-  if (grain === "month") {
-    return Math.max(bucketCount * 30, 1);
-  }
-  if (grain === "hour") {
-    return Math.max(bucketCount / 24, 1);
-  }
-  return Math.max(bucketCount, 1);
-}

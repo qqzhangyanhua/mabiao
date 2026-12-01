@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConversationEventPage } from "../types";
+import type { ConversationEventCategory, ConversationEventPage } from "../types";
 import {
   bindInvokeQueue,
   conversationEventPage,
@@ -23,6 +23,7 @@ function renderPages(props: {
   source?: string;
   sessionId: string;
   revision: string;
+  category?: ConversationEventCategory;
   followLatest?: boolean;
   initialSequence?: number | null;
 }) {
@@ -31,6 +32,7 @@ function renderPages(props: {
       source: string;
       sessionId: string;
       revision: string;
+      category: ConversationEventCategory;
       followLatest: boolean;
       initialSequence: number | null;
     }) => useConversationEventPages(next),
@@ -39,6 +41,7 @@ function renderPages(props: {
         source: props.source ?? "codex",
         sessionId: props.sessionId,
         revision: props.revision,
+        category: props.category ?? "all",
         followLatest: props.followLatest ?? false,
         initialSequence: props.initialSequence ?? null,
       },
@@ -61,6 +64,7 @@ describe("useConversationEventPages", () => {
       source: "codex",
       sessionId: "conv-b",
       revision: "r1",
+      category: "all",
       followLatest: false,
       initialSequence: null,
     });
@@ -96,6 +100,7 @@ describe("useConversationEventPages", () => {
       source: "codex",
       sessionId: "conv-a",
       revision: "r2",
+      category: "all",
       followLatest: true,
       initialSequence: null,
     });
@@ -180,6 +185,7 @@ describe("useConversationEventPages", () => {
       source: "codex",
       sessionId: "conv-a",
       revision: "r2",
+      category: "all",
       followLatest: false,
       initialSequence: null,
     });
@@ -192,6 +198,7 @@ describe("useConversationEventPages", () => {
       source: "codex",
       sessionId: "conv-a",
       revision: "r2",
+      category: "all",
       followLatest: true,
       initialSequence: null,
     });
@@ -207,6 +214,7 @@ describe("useConversationEventPages", () => {
       source: "codex",
       sessionId: "conv-b",
       revision: "r1",
+      category: "all",
       followLatest: false,
       initialSequence: null,
     });
@@ -218,5 +226,156 @@ describe("useConversationEventPages", () => {
     await resolveAct(pageB, conversationEventPage([10]));
     expect(result.current.error).toBeNull();
     expect(result.current.eventWindow.events.map((event) => event.sequence)).toEqual([10]);
+  });
+
+  it("forwards category, exposes totalCount, and drops stale responses across category switches", async () => {
+    const allPage = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    const { result, rerender } = renderPages({
+      sessionId: "conv-a",
+      revision: "r1",
+      category: "all",
+    });
+    expect(queue.calls[0]?.args?.category).toBe("all");
+    await resolveAct(allPage, conversationEventPage([1, 2, 3], { totalCount: 10 }));
+    expect(result.current.totalCount).toBe(10);
+
+    const toolPage = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    rerender({
+      source: "codex",
+      sessionId: "conv-a",
+      revision: "r1",
+      category: "tool",
+      followLatest: false,
+      initialSequence: null,
+    });
+    expect(result.current.loading).toBe(true);
+    expect(result.current.totalCount).toBeNull();
+    expect(queue.calls[1]?.args?.category).toBe("tool");
+
+    const errorPage = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    rerender({
+      source: "codex",
+      sessionId: "conv-a",
+      revision: "r1",
+      category: "error",
+      followLatest: false,
+      initialSequence: null,
+    });
+
+    await resolveAct(toolPage, conversationEventPage([5, 6], { totalCount: 2 }));
+    expect(result.current.loading).toBe(true);
+    expect(result.current.eventWindow.events).toEqual([]);
+    expect(result.current.totalCount).toBeNull();
+
+    await resolveAct(errorPage, conversationEventPage([8], { totalCount: 1 }));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.totalCount).toBe(1);
+    expect(result.current.eventWindow.events.map((event) => event.sequence)).toEqual([8]);
+  });
+
+  it("jumpToSequence skips IPC when sequence is loaded and loads around anchor when off-page", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    const { result } = renderPages({
+      sessionId: "conv-a",
+      revision: "r1",
+      category: "tool",
+    });
+    await resolveAct(
+      initial,
+      conversationEventPage([10, 11, 12], { before: true, after: true, totalCount: 30 }),
+    );
+    expect(queue.calls).toHaveLength(1);
+
+    let inPage = false;
+    await act(async () => {
+      inPage = await result.current.jumpToSequence(11);
+    });
+    expect(inPage).toBe(true);
+    expect(queue.calls).toHaveLength(1);
+
+    const firstJump = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    let firstDone: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      firstDone = result.current.jumpToSequence(2);
+    });
+    expect(queue.calls[1]?.args).toMatchObject({
+      anchor: { type: "around", sequence: 2 },
+      category: "tool",
+    });
+
+    const secondJump = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    let secondDone: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      secondDone = result.current.jumpToSequence(25);
+    });
+
+    await resolveAct(firstJump, conversationEventPage([2, 3], { after: true, totalCount: 30 }));
+    await expect(firstDone).resolves.toBe(false);
+    expect(result.current.eventWindow.events.map((event) => event.sequence)).toEqual([10, 11, 12]);
+
+    await resolveAct(secondJump, conversationEventPage([25, 26], { before: true, totalCount: 30 }));
+    await expect(secondDone).resolves.toBe(true);
+    expect(result.current.eventWindow.events.map((event) => event.sequence)).toEqual([25, 26]);
+    expect(result.current.totalCount).toBe(30);
+  });
+
+  it("cancels an in-flight page load when jumpToSequence targets an already-loaded sequence", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    const { result } = renderPages({
+      sessionId: "conv-a",
+      revision: "r1",
+      initialSequence: 11,
+    });
+    await resolveAct(
+      initial,
+      conversationEventPage([10, 11, 12], { before: true, after: true, totalCount: 30 }),
+    );
+
+    const pendingOffPage = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    let offPageDone: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      offPageDone = result.current.jumpToSequence(25);
+    });
+
+    // Jump back to sequence 11 which is still in the currently loaded window
+    let inPage = false;
+    await act(async () => {
+      inPage = await result.current.jumpToSequence(11);
+    });
+    expect(inPage).toBe(true);
+
+    // Late resolution of the superseded off-page request must NOT overwrite eventWindow
+    await resolveAct(
+      pendingOffPage,
+      conversationEventPage([24, 25, 26], { before: true, totalCount: 30 }),
+    );
+    await expect(offPageDone).resolves.toBe(false);
+    expect(result.current.eventWindow.events.map((event) => event.sequence)).toEqual([10, 11, 12]);
+  });
+
+  it("keeps the loaded window stable when initialSequence changes without changing query identity", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    const { result, rerender } = renderPages({
+      sessionId: "conv-a",
+      revision: "r1",
+      initialSequence: 6,
+    });
+    expect(queue.calls[0]?.args?.anchor).toEqual({ type: "around", sequence: 6 });
+    await resolveAct(
+      initial,
+      conversationEventPage([5, 6, 7], { before: true, after: true, totalCount: 30 }),
+    );
+
+    rerender({
+      source: "codex",
+      sessionId: "conv-a",
+      revision: "r1",
+      category: "all",
+      followLatest: false,
+      initialSequence: null,
+    });
+
+    expect(queue.calls).toHaveLength(1);
+    expect(result.current.eventWindow.events.map((event) => event.sequence)).toEqual([5, 6, 7]);
   });
 });

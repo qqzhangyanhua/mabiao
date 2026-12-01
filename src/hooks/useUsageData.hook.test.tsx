@@ -8,6 +8,32 @@ import {
 import { StatefulUsageBackendFake } from "./usage/usageBackendFake";
 import { useUsageData } from "./useUsageData";
 
+const eventHandlers = new Map<string, Set<(event: { payload: unknown }) => void>>();
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn((eventName: string, handler: (event: { payload: unknown }) => void) => {
+    let set = eventHandlers.get(eventName);
+    if (!set) {
+      set = new Set();
+      eventHandlers.set(eventName, set);
+    }
+    set.add(handler);
+    return Promise.resolve(() => {
+      set?.delete(handler);
+    });
+  }),
+}));
+
+function emitTauriEvent(eventName: string, payload: unknown = null) {
+  const handlers = eventHandlers.get(eventName);
+  if (!handlers) {
+    return;
+  }
+  for (const handler of handlers) {
+    handler({ payload });
+  }
+}
+
 async function flushAsync() {
   await act(async () => {
     await Promise.resolve();
@@ -19,12 +45,14 @@ async function flushAsync() {
 
 describe("useUsageData hook seam", () => {
   beforeEach(() => {
+    eventHandlers.clear();
     window.localStorage.clear();
     window.history.replaceState(null, "", "#overview");
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    eventHandlers.clear();
     window.localStorage.clear();
     window.history.replaceState(null, "", "#overview");
   });
@@ -178,5 +206,164 @@ describe("useUsageData hook seam", () => {
     expect(result.current.restoreRevision).toBe(restoreRevBefore + 1);
     expect(result.current.budgetStatus?.monthly_budget).toBe(77);
     expect(result.current.overview?.total_tokens).toBe(1_000_000);
+  });
+
+  it("navigates to settings anchors and dispatches hashchange when already on settings", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const { result } = renderHook(() => useUsageData({ backend, initialPreset: "all" }));
+    await flushAsync();
+
+    act(() => {
+      result.current.openBudgetSettings();
+    });
+    await flushAsync();
+    expect(result.current.view).toBe("settings");
+    expect(window.location.hash).toBe("#settings-budget");
+
+    const hashEvents: string[] = [];
+    const onHashChange = () => hashEvents.push(window.location.hash);
+    window.addEventListener("hashchange", onHashChange);
+    try {
+      act(() => {
+        result.current.openOfficialQuotaSettings();
+      });
+      await flushAsync();
+      expect(window.location.hash).toBe("#settings-official-quota");
+      expect(hashEvents).toEqual(["#settings-official-quota"]);
+
+      act(() => {
+        result.current.openSettingsAnchor("#settings-scan-paths");
+      });
+      await flushAsync();
+      expect(window.location.hash).toBe("#settings-scan-paths");
+      expect(hashEvents).toEqual(["#settings-official-quota", "#settings-scan-paths"]);
+    } finally {
+      window.removeEventListener("hashchange", onHashChange);
+    }
+  });
+
+  it("syncs location hash and remount keys for cold-start and hot-wake tray navigation", async () => {
+    const backend = new StatefulUsageBackendFake();
+    backend.pendingTrayNavigation = { kind: "work_timeline", day: "2026-08-18" };
+    const { result } = renderHook(() => useUsageData({ backend, initialPreset: "all" }));
+
+    await flushAsync();
+
+    expect(result.current.view).toBe("worktime");
+    expect(result.current.worktimeDay).toBe("2026-08-18");
+    expect(result.current.worktimeNavigationKey).toBe(1);
+    expect(window.location.hash).toBe("#worktime/2026-08-18");
+
+    // Hot wake to a specific conversation detail
+    backend.pendingTrayNavigation = {
+      kind: "conversation_detail",
+      source: "claude",
+      session_id: "s-hot",
+    };
+    act(() => {
+      emitTauriEvent("tray-navigate");
+    });
+    await flushAsync();
+
+    expect(result.current.view).toBe("conversations");
+    expect(result.current.conversationFocus).toEqual({
+      source: "claude",
+      session_id: "s-hot",
+    });
+    expect(window.location.hash).toBe("#conversations/claude/s-hot");
+
+    // Hot wake to catalog fallback resets already-mounted Conversations
+    const resetBefore = result.current.conversationsResetKey;
+    backend.pendingTrayNavigation = { kind: "conversation_catalog" };
+    act(() => {
+      emitTauriEvent("tray-navigate");
+    });
+    await flushAsync();
+
+    expect(result.current.view).toBe("conversations");
+    expect(result.current.conversationFocus).toBeNull();
+    expect(result.current.conversationsResetKey).toBe(resetBefore + 1);
+    expect(window.location.hash).toBe("#conversations");
+
+    // Duplicate event without a new pending target is a no-op
+    act(() => {
+      emitTauriEvent("tray-navigate");
+    });
+    await flushAsync();
+    expect(result.current.conversationsResetKey).toBe(resetBefore + 1);
+
+    // Hot wake back to today's worktime bumps worktimeNavigationKey and updates hash
+    backend.pendingTrayNavigation = { kind: "work_timeline", day: "2026-08-19" };
+    act(() => {
+      emitTauriEvent("tray-navigate");
+    });
+    await flushAsync();
+
+    expect(result.current.view).toBe("worktime");
+    expect(result.current.worktimeDay).toBe("2026-08-19");
+    expect(result.current.worktimeNavigationKey).toBe(2);
+    expect(window.location.hash).toBe("#worktime/2026-08-19");
+  });
+
+  it("applies saved filter presets atomically and falls back to overview from non-filter views", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const { result } = renderHook(() => useUsageData({ backend, initialPreset: "all" }));
+    await flushAsync();
+    backend.resetCounts();
+
+    const preset = {
+      id: "preset-1",
+      name: "昨日 Claude",
+      preset: "yesterday" as const,
+      projects: ["/app"],
+      sources: ["claude"],
+      models: ["claude-opus-4"],
+      providers: ["anthropic"],
+    };
+
+    act(() => {
+      result.current.applyFilterPreset(preset, new Date(2026, 7, 17, 10, 0, 0));
+    });
+    await flushAsync();
+
+    expect(backend.count("getOverviewBundle")).toBe(1);
+    expect(result.current.preset).toBe("yesterday");
+    expect(result.current.filter.from).toBe(new Date(2026, 7, 16, 0, 0, 0, 0).toISOString());
+    expect(result.current.filter.to).toBe(new Date(2026, 7, 16, 23, 59, 59, 999).toISOString());
+    expect(result.current.filter.projects).toEqual(["/app"]);
+    expect(result.current.filter.sources).toEqual(["claude"]);
+
+    // Navigate to settings (non-shared-filter view), then invoke applyFilterPreset
+    act(() => {
+      result.current.navigate("settings");
+    });
+    await flushAsync();
+    expect(result.current.view).toBe("settings");
+    backend.resetCounts();
+
+    const customPreset = {
+      id: "preset-2",
+      name: "自定义八月",
+      preset: "custom" as const,
+      customFrom: "2026-08-01",
+      customTo: "2026-08-05",
+      projects: [],
+      sources: ["codex"],
+      models: [],
+      providers: [],
+    };
+    act(() => {
+      result.current.applyFilterPreset(customPreset);
+    });
+    await flushAsync();
+
+    expect(result.current.view).toBe("overview");
+    expect(window.location.hash).toBe("#overview");
+    expect(result.current.preset).toBe("custom");
+    expect(result.current.filter.from).toBe(new Date(2026, 7, 1, 0, 0, 0, 0).toISOString());
+    expect(result.current.filter.to).toBe(new Date(2026, 7, 5, 23, 59, 59, 999).toISOString());
+    expect(result.current.filter.sources).toEqual(["codex"]);
+    expect(result.current.filter.projects).toEqual([]);
+    expect(backend.count("getOverviewBundle")).toBe(1);
   });
 });

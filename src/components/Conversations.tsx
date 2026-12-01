@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
 import {
   conversationFocusToRestore,
   hashForConversation,
@@ -193,7 +194,7 @@ export function Conversations({
       if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) {
         return;
       }
-      if (consumeRefreshShortcut(event)) {
+      if (!isTypingTarget(event.target) && consumeRefreshShortcut(event)) {
         return;
       }
       if (!consumeEscape(event)) {

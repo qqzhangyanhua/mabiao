@@ -10,6 +10,7 @@ import {
   type UIEvent,
 } from "react";
 import { conversationScrollLoadEdge } from "../lib/conversationFollow";
+import { emptyCategoryCopy } from "../lib/conversationEventSearch";
 import { useConversationEventPages } from "../lib/useConversationEventPages";
 import {
   buildTimelineRows,
@@ -24,7 +25,11 @@ import {
   timelineVisibleRange,
   type TimelineHeightAnchor,
 } from "../lib/conversationTimelineVirtual";
-import type { ConversationAgentLink, ConversationContextFirstUse } from "../types";
+import type {
+  ConversationAgentLink,
+  ConversationContextFirstUse,
+  ConversationEventCategory,
+} from "../types";
 import { TimelineRowView, TimelineVirtualRow } from "./ConversationTimelineRow";
 import { EmptyState } from "./EmptyState";
 import { Spinner } from "./Spinner";
@@ -39,15 +44,19 @@ export type ConversationTimelineProps = {
   sessionId: string;
   revision: string;
   eventCount: number;
+  category?: ConversationEventCategory;
   agentLinks: ConversationAgentLink[];
   expandedRelationshipIds: string[];
   depth?: number;
   followLatest?: boolean;
   initialSequence?: number | null;
   highlightEventId?: string | null;
+  highlightSequence?: number | null;
+  highlightToken?: number;
   highlightQuery?: string | null;
   highlightSnippet?: string | null;
   firstUses?: ConversationContextFirstUse[];
+  onTotalCountChange?: (totalCount: number | null) => void;
   onRevealContextItem?: (itemKey: string) => void;
   onToggleChild: (link: ConversationAgentLink) => void;
   onOpenChild: (link: ConversationAgentLink) => void;
@@ -63,15 +72,19 @@ export function ConversationTimeline({
   sessionId,
   revision,
   eventCount,
+  category = "all",
   agentLinks,
   expandedRelationshipIds,
   depth = 0,
   followLatest = false,
   initialSequence = null,
   highlightEventId = null,
+  highlightSequence = null,
+  highlightToken = 0,
   highlightQuery = null,
   highlightSnippet = null,
   firstUses = [],
+  onTotalCountChange,
   onRevealContextItem,
   onToggleChild,
   onOpenChild,
@@ -83,6 +96,7 @@ export function ConversationTimeline({
 }: ConversationTimelineProps) {
   const {
     eventWindow,
+    totalCount,
     loading,
     loadingEarlier,
     loadingLater,
@@ -91,16 +105,24 @@ export function ConversationTimeline({
     loadLater,
     jumpToFirst,
     jumpToLast,
+    jumpToSequence,
     applyEventContent,
   } = useConversationEventPages({
     source,
     sessionId,
     revision,
+    category,
     followLatest,
     initialSequence,
   });
-  const scrolledToHighlight = useRef(false);
+  const scrolledTargetKeyRef = useRef<string | null>(null);
+  const consumedCatalogHighlightRef = useRef<string | null>(null);
+  const lastJumpTokenRef = useRef(0);
   const events = eventWindow.events;
+  const effectiveAgentLinks = useMemo(
+    () => (category === "all" ? agentLinks : []),
+    [agentLinks, category],
+  );
   const firstSequence = events[0]?.sequence;
   const lastSequence = events[events.length - 1]?.sequence;
   const nodeRef = useRef<HTMLDivElement | null>(null);
@@ -127,10 +149,17 @@ export function ConversationTimeline({
         hasMoreBefore: eventWindow.hasMoreBefore,
         hasMoreAfter: eventWindow.hasMoreAfter,
         error,
-        agentLinks,
+        agentLinks: effectiveAgentLinks,
         firstUses,
       }),
-    [agentLinks, error, eventWindow.hasMoreAfter, eventWindow.hasMoreBefore, events, firstUses],
+    [
+      effectiveAgentLinks,
+      error,
+      eventWindow.hasMoreAfter,
+      eventWindow.hasMoreBefore,
+      events,
+      firstUses,
+    ],
   );
 
   const keys = useMemo(() => rows.map((row) => row.key), [rows]);
@@ -236,8 +265,38 @@ export function ConversationTimeline({
     syncViewport,
   ]);
 
+  useEffect(() => {
+    onTotalCountChange?.(totalCount);
+  }, [onTotalCountChange, totalCount]);
+
+  useEffect(() => {
+    if (
+      highlightToken <= 0 ||
+      highlightSequence == null ||
+      highlightToken === lastJumpTokenRef.current
+    ) {
+      return;
+    }
+    lastJumpTokenRef.current = highlightToken;
+    onCaptureScrollAnchor?.();
+    void jumpToSequence(highlightSequence);
+  }, [highlightSequence, highlightToken, jumpToSequence, onCaptureScrollAnchor]);
+
   useLayoutEffect(() => {
-    if (!highlightEventId || loading || scrolledToHighlight.current) {
+    const targetKey = highlightEventId ? `${highlightToken}:${highlightEventId}` : null;
+    if (!highlightEventId || !targetKey || loading) {
+      return;
+    }
+    if (targetKey === scrolledTargetKeyRef.current) {
+      return;
+    }
+    if (highlightToken === 0 && consumedCatalogHighlightRef.current === highlightEventId) {
+      return;
+    }
+    if (
+      highlightSequence != null &&
+      !events.some((event) => event.event_id === highlightEventId)
+    ) {
       return;
     }
     const node = nodeRef.current;
@@ -250,9 +309,12 @@ export function ConversationTimeline({
     }
     const top = timelineOffsetAt(keys, index, measuredLiveRef.current);
     node.scrollTop = Math.max(0, top - 8);
-    scrolledToHighlight.current = true;
+    scrolledTargetKeyRef.current = targetKey;
+    if (highlightToken === 0) {
+      consumedCatalogHighlightRef.current = highlightEventId;
+    }
     syncViewport();
-  }, [highlightEventId, keys, loading, rows, syncViewport]);
+  }, [events, highlightEventId, highlightSequence, highlightToken, keys, loading, rows, syncViewport]);
 
   useLayoutEffect(() => {
     const node = nodeRef.current;
@@ -359,10 +421,11 @@ export function ConversationTimeline({
   const viewKind = timelineViewKind({
     loading,
     error,
-    eventCount,
+    eventCount: category === "all" ? eventCount : (totalCount ?? 0),
     eventsLength: events.length,
-    agentLinkCount: agentLinks.length,
+    agentLinkCount: effectiveAgentLinks.length,
   });
+  const emptyCopy = emptyCategoryCopy(category);
 
   return (
     <div
@@ -379,7 +442,7 @@ export function ConversationTimeline({
         ) : viewKind === "error" ? (
           <EmptyState icon="alertTriangle" tone="warn" title="无法读取事件页" hint={error ?? undefined} />
         ) : viewKind === "empty" ? (
-          <EmptyState icon="chat" title="这条会话暂无事件" hint="当前会话没有可展示的语义事件。" />
+          <EmptyState icon="chat" title={emptyCopy.title} hint={emptyCopy.hint} />
         ) : (
           <>
             {range.paddingTop > 0 ? (

@@ -134,12 +134,13 @@ export function conversationEvent(sequence: number): ConversationEvent {
 
 export function conversationEventPage(
   sequences: number[],
-  neighbors: { before?: boolean; after?: boolean } = {},
+  neighbors: { before?: boolean; after?: boolean; totalCount?: number } = {},
 ): ConversationEventPage {
   return {
     events: sequences.map((sequence) => conversationEvent(sequence)),
     has_more_before: neighbors.before ?? false,
     has_more_after: neighbors.after ?? false,
+    total_count: neighbors.totalCount ?? sequences.length,
   };
 }
 

@@ -20,6 +20,7 @@ import type {
   PriceTable,
   SeriesPoint,
   SourceDiagnostic,
+  TrayNavigationTarget,
 } from "../../types";
 
 export type BreakdownDimension = "model" | "provider" | "project";
@@ -49,6 +50,7 @@ export interface UsageBackend {
   rebuildCache(source: string | null): Promise<IngestReport>;
   purgeArchivedRecords(source: string | null): Promise<number>;
   refreshTray(): Promise<void>;
+  takePendingTrayNavigation(): Promise<TrayNavigationTarget | null>;
 }
 
 export const tauriUsageBackend: UsageBackend = {
@@ -82,4 +84,6 @@ export const tauriUsageBackend: UsageBackend = {
   rebuildCache: (source) => invoke<IngestReport>("rebuild_cache", { source }),
   purgeArchivedRecords: (source) => invoke<number>("purge_archived_records", { source }),
   refreshTray: () => invoke<void>("refresh_tray"),
+  takePendingTrayNavigation: () =>
+    invoke<TrayNavigationTarget | null>("take_pending_tray_navigation"),
 };

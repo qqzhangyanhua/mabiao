@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { primaryModifierLabel } from "../hooks/useKeyboardShortcuts";
 import { Icon } from "../icons";
 import { NAV_GROUPS, shortcutKeyForView, shortcutLegend, shortcutRangeLabel } from "../lib/nav";
 import { navLabel, viewTitle } from "../lib/viewTitle";
@@ -127,8 +128,11 @@ export function Sidebar({
               <div className="conn-sub">{status}</div>
             </div>
           </div>
-          <div className="version" title={`${shortcutLegend()} · R 刷新 · Esc 关浮层 / 返回目录 / 清空筛选`}>
-            版本 {__APP_VERSION__} · R 刷新 / {shortcutRangeLabel()} 切页
+          <div
+            className="version"
+            title={`${shortcutLegend()} · ${primaryModifierLabel()}K 命令面板 · ${primaryModifierLabel()}, 设置 · R 刷新 · Esc 关浮层 / 返回目录 / 清空筛选`}
+          >
+            版本 {__APP_VERSION__} · {primaryModifierLabel()}K 命令 / {shortcutRangeLabel()} 切页
           </div>
         </div>
       ) : (

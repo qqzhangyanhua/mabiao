@@ -132,6 +132,7 @@ export function OfficialQuotaList({
           dragging={arrange.dragging === row.provider}
           dropTarget={arrange.dropTarget === row.provider}
           onToggle={() => arrange.toggle(row.provider)}
+          onLayoutChange={onArrange}
           onPointerDown={(event) => arrange.beginDrag(row.provider, event.clientY)}
         />
       ))}
@@ -179,6 +180,7 @@ function QuotaRow({
   dragging,
   dropTarget,
   onToggle,
+  onLayoutChange,
   onPointerDown,
 }: {
   row: OfficialQuotaRow;
@@ -193,6 +195,7 @@ function QuotaRow({
   dragging: boolean;
   dropTarget: boolean;
   onToggle: () => void;
+  onLayoutChange?: () => void;
   onPointerDown: (event: PointerEvent<HTMLElement>) => void;
 }) {
   const tone = officialQuotaRowTone(row);
@@ -256,7 +259,16 @@ function QuotaRow({
           </div>
         )}
       </div>
-      {open ? <QuotaRowBody row={row} compactReset={compactReset} /> : null}
+      {open ? (
+        <QuotaRowBody
+          row={row}
+          compactReset={compactReset}
+          busy={busy}
+          disabled={disabled}
+          onRefresh={onRefresh}
+          onLayoutChange={onLayoutChange}
+        />
+      ) : null}
     </li>
   );
 }
@@ -309,10 +321,34 @@ function QuotaRowTitle({
   );
 }
 
-function QuotaRowBody({ row, compactReset }: { row: OfficialQuotaRow; compactReset: boolean }) {
+function QuotaRowBody({
+  row,
+  compactReset,
+  busy,
+  disabled,
+  onRefresh,
+  onLayoutChange,
+}: {
+  row: OfficialQuotaRow;
+  compactReset: boolean;
+  busy: boolean;
+  disabled: boolean;
+  onRefresh?: () => void;
+  onLayoutChange?: () => void;
+}) {
   const notice = officialQuotaNotice(row);
   if (row.windows.length === 0) {
-    return <QuotaNotice notice={notice} fallback="尚未捕获官方额度" />;
+    return (
+      <QuotaNotice
+        notice={notice}
+        fallback="尚未捕获官方额度"
+        application={row.application}
+        busy={busy}
+        disabled={disabled}
+        onRefresh={onRefresh}
+        onLayoutChange={onLayoutChange}
+      />
+    );
   }
   return (
     <>
@@ -321,7 +357,16 @@ function QuotaRowBody({ row, compactReset }: { row: OfficialQuotaRow; compactRes
         windows={row.windows}
         compactReset={compactReset}
       />
-      {notice ? <QuotaNotice notice={notice} /> : null}
+      {notice ? (
+        <QuotaNotice
+          notice={notice}
+          application={row.application}
+          busy={busy}
+          disabled={disabled}
+          onRefresh={onRefresh}
+          onLayoutChange={onLayoutChange}
+        />
+      ) : null}
     </>
   );
 }
@@ -329,9 +374,19 @@ function QuotaRowBody({ row, compactReset }: { row: OfficialQuotaRow; compactRes
 function QuotaNotice({
   notice,
   fallback,
+  application,
+  busy,
+  disabled,
+  onRefresh,
+  onLayoutChange,
 }: {
   notice: ReturnType<typeof officialQuotaNotice>;
   fallback?: string;
+  application: string;
+  busy: boolean;
+  disabled: boolean;
+  onRefresh?: () => void;
+  onLayoutChange?: () => void;
 }) {
   if (!notice) {
     return fallback ? <span className="muted">{fallback}</span> : null;
@@ -339,7 +394,34 @@ function QuotaNotice({
   if (notice.kind === "todo") {
     return <span className="official-quota-todo">{notice.text}</span>;
   }
-  return <span className="muted">{notice.text}</span>;
+  return (
+    <div className="official-quota-error-box">
+      <div className="official-quota-error-head">
+        <span className="official-quota-error-summary">{notice.summary}</span>
+        {notice.canRetryInline && onRefresh ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className={busy ? "official-quota-retry-btn is-busy" : "official-quota-retry-btn"}
+            disabled={disabled}
+            aria-busy={busy || undefined}
+            title={busy ? `${application} 刷新中` : `重试刷新 ${application} 额度`}
+            onClick={onRefresh}
+          >
+            <Icon name="refresh" size={12} />
+            <span>重试</span>
+          </Button>
+        ) : null}
+      </div>
+      <details
+        className="official-quota-error-details"
+        onToggle={onLayoutChange ? () => onLayoutChange() : undefined}
+      >
+        <summary>查看原因</summary>
+        <p className="official-quota-error-detail">{notice.detail}</p>
+      </details>
+    </div>
+  );
 }
 
 /**

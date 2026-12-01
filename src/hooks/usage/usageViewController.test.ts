@@ -877,3 +877,278 @@ describe("UsageViewController — Official Quota visibility authority and legacy
     expect(controller.getSnapshot().officialQuota?.alerts_enabled).toBe(false);
   });
 });
+
+describe("UsageViewController — calendar range presets and strict previous-period comparison", () => {
+  it("compares last_month strictly against the prior full calendar month without ms-span drift", async () => {
+    const snapshot = makeDefaultFakeSnapshot();
+    snapshot.records = [
+      // Jan 30 (would leak into a naive 31-day ms subtraction from March 1..31!)
+      {
+        occurred_at: new Date(2026, 0, 30, 12, 0, 0).toISOString(),
+        source: "claude",
+        model: "claude-opus-4",
+        provider: "anthropic",
+        project: "/work/app",
+        session_id: "s-jan",
+        tokens: 9_000,
+      },
+      // Feb 15 (strict previous calendar month for March 2026)
+      {
+        occurred_at: new Date(2026, 1, 15, 12, 0, 0).toISOString(),
+        source: "claude",
+        model: "claude-opus-4",
+        provider: "anthropic",
+        project: "/work/app",
+        session_id: "s-feb",
+        tokens: 2_000,
+      },
+      // Mar 15 (last_month = March 2026)
+      {
+        occurred_at: new Date(2026, 2, 15, 12, 0, 0).toISOString(),
+        source: "claude",
+        model: "claude-opus-4",
+        provider: "anthropic",
+        project: "/work/app",
+        session_id: "s-mar",
+        tokens: 5_000,
+      },
+    ];
+    const backend = new StatefulUsageBackendFake(snapshot);
+    const controller = makeController(backend, "overview");
+    await controller.refreshActiveView();
+
+    await controller.applyPreset("last_month", {
+      from: new Date(2026, 2, 1, 0, 0, 0, 0).toISOString(),
+      to: new Date(2026, 2, 31, 23, 59, 59, 999).toISOString(),
+    });
+
+    const snap = controller.getSnapshot();
+    expect(snap.preset).toBe("last_month");
+    expect(snap.overview?.total_tokens).toBe(5_000);
+    expect(snap.previous?.total_tokens).toBe(2_000);
+  });
+});
+
+describe("UsageViewController — tray navigation consumption", () => {
+  it("consumes pending work_timeline target once on cold start without fetching overview and never re-jumps", async () => {
+    const backend = new StatefulUsageBackendFake();
+    backend.pendingTrayNavigation = { kind: "work_timeline", day: "2026-08-18" };
+    const hashes: string[] = [];
+    const controller = new UsageViewController({
+      backend,
+      initialView: "overview",
+      initialPreset: "all",
+      storage: makeMemoryStorage(),
+      onSyncLocationHash: (hash) => hashes.push(hash),
+    });
+
+    await controller.connectAndStart();
+
+    expect(backend.count("takePendingTrayNavigation")).toBe(1);
+    expect(backend.count("getOverviewBundle")).toBe(0);
+    expect(controller.getSnapshot().view).toBe("worktime");
+    expect(controller.getSnapshot().worktimeDay).toBe("2026-08-18");
+    expect(controller.getSnapshot().worktimeNavigationKey).toBe(1);
+    expect(hashes).toEqual(["worktime/2026-08-18"]);
+
+    // User switches away and triggers a manual refresh -> slot is empty, must never re-jump
+    await controller.navigate("overview");
+    expect(controller.getSnapshot().view).toBe("overview");
+    expect(controller.getSnapshot().worktimeDay).toBeNull();
+    await controller.runIngest("刷新");
+    expect(controller.getSnapshot().view).toBe("overview");
+    expect(await controller.consumePendingTrayNavigation()).toBeNull();
+    expect(controller.getSnapshot().view).toBe("overview");
+  });
+
+  it("consumes pending conversation_detail and conversation_catalog targets on cold start", async () => {
+    const detailBackend = new StatefulUsageBackendFake();
+    detailBackend.pendingTrayNavigation = {
+      kind: "conversation_detail",
+      source: "claude",
+      session_id: "sess-latest",
+    };
+    const detailHashes: string[] = [];
+    const detailController = new UsageViewController({
+      backend: detailBackend,
+      initialView: "overview",
+      initialPreset: "all",
+      storage: makeMemoryStorage(),
+      onSyncLocationHash: (hash) => detailHashes.push(hash),
+    });
+
+    await detailController.connectAndStart();
+
+    expect(detailBackend.count("getOverviewBundle")).toBe(0);
+    expect(detailController.getSnapshot().view).toBe("conversations");
+    expect(detailController.getSnapshot().conversationFocus).toEqual({
+      source: "claude",
+      session_id: "sess-latest",
+    });
+    expect(detailHashes).toEqual(["conversations/claude/sess-latest"]);
+
+    const catalogBackend = new StatefulUsageBackendFake();
+    catalogBackend.pendingTrayNavigation = { kind: "conversation_catalog" };
+    const catalogHashes: string[] = [];
+    const catalogController = new UsageViewController({
+      backend: catalogBackend,
+      initialView: "overview",
+      initialPreset: "all",
+      storage: makeMemoryStorage(),
+      onSyncLocationHash: (hash) => catalogHashes.push(hash),
+    });
+
+    await catalogController.connectAndStart();
+
+    expect(catalogController.getSnapshot().view).toBe("conversations");
+    expect(catalogController.getSnapshot().conversationFocus).toBeNull();
+    expect(catalogHashes).toEqual(["conversations"]);
+  });
+
+  it("resets already-mounted worktime and conversations views on hot wake and consumes strictly once", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const hashes: string[] = [];
+    const controller = new UsageViewController({
+      backend,
+      initialView: "worktime",
+      initialWorktimeDay: "2026-08-01",
+      initialPreset: "all",
+      storage: makeMemoryStorage(),
+      onSyncLocationHash: (hash) => hashes.push(hash),
+    });
+    await controller.connectAndStart();
+    expect(controller.getSnapshot().worktimeDay).toBe("2026-08-01");
+    expect(controller.getSnapshot().worktimeNavigationKey).toBe(0);
+
+    // Hot wake while already on worktime viewing another date
+    backend.pendingTrayNavigation = { kind: "work_timeline", day: "2026-08-18" };
+    const consumedWorktime = await controller.consumePendingTrayNavigation();
+    expect(consumedWorktime).toEqual({ kind: "work_timeline", day: "2026-08-18" });
+    expect(controller.getSnapshot().view).toBe("worktime");
+    expect(controller.getSnapshot().worktimeDay).toBe("2026-08-18");
+    expect(controller.getSnapshot().worktimeNavigationKey).toBe(1);
+    expect(hashes.at(-1)).toBe("worktime/2026-08-18");
+
+    // Duplicate wake event is a no-op because backend cleared the slot
+    expect(await controller.consumePendingTrayNavigation()).toBeNull();
+    expect(controller.getSnapshot().worktimeNavigationKey).toBe(1);
+
+    // Hot wake to a conversation detail
+    backend.pendingTrayNavigation = {
+      kind: "conversation_detail",
+      source: "codex",
+      session_id: "sess-a",
+    };
+    await controller.consumePendingTrayNavigation();
+    expect(controller.getSnapshot().view).toBe("conversations");
+    expect(controller.getSnapshot().conversationFocus).toEqual({
+      source: "codex",
+      session_id: "sess-a",
+    });
+    const resetBefore = controller.getSnapshot().conversationsResetKey;
+
+    // Hot wake to catalog fallback while already on conversations detail -> bumps reset key
+    backend.pendingTrayNavigation = { kind: "conversation_catalog" };
+    await controller.consumePendingTrayNavigation();
+    expect(controller.getSnapshot().view).toBe("conversations");
+    expect(controller.getSnapshot().conversationFocus).toBeNull();
+    expect(controller.getSnapshot().conversationsResetKey).toBe(resetBefore + 1);
+    expect(hashes.at(-1)).toBe("conversations");
+  });
+});
+
+describe("UsageViewController — atomic filter scope application", () => {
+  it("applies preset, range, and all four dimensions in a single refresh, clears rangeHistory, and leaves no stale dimensions", async () => {
+    const snapshot = makeDefaultFakeSnapshot();
+    snapshot.records = [
+      {
+        occurred_at: new Date(2026, 1, 15, 12, 0, 0).toISOString(),
+        source: "claude",
+        model: "claude-opus-4",
+        provider: "anthropic",
+        project: "/work/a",
+        session_id: "s-feb",
+        tokens: 1_000,
+      },
+      {
+        occurred_at: new Date(2026, 2, 15, 12, 0, 0).toISOString(),
+        source: "claude",
+        model: "claude-opus-4",
+        provider: "anthropic",
+        project: "/work/a",
+        session_id: "s-mar-a",
+        tokens: 4_000,
+      },
+      {
+        occurred_at: new Date(2026, 2, 15, 13, 0, 0).toISOString(),
+        source: "codex",
+        model: "gpt-5",
+        provider: "openai",
+        project: "/work/b",
+        session_id: "s-mar-b",
+        tokens: 8_000,
+      },
+    ];
+    const backend = new StatefulUsageBackendFake(snapshot);
+    const controller = makeController(backend, "overview");
+    await controller.refreshActiveView();
+
+    // Seed stale dimension filters and drill-down range history
+    await controller.applyFilter({
+      ...controller.getSnapshot().filter,
+      projects: ["/work/b"],
+      sources: ["codex"],
+      models: ["gpt-5"],
+      providers: ["openai"],
+    });
+    await controller.drillRange("2026-03-01", "2026-03-20");
+    expect(controller.getSnapshot().canGoBack).toBe(true);
+    backend.resetCounts();
+
+    await controller.applyFilterScope("last_month", {
+      from: new Date(2026, 2, 1, 0, 0, 0, 0).toISOString(),
+      to: new Date(2026, 2, 31, 23, 59, 59, 999).toISOString(),
+      projects: ["/work/a"],
+      sources: ["claude"],
+      models: [],
+      providers: [],
+    });
+
+    const snap = controller.getSnapshot();
+    expect(backend.count("getOverviewBundle")).toBe(1);
+    expect(snap.preset).toBe("last_month");
+    expect(snap.canGoBack).toBe(false);
+    expect(snap.filter.projects).toEqual(["/work/a"]);
+    expect(snap.filter.sources).toEqual(["claude"]);
+    expect(snap.filter.models).toEqual([]);
+    expect(snap.filter.providers).toEqual([]);
+    expect(snap.overview?.total_tokens).toBe(4_000);
+    expect(snap.previous?.total_tokens).toBe(1_000);
+  });
+
+  it("can switch to a targetView and apply filter scope in one refresh", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const controller = makeController(backend, "settings");
+    await controller.refreshActiveView();
+    backend.resetCounts();
+
+    await controller.applyFilterScope(
+      "all",
+      {
+        from: null,
+        to: null,
+        projects: [],
+        sources: ["claude"],
+        models: [],
+        providers: [],
+      },
+      { targetView: "overview" },
+    );
+
+    const snap = controller.getSnapshot();
+    expect(snap.view).toBe("overview");
+    expect(snap.preset).toBe("all");
+    expect(snap.filter.sources).toEqual(["claude"]);
+    expect(backend.count("getOverviewBundle")).toBe(1);
+  });
+});

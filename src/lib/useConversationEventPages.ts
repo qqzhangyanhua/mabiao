@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ConversationEvent,
   ConversationEventAnchor,
+  ConversationEventCategory,
   ConversationEventContentDto,
   ConversationEventPage,
 } from "../types";
@@ -25,20 +26,24 @@ export function useConversationEventPages({
   source,
   sessionId,
   revision,
+  category = "all",
   followLatest = false,
   initialSequence = null,
 }: {
   source: string;
   sessionId: string;
   revision: string;
+  category?: ConversationEventCategory;
   followLatest?: boolean;
   initialSequence?: number | null;
 }) {
   const sessionKey = conversationKey({ source, session_id: sessionId });
+  const queryKey = `${sessionKey}:${category}`;
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [eventWindow, setEventWindow] = useState<ConversationEventWindow<ConversationEvent>>(
     emptyConversationEventWindow,
   );
+  const [totalCount, setTotalCount] = useState<number | null>(null);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [loadingLater, setLoadingLater] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,19 +54,21 @@ export function useConversationEventPages({
   const replaceWindow = useCallback(
     (anchor: ConversationEventAnchor) => {
       const request = ++generation.current;
-      const expectedSession = sessionKey;
+      const expectedQuery = queryKey;
       void invoke<ConversationEventPage>("get_conversation_events", {
         source,
         sessionId,
         anchor,
         limit: CONVERSATION_EVENT_PAGE_SIZE,
+        category,
       })
         .then((page) => {
           if (generation.current !== request) {
             return;
           }
           setEventWindow((current) => advanceConversationEventWindow(current, page, "replace"));
-          setLoadedFor(expectedSession);
+          setTotalCount(page.total_count);
+          setLoadedFor(expectedQuery);
           setError(null);
         })
         .catch((caught: unknown) => {
@@ -69,30 +76,27 @@ export function useConversationEventPages({
             return;
           }
           setEventWindow(emptyConversationEventWindow());
+          setTotalCount(null);
           setError(humanStatus(caught));
-          setLoadedFor(expectedSession);
+          setLoadedFor(expectedQuery);
         });
     },
-    [sessionId, sessionKey, source],
+    [category, queryKey, sessionId, source],
   );
 
   const replaceWithLatest = useCallback(() => {
     replaceWindow(latestPageAnchor());
   }, [replaceWindow]);
 
-  const loadInitial = useCallback(() => {
-    replaceWindow(
-      initialSequence == null ? latestPageAnchor() : aroundPageAnchor(initialSequence),
-    );
-  }, [initialSequence, replaceWindow]);
-
   useEffect(() => {
     seenRevision.current = revision;
     skippedRevision.current = null;
-    loadInitial();
-    // 换会话才重新锚定；revision 是否跟随由下面的 effect 判定。
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- session identity only
-  }, [loadInitial, sessionKey]);
+    replaceWindow(
+      initialSequence == null ? latestPageAnchor() : aroundPageAnchor(initialSequence),
+    );
+    // 换会话或换类别才重新锚定；revision 是否跟随由下面的 effect 判定。
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- query identity only
+  }, [queryKey, replaceWindow]);
 
   useEffect(() => {
     if (seenRevision.current !== revision) {
@@ -112,9 +116,10 @@ export function useConversationEventPages({
   }, [followLatest, replaceWithLatest, revision]);
 
   const visibleWindow =
-    loadedFor === sessionKey ? eventWindow : emptyConversationEventWindow<ConversationEvent>();
-  const loading = loadedFor !== sessionKey;
-  const visibleError = loadedFor === sessionKey ? error : null;
+    loadedFor === queryKey ? eventWindow : emptyConversationEventWindow<ConversationEvent>();
+  const visibleTotalCount = loadedFor === queryKey ? totalCount : null;
+  const loading = loadedFor !== queryKey;
+  const visibleError = loadedFor === queryKey ? error : null;
 
   const requestPage = useCallback(
     async (anchor: ConversationEventAnchor, mode: ConversationEventPageMode) => {
@@ -124,15 +129,56 @@ export function useConversationEventPages({
         sessionId,
         anchor,
         limit: CONVERSATION_EVENT_PAGE_SIZE,
+        category,
       });
       if (generation.current !== request) {
         return false;
       }
       setEventWindow((current) => advanceConversationEventWindow(current, page, mode));
+      setTotalCount(page.total_count);
       setError(null);
       return true;
     },
-    [sessionId, source],
+    [category, sessionId, source],
+  );
+
+  const jumpToSequence = useCallback(
+    async (sequence: number) => {
+      const request = ++generation.current;
+      setLoadingEarlier(false);
+      setLoadingLater(false);
+      if (
+        loadedFor === queryKey &&
+        eventWindow.events.some((event) => event.sequence === sequence)
+      ) {
+        return true;
+      }
+      const expectedQuery = queryKey;
+      try {
+        const page = await invoke<ConversationEventPage>("get_conversation_events", {
+          source,
+          sessionId,
+          anchor: aroundPageAnchor(sequence),
+          limit: CONVERSATION_EVENT_PAGE_SIZE,
+          category,
+        });
+        if (generation.current !== request) {
+          return false;
+        }
+        setEventWindow((current) => advanceConversationEventWindow(current, page, "replace"));
+        setTotalCount(page.total_count);
+        setLoadedFor(expectedQuery);
+        setError(null);
+        return true;
+      } catch (caught) {
+        if (generation.current !== request) {
+          return false;
+        }
+        setError(humanStatus(caught));
+        return false;
+      }
+    },
+    [category, eventWindow.events, loadedFor, queryKey, sessionId, source],
   );
 
   const loadEarlier = useCallback(async () => {
@@ -198,6 +244,7 @@ export function useConversationEventPages({
 
   return {
     eventWindow: visibleWindow,
+    totalCount: visibleTotalCount,
     loading,
     loadingEarlier,
     loadingLater,
@@ -206,6 +253,7 @@ export function useConversationEventPages({
     loadLater,
     jumpToFirst,
     jumpToLast,
+    jumpToSequence,
     applyEventContent,
   };
 }

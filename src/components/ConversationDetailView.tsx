@@ -1,14 +1,21 @@
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
+import {
+  formatEventCountLabel,
+  isFindInPageShortcut,
+} from "../lib/conversationEventSearch";
 import type { ConversationDetailTab } from "../lib/conversationNavigation";
+import { useConversationEventSearch } from "../lib/useConversationEventSearch";
 import type { ConversationTimelineFollow } from "../lib/useConversationTimelineFollow";
 import type {
   ConversationAgentLink,
   ConversationDetailDto,
+  ConversationEventCategory,
   ConversationSessionRow,
 } from "../types";
 import { ConversationContextManifestPanel } from "./ConversationContextManifest";
 import { ConversationDetailHead } from "./ConversationDetailHead";
+import { ConversationEventToolbar } from "./ConversationEventToolbar";
 import { ConversationJumpBar } from "./ConversationJumpBar";
 import { ConversationTimeline } from "./ConversationTimeline";
 import { ConversationUsageTable } from "./ConversationUsageTable";
@@ -93,7 +100,10 @@ export function ConversationDetailView({
   const [usageIdentitySeen, setUsageIdentitySeen] = useState("");
   const [usageTotal, setUsageTotal] = useState<number | null>(null);
   const [contextFocusKey, setContextFocusKey] = useState<string | null>(null);
+  const [category, setCategory] = useState<ConversationEventCategory>("all");
+  const [filteredTotal, setFilteredTotal] = useState<number | null>(null);
   const [focusSession, setFocusSession] = useState(`${session.source}:${session.session_id}`);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const pinTimelineLayout = follow.pinTimelineLayout;
   const sessionKey = `${session.source}:${session.session_id}`;
   if (usageIdentity !== usageIdentitySeen) {
@@ -103,14 +113,66 @@ export function ConversationDetailView({
   if (focusSession !== sessionKey) {
     setFocusSession(sessionKey);
     setContextFocusKey(null);
+    setCategory("all");
+    setFilteredTotal(null);
   }
 
-  useLayoutEffect(() => {
+  const eventSearch = useConversationEventSearch({
+    source: session.source,
+    sessionId: session.session_id,
+    category,
+  });
+
+  function handleCategoryChange(nextCategory: ConversationEventCategory) {
+    if (nextCategory === category) {
+      return;
+    }
+    setCategory(nextCategory);
+    setFilteredTotal(null);
+    if (nextCategory !== "all") {
+      follow.captureTimelineAnchor();
+    }
+  }
+
+  useEffect(() => {
     if (!detail || detailTab !== "events") {
       return;
     }
+    function onKeyDown(event: KeyboardEvent) {
+      if (!isFindInPageShortcut(event)) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [detail, detailTab]);
+
+  useLayoutEffect(() => {
+    if (!detail || detailTab !== "events" || category !== "all") {
+      return;
+    }
     return pinTimelineLayout();
-  }, [detail, detailTab, pinTimelineLayout]);
+  }, [category, detail, detailTab, pinTimelineLayout]);
+
+  const activeCatalogFocus = category === "all" && !eventSearch.hasQuery ? matchFocus : null;
+  const highlightEventId = eventSearch.hasQuery
+    ? (eventSearch.activeHit?.event_id ?? null)
+    : (activeCatalogFocus?.eventId ?? null);
+  const highlightSequence = eventSearch.hasQuery ? (eventSearch.activeHit?.sequence ?? null) : null;
+  const highlightToken = eventSearch.hasQuery ? eventSearch.jumpToken : 0;
+  const highlightQuery = eventSearch.hasQuery
+    ? eventSearch.trimmedQuery
+    : (activeCatalogFocus?.query ?? null);
+  const highlightSnippet = eventSearch.hasQuery
+    ? (eventSearch.activeHit?.snippet ?? null)
+    : (activeCatalogFocus?.snippet ?? null);
 
   return (
     <div className="conversation-detail-view">
@@ -141,7 +203,7 @@ export function ConversationDetailView({
           {detail ? (
             <span className="muted">
               {detailTab === "events"
-                ? `${detail.event_count} 条事件`
+                ? formatEventCountLabel(detail.event_count, category, filteredTotal)
                 : detailTab === "behavior"
                   ? "Cursor 行为聚合"
                   : usageTotal === null
@@ -223,20 +285,39 @@ export function ConversationDetailView({
                   </span>
                 </div>
               ) : null}
+              <ConversationEventToolbar
+                category={category}
+                onCategoryChange={handleCategoryChange}
+                query={eventSearch.query}
+                hasQuery={eventSearch.hasQuery}
+                searching={eventSearch.searching}
+                error={eventSearch.error}
+                activeIndex={eventSearch.activeIndex}
+                totalHits={eventSearch.hits.length}
+                inputRef={searchInputRef}
+                onQueryChange={eventSearch.setQuery}
+                onPrev={eventSearch.goPrev}
+                onNext={eventSearch.goNext}
+                onClear={eventSearch.clear}
+              />
               <ConversationTimeline
                 key={`${session.source}:${session.session_id}:${matchFocus?.eventId ?? ""}`}
                 source={session.source}
                 sessionId={session.session_id}
                 revision={detail.revision}
                 eventCount={detail.event_count}
+                category={category}
                 agentLinks={detail.agent_relations.children}
                 expandedRelationshipIds={expandedRelationshipIds}
-                followLatest={follow.atBottom}
-                initialSequence={matchFocus?.sequence ?? null}
-                highlightEventId={matchFocus?.eventId ?? null}
-                highlightQuery={matchFocus?.query ?? null}
-                highlightSnippet={matchFocus?.snippet ?? null}
+                followLatest={category === "all" && !eventSearch.hasQuery && follow.atBottom}
+                initialSequence={category === "all" ? (matchFocus?.sequence ?? null) : null}
+                highlightEventId={highlightEventId}
+                highlightSequence={highlightSequence}
+                highlightToken={highlightToken}
+                highlightQuery={highlightQuery}
+                highlightSnippet={highlightSnippet}
                 firstUses={detail.context_manifest?.first_uses ?? []}
+                onTotalCountChange={setFilteredTotal}
                 onRevealContextItem={setContextFocusKey}
                 onToggleChild={onToggleChild}
                 onOpenChild={onOpenChild}

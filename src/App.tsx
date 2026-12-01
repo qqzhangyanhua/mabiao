@@ -1,10 +1,13 @@
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
+import { CommandPalette } from "./components/CommandPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoadingOverlay } from "./components/LoadingOverlay";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
+import { useFilterPresets } from "./hooks/useFilterPresets";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useOfficialQuotaUpdates } from "./hooks/useOfficialQuotaUpdates";
+import { useOnboardingChecklist } from "./hooks/useOnboardingChecklist";
 import { useOverviewLayout } from "./hooks/useOverviewLayout";
 import { useTheme } from "./hooks/useTheme";
 import { useUsageData } from "./hooks/useUsageData";
@@ -30,12 +33,20 @@ export default function App() {
   const data = useUsageData();
   const { theme, mode: themeMode, setMode: setThemeMode } = useTheme();
   const { layout: overviewLayout, setLayout: setOverviewLayout } = useOverviewLayout();
+  const onboarding = useOnboardingChecklist();
+  const filterPresets = useFilterPresets();
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const { view } = data;
   const detectedSources = data.diagnostics.filter((row) => row.detected).map((row) => row.source);
   useOfficialQuotaUpdates(data.setOfficialQuota);
 
   useKeyboardShortcuts({
     onNavigate: data.navigate,
+    onOpenSettings: () => {
+      setPaletteOpen(false);
+      data.navigate("settings");
+    },
+    onToggleCommandPalette: () => setPaletteOpen((open) => !open),
     onRefresh: () => {
       void data.runIngest("刷新");
     },
@@ -62,10 +73,14 @@ export default function App() {
           options={data.options}
           disabled={data.loading}
           refreshDisabled={data.busy}
+          filterPresets={filterPresets.presets}
           onPreset={data.applyPreset}
           onChange={data.applyFilter}
           onRangeBack={data.canGoBack ? data.popRange : undefined}
           onRefresh={() => data.runIngest("刷新")}
+          onApplyFilterPreset={data.applyFilterPreset}
+          onSaveFilterPreset={filterPresets.savePreset}
+          onDeleteFilterPreset={filterPresets.removePreset}
         />
         <main className="main">
           <LoadingOverlay
@@ -104,7 +119,16 @@ export default function App() {
                     onOpenConversations={() => data.openConversations()}
                     onOpenUnpricedDiagnosis={data.openUnpricedDiagnosis}
                     onOpenScanPaths={data.openScanPathSettings}
+                    onOpenBudgetSettings={data.openBudgetSettings}
+                    onOpenOfficialQuotaSettings={data.openOfficialQuotaSettings}
                     onOpenCursor={() => data.navigate("cursor")}
+                    budgetStatus={data.budgetStatus}
+                    onboardingDismissed={onboarding.dismissed}
+                    onDismissOnboarding={onboarding.dismiss}
+                    optionSources={data.options.sources}
+                    ingestSources={data.lastIngestReport?.sources}
+                    diagnostics={data.diagnostics}
+                    presenceRevision={data.sessionsRevision + data.restoreRevision}
                     onProjectClick={(project) =>
                       data.applyFilter({ ...data.filter, projects: [project] })
                     }
@@ -199,6 +223,7 @@ export default function App() {
                 ) : null}
                 {view === "conversations" ? (
                   <LazyConversations
+                    key={data.conversationsResetKey}
                     filter={data.filter}
                     revision={data.sessionsRevision + data.pricingRevision}
                     focus={data.conversationFocus}
@@ -210,7 +235,8 @@ export default function App() {
                 {view === "work-notes" ? <LazyWorkNotes /> : null}
                 {view === "worktime" ? (
                   <LazyWorkTimeline
-                    initialDay={parseWorktimeDay(window.location.hash)}
+                    key={data.worktimeNavigationKey}
+                    initialDay={data.worktimeDay ?? parseWorktimeDay(window.location.hash)}
                     onSessionClick={(session) => data.openConversations(session)}
                   />
                 ) : null}
@@ -268,6 +294,33 @@ export default function App() {
           </LoadingOverlay>
         </main>
       </div>
+      <CommandPalette
+        open={paletteOpen}
+        view={view}
+        filter={data.filter}
+        options={data.options}
+        filterPresets={filterPresets.presets}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={data.navigate}
+        onOpenSettingsAnchor={data.openSettingsAnchor}
+        onRefresh={() => {
+          void data.runIngest("刷新");
+        }}
+        onClearFilters={() => data.applyFilter(clearDimensionFilters(data.filter))}
+        onRestoreOnboarding={() => {
+          onboarding.restore();
+          data.navigate("overview");
+        }}
+        onApplyFilterPreset={data.applyFilterPreset}
+        onApplyDimensionFilter={(nextFilter, targetView) => {
+          if (targetView !== view) {
+            data.applyFilterScope(data.preset, nextFilter, targetView);
+          } else {
+            data.applyFilter(nextFilter);
+          }
+        }}
+        onOpenConversation={(session) => data.openConversations(session)}
+      />
     </div>
   );
 }

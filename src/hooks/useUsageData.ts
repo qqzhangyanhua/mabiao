@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { clearCursorSessionDetailCache } from "../lib/cursorSessionDetailCache";
+import { resolveFilterPreset, viewHasSharedFilters, type FilterPreset } from "../lib/filterPresets";
 import { conversationFocusFromSession } from "../lib/sessionEntryCopy";
 import {
-  hashForTab,
   REMOTE_SERVER_ANCHOR,
+  SETTINGS_BUDGET_ANCHOR,
+  SETTINGS_OFFICIAL_QUOTA_ANCHOR,
+  SETTINGS_SCAN_PATHS_ANCHOR,
   SETTINGS_UNPRICED_ANCHOR,
 } from "../lib/settingsTabs";
 import {
   hashBelongsToView,
   hashForConversation,
   parseConversationFocus,
+  parseWorktimeDay,
   replaceLocationHash,
+  stripLocationHash,
   viewFromHash,
   worktimeHashForDay,
 } from "../lib/viewHash";
@@ -18,6 +23,7 @@ import type { Filter, Grain, View } from "../types";
 import { useAutoRefresh } from "./usage/useAutoRefresh";
 import { useCatalogProgress } from "./usage/useCatalogProgress";
 import { useCursorAccountAutoRefresh } from "./usage/useCursorAccountAutoRefresh";
+import { useTrayNavigation } from "./usage/useTrayNavigation";
 import { tauriUsageBackend, type UsageBackend } from "./usage/usageBackend";
 import { UsageViewController } from "./usage/usageViewController";
 
@@ -38,6 +44,8 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
         initialView: viewFromHash(),
         initialPreset: options.initialPreset,
         initialConversationFocus: parseConversationFocus(window.location.hash),
+        initialWorktimeDay: parseWorktimeDay(window.location.hash),
+        onSyncLocationHash: replaceLocationHash,
         onClearSessionDetailCache: clearCursorSessionDetailCache,
       }),
   );
@@ -67,6 +75,12 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
   useEffect(() => {
     void controller.connectAndStart();
   }, [controller]);
+
+  const handleTrayNavigate = useCallback(() => {
+    void controller.consumePendingTrayNavigation().catch(controller.reportError);
+  }, [controller]);
+
+  useTrayNavigation(handleTrayNavigate);
 
   const navigate = useCallback(
     (next: View) => {
@@ -110,6 +124,29 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     [controller],
   );
 
+  const applyFilterScope = useCallback(
+    (nextPreset: string, nextFilter: Filter, targetView?: View) => {
+      const resolvedTarget =
+        targetView ??
+        (viewHasSharedFilters(controller.getSnapshot().view) ? undefined : "overview");
+      if (resolvedTarget && !hashBelongsToView(window.location.hash, resolvedTarget)) {
+        replaceLocationHash(resolvedTarget);
+      }
+      void controller
+        .applyFilterScope(nextPreset, nextFilter, { targetView: resolvedTarget })
+        .catch(controller.reportError);
+    },
+    [controller],
+  );
+
+  const applyFilterPreset = useCallback(
+    (item: FilterPreset, now?: Date) => {
+      const resolved = resolveFilterPreset(item, now);
+      applyFilterScope(resolved.preset, resolved.filter);
+    },
+    [applyFilterScope],
+  );
+
   const openConversations = useCallback(
     (session?: { id: string; source: string }) => {
       const focus = conversationFocusFromSession(session);
@@ -128,26 +165,43 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
       if (!hash) {
         return;
       }
-      replaceLocationHash(hash);
+      controller.openWorktimeTarget(day);
       void controller.navigate("worktime").catch(controller.reportError);
     },
     [controller],
   );
 
+  const openSettingsAnchor = useCallback(
+    (anchor: string) => {
+      const normalized = stripLocationHash(anchor);
+      replaceLocationHash(normalized);
+      if (controller.getSnapshot().view === "settings") {
+        window.dispatchEvent(new Event("hashchange"));
+      }
+      void controller.navigate("settings").catch(controller.reportError);
+    },
+    [controller],
+  );
+
   const openUnpricedDiagnosis = useCallback(() => {
-    replaceLocationHash(SETTINGS_UNPRICED_ANCHOR);
-    void controller.navigate("settings").catch(controller.reportError);
-  }, [controller]);
+    openSettingsAnchor(SETTINGS_UNPRICED_ANCHOR);
+  }, [openSettingsAnchor]);
 
   const openRemoteServerSettings = useCallback(() => {
-    replaceLocationHash(REMOTE_SERVER_ANCHOR);
-    void controller.navigate("settings").catch(controller.reportError);
-  }, [controller]);
+    openSettingsAnchor(REMOTE_SERVER_ANCHOR);
+  }, [openSettingsAnchor]);
 
   const openScanPathSettings = useCallback(() => {
-    replaceLocationHash(hashForTab("sources"));
-    void controller.navigate("settings").catch(controller.reportError);
-  }, [controller]);
+    openSettingsAnchor(SETTINGS_SCAN_PATHS_ANCHOR);
+  }, [openSettingsAnchor]);
+
+  const openBudgetSettings = useCallback(() => {
+    openSettingsAnchor(SETTINGS_BUDGET_ANCHOR);
+  }, [openSettingsAnchor]);
+
+  const openOfficialQuotaSettings = useCallback(() => {
+    openSettingsAnchor(SETTINGS_OFFICIAL_QUOTA_ANCHOR);
+  }, [openSettingsAnchor]);
 
   return {
     ...snapshot,
@@ -172,11 +226,16 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     drillRange,
     popRange,
     applyFilter,
+    applyFilterScope,
+    applyFilterPreset,
     openConversations,
+    openSettingsAnchor,
     openRemoteServerSettings,
     openWorktime,
     openUnpricedDiagnosis,
     openScanPathSettings,
+    openBudgetSettings,
+    openOfficialQuotaSettings,
     clearConversationFocus: controller.clearConversationFocus,
     runIngest: controller.runIngest,
     runRebuild: controller.runRebuild,

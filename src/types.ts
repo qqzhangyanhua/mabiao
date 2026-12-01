@@ -346,6 +346,13 @@ export type ConversationFocus = {
   session_id: string;
 };
 
+export type TrayQuickAction = "show_main" | "today_work_timeline" | "recent_conversation";
+
+export type TrayNavigationTarget =
+  | { kind: "work_timeline"; day: string }
+  | { kind: "conversation_detail"; source: string; session_id: string }
+  | { kind: "conversation_catalog" };
+
 export type SeriesPoint = {
   bucket: string;
   total_tokens: number;
@@ -631,10 +638,19 @@ export type ConversationEventAnchor =
   | { type: "after"; sequence: number }
   | { type: "around"; sequence: number };
 
+export type ConversationEventCategory = "all" | "user" | "assistant" | "tool" | "error";
+
+export type ConversationEventSearchHit = {
+  event_id: string;
+  sequence: number;
+  snippet: string;
+};
+
 export type ConversationEventPage = {
   events: ConversationEvent[];
   has_more_before: boolean;
   has_more_after: boolean;
+  total_count: number;
 };
 
 export type ConversationContextLayer = "injected" | "observed" | "on_disk_possible";

@@ -139,6 +139,19 @@ export function clampTrayQuotaWindowHeight(contentHeight: number): number {
   return Math.min(TRAY_QUOTA_MAX_HEIGHT, Math.max(TRAY_QUOTA_MIN_HEIGHT, Math.round(contentHeight)));
 }
 
+export function measureTrayQuotaWindowHeight({
+  panelScrollHeight,
+  bodyScrollHeight,
+  bodyClientHeight,
+}: {
+  panelScrollHeight: number;
+  bodyScrollHeight: number;
+  bodyClientHeight: number;
+}): number {
+  const bodyOverflow = Math.max(0, bodyScrollHeight - bodyClientHeight);
+  return clampTrayQuotaWindowHeight(panelScrollHeight + bodyOverflow + 16);
+}
+
 export function quotaProviderFromPoint(x: number, y: number): string | null {
   if (typeof document === "undefined") {
     return null;

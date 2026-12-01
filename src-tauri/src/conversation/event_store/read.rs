@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::domain::{
-    ConversationEvent, ConversationEventAnchor, ConversationEventContentStatus as ContentStatus,
-    ConversationEventPage, ConversationSessionRow, Source,
+    ConversationEvent, ConversationEventAnchor, ConversationEventCategory,
+    ConversationEventContentStatus as ContentStatus, ConversationEventPage, ConversationSessionRow,
+    Source,
 };
 
 use super::super::cursor;
@@ -233,11 +234,32 @@ pub fn load_events(
     anchor: ConversationEventAnchor,
     limit: u32,
 ) -> Result<ConversationEventPage, String> {
+    load_events_with_category(
+        conn,
+        home,
+        source,
+        session_id,
+        anchor,
+        limit,
+        ConversationEventCategory::All,
+    )
+}
+
+pub fn load_events_with_category(
+    conn: &Connection,
+    home: &Path,
+    source: &str,
+    session_id: &str,
+    anchor: ConversationEventAnchor,
+    limit: u32,
+    category: ConversationEventCategory,
+) -> Result<ConversationEventPage, String> {
     finish_prepared_events(
         home,
-        prepare_events_read(conn, home, source, session_id, &anchor, limit)?,
+        prepare_events_read(conn, home, source, session_id, &anchor, limit, category)?,
         &anchor,
         limit,
+        category,
     )
 }
 
@@ -248,6 +270,7 @@ pub(crate) fn prepare_events_read(
     session_id: &str,
     anchor: &ConversationEventAnchor,
     limit: u32,
+    category: ConversationEventCategory,
 ) -> Result<PreparedEventsRead, String> {
     let prepared = prepare_detail(conn, source, session_id)?;
     if is_session_ready(conn, home, prepared.source, &prepared.session)? {
@@ -257,6 +280,7 @@ pub(crate) fn prepare_events_read(
             &prepared.session.session_id,
             anchor,
             limit,
+            category,
         )? {
             return Ok(PreparedEventsRead::Ready(page));
         }
@@ -269,12 +293,13 @@ pub(crate) fn finish_prepared_events(
     read: PreparedEventsRead,
     anchor: &ConversationEventAnchor,
     limit: u32,
+    category: ConversationEventCategory,
 ) -> Result<ConversationEventPage, String> {
     match read {
         PreparedEventsRead::Ready(page) => Ok(page),
         PreparedEventsRead::NeedsParse(prepared) => {
             let parsed = load_prepared_parsed(home, *prepared)?;
-            Ok(paginate_events(&parsed.events, anchor, limit))
+            Ok(paginate_events(&parsed.events, anchor, limit, category))
         }
     }
 }
@@ -377,6 +402,7 @@ pub(in crate::conversation) fn stream_events_for_export(
             &session.session_id,
             &ConversationEventAnchor::First,
             MAX_PAGE_SIZE,
+            ConversationEventCategory::All,
         )? {
             let first_hydrated = first_page
                 .events
@@ -405,6 +431,7 @@ pub(in crate::conversation) fn stream_events_for_export(
                         &session.session_id,
                         &anchor,
                         MAX_PAGE_SIZE,
+                        ConversationEventCategory::All,
                     )?
                     .ok_or_else(|| "原始文件在导出期间发生变化，请重试".to_string())?;
                     if page.events.is_empty() {
@@ -439,35 +466,41 @@ pub(crate) fn paginate_events(
     events: &[ConversationEvent],
     anchor: &ConversationEventAnchor,
     limit: u32,
+    category: ConversationEventCategory,
 ) -> ConversationEventPage {
     let limit = limit.clamp(1, MAX_PAGE_SIZE) as usize;
-    if events.is_empty() {
+    let filtered: Vec<&ConversationEvent> = events
+        .iter()
+        .filter(|event| category.matches(event))
+        .collect();
+    let total_count = filtered.len() as u32;
+    if filtered.is_empty() {
         return empty_event_page();
     }
 
     let (start, end) = match anchor {
-        ConversationEventAnchor::First => (0, limit.min(events.len())),
-        ConversationEventAnchor::Last => (events.len().saturating_sub(limit), events.len()),
+        ConversationEventAnchor::First => (0, limit.min(filtered.len())),
+        ConversationEventAnchor::Last => (filtered.len().saturating_sub(limit), filtered.len()),
         ConversationEventAnchor::Before { sequence } => {
-            let prefix_end = events
+            let prefix_end = filtered
                 .iter()
                 .position(|event| event.sequence >= *sequence)
-                .unwrap_or(events.len());
+                .unwrap_or(filtered.len());
             (prefix_end.saturating_sub(limit), prefix_end)
         }
         ConversationEventAnchor::After { sequence } => {
-            let start = events
+            let start = filtered
                 .iter()
                 .position(|event| event.sequence > *sequence)
-                .unwrap_or(events.len());
-            (start, (start + limit).min(events.len()))
+                .unwrap_or(filtered.len());
+            (start, (start + limit).min(filtered.len()))
         }
         ConversationEventAnchor::Around { sequence } => {
-            let start = events
+            let start = filtered
                 .iter()
                 .position(|event| event.sequence >= *sequence)
-                .unwrap_or(events.len());
-            (start, (start + limit).min(events.len()))
+                .unwrap_or(filtered.len());
+            (start, (start + limit).min(filtered.len()))
         }
     };
 
@@ -476,31 +509,36 @@ pub(crate) fn paginate_events(
             ConversationEventAnchor::First | ConversationEventAnchor::Last => (false, false),
             ConversationEventAnchor::Before { sequence } => (
                 false,
-                events.iter().any(|event| event.sequence >= *sequence),
+                filtered.iter().any(|event| event.sequence >= *sequence),
             ),
             ConversationEventAnchor::After { sequence } => (
-                events.iter().any(|event| event.sequence <= *sequence),
+                filtered.iter().any(|event| event.sequence <= *sequence),
                 false,
             ),
             ConversationEventAnchor::Around { sequence } => (
-                events.iter().any(|event| event.sequence < *sequence),
-                events.iter().any(|event| event.sequence >= *sequence),
+                filtered.iter().any(|event| event.sequence < *sequence),
+                filtered.iter().any(|event| event.sequence >= *sequence),
             ),
         };
         return ConversationEventPage {
             events: Vec::new(),
             has_more_before,
             has_more_after,
+            total_count,
         };
     }
 
-    let page = events[start..end].to_vec();
+    let page: Vec<ConversationEvent> = filtered[start..end]
+        .iter()
+        .map(|event| (*event).clone())
+        .collect();
     let min_sequence = page[0].sequence;
     let max_sequence = page[page.len() - 1].sequence;
     ConversationEventPage {
         events: page,
-        has_more_before: events.iter().any(|event| event.sequence < min_sequence),
-        has_more_after: events.iter().any(|event| event.sequence > max_sequence),
+        has_more_before: filtered.iter().any(|event| event.sequence < min_sequence),
+        has_more_after: filtered.iter().any(|event| event.sequence > max_sequence),
+        total_count,
     }
 }
 
