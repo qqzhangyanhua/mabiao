@@ -243,6 +243,12 @@ impl Source {
         }
     }
 
+    /// 输出速度只按 `output_tokens` 算，不补推理 token：agy 的 thinking 已含在 output
+    /// 里；Codex 系（codex、trae）的出字窗口只覆盖可见输出，推理在首字之前就生成完了。
+    pub fn speed_uses_output_tokens_only(self) -> bool {
+        matches!(self, Source::Agy | Source::Codex | Source::Trae)
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "codex" => Some(Source::Codex),
@@ -316,7 +322,7 @@ pub struct UsageRecord {
 pub const MAX_VALID_TTFT_MS: i64 = 600_000;
 /// 派生输出速率的最小解码时长（毫秒）。
 pub const MIN_VALID_DECODE_MS: i64 = 200;
-/// 派生输出速率的最小生成总量（输出 token + 推理 token）。
+/// 派生输出速率的最小生成总量（出字窗口内的 token，见 `Source::speed_uses_output_tokens_only`）。
 pub const MIN_VALID_DECODE_TOKENS: i64 = 100;
 /// 派生输出速率护栏上限（tok/s），过滤缓存整包伪流式极值。
 pub const MAX_VALID_TOKENS_PER_SECOND: f64 = 10_000.0;
@@ -339,6 +345,7 @@ pub fn sanitize_decode_ms(decode_ms: Option<i64>) -> Option<i64> {
 
 /// 「明细调用」与会话「用量明细」单一权威的响应耗时估算与防失真护栏计算。
 pub fn call_latency_metrics(
+    source: Option<Source>,
     ttft_ms: Option<i64>,
     decode_ms: Option<i64>,
     output_tokens: i64,
@@ -349,7 +356,11 @@ pub fn call_latency_metrics(
         if ms < MIN_VALID_DECODE_MS {
             return None;
         }
-        let generated_tokens = output_tokens.saturating_add(reasoning_tokens);
+        let generated_tokens = if source.is_some_and(Source::speed_uses_output_tokens_only) {
+            output_tokens
+        } else {
+            output_tokens.saturating_add(reasoning_tokens)
+        };
         if generated_tokens < MIN_VALID_DECODE_TOKENS {
             return None;
         }

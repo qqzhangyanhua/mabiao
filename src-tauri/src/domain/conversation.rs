@@ -117,6 +117,7 @@ pub struct ConversationUsageRow {
 impl From<UsageRecord> for ConversationUsageRow {
     fn from(record: UsageRecord) -> Self {
         let metrics = call_latency_metrics(
+            Some(record.source),
             record.ttft_ms,
             record.decode_ms,
             record.output_tokens,
