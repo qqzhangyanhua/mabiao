@@ -11,6 +11,7 @@ import {
   withModelFilter,
   withProjectFilter,
   withProviderFilter,
+  withSourceFilter,
 } from "./filterChips";
 import type { Filter } from "../types";
 
@@ -69,6 +70,12 @@ describe("filterChips", () => {
     expect(canExpandProjectSessions("Cursor")).toBe(false);
     expect(canExpandProjectSessions("/proj/Cursor")).toBe(true);
     expect(canExpandProjectSessions("（未标注）")).toBe(true);
+  });
+
+  it("replaces the source dimension when applying a source quick filter", () => {
+    expect(withSourceFilter(filter, "codex").sources).toEqual(["codex"]);
+    expect(withSourceFilter(filter, "codex").models).toEqual(["gpt-5"]);
+    expect(withSourceFilter(filter, "codex").projects).toEqual(["/proj/a"]);
   });
 
   it("removes a single chip", () => {
