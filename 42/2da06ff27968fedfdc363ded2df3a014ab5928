@@ -1,0 +1,41 @@
+CONTEXT.md
+  s_544a0325449d17::t_91ac9fc8b2c806 28
+docs/adr/0003-trusted-ingestion-cache.md
+  s_544a0325449d17::t_e0c7b902486936 10
+docs/adr/0031-local-response-timing-estimates.md
+  s_544a0325449d17::t_02ed360aaa41e3 11-12,20,25
+src-tauri/src/adapters/grok.rs
+  s_544a0325449d17::t_830c4ce75fadd2 3,14-15,29-33,41-54,92,96-103,118,122-123,126-134,142-143,148-151,194-195
+src-tauri/src/adapters/grok/timing.rs
+  s_544a0325449d17::t_13c37f7b25d793 1-167
+src-tauri/src/store.rs
+  s_544a0325449d17::t_11c4510e59eb4b 1
+src-tauri/src/tests/adapters.rs
+  s_544a0325449d17::t_ada823dbeb2133 1179,1202
+src-tauri/src/tests/mod.rs
+  s_544a0325449d17::t_a75eac6df89ed7 97
+src-tauri/src/tests/overview.rs
+  s_544a0325449d17::t_e1f5a04b3e76f4 159,181
+src-tauri/src/tests/response_timing_grok.rs
+  s_544a0325449d17::t_99b399a6dbd534 1-73
+src-tauri/tests/fixtures/grok-timing-events.jsonl
+  s_544a0325449d17::t_a492ffb139aee9 1-27
+src-tauri/tests/fixtures/grok-timing-updates.jsonl
+  s_544a0325449d17::t_71fddd3558055d 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "422da06ff27968fedfdc363ded2df3a014ab5928",
+  "prompts": {},
+  "sessions": {
+    "s_544a0325449d17": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23051-398c-71d3-a176-6f302068ac67",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
