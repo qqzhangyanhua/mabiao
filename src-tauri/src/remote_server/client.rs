@@ -4,7 +4,6 @@
 
 use std::time::Duration;
 
-use super::address;
 use push_protocol::{
     ApiError, ApiErrorCode, LoginRequest, LoginResponse, PushSessionRequest, PushSessionResponse,
     PushUsageRequest, PushUsageResponse,
@@ -36,12 +35,8 @@ impl RemoteError {
 
 pub const TOKEN_REJECTED: &str = "登录已失效，请重新登录";
 
-fn agent(base_url: &str) -> ureq::Agent {
-    crate::net::agent_without_redirects(TIMEOUT, address::is_loopback_address(base_url))
-}
-
-fn push_agent(base_url: &str) -> ureq::Agent {
-    crate::net::agent_without_redirects(PUSH_TIMEOUT, address::is_loopback_address(base_url))
+fn agent(timeout: Duration) -> Result<reqwest::blocking::Client, RemoteError> {
+    crate::net::http_client(timeout, false).map_err(RemoteError::message)
 }
 
 /// 推一场会话（一个请求）。
@@ -68,11 +63,12 @@ fn post_json<B: serde::Serialize, R: serde::de::DeserializeOwned>(
     path: &str,
     body: &B,
 ) -> Result<R, RemoteError> {
-    let response = push_agent(base_url)
-        .post(&format!("{base_url}{path}"))
-        .set("Authorization", &format!("Bearer {token}"))
-        .send_json(body);
-    settle(response)?.into_json::<R>().map_err(|_| {
+    let response = agent(PUSH_TIMEOUT)?
+        .post(format!("{base_url}{path}"))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(body)
+        .send();
+    settle(response)?.json::<R>().map_err(|_| {
         RemoteError::message("这个地址返回的不是码表远程服务的响应，请检查地址是否填对")
     })
 }
@@ -80,44 +76,52 @@ fn post_json<B: serde::Serialize, R: serde::de::DeserializeOwned>(
 /// 用密码换 token。密码只存在于这一次请求里。
 pub fn login(base_url: &str, account: &str, password: &str) -> Result<LoginResponse, RemoteError> {
     let request = LoginRequest::new(account, password);
-    let response = agent(base_url)
-        .post(&format!("{base_url}/api/v1/login"))
-        .send_json(&request);
+    let response = agent(TIMEOUT)?
+        .post(format!("{base_url}/api/v1/login"))
+        .json(&request)
+        .send();
     let response = settle(response)?;
-    response.into_json::<LoginResponse>().map_err(|_| {
+    response.json::<LoginResponse>().map_err(|_| {
         RemoteError::message("这个地址返回的不是码表远程服务的响应，请检查地址是否填对")
     })
 }
 
 /// 用 token 访问一个轻量接口，确认服务端还认这次登录。
 pub fn check_token(base_url: &str, token: &str) -> Result<(), RemoteError> {
-    let response = agent(base_url)
-        .get(&format!("{base_url}/api/v1/me"))
-        .set("Authorization", &format!("Bearer {token}"))
-        .call();
+    let response = agent(TIMEOUT)?
+        .get(format!("{base_url}/api/v1/me"))
+        .header("Authorization", format!("Bearer {token}"))
+        .send();
     settle(response).map(|_| ())
 }
 
-fn settle(result: Result<ureq::Response, ureq::Error>) -> Result<ureq::Response, RemoteError> {
-    match result {
-        Ok(response) if response.status() >= 300 => Err(status_error(response)),
-        Ok(response) => Ok(response),
-        Err(ureq::Error::Status(_, response)) => Err(status_error(response)),
-        Err(ureq::Error::Transport(transport)) => Err(transport_error(&transport)),
-    }
-}
-
-fn status_error(response: ureq::Response) -> RemoteError {
+fn settle(
+    result: Result<reqwest::blocking::Response, reqwest::Error>,
+) -> Result<reqwest::blocking::Response, RemoteError> {
+    let response = result.map_err(transport_error)?;
     let status = response.status();
-    if (300..400).contains(&status) {
-        return RemoteError::message(
+    if status.is_success() {
+        return Ok(response);
+    }
+    if status.is_redirection() {
+        return Err(RemoteError::message(
             "这个地址发生了跳转，请直接填写最终地址（例如把 http:// 改成 https://）",
-        );
+        ));
     }
-    match response.into_json::<ApiError>() {
+    if status.as_u16() == 429 {
+        let retry = response
+            .headers()
+            .get("retry-after")
+            .and_then(|value| value.to_str().ok());
+        return Err(RemoteError::message(format!(
+            "登录尝试过多，请在 {} 秒后重试",
+            retry.unwrap_or("900")
+        )));
+    }
+    Err(match response.json::<ApiError>() {
         Ok(error) => api_error(error),
-        Err(_) => unrecognized_status(status),
-    }
+        Err(_) => unrecognized_status(status.as_u16()),
+    })
 }
 
 fn api_error(error: ApiError) -> RemoteError {
@@ -146,14 +150,16 @@ fn unrecognized_status(status: u16) -> RemoteError {
     })
 }
 
-fn transport_error(transport: &ureq::Transport) -> RemoteError {
-    RemoteError::message(transport_failure_message(
-        transport.kind(),
-        &transport.to_string(),
-    ))
+fn transport_error(error: reqwest::Error) -> RemoteError {
+    let kind = if error.is_connect() && !error.is_timeout() {
+        ureq::ErrorKind::ConnectionFailed
+    } else {
+        ureq::ErrorKind::Io
+    };
+    let detail = format!("{:?}", error.without_url());
+    RemoteError::message(transport_failure_message(kind, &detail))
 }
 
-/// ureq 把 TLS 握手失败也标成 `ConnectionFailed`。先看详情，否则自签证书会被说成「连不上」。
 pub(crate) fn transport_failure_message(kind: ureq::ErrorKind, detail: &str) -> String {
     let lowered = detail.to_lowercase();
     if let Some(message) = certificate_failure_message(&lowered) {
@@ -184,7 +190,7 @@ fn certificate_failure_message(lowered: &str) -> Option<String> {
     }
     if lowered.contains("certificate") || lowered.contains("invalid peer") {
         return Some(
-            "远程服务的 https 证书不被信任。码表只认内置公共 CA，不读系统钥匙串，浏览器里点过继续访问也不算。请换一张公共 CA 签发的证书。这不是地址或端口问题。"
+            "远程服务的 https 证书不被信任。请使用受信任的公共 CA 签发的证书，或在设置中添加企业 PEM 根证书。"
                 .to_string(),
         );
     }

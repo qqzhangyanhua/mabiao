@@ -74,3 +74,15 @@ export function workNotesPlainText(dto: WorkNotesDto): string {
 
   return lines.join("\n").trimEnd();
 }
+
+export function workNotesMarkdown(dto: WorkNotesDto): string {
+  const lines = [`# ${dto.headline || "工作纪要"}`, `${dto.start_date} 至 ${dto.end_date}`];
+  for (const entry of dto.entries) {
+    lines.push(`## ${entry.title}`);
+    if (entry.detail) lines.push(entry.detail);
+    if (entry.project?.trim()) lines.push(`项目：${projectLabel(entry.project)}`);
+  }
+  if (dto.closing) lines.push(dto.closing);
+  if (dto.skipped_sparse > 0) lines.push(`（已略过 ${dto.skipped_sparse} 个零星会话）`);
+  return `${lines.join("\n\n")}\n`;
+}

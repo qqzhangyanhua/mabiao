@@ -1,5 +1,10 @@
 import type {
   AccountView,
+  AuditLogView,
+  CreatedServiceKey,
+  LoginTokenView,
+  Role,
+  ServiceKeyView,
   AdminProject,
   ApiErrorBody,
   BehaviorReport,
@@ -57,6 +62,18 @@ export function toQueryString(
 export interface Api {
   login(account: string, password: string): Promise<LoginResponse>;
   me(): Promise<AccountView>;
+  logout(): Promise<void>;
+  changePassword(accountId: number, current: string, next: string): Promise<void>;
+  loginTokens(accountId: number): Promise<LoginTokenView[]>;
+  revokeToken(accountId: number, tokenId: number): Promise<void>;
+  revokeDevice(accountId: number, deviceId: string): Promise<void>;
+  reactivate(accountId: number): Promise<AccountView>;
+  setRole(accountId: number, role: Role): Promise<AccountView>;
+  resetPassword(accountId: number, password: string): Promise<AccountView>;
+  serviceKeys(): Promise<ServiceKeyView[]>;
+  createServiceKey(name: string, expiresAt: string | null): Promise<CreatedServiceKey>;
+  revokeServiceKey(id: number): Promise<void>;
+  auditLogs(before?: number): Promise<AuditLogView[]>;
   accounts(): Promise<AccountView[]>;
   createMember(account: string, password: string): Promise<AccountView>;
   deactivate(accountId: number): Promise<AccountView>;
@@ -169,6 +186,20 @@ export function createApi(options: ApiOptions): Api {
         false,
       ),
     me: () => request("GET", "/api/v1/me"),
+    logout: () => request("POST", "/api/v1/logout"),
+    changePassword: (id, current, next) => request("PUT", `/api/v1/accounts/${id}/password`, {
+      current_password: current, new_password: next,
+    }),
+    loginTokens: (id) => request("GET", `/api/v1/accounts/${id}/tokens`),
+    revokeToken: (id, tokenId) => request("DELETE", `/api/v1/accounts/${id}/tokens/${tokenId}`),
+    revokeDevice: (id, deviceId) => request("DELETE", `/api/v1/accounts/${id}/devices/${encodeURIComponent(deviceId)}`),
+    reactivate: (id) => request("POST", `/api/v1/admin/accounts/${id}/reactivate`),
+    setRole: (id, role) => request("PUT", `/api/v1/admin/accounts/${id}/role`, { role }),
+    resetPassword: (id, password) => request("PUT", `/api/v1/admin/accounts/${id}/password`, { password }),
+    serviceKeys: () => request("GET", "/api/v1/admin/service-keys"),
+    createServiceKey: (name, expiresAt) => request("POST", "/api/v1/admin/service-keys", { name, expires_at: expiresAt }),
+    revokeServiceKey: (id) => request("DELETE", `/api/v1/admin/service-keys/${id}`),
+    auditLogs: (before) => request("GET", `/api/v1/admin/audit-logs${toQueryString({ before })}`),
     accounts: () => request("GET", "/api/v1/admin/accounts"),
     createMember: (account, password) =>
       request("POST", "/api/v1/admin/accounts", { account, password }),

@@ -2704,3 +2704,20 @@ fn pre_migration_null_event_count_uses_token_fallback_in_preview_and_enforces_ev
         .unwrap_err();
     assert_eq!(error, "没有可总结的正文");
 }
+
+#[test]
+fn work_notes_worker_panic_reports_failure_and_releases_both_jobs() {
+    let job = WorkNotesJob::new();
+    let range = WorkNotesRange::this_week();
+    job.begin(&range, "codex", None).unwrap();
+    job.run_generation(|| panic!("generation failed")).unwrap();
+    let progress = job.snapshot().unwrap();
+    assert_eq!(progress.status, WorkNotesJobStatus::Error);
+    assert!(progress.error.contains("异常终止"));
+
+    job.begin_session_summary("codex", None).unwrap();
+    let failed = job.run_session_summary::<()>(|| panic!("summary failed"));
+    assert!(failed.unwrap_err().contains("异常终止"));
+    assert_eq!(job.snapshot().unwrap().status, WorkNotesJobStatus::Error);
+    job.begin(&range, "claude", None).unwrap();
+}

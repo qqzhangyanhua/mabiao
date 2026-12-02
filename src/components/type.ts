@@ -79,6 +79,7 @@ export type ConversationDetailHeadProps = {
   exportStatus: string | null;
   exportError: boolean;
   exportDisabled: boolean;
+  rawExportUnavailable?: string | null;
   onBack: () => void;
   onExport: (format: ConversationExportFormat) => void;
   onSummarize: () => void;

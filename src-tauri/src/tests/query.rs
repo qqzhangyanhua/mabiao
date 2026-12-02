@@ -1810,8 +1810,19 @@ fn long_context_sql_threshold_matches_pricing_crate() {
 
 #[test]
 fn ccusage_daily_json_matches_ccusage_shape_and_excludes_reasoning() {
+    let local_time = |day, hour| {
+        chrono::NaiveDate::from_ymd_opt(2026, 8, day)
+            .unwrap()
+            .and_hms_opt(hour, 0, 0)
+            .unwrap()
+            .and_local_timezone(chrono::Local)
+            .single()
+            .unwrap()
+            .to_utc()
+            .to_rfc3339()
+    };
     let mut morning = rec(
-        "2026-08-01T10:00:00Z",
+        &local_time(1, 10),
         Source::Claude,
         "claude-sonnet-4",
         "anthropic",
@@ -1828,7 +1839,7 @@ fn ccusage_daily_json_matches_ccusage_shape_and_excludes_reasoning() {
     morning.native_cost = Some(0.11);
 
     let mut afternoon = rec(
-        "2026-08-01T18:00:00Z",
+        &local_time(1, 18),
         Source::Claude,
         "claude-opus-4",
         "anthropic",
@@ -1845,7 +1856,7 @@ fn ccusage_daily_json_matches_ccusage_shape_and_excludes_reasoning() {
     afternoon.native_cost = Some(0.04);
 
     let mut next_day = rec(
-        "2026-08-02T01:00:00Z",
+        &local_time(2, 12),
         Source::Codex,
         "gpt-5.1-codex",
         "official",

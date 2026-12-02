@@ -7,7 +7,10 @@ pub mod budget;
 pub(crate) mod ccusage_export;
 pub mod clipboard;
 mod commands;
+pub(crate) mod commit_attribution;
 pub mod conversation;
+mod conversation_maintenance;
+use conversation_maintenance::spawn_conversation_fts_maintenance;
 pub mod cost;
 pub mod cursor_account;
 pub mod cursor_credentials;
@@ -299,52 +302,6 @@ fn migrate_conversation_cache(conn: &rusqlite::Connection) -> Result<(), String>
     transaction.commit().map_err(|error| error.to_string())
 }
 
-/// 对话派生缓存的持续维护（ADR 0024）。
-///
-/// 用 `AtomicBool` 防重入：摄取、重建缓存、补建结束、启动后迁移都可能触发它，但同一时刻
-/// 只跑一个。先在读锁下问 `conversation_fts_needs_optimize`——只读一行维护表，开销为零；
-/// 需要时才拿写锁做倒排整份重灌 + 条件 `VACUUM` + 实测占用。
-fn spawn_conversation_fts_maintenance(app: &tauri::AppHandle) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static RUNNING: AtomicBool = AtomicBool::new(false);
-    if RUNNING.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let state = app.state::<AppState>();
-        let needs = {
-            let Ok(conn) = state.lock_read() else {
-                return;
-            };
-            store::conversation_fts_needs_optimize(&conn).unwrap_or(false)
-        };
-        if !needs {
-            return;
-        }
-        let Ok(conn) = state.lock_write() else {
-            return;
-        };
-        // 再查一次：等锁期间可能已有别的路径做了。
-        if !store::conversation_fts_needs_optimize(&conn).unwrap_or(false) {
-            return;
-        }
-        if let Err(error) = store::compact_conversation_fts(&conn) {
-            eprintln!("对话正文索引整理失败：{error}");
-            return;
-        }
-        if store::database_vacuum_is_due(&conn).unwrap_or(false) {
-            if let Err(error) = store::vacuum(&conn) {
-                eprintln!("对话派生缓存整理后回收磁盘空间失败：{error}");
-            }
-        }
-        let bytes = store::measure_conversation_index_bytes(&conn);
-        if let Err(error) = store::store_conversation_index_bytes(&conn, bytes) {
-            eprintln!("对话索引占用记录失败：{error}");
-        }
-    });
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -488,6 +445,8 @@ pub fn run() {
             commands::get_auto_push,
             commands::set_auto_push,
             commands::get_scan_path_config,
+            commands::get_network_config,
+            commands::save_network_config,
             commands::detect_source_presence,
             commands::save_scan_path_config,
             commands::pick_directory,
@@ -510,6 +469,8 @@ pub fn run() {
             commands::get_conversation_attachment,
             commands::get_conversation_attachment_thumbnail,
             commands::export_conversation,
+            commands::get_session_commit_attribution,
+            commands::get_commit_attribution_summary,
             commands::refresh_cursor_account_usage,
             commands::get_cursor_account_usage,
             commands::get_cursor_account_events_page,
@@ -518,6 +479,7 @@ pub fn run() {
             commands::clear_cursor_account_usage,
             commands::export_csv,
             commands::export_json,
+            commands::export_markdown,
             commands::copy_image_to_clipboard,
             commands::export_image,
             commands::backup_data,

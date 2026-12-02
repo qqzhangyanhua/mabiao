@@ -1,3 +1,4 @@
+import { AccountSecurity } from "./AccountSecurity";
 import { ChartColumn } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "../auth";
@@ -109,6 +110,7 @@ export function MemberPage({ accountId }: { accountId: number }) {
         }
         subtitle="该成员已推送的消耗记录与会话"
       />
+      {accountId === profile.id ? <AccountSecurity /> : null}
       {!bounds ? (
         <Empty>请选择完整的起止日期（结束不早于开始）</Empty>
       ) : summary.error ? (

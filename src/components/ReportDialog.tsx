@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
+import { exportImage } from "../lib/exportFile";
 import { copyReportImage } from "../lib/copyReportImage";
 import { consumeEscape } from "../lib/escapeShortcut";
 import { humanStatus } from "../lib/format";
@@ -150,7 +151,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     persistPreference(nextStyleId);
   }
 
-  async function copyPoster() {
+  async function sharePoster(save = false) {
     const node = posterRef.current;
     if (!node) {
       setCopyStatus({ tone: "error", text: "找不到海报节点" });
@@ -166,6 +167,12 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     try {
       const dataUrl = await capturePoster(node);
       if (run !== copyRun.current) {
+        return;
+      }
+      if (save) {
+        if (await exportImage(`码表报告-${weekDto?.start_date ?? "report"}.png`, dataUrl) && run === copyRun.current) {
+          setCopyStatus({ tone: "ok", text: "已保存 PNG" });
+        }
         return;
       }
       await copyReportImage(dataUrl);
@@ -326,13 +333,14 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
                 if (copyingRef.current) {
                   return;
                 }
-                void copyPoster();
+                void sharePoster();
               }}
               disabled={!canCopy}
             >
               <Icon name={copyStatus?.tone === "ok" && !copying ? "check" : "copy"} size={14} />
               {copying ? "正在复制…" : "复制图片"}
             </Button>
+            <Button disabled={!canCopy} onClick={() => void sharePoster(true)}>另存 PNG</Button>
             {copyStatus ? (
               <p
                 className={`report-dialog-copy-status is-${copyStatus.tone}`}

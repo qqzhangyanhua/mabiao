@@ -27,6 +27,10 @@ pub struct NetworkConfig {
     /// `http://host:port` / `socks5://host:port`，可带 `user:pass@`。
     /// 空串表示「显式不走代理」，用来盖掉环境变量。
     pub proxy: Option<String>,
+    #[serde(default)]
+    pub no_proxy: Option<String>,
+    #[serde(default)]
+    pub root_certificate: Option<PathBuf>,
 }
 
 pub fn config_path() -> PathBuf {
@@ -41,14 +45,25 @@ pub fn load_config(path: &Path) -> NetworkConfig {
 }
 
 pub fn save_config(path: &Path, config: &NetworkConfig) -> Result<(), String> {
+    if let Some(proxy) = config
+        .proxy
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        parse_proxy(proxy)?;
+    }
+    if config.root_certificate.is_some() {
+        configured_client(config, Duration::from_secs(5), false, |_| None)?;
+    }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    std::fs::write(
-        path,
-        serde_json::to_string_pretty(config).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())
+    let parent = path.parent().ok_or("网络配置路径无父目录")?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    serde_json::to_writer_pretty(&mut temp, config).map_err(|e| e.to_string())?;
+    temp.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// 配置文件里写了就以它为准（空串 = 明确不用代理）；没写才回落到环境变量。
@@ -81,26 +96,81 @@ pub fn agent_with_timeout(timeout: Duration) -> ureq::Agent {
     build_agent(ureq::AgentBuilder::new().timeout(timeout))
 }
 
-/// 回环地址直连且不跟随重定向，避免测试桩和本机回调被代理转走。
-/// 其它地址与 [`agent_with_timeout`] 相同。
-pub fn agent_for_url(url: &str, timeout: Duration) -> ureq::Agent {
-    if crate::remote_server::address::is_loopback_address(url) {
-        agent_without_redirects(timeout, true)
-    } else {
-        agent_with_timeout(timeout)
-    }
+pub fn http_client(
+    timeout: Duration,
+    redirects: bool,
+) -> Result<reqwest::blocking::Client, String> {
+    let config = load_config(&config_path());
+    configured_client(&config, timeout, redirects, |key| std::env::var(key).ok())
 }
 
-/// 不跟随重定向。带密码或 token 的请求不能被服务端一个 307 悄悄带去别的地址
-/// （尤其是 https 被降级成 http），出现跳转就让调用方报错。
-/// `direct` 为真时不走代理：回环地址经代理转一圈没有意义，还会把「本机没开服务」变成代理的 502。
-pub fn agent_without_redirects(timeout: Duration, direct: bool) -> ureq::Agent {
-    let builder = ureq::AgentBuilder::new().timeout(timeout).redirects(0);
-    if direct {
-        builder.build()
-    } else {
-        build_agent(builder)
+pub(crate) fn configured_client(
+    config: &NetworkConfig,
+    timeout: Duration,
+    redirects: bool,
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<reqwest::blocking::Client, String> {
+    let mut builder = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .timeout(timeout)
+        .tls_certs_merge(root_certificates(config)?);
+    if !redirects {
+        builder = builder.redirect(reqwest::redirect::Policy::none());
     }
+    if let Some(raw) = resolve_proxy(config, &env) {
+        let bypass = config
+            .no_proxy
+            .clone()
+            .or_else(|| env("NO_PROXY"))
+            .or_else(|| env("no_proxy"));
+        let bypass = format!(
+            "localhost,127.0.0.0/8,::1,{}",
+            bypass.as_deref().unwrap_or("")
+        );
+        builder =
+            builder.proxy(parse_proxy(&raw)?.no_proxy(reqwest::NoProxy::from_string(&bypass)));
+    }
+    builder.build().map_err(|error| {
+        if config.root_certificate.is_some() {
+            format!("无法载入自定义根证书：{error}")
+        } else {
+            format!("初始化网络连接失败：{error}")
+        }
+    })
+}
+
+fn parse_proxy(raw: &str) -> Result<reqwest::Proxy, String> {
+    let url = if raw.contains("://") {
+        raw.to_string()
+    } else {
+        format!("http://{raw}")
+    };
+    let error = || "代理地址无效，请填写 HTTP、HTTPS 或 SOCKS5 代理地址".to_string();
+    let parsed = url::Url::parse(&url).map_err(|_| error())?;
+    if !matches!(
+        parsed.scheme(),
+        "http" | "https" | "socks5" | "socks5h" | "socks4" | "socks4a"
+    ) || !parsed.has_host()
+    {
+        return Err(error());
+    }
+    reqwest::Proxy::all(parsed).map_err(|_| error())
+}
+
+fn root_certificates(config: &NetworkConfig) -> Result<Vec<reqwest::Certificate>, String> {
+    let Some(path) = &config.root_certificate else {
+        return Ok(Vec::new());
+    };
+    if !path.is_absolute() || !path.is_file() {
+        return Err("自定义根证书路径无效，请填写 PEM 文件的绝对路径".into());
+    }
+    let pem = std::fs::read(path).map_err(|error| format!("无法读取自定义根证书：{error}"))?;
+    let certs = reqwest::Certificate::from_pem_bundle(&pem)
+        .map_err(|_| "自定义根证书不是有效的 PEM 证书".to_string())?;
+    if certs.is_empty() {
+        return Err("PEM 文件中没有可用的自定义根证书".into());
+    }
+    Ok(certs)
 }
 
 fn build_agent(builder: ureq::AgentBuilder) -> ureq::Agent {

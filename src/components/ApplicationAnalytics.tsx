@@ -1,3 +1,4 @@
+import { CommitAttributionSummary } from "./CommitAttribution";
 import {
   memo,
   useLayoutEffect,
@@ -118,6 +119,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
 
   return (
     <div className="stack application-analytics">
+      <CommitAttributionSummary key={JSON.stringify([filter, revision])} filter={filter} />
       <section className="efficiency-cards">
         <article className="efficiency-card tone-purple">
           <span className="efficiency-label">

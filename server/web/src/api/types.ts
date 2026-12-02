@@ -247,6 +247,7 @@ export interface DeviceView {
   device_name: string;
   first_seen_at: string;
   last_seen_at: string;
+  revoked_at?: string;
 }
 
 export interface ToolStat {
@@ -330,4 +331,34 @@ export interface WorkTimelineResponse {
 export interface ApiErrorBody {
   code: string;
   message: string;
+}
+
+export interface LoginTokenView {
+  id: number;
+  created_at: string;
+  expires_at: string;
+  current: boolean;
+}
+
+export interface ServiceKeyView {
+  id: number;
+  name: string;
+  created_by: number;
+  created_at: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface CreatedServiceKey {
+  key: ServiceKeyView;
+  secret: string;
+}
+
+export interface AuditLogView {
+  id: number;
+  occurred_at: string;
+  action: string;
+  actor_account_id: number | null;
+  target: string;
+  client_address: string | null;
 }

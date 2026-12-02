@@ -31,7 +31,14 @@ fn claude_hook_refuses_to_overwrite_existing_status_line() {
         r#"{"statusLine":{"type":"command","command":"echo old"}}"#,
     )
     .unwrap();
-    let preview = official_quota::hook::apply(&path, "\"/app\" statusline").unwrap();
+    let preview = official_quota::hook::apply(
+        dir.path(),
+        dir.path(),
+        &path,
+        "\"/app\" statusline",
+        crate::user_files::observe_mtime(&path).unwrap().as_deref(),
+    )
+    .unwrap();
     assert!(preview.conflict);
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("echo old"));
@@ -42,9 +49,38 @@ fn claude_hook_writes_when_status_line_missing() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("settings.json");
     std::fs::write(&path, "{}").unwrap();
-    let preview = official_quota::hook::apply(&path, "\"/app\" statusline").unwrap();
+    let preview = official_quota::hook::apply(
+        dir.path(),
+        dir.path(),
+        &path,
+        "\"/app\" statusline",
+        crate::user_files::observe_mtime(&path).unwrap().as_deref(),
+    )
+    .unwrap();
     assert!(!preview.conflict);
     assert!(preview.already_configured);
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("statusline"));
+    let backups = dir.path().join("claude-hook-backups/settings.json");
+    let backup = std::fs::read_dir(backups)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(std::fs::read_to_string(&backup).unwrap(), "{}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(backup).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    assert!(!crate::user_files::is_allowed(dir.path(), &path));
+    assert!(
+        official_quota::hook::apply(dir.path(), dir.path(), &path, "new", None)
+            .unwrap_err()
+            .contains("外部被修改")
+    );
 }

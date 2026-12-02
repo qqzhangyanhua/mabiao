@@ -88,7 +88,7 @@ pub fn parse_bound(name: &str, value: Option<&str>) -> Result<Option<DateTime<Ut
 
 async fn verify_project(
     pool: &PgPool,
-    caller: &AuthedAccount,
+    caller: Option<&AuthedAccount>,
     project_id: i64,
 ) -> Result<ProjectRow, AppError> {
     let project = project_admin::get(pool, project_id)
@@ -98,8 +98,10 @@ async fn verify_project(
         return Err(AppError::not_found("项目已被合并到别的项目"));
     }
     // 项目名与 remote 是团队共享的，但成员只该看到自己做过的项目。
-    if !caller.is_admin() && !project_admin::has_data_of(pool, project_id, caller.id).await? {
-        return Err(AppError::not_found("项目不存在"));
+    if let Some(member) = caller.filter(|account| !account.is_admin()) {
+        if !project_admin::has_data_of(pool, project_id, member.id).await? {
+            return Err(AppError::not_found("项目不存在"));
+        }
     }
     Ok(project)
 }
@@ -111,7 +113,7 @@ impl Scope {
         caller: &AuthedAccount,
         input: ScopeInput<'_>,
     ) -> Result<Self, AppError> {
-        let (scope, _) = Self::resolve_inner(pool, caller, input).await?;
+        let (scope, _) = Self::resolve_inner(pool, Some(caller), input).await?;
         Ok(scope)
     }
 
@@ -126,7 +128,7 @@ impl Scope {
     ) -> Result<(Self, ProjectRow), AppError> {
         let (scope, project) = Self::resolve_inner(
             pool,
-            caller,
+            Some(caller),
             ScopeInput {
                 account_id,
                 project_id: Some(project_id),
@@ -138,12 +140,24 @@ impl Scope {
         Ok((scope, project.expect("project_id is Some")))
     }
 
+    pub(crate) async fn resolve_team(
+        pool: &PgPool,
+        input: ScopeInput<'_>,
+    ) -> Result<Self, AppError> {
+        Self::resolve_inner(pool, None, input)
+            .await
+            .map(|(scope, _)| scope)
+    }
+
     async fn resolve_inner(
         pool: &PgPool,
-        caller: &AuthedAccount,
+        caller: Option<&AuthedAccount>,
         input: ScopeInput<'_>,
     ) -> Result<(Self, Option<ProjectRow>), AppError> {
-        let account_id = scope_account(caller, input.account_id)?;
+        let account_id = match caller {
+            Some(account) => scope_account(account, input.account_id)?,
+            None => input.account_id,
+        };
         let from = parse_bound("from", input.from)?;
         let to = parse_bound("to", input.to)?;
         let project = match input.project_id {

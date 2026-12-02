@@ -160,3 +160,17 @@ pub async fn reset_price_snapshot(app: tauri::AppHandle) -> Result<PriceSnapshot
 pub fn get_price_snapshot_url() -> String {
     litellm::SOURCE_URL.to_string()
 }
+
+#[tauri::command]
+pub fn get_network_config() -> crate::net::NetworkConfig {
+    crate::net::load_config(&crate::net::config_path())
+}
+
+#[tauri::command]
+pub async fn save_network_config(config: crate::net::NetworkConfig) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::net::save_config(&crate::net::config_path(), &config)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}

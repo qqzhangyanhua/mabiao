@@ -95,6 +95,7 @@ function stubServer(role: "admin" | "member", withPrice = false) {
             : json(401, { code: "invalid_credentials", message: "账号或密码错误" }),
         );
       }
+      if (url === "/api/v1/logout") return Promise.resolve(new Response(null, { status: 204 }));
       if (url === "/api/v1/me") return Promise.resolve(json(200, me));
       if (url.startsWith("/api/v1/usage/composition"))
         return Promise.resolve(json(200, EMPTY_COMPOSITION));
@@ -267,13 +268,14 @@ describe("登录", () => {
     expect(requests.some((r) => r.includes("/admin/pricing"))).toBe(false);
   });
 
-  it("logging out returns to the login page and drops the token", async () => {
-    stubServer("admin");
+  it("logging out revokes the server token before clearing the login", async () => {
+    const requests = stubServer("admin");
     render(<App />);
     signIn();
     fireEvent.click(await screen.findByRole("button", { name: "退出" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "登录" })).toBeTruthy());
     expect(sessionStorage.getItem("mabiao.token")).toBeNull();
+    expect(requests).toContain("POST /api/v1/logout");
   });
 });
 

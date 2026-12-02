@@ -1,3 +1,4 @@
+import { SessionCommitAttribution } from "./CommitAttribution";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import {
@@ -28,6 +29,7 @@ import { Segmented } from "./ui/Segmented";
 const DETAIL_TABS: { value: ConversationDetailTab; label: string }[] = [
   { value: "events", label: "完整事件" },
   { value: "usage", label: "用量明细" },
+  { value: "attribution", label: "产出归因" },
 ];
 const BEHAVIOR_TAB: { value: ConversationDetailTab; label: string } = {
   value: "behavior",
@@ -185,6 +187,7 @@ export function ConversationDetailView({
         exportStatus={exportStatus}
         exportError={exportError}
         exportDisabled={!detailFileAvailable || !detail}
+        rawExportUnavailable={detail?.raw_export_unavailable}
         onBack={onBack}
         onExport={onExport}
         onSummarize={onSummarize}
@@ -200,7 +203,7 @@ export function ConversationDetailView({
             ariaLabel="对话详情视图"
             onChange={onTabChange}
           />
-          {detail ? (
+          {detail && detailTab !== "attribution" ? (
             <span className="muted">
               {detailTab === "events"
                 ? formatEventCountLabel(detail.event_count, category, filteredTotal)
@@ -261,7 +264,9 @@ export function ConversationDetailView({
             <Button onClick={onRetry}>重新读取</Button>
           </div>
         ) : detail ? (
-          detailTab === "usage" ? (
+          detailTab === "attribution" ? (
+            <SessionCommitAttribution key={sessionKey} source={session.source} sessionId={session.session_id} />
+          ) : detailTab === "usage" ? (
             <ConversationUsageTable
               key={usageIdentity}
               source={session.source}

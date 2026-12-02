@@ -188,6 +188,7 @@ export type OfficialQuotaDto = {
 };
 
 export type OfficialQuotaHookDto = {
+  modified_at: string | null;
   settings_path: string;
   command: string;
   snippet: string;
@@ -784,6 +785,7 @@ export type ConversationContextItemContentDto = {
   content: string;
 };
 export interface ConversationDetailDto {
+  raw_export_unavailable?: string | null;
   revision: string;
   session: ConversationSessionRow;
   event_count: number;
@@ -1418,3 +1420,34 @@ export type AutoPushDto = {
   /** 开着但登录不可用时的提示：自动推送不会运行。 */
   login_notice: string | null;
 };
+
+export interface NetworkConfig {
+  proxy: string | null;
+  no_proxy: string | null;
+  root_certificate: string | null;
+}
+
+export interface AttributedCommit {
+  hash: string;
+  authored_at: string;
+  additions: number;
+  deletions: number;
+  path_overlap: boolean;
+}
+
+export interface AttributionTotals {
+  commits: number;
+  additions: number;
+  deletions: number;
+}
+
+export interface AttributionGroup {
+  name: string;
+  totals: AttributionTotals;
+}
+
+export interface AttributionSummary {
+  total: AttributionTotals;
+  by_project: AttributionGroup[];
+  by_source: AttributionGroup[];
+}

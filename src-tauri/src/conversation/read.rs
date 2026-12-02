@@ -271,6 +271,11 @@ struct DetailParts<'a> {
 
 fn assemble_detail(home: &Path, source: Source, parts: DetailParts<'_>) -> ConversationDetailDto {
     let mut dto = ConversationDetailDto {
+        raw_export_unavailable: super::export::raw_export_availability(
+            source,
+            parts.session.source_files.len(),
+        )
+        .err(),
         revision: parts.revision,
         session: parts.session,
         event_count: parts.event_count,

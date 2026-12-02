@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { exportImage } from "../lib/exportFile";
 import { useRef, useState } from "react";
 import { Icon } from "../icons";
 import { copyReportImage } from "../lib/copyReportImage";
@@ -7,7 +9,7 @@ import {
   loadWorkNotesPosterPreference,
   saveWorkNotesPosterPreference,
 } from "../lib/workNotesPosterPreference";
-import { workNotesPlainText } from "../lib/workNotesCopy";
+import { workNotesMarkdown, workNotesPlainText } from "../lib/workNotesCopy";
 import { capturePoster } from "../report/capturePoster";
 import type { WorkNotesDto } from "../types";
 import { WorkNotesPoster } from "../workNotes/WorkNotesPoster";
@@ -51,7 +53,7 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
     saveWorkNotesPosterPreference({ posterStyleId: nextStyleId });
   }
 
-  async function copyPoster() {
+  async function sharePoster(save = false) {
     const node = posterRef.current;
     if (!node) {
       setCopyStatus({ tone: "error", text: "找不到海报节点" });
@@ -67,6 +69,12 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
     try {
       const dataUrl = await capturePoster(node);
       if (run !== copyRun.current) {
+        return;
+      }
+      if (save) {
+        if (await exportImage(`工作纪要-${dto.start_date}.png`, dataUrl)) {
+          setCopyStatus({ tone: "ok", text: "已保存 PNG" });
+        }
         return;
       }
       await copyReportImage(dataUrl);
@@ -90,8 +98,17 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
     }
   }
 
-  async function copyText() {
+  async function shareText(save = false) {
     try {
+      if (save) {
+        if (await invoke<boolean>("export_markdown", {
+          defaultName: `工作纪要-${dto.start_date}.md`,
+          content: workNotesMarkdown(dto),
+        })) {
+          setTextCopyStatus({ tone: "ok", text: "已导出 Markdown" });
+        }
+        return;
+      }
       const text = workNotesPlainText(dto);
       await navigator.clipboard.writeText(text);
       setTextCopyStatus({ tone: "ok", text: "已复制文字" });
@@ -126,14 +143,15 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
                 if (copyingRef.current) {
                   return;
                 }
-                void copyPoster();
+                void sharePoster();
               }}
             >
               <Icon name={copyStatus?.tone === "ok" && !copying ? "check" : "copy"} size={14} />
-              {copying ? "正在复制…" : copyStatus?.tone === "ok" ? "已复制图片" : "复制图片"}
+              {copying ? "正在复制…" : "复制图片"}
             </Button>
-            {copyStatus && copyStatus.tone === "error" ? (
-              <p className="work-notes-copy-status is-error" role="alert">
+            <Button disabled={copying} onClick={() => void sharePoster(true)}>另存 PNG</Button>
+            {copyStatus ? (
+              <p className={`work-notes-copy-status is-${copyStatus.tone}`} role={copyStatus.tone === "error" ? "alert" : "status"}>
                 {copyStatus.text}
               </p>
             ) : null}
@@ -141,17 +159,18 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
           <div className="work-notes-copy">
             <Button
               onClick={() => {
-                void copyText();
+                void shareText();
               }}
             >
               <Icon
                 name={textCopyStatus?.tone === "ok" ? "check" : "copy"}
                 size={14}
               />
-              {textCopyStatus?.tone === "ok" ? "已复制文字" : "复制文字"}
+              复制文字
             </Button>
-            {textCopyStatus && textCopyStatus.tone === "error" ? (
-              <p className="work-notes-copy-status is-error" role="alert">
+            <Button onClick={() => void shareText(true)}>导出 Markdown</Button>
+            {textCopyStatus ? (
+              <p className={`work-notes-copy-status is-${textCopyStatus.tone}`} role={textCopyStatus.tone === "error" ? "alert" : "status"}>
                 {textCopyStatus.text}
               </p>
             ) : null}

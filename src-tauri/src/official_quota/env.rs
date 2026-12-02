@@ -4,7 +4,6 @@
 //! 确定性时钟与 HTTP / 子进程 / 钥匙串传输统一注入，使内置 9 家、额度账号（含隔离
 //! `profile_dir`）、自定义提供商以及生命周期入口都能在 `tempfile` 里零污染端到端测试。
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -186,13 +185,13 @@ pub trait QuotaTransport: Send + Sync {
     }
 }
 
-/// 生产传输实现：真实 `ureq`（回环直连不走代理）、`codex app-server` 与系统钥匙串。
+/// 生产传输实现：真实 HTTP（回环直连不走代理）、`codex app-server` 与系统钥匙串。
 #[derive(Debug, Default)]
 pub struct LiveQuotaTransport;
 
 impl QuotaTransport for LiveQuotaTransport {
     fn http(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
-        execute_ureq(request)
+        execute_http(request)
     }
 
     fn codex_app_server_rate_limits(&self) -> Result<String, String> {
@@ -224,60 +223,50 @@ impl QuotaTransport for LiveQuotaTransport {
     }
 }
 
-/// 隔离 HTTP 传输：只跑真实 `ureq`（配合 `quota_base` 打本机回环桩），
+/// 隔离 HTTP 传输：只跑真实 HTTP（配合 `quota_base` 打本机回环桩），
 /// 屏蔽宿主 `codex` CLI、系统钥匙串与 `/Applications` 安装扫描，避免单测污染。
 #[derive(Debug, Default)]
 pub struct IsolatedHttpTransport;
 
 impl QuotaTransport for IsolatedHttpTransport {
     fn http(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
-        execute_ureq(request)
+        execute_http(request)
     }
 }
 
-fn execute_ureq(req: &HttpRequest) -> Result<HttpResponse, String> {
-    let agent = crate::net::agent_for_url(&req.url, req.timeout);
+fn execute_http(req: &HttpRequest) -> Result<HttpResponse, String> {
+    let agent = crate::net::http_client(
+        req.timeout,
+        !crate::remote_server::address::is_loopback_address(&req.url),
+    )?;
     let mut call = match req.method {
         HttpMethod::Get => agent.get(&req.url),
         HttpMethod::Post => agent.post(&req.url),
     };
     for (name, value) in &req.headers {
-        call = call.set(name, value);
+        call = call.header(name, value);
     }
-    let result = match &req.body {
-        HttpBody::Empty => call.call(),
-        HttpBody::Text(text) => call.send_string(text),
-        HttpBody::Bytes(bytes) => call.send_bytes(bytes),
-        HttpBody::Form(pairs) => {
-            let refs: Vec<(&str, &str)> = pairs
-                .iter()
-                .map(|(k, v)| (k.as_str(), v.as_str()))
-                .collect();
-            call.send_form(&refs)
-        }
+    call = match &req.body {
+        HttpBody::Empty => call,
+        HttpBody::Text(text) => call.body(text.clone()),
+        HttpBody::Bytes(bytes) => call.body(bytes.clone()),
+        HttpBody::Form(pairs) => call.form(pairs),
     };
-    match result {
-        Ok(response) => read_ureq_response(response),
-        Err(ureq::Error::Status(_, response)) => read_ureq_response(response),
-        Err(ureq::Error::Transport(err)) => Err(err.to_string()),
-    }
-}
-
-fn read_ureq_response(response: ureq::Response) -> Result<HttpResponse, String> {
-    let status = response.status();
+    let response = call
+        .send()
+        .map_err(|error| error.without_url().to_string())?;
+    let status = response.status().as_u16();
     let headers = response
-        .headers_names()
-        .into_iter()
-        .filter_map(|name| {
-            let value = response.header(&name)?.to_string();
-            Some((name, value))
+        .headers()
+        .iter()
+        .filter_map(|(name, value)| {
+            Some((name.as_str().to_string(), value.to_str().ok()?.to_string()))
         })
         .collect();
-    let mut body = Vec::new();
-    response
-        .into_reader()
-        .read_to_end(&mut body)
-        .map_err(|e| e.to_string())?;
+    let body = response
+        .bytes()
+        .map_err(|error| error.without_url().to_string())?
+        .to_vec();
     Ok(HttpResponse {
         status,
         headers,

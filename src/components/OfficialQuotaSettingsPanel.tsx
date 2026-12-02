@@ -53,9 +53,13 @@ export function OfficialQuotaSettingsPanel({
   }
 
   async function applyHook() {
+    if (!hook) return;
     setBusy("hook");
     try {
-      setHook(await invoke<OfficialQuotaHookDto>("apply_official_quota_hook"));
+      setHook(await invoke<OfficialQuotaHookDto>("apply_official_quota_hook", {
+        settingsPath: hook.settings_path,
+        expectedMtime: hook.modified_at,
+      }));
     } catch (error) {
       onError(error);
     } finally {

@@ -7,6 +7,8 @@ use crate::domain::{
 };
 
 mod agent_graph;
+mod attribution;
+pub(crate) use attribution::{attribution_sessions, edit_events};
 mod agy;
 mod aider;
 mod alma;

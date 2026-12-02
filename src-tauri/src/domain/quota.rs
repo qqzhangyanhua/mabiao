@@ -279,6 +279,7 @@ pub struct OfficialQuotaDto {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OfficialQuotaHookDto {
+    pub modified_at: Option<String>,
     pub settings_path: String,
     pub command: String,
     pub snippet: String,

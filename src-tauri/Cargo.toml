@@ -46,6 +46,7 @@ arboard = "3"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 tauri-plugin-notification = "2.3.3"
 ureq = { version = "2", default-features = false, features = ["json", "tls", "socks-proxy"] }
+reqwest = { version = "0.13.3", default-features = false, features = ["blocking", "rustls", "socks", "json", "form"] }
 aes-gcm = "0.11"
 mimalloc = { version = "0.1", default-features = false }
 sha2 = "0.11"
@@ -55,5 +56,4 @@ regex = "1"
 push-protocol = { path = "../crates/push-protocol" }
 pricing = { path = "../crates/pricing" }
 
-[dev-dependencies]
 tempfile = "3"

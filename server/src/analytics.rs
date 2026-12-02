@@ -4,7 +4,7 @@ use axum::extract::State;
 use axum::Json;
 
 use crate::api::{ScopeQuery, UsageQuery, UsageResponse};
-use crate::auth::AuthedAccount;
+use crate::auth::{AggregateReader, AuthedAccount};
 use crate::behavior::{self, Behavior};
 use crate::error::{ApiQuery, AppError};
 use crate::routes::parse_paging;
@@ -35,18 +35,18 @@ pub async fn usage_list(
 
 pub async fn usage_composition(
     State(state): State<AppState>,
-    caller: AuthedAccount,
+    caller: AggregateReader,
     ApiQuery(query): ApiQuery<ScopeQuery>,
 ) -> Result<Json<Composition>, AppError> {
-    let scope = Scope::resolve(&state.pool, &caller, query.scope_input()).await?;
+    let scope = caller.scope(&state, query.scope_input()).await?;
     Ok(Json(usage_query::composition(&state.pool, &scope).await?))
 }
 
 pub async fn session_behavior(
     State(state): State<AppState>,
-    caller: AuthedAccount,
+    caller: AggregateReader,
     ApiQuery(query): ApiQuery<ScopeQuery>,
 ) -> Result<Json<Behavior>, AppError> {
-    let scope = Scope::resolve(&state.pool, &caller, query.scope_input()).await?;
+    let scope = caller.scope(&state, query.scope_input()).await?;
     Ok(Json(behavior::report(&state.pool, &scope).await?))
 }

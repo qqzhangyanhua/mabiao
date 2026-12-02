@@ -93,21 +93,27 @@ pub fn normalize_name(raw: &str) -> Result<String, AppError> {
 }
 
 /// 改名。新推送不会改回自动名字（`projects::find_or_create` 冲突时不碰 name）。
-pub async fn rename(pool: &PgPool, id: i64, name: &str) -> Result<ProjectRow, AppError> {
-    let current = get(pool, id)
-        .await?
-        .ok_or_else(|| AppError::not_found("项目不存在"))?;
-    if current.merged_into.is_some() {
-        return Err(AppError::conflict("项目已被合并，请改目标项目的名字"));
-    }
-    Ok(sqlx::query_as(
-        "UPDATE projects SET name = $2 WHERE id = $1
+pub async fn rename(conn: &mut PgConnection, id: i64, name: &str) -> Result<ProjectRow, AppError> {
+    let row: Option<ProjectRow> = sqlx::query_as(
+        "UPDATE projects SET name = $2 WHERE id = $1 AND merged_into IS NULL
          RETURNING id, key, name, git_remote, merged_into, created_at",
     )
     .bind(id)
     .bind(name)
-    .fetch_one(pool)
-    .await?)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(row) = row {
+        return Ok(row);
+    }
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1)")
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await?;
+    if exists {
+        Err(AppError::conflict("项目已被合并，请改目标项目的名字"))
+    } else {
+        Err(AppError::not_found("项目不存在"))
+    }
 }
 
 #[derive(Debug, Clone)]

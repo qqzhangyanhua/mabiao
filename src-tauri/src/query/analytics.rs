@@ -30,7 +30,7 @@ pub fn application_analytics(
         ),
         filter,
     );
-    conn.execute("DROP TABLE IF EXISTS application_analytics_src", [])
+    conn.execute("DROP TABLE IF EXISTS temp.application_analytics_src", [])
         .map_err(|e| e.to_string())?;
     conn.execute(
         &format!(
@@ -40,6 +40,20 @@ pub fn application_analytics(
         params_from_iter(inner.params.iter()),
     )
     .map_err(|e| e.to_string())?;
+    let result = query_application_analytics(conn, filter, grain);
+    let cleanup = conn
+        .execute("DROP TABLE temp.application_analytics_src", [])
+        .map_err(|error| error.to_string());
+    let result = result?;
+    cleanup?;
+    Ok(result)
+}
+
+fn query_application_analytics(
+    conn: &Connection,
+    filter: &Filter,
+    grain: &str,
+) -> Result<ApplicationAnalyticsDto, String> {
     let bucket = bucket_expr(grain);
 
     let summary_sql = "SELECT

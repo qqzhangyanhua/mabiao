@@ -407,6 +407,7 @@ pub struct ConversationParsedDetail {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConversationDetailDto {
+    pub raw_export_unavailable: Option<String>,
     pub revision: String,
     pub session: ConversationSessionRow,
     pub event_count: u32,

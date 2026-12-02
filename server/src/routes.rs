@@ -5,7 +5,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
-use push_protocol::{check_protocol_version, LoginRequest, LoginResponse, RemoteRole};
+use push_protocol::RemoteRole;
 use tower_http::services::ServeDir;
 
 use crate::api::{
@@ -16,7 +16,7 @@ use crate::api_detail::{
     MergeProjectRequest, MergeProjectResponse, ProjectDetailResponse, RenameProjectRequest,
     SessionDetailView,
 };
-use crate::auth::{AdminAccount, AuthedAccount};
+use crate::auth::{AdminAccount, AggregateReader, AuthedAccount};
 use crate::coverage::{self, MemberCoverage};
 use crate::devices::{self, DeviceRow};
 use crate::error::{ApiJson, ApiQuery, AppError};
@@ -27,7 +27,7 @@ use crate::summary::{self, Summary};
 use crate::team_pricing;
 use crate::usage_query;
 use crate::work_timeline::{self, WorkTimelineQuery, WorkTimelineResponse};
-use crate::{accounts, analytics, password, push, tokens, AppState};
+use crate::{account_routes, accounts, analytics, audit, login, push, AppState};
 
 /// 注意：这里没有注册 / 自助开户的路由，账号只能由管理员接口或服务端命令行创建。
 pub fn router(state: AppState) -> Router {
@@ -39,16 +39,13 @@ pub fn router(state: AppState) -> Router {
 
     Router::new()
         .route("/healthz", get(healthz))
-        .route("/api/v1/login", post(login))
+        .route("/api/v1/login", post(login::login))
+        .merge(account_routes::routes())
         .route("/api/v1/me", get(me))
         .route("/api/v1/accounts/{id}/devices", get(account_devices))
         .route(
             "/api/v1/admin/accounts",
             get(admin_list_accounts).post(admin_create_member),
-        )
-        .route(
-            "/api/v1/admin/accounts/{id}/deactivate",
-            post(admin_deactivate_account),
         )
         .route(
             "/api/v1/sessions/{id}",
@@ -98,37 +95,6 @@ async fn healthz(State(state): State<AppState>) -> Result<&'static str, AppError
     Ok("ok")
 }
 
-async fn login(
-    State(state): State<AppState>,
-    ApiJson(request): ApiJson<LoginRequest>,
-) -> Result<Json<LoginResponse>, AppError> {
-    check_protocol_version(request.protocol_version)?;
-
-    let found = accounts::find_by_name(&state.pool, &request.account)
-        .await?
-        .filter(|row| row.active);
-
-    let verified = match &found {
-        Some(row) => password::verify_async(&request.password, &row.password_hash).await?,
-        None => {
-            password::verify_against_dummy_async(&request.password).await?;
-            false
-        }
-    };
-    let row = match (found, verified) {
-        (Some(row), true) => row,
-        _ => return Err(AppError::invalid_credentials()),
-    };
-
-    let (token, expires_at) = tokens::issue(&state.pool, row.id).await?;
-    Ok(Json(LoginResponse {
-        token,
-        expires_at: expires_at.to_rfc3339(),
-        role: row.role(),
-        account: row.account,
-    }))
-}
-
 async fn me(
     State(state): State<AppState>,
     caller: AuthedAccount,
@@ -163,31 +129,18 @@ async fn admin_list_accounts(
 
 async fn admin_create_member(
     State(state): State<AppState>,
-    _admin: AdminAccount,
+    AdminAccount(admin): AdminAccount,
     ApiJson(request): ApiJson<CreateMemberRequest>,
 ) -> Result<(StatusCode, Json<AccountView>), AppError> {
-    let row = accounts::create(
+    let row = accounts::create_with_actor(
         &state.pool,
         &request.account,
         &request.password,
         RemoteRole::Member,
+        Some(admin.id),
     )
     .await?;
     Ok((StatusCode::CREATED, Json(row.into())))
-}
-
-async fn admin_deactivate_account(
-    State(state): State<AppState>,
-    AdminAccount(admin): AdminAccount,
-    Path(account_id): Path<i64>,
-) -> Result<Json<AccountView>, AppError> {
-    if admin.id == account_id {
-        return Err(AppError::conflict("不能停用自己"));
-    }
-    let row = accounts::deactivate(&state.pool, account_id)
-        .await?
-        .ok_or_else(|| AppError::not_found("账号不存在"))?;
-    Ok(Json(row.into()))
 }
 
 async fn admin_coverage(
@@ -289,10 +242,10 @@ fn parse_tz_offset(requested: Option<i32>) -> Result<i32, AppError> {
 /// 网页的团队总览与成员页：按天、人、来源、模型、项目拆分，范围规则同 `usage_list`。
 async fn usage_summary(
     State(state): State<AppState>,
-    caller: AuthedAccount,
+    caller: AggregateReader,
     ApiQuery(query): ApiQuery<SummaryQuery>,
 ) -> Result<Json<Summary>, AppError> {
-    let scope = Scope::resolve(&state.pool, &caller, query.scope_input()).await?;
+    let scope = caller.scope(&state, query.scope_input()).await?;
     let tz_offset = parse_tz_offset(query.tz_offset_minutes)?;
     Ok(Json(summary::build(&state.pool, &scope, tz_offset).await?))
 }
@@ -389,23 +342,36 @@ async fn admin_projects(
 
 async fn admin_rename_project(
     State(state): State<AppState>,
-    _admin: AdminAccount,
+    AdminAccount(admin): AdminAccount,
     Path(id): Path<i64>,
     ApiJson(request): ApiJson<RenameProjectRequest>,
 ) -> Result<Json<ProjectRow>, AppError> {
     let name = project_admin::normalize_name(&request.name)?;
-    Ok(Json(project_admin::rename(&state.pool, id, &name).await?))
+    let mut tx = state.pool.begin().await?;
+    let project = project_admin::rename(&mut tx, id, &name).await?;
+    audit::record(
+        &mut *tx,
+        "project_renamed",
+        Some(admin.id),
+        &id.to_string(),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(project))
 }
 
 /// 把 `{id}` 并进 `into_project_id`：历史会话、消耗记录改挂目标，之后的推送也归到目标。
 async fn admin_merge_project(
     State(state): State<AppState>,
-    _admin: AdminAccount,
+    AdminAccount(admin): AdminAccount,
     Path(id): Path<i64>,
     ApiJson(request): ApiJson<MergeProjectRequest>,
 ) -> Result<Json<MergeProjectResponse>, AppError> {
     let mut tx = state.pool.begin().await?;
     let outcome = project_admin::merge(&mut tx, id, request.into_project_id).await?;
+    let target = format!("{id} -> {}", request.into_project_id);
+    audit::record(&mut *tx, "project_merged", Some(admin.id), &target, None).await?;
     tx.commit().await?;
     Ok(Json(MergeProjectResponse {
         project: outcome.target,

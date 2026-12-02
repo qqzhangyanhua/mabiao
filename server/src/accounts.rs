@@ -3,7 +3,7 @@ use push_protocol::RemoteRole;
 use sqlx::PgPool;
 
 use crate::error::AppError;
-use crate::password;
+use crate::{audit, password};
 
 pub const MAX_ACCOUNT_CHARS: usize = 64;
 
@@ -59,10 +59,21 @@ pub async fn create(
     password: &str,
     role: RemoteRole,
 ) -> Result<AccountRow, AppError> {
+    create_with_actor(pool, account, password, role, None).await
+}
+
+pub(crate) async fn create_with_actor(
+    pool: &PgPool,
+    account: &str,
+    password: &str,
+    role: RemoteRole,
+    actor: Option<i64>,
+) -> Result<AccountRow, AppError> {
     validate_account_name(account)?;
     password::validate_password(password)?;
     let password_hash = password::hash_async(password).await?;
 
+    let mut tx = pool.begin().await?;
     let inserted = sqlx::query_as::<_, AccountRow>(
         "INSERT INTO remote_accounts (account, password_hash, role)
          VALUES ($1, $2, $3)
@@ -71,11 +82,15 @@ pub async fn create(
     .bind(account)
     .bind(password_hash)
     .bind(role_str(role))
-    .fetch_one(pool)
+    .fetch_one(&mut *tx)
     .await;
 
     match inserted {
-        Ok(row) => Ok(row),
+        Ok(row) => {
+            audit::record(&mut *tx, "account_created", actor, &row.account, None).await?;
+            tx.commit().await?;
+            Ok(row)
+        }
         Err(sqlx::Error::Database(error)) if error.is_unique_violation() => {
             Err(AppError::conflict("账号名已被占用"))
         }
@@ -105,28 +120,6 @@ pub async fn list(pool: &PgPool) -> Result<Vec<AccountRow>, AppError> {
     Ok(sqlx::query_as("SELECT * FROM remote_accounts ORDER BY id")
         .fetch_all(pool)
         .await?)
-}
-
-/// 停用并立刻吊销该账号所有 token。重复调用结果相同。
-pub async fn deactivate(pool: &PgPool, id: i64) -> Result<Option<AccountRow>, AppError> {
-    let mut tx = pool.begin().await?;
-    let row: Option<AccountRow> = sqlx::query_as(
-        "UPDATE remote_accounts
-         SET active = FALSE, deactivated_at = COALESCE(deactivated_at, now())
-         WHERE id = $1
-         RETURNING *",
-    )
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if row.is_some() {
-        sqlx::query("DELETE FROM login_tokens WHERE account_id = $1")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-    }
-    tx.commit().await?;
-    Ok(row)
 }
 
 #[cfg(test)]

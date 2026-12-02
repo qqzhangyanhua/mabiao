@@ -8,12 +8,14 @@ use push_protocol::{ApiError, ApiErrorCode, PushRequestError, UnsupportedVersion
 pub struct AppError {
     status: StatusCode,
     body: ApiError,
+    retry_after: Option<i64>,
 }
 
 impl AppError {
     fn new(status: StatusCode, code: ApiErrorCode, message: impl Into<String>) -> Self {
         Self {
             status,
+            retry_after: None,
             body: ApiError {
                 code,
                 message: message.into(),
@@ -36,6 +38,17 @@ impl AppError {
             ApiErrorCode::InvalidCredentials,
             "账号或密码错误",
         )
+    }
+
+    pub fn rate_limited(retry_after: i64) -> Self {
+        let seconds = retry_after.max(1);
+        let mut error = Self::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            ApiErrorCode::InvalidCredentials,
+            format!("登录尝试过多，请在 {seconds} 秒后重试"),
+        );
+        error.retry_after = Some(seconds);
+        error
     }
 
     pub fn token_expired() -> Self {
@@ -111,6 +124,13 @@ impl From<sqlx::Error> for AppError {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
+        if let Some(seconds) = self.retry_after {
+            return (
+                self.status,
+                [("retry-after", seconds.to_string())],
+                Json(serde_json::json!({ "code": "login_rate_limited", "message": self.body.message })),
+            ).into_response();
+        }
         (self.status, Json(self.body)).into_response()
     }
 }

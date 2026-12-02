@@ -58,12 +58,41 @@ pub fn write_quota_auth_file(
     )
 }
 
-pub fn observe_mtime(path: &Path) -> Result<Option<String>, String> {
-    if !path.exists() {
-        return Ok(None);
+pub fn write_claude_hook(
+    home: &Path,
+    data_dir: &Path,
+    path: &Path,
+    content: &[u8],
+    expected_mtime: Option<&str>,
+) -> Result<WriteUserFileResult, String> {
+    if !path.is_absolute()
+        || path.file_name().and_then(|name| name.to_str()) != Some("settings.json")
+        || path
+            .components()
+            .any(|part| part == std::path::Component::ParentDir)
+    {
+        return Err("该路径不在 Claude 钩子可写名单中".into());
     }
-    let metadata = fs::metadata(path).map_err(|error| format!("读取目标文件状态失败：{error}"))?;
-    Ok(mtime_rfc3339(&metadata))
+    write_protected(
+        home,
+        data_dir,
+        path,
+        content,
+        expected_mtime,
+        "claude-hook-backups",
+        true,
+    )
+}
+
+pub fn observe_mtime(path: &Path) -> Result<Option<String>, String> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => mtime_rfc3339(&metadata)
+            .map(Some)
+            .ok_or_else(|| "无法读取目标文件修改时间".to_string()),
+        Ok(_) => Err("目标路径必须是普通文件".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("读取目标文件状态失败：{error}")),
+    }
 }
 
 pub fn write_export(
@@ -89,33 +118,27 @@ pub fn write_export_with(
     if expected_mtime.is_some() {
         return Err("导出目标已存在，请选择新文件名".into());
     }
-    let tmp = temporary_path(path)?;
-    let write_result = (|| {
-        let mut file =
-            fs::File::create(&tmp).map_err(|error| format!("写入临时文件失败：{error}"))?;
-        write_contents(&mut file)?;
-        file.flush()
-            .map_err(|error| format!("写入临时文件失败：{error}"))
-    })();
-    if let Err(error) = write_result {
-        let _ = fs::remove_file(&tmp);
-        return Err(error);
-    }
-    let result = fs::hard_link(&tmp, path);
-    let _ = fs::remove_file(&tmp);
-    match result {
-        Ok(()) => {
-            let meta = fs::metadata(path).map_err(|e| format!("写入后读取失败：{e}"))?;
-            Ok(WriteUserFileResult {
-                modified_at: mtime_rfc3339(&meta),
-                byte_size: meta.len(),
-            })
+    let parent = path.parent().ok_or("导出目标缺少父目录")?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)
+        .map_err(|error| format!("创建临时导出文件失败：{error}"))?;
+    write_contents(tmp.as_file_mut())?;
+    tmp.as_file()
+        .sync_all()
+        .map_err(|error| format!("写入临时文件失败：{error}"))?;
+    let file = tmp.persist_noclobber(path).map_err(|error| {
+        if error.error.kind() == std::io::ErrorKind::AlreadyExists {
+            "导出目标已存在，请选择新文件名".to_string()
+        } else {
+            format!("创建导出文件失败：{}", error.error)
         }
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            Err("导出目标已存在，请选择新文件名".to_string())
-        }
-        Err(error) => Err(format!("创建导出文件失败：{error}")),
-    }
+    })?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("写入后读取失败：{e}"))?;
+    Ok(WriteUserFileResult {
+        modified_at: mtime_rfc3339(&meta),
+        byte_size: meta.len(),
+    })
 }
 
 fn write_protected(
@@ -127,15 +150,15 @@ fn write_protected(
     backup_dir: &str,
     private: bool,
 ) -> Result<WriteUserFileResult, String> {
-    let exists = path.is_file();
-    let current_mtime = if exists { observe_mtime(path)? } else { None };
+    let current_mtime = observe_mtime(path)?;
+    let exists = current_mtime.is_some();
     if current_mtime.as_deref() != expected_mtime {
         return Err("该文件在外部被修改过".into());
     }
     if exists {
         backup_original(data_dir, home, path, backup_dir, private)?;
     }
-    atomic_write(path, content, private)?;
+    atomic_write(path, content, private, expected_mtime)?;
     let meta = fs::metadata(path).map_err(|e| format!("写入后读取失败：{e}"))?;
     Ok(WriteUserFileResult {
         modified_at: mtime_rfc3339(&meta),
@@ -180,7 +203,7 @@ fn is_allowed_export(path: &Path) -> bool {
     path.is_absolute()
         && matches!(
             path.extension().and_then(|extension| extension.to_str()),
-            Some("md" | "jsonl")
+            Some("md" | "json" | "jsonl" | "ndjson" | "csv" | "png")
         )
 }
 
@@ -254,21 +277,42 @@ fn prune_backups(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn atomic_write(path: &Path, content: &[u8], private: bool) -> Result<(), String> {
+fn atomic_write(
+    path: &Path,
+    content: &[u8],
+    private: bool,
+    expected_mtime: Option<&str>,
+) -> Result<(), String> {
     let tmp = temporary_path(path)?;
-    let write_result =
-        write_new_file(&tmp, content, private).map_err(|e| format!("写入临时文件失败：{e}"));
-    if write_result.is_err() {
-        let _ = fs::remove_file(&tmp);
-        return write_result;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-    match fs::rename(&tmp, path) {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            let _ = fs::remove_file(&tmp);
-            Err(format!("替换目标文件失败：{error}"))
+    #[cfg(not(unix))]
+    let _ = private;
+    let mut file = options
+        .open(&tmp)
+        .map_err(|e| format!("创建临时文件失败：{e}"))?;
+    let result = (|| {
+        file.write_all(content)
+            .and_then(|_| file.sync_all())
+            .map_err(|e| format!("写入临时文件失败：{e}"))?;
+        drop(file);
+        if observe_mtime(path)?.as_deref() != expected_mtime {
+            return Err("该文件在外部被修改过".to_string());
         }
-    }
+        if expected_mtime.is_some() {
+            fs::rename(&tmp, path)
+        } else {
+            fs::hard_link(&tmp, path)
+        }
+        .map_err(|e| format!("保存目标文件失败：{e}"))
+    })();
+    let _ = fs::remove_file(&tmp);
+    result
 }
 
 fn write_new_file(path: &Path, content: &[u8], private: bool) -> std::io::Result<()> {

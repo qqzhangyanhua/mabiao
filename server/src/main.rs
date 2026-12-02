@@ -3,6 +3,7 @@ mod web_watch;
 use std::io::{IsTerminal, Read};
 
 use clap::{Parser, Subcommand};
+use mabiao_server::account_lifecycle::{self, AccountChange};
 use mabiao_server::{accounts, db, router, router_with_web, AppState};
 use push_protocol::RemoteRole;
 
@@ -34,6 +35,40 @@ enum Command {
         #[arg(long)]
         account: String,
     },
+    /// 列出远程账号、角色和启用状态。
+    ListAccounts,
+    /// 重置密码并吊销该账号全部登录令牌。
+    ResetPassword {
+        #[arg(long)]
+        account_id: i64,
+    },
+    /// 重新启用已停用账号。
+    ReactivateAccount {
+        #[arg(long)]
+        account_id: i64,
+    },
+    /// 修改账号角色。
+    SetAccountRole {
+        #[arg(long)]
+        account_id: i64,
+        #[arg(long, value_enum)]
+        role: CliRole,
+    },
+}
+
+#[derive(Clone, clap::ValueEnum)]
+enum CliRole {
+    Admin,
+    Member,
+}
+
+impl From<CliRole> for RemoteRole {
+    fn from(value: CliRole) -> Self {
+        match value {
+            CliRole::Admin => Self::Admin,
+            CliRole::Member => Self::Member,
+        }
+    }
 }
 
 fn read_password() -> Result<String, Box<dyn std::error::Error>> {
@@ -41,7 +76,7 @@ fn read_password() -> Result<String, Box<dyn std::error::Error>> {
         return Ok(password);
     }
     if std::io::stdin().is_terminal() {
-        let first = rpassword::prompt_password("管理员密码: ")?;
+        let first = rpassword::prompt_password("新密码：")?;
         let second = rpassword::prompt_password("再输一遍: ")?;
         if first != second {
             return Err("两次输入不一致".into());
@@ -116,14 +151,55 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             };
             let listener = tokio::net::TcpListener::bind(&bind).await?;
             tracing::info!(%bind, "mabiao-server 已启动");
-            axum::serve(listener, app)
-                .with_graceful_shutdown(shutdown_signal())
-                .await?;
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .with_graceful_shutdown(shutdown_signal())
+            .await?;
         }
         Command::CreateAdmin { account } => {
             let password = read_password()?;
             let row = accounts::create(&pool, &account, &password, RemoteRole::Admin).await?;
             println!("已创建管理员 {}（id {}）", row.account, row.id);
+        }
+        Command::ListAccounts => {
+            let rows: Vec<mabiao_server::api::AccountView> = accounts::list(&pool)
+                .await?
+                .into_iter()
+                .map(Into::into)
+                .collect();
+            println!("{}", serde_json::to_string_pretty(&rows)?);
+        }
+        Command::ResetPassword { account_id } => {
+            let password = read_password()?;
+            let row = account_lifecycle::change(
+                &pool,
+                None,
+                account_id,
+                AccountChange::ResetPassword(&password),
+            )
+            .await?;
+            println!("已重置 {} 的密码", row.account);
+        }
+        Command::ReactivateAccount { account_id } => {
+            let row = account_lifecycle::change(&pool, None, account_id, AccountChange::Reactivate)
+                .await?;
+            println!("已启用 {}", row.account);
+        }
+        Command::SetAccountRole { account_id, role } => {
+            let row = account_lifecycle::change(
+                &pool,
+                None,
+                account_id,
+                AccountChange::Role(role.into()),
+            )
+            .await?;
+            println!(
+                "{} 的角色为 {}",
+                row.account,
+                accounts::role_str(row.role())
+            );
         }
     }
     Ok(())

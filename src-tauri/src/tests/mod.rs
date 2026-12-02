@@ -18,6 +18,7 @@ mod codebuddy_conversation;
 mod codebuddy_ide_conversation;
 mod codex_quota;
 mod codex_usage;
+mod commit_attribution;
 mod conversation;
 mod conversation_boundary;
 mod conversation_cache_layout;

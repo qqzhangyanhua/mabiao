@@ -145,6 +145,22 @@ impl WorkNotesJob {
         Ok(())
     }
 
+    pub(crate) fn run_generation(
+        &self,
+        run: impl FnOnce() -> Result<WorkNotesDto, String>,
+    ) -> Result<(), String> {
+        self.finish(catch_worker_panic(run))
+    }
+
+    pub(crate) fn run_session_summary<T>(
+        &self,
+        run: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        let result = catch_worker_panic(run);
+        self.finish_session_summary(result.as_ref().map(|_| ()).map_err(Clone::clone))?;
+        result
+    }
+
     pub fn finish_session_summary(&self, result: Result<(), String>) -> Result<(), String> {
         let cancelled = self.is_cancelled()
             || result
@@ -271,3 +287,8 @@ impl WorkNotesJob {
 }
 
 pub const CANCELLED_MESSAGE: &str = "已取消";
+
+fn catch_worker_panic<T>(run: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
+        .unwrap_or_else(|_| Err("工作纪要后台任务异常终止，请重试".to_string()))
+}

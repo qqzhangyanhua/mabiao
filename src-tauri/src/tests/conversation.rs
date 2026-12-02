@@ -2726,3 +2726,17 @@ fn conversation_index_issues_do_not_change_usage_ingest_failure_counts() {
     assert!(issue["line"].is_null());
     assert!(!issue.to_string().contains("{}"));
 }
+
+#[test]
+fn explicit_export_accepts_supported_formats_without_overwriting() {
+    let dir = tempfile::tempdir().unwrap();
+    for extension in ["md", "json", "jsonl", "ndjson", "csv", "png"] {
+        let path = dir.path().join(format!("export.{extension}"));
+        crate::user_files::write_export(&path, b"first", None).unwrap();
+        assert!(crate::user_files::write_export(&path, b"second", None).is_err());
+        assert_eq!(std::fs::read(path).unwrap(), b"first");
+    }
+    assert!(
+        crate::user_files::write_export(std::path::Path::new("relative.md"), b"", None).is_err()
+    );
+}

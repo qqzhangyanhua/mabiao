@@ -74,7 +74,7 @@
 
 ## 下载安装
 
-安装包由 GitHub Actions 打好后挂在 [Releases](https://github.com/qqzhangyanhua/mabiao/releases)。当前公开版是 **[v0.1.4](https://github.com/qqzhangyanhua/mabiao/releases/tag/v0.1.4)**。
+安装包由 GitHub Actions 打好后挂在 [Releases](https://github.com/qqzhangyanhua/mabiao/releases)。当前公开版是 **[v0.1.7](https://github.com/qqzhangyanhua/mabiao/releases/tag/v0.1.7)**。
 
 | 平台 | 产物 |
 |------|------|

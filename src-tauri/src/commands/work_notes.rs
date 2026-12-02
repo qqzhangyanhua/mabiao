@@ -79,17 +79,18 @@ pub async fn start_work_notes(
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
         let home = ingest::default_home();
-        let result = work_notes::generate(
-            &*state,
-            &home,
-            &state.effective_prices(),
-            &params,
-            chrono::Local::now(),
-            &ProcessRunner,
-            &paths::app_data_dir(),
-            &state.work_notes,
-        );
-        let _ = state.work_notes.finish(result);
+        let _ = state.work_notes.run_generation(|| {
+            work_notes::generate(
+                &*state,
+                &home,
+                &state.effective_prices(),
+                &params,
+                chrono::Local::now(),
+                &ProcessRunner,
+                &paths::app_data_dir(),
+                &state.work_notes,
+            )
+        });
     });
     Ok(())
 }
@@ -131,19 +132,17 @@ pub async fn summarize_conversation_session(
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let home = ingest::default_home();
-        let result = work_notes::summarize_session(
-            &*state,
-            &home,
-            &params,
-            chrono::Local::now(),
-            &ProcessRunner,
-            &paths::app_data_dir(),
-            &state.work_notes,
-        );
-        let _ = state
-            .work_notes
-            .finish_session_summary(result.as_ref().map(|_| ()).map_err(|error| error.clone()));
-        result
+        state.work_notes.run_session_summary(|| {
+            work_notes::summarize_session(
+                &*state,
+                &home,
+                &params,
+                chrono::Local::now(),
+                &ProcessRunner,
+                &paths::app_data_dir(),
+                &state.work_notes,
+            )
+        })
     })
     .await
     .map_err(|error| error.to_string())?;

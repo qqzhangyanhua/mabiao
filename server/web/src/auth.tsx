@@ -12,7 +12,8 @@ import {
 interface AuthValue {
   api: Api;
   profile: Profile;
-  logout: () => void;
+  logout: () => Promise<void>;
+  clearLogin: () => void;
 }
 
 interface GuestValue {
@@ -57,10 +58,15 @@ export function AuthProvider({
     [],
   );
 
-  const logout = useCallback(() => {
+  const clearLogin = useCallback(() => {
     clearSession();
     setProfile(null);
   }, []);
+
+  const logout = useCallback(async () => {
+    await api.logout();
+    clearLogin();
+  }, [api, clearLogin]);
 
   const signIn = useCallback(
     async (account: string, password: string) => {
@@ -82,5 +88,5 @@ export function AuthProvider({
   if (!profile) {
     return <GuestContext.Provider value={{ api, signIn }}>{signedOut}</GuestContext.Provider>;
   }
-  return <AuthContext.Provider value={{ api, profile, logout }}>{signedIn}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ api, profile, logout, clearLogin }}>{signedIn}</AuthContext.Provider>;
 }

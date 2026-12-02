@@ -14,7 +14,7 @@ use crate::auth::AuthedAccount;
 use crate::error::{ApiJson, AppError};
 use crate::sessions::parse_timestamp;
 use crate::usage::PreparedUsage;
-use crate::{devices, projects, sessions, team_pricing, usage, AppState};
+use crate::{audit, devices, projects, sessions, team_pricing, usage, AppState};
 
 /// 单次请求里最多多少条消耗记录。客户端按会话分批，超了说明客户端有问题。
 pub const MAX_USAGE_RECORDS_PER_REQUEST: usize = 5000;
@@ -175,7 +175,19 @@ pub async fn delete_session(
     if !caller.can_access(owner) {
         return Err(AppError::forbidden("只能删除自己推送的会话"));
     }
-    sessions::delete(&state.pool, id).await?;
+    let mut tx = state.pool.begin().await?;
+    if !sessions::delete(&mut *tx, id).await? {
+        return Err(AppError::not_found("会话不存在"));
+    }
+    audit::record(
+        &mut *tx,
+        "session_deleted",
+        Some(caller.id),
+        &id.to_string(),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

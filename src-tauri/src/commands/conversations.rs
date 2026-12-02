@@ -270,13 +270,13 @@ pub async fn export_conversation(
             let conn = state.lock_read()?;
             conversation::export_default_name(&conn, &home, &source, &session_id, format)?
         };
-        let (label, extensions): (&str, &[&str]) = match format {
-            ConversationExportFormat::Markdown => ("Markdown", &["md"]),
-            ConversationExportFormat::Json => ("Raw JSON", &["jsonl"]),
-        };
+        let extension = std::path::Path::new(&default_name)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .ok_or("导出文件名缺少扩展名")?;
         let path = rfd::FileDialog::new()
             .set_file_name(&default_name)
-            .add_filter(label, extensions)
+            .add_filter(extension.to_ascii_uppercase(), &[extension])
             .save_file();
         match path {
             Some(path) => {

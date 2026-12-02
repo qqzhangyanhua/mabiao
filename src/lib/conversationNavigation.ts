@@ -1,6 +1,6 @@
 import type { ConversationSessionRow } from "../types";
 
-export type ConversationDetailTab = "events" | "usage" | "behavior";
+export type ConversationDetailTab = "events" | "usage" | "behavior" | "attribution";
 
 export type ConversationNavigationFrame = {
   session: ConversationSessionRow;

@@ -1,3 +1,5 @@
+import { MemberAccountActions } from "./MemberAccountActions";
+import { TeamSecurity } from "./TeamSecurity";
 import { Activity, UserRound, Users, Wallet } from "lucide-react";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import type { AccountView, CoverageView } from "../api/types";
@@ -203,6 +205,7 @@ export function MembersPage() {
         />
       </div>
       <CreateMemberForm onCreated={reload} />
+      <TeamSecurity />
       {actionError && <ErrorNote error={new Error(actionError)} />}
       <ConfirmDialog
         open={pendingDeactivate !== null}
@@ -296,6 +299,7 @@ export function MembersPage() {
                       <CoverageCell account={account} coverage={coverage} />
                     </td>
                     <td className="px-4 py-2 text-right">
+                      <MemberAccountActions account={account} onUpdated={reload} onError={setActionError} />
                       {account.active && account.id !== profile.id && (
                         <button
                           type="button"

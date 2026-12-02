@@ -28,6 +28,7 @@ export function ConversationDetailHead({
   exportStatus,
   exportError,
   exportDisabled,
+  rawExportUnavailable,
   onBack,
   onExport,
   onSummarize,
@@ -81,10 +82,13 @@ export function ConversationDetailHead({
                 {exportFormat === "markdown" ? <Spinner size={12} /> : null}
                 Markdown
               </Button>
-              <Button variant="text" onClick={() => onExport("json")} disabled={cannotExport}>
-                {exportFormat === "json" ? <Spinner size={12} /> : null}
-                JSON
-              </Button>
+              <span title={rawExportUnavailable ?? undefined} aria-label={rawExportUnavailable ?? undefined}
+                tabIndex={rawExportUnavailable ? 0 : undefined}>
+                <Button variant="text" onClick={() => onExport("json")} disabled={cannotExport || Boolean(rawExportUnavailable)}>
+                  {exportFormat === "json" ? <Spinner size={12} /> : null}
+                  原始文件
+                </Button>
+              </span>
             </span>
           </div>
           <span

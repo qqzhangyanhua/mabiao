@@ -254,6 +254,9 @@ export function Conversations({
     fetchDetail(link.session);
   }
 
+  const linkedParent = loader.detail?.agent_relations.parent;
+  const directParent = linkedParent?.status === "linked" ? linkedParent.session : null;
+
   const view = selected ? (
     <ConversationDetailView
       session={loader.detail?.session ?? selected}
@@ -268,7 +271,7 @@ export function Conversations({
           ? navigation.frames.map((frame) => frame.session.title).join(" / ")
           : null
       }
-      parentAvailable={navigation.frames.length > 1}
+      parentAvailable={navigation.frames.length > 1 || Boolean(directParent)}
       expandedRelationshipIds={currentFrame?.expanded_relationship_ids ?? []}
       matchFocus={matchFocus}
       usageIdentity={usageIdentity}
@@ -276,7 +279,10 @@ export function Conversations({
       exportStatus={loader.exportStatus}
       exportError={loader.exportError}
       follow={follow}
-      onBack={navigation.frames.length > 1 ? backToParent : closeDetail}
+      onBack={navigation.frames.length > 1 ? backToParent : () => {
+        if (directParent) loadDetail(directParent);
+        else closeDetail();
+      }}
       onExport={(format) => void exportConversation(format)}
       onSummarize={() => {
         setViewTarget(null);

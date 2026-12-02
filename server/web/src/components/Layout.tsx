@@ -11,7 +11,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { useExportBar } from "../export-action";
 import { COST_MODE_LABEL, type CostMode } from "../lib/cost";
@@ -129,6 +129,20 @@ function navGroups(route: Route, accountId: number, role: "admin" | "member"): N
 
 function Sidebar({ route }: { route: Route }) {
   const { profile, logout } = useAuth();
+  const [logoutBusy, setLogoutBusy] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+
+  async function signOut() {
+    setLogoutBusy(true);
+    setLogoutError(null);
+    try {
+      await logout();
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : "退出失败");
+    } finally {
+      setLogoutBusy(false);
+    }
+  }
   const { theme, toggle } = useTheme();
   const href = useHref();
   const groups = navGroups(route, profile.id, profile.role);
@@ -201,12 +215,14 @@ function Sidebar({ route }: { route: Route }) {
           type="button"
           variant="outline"
           size="sm"
-          onClick={logout}
+          disabled={logoutBusy}
+          onClick={() => void signOut()}
           className="border-white/15 bg-white/8 text-sidebar-foreground hover:bg-white/15 hover:text-white"
         >
-          退出
+          {logoutBusy ? "正在退出…" : "退出"}
         </Button>
       </div>
+      {logoutError ? <p className="px-3 pb-2 text-sm" role="alert">{logoutError}</p> : null}
     </aside>
   );
 }

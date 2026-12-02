@@ -219,10 +219,10 @@ pub async fn owner_of(pool: &PgPool, id: i64) -> Result<Option<i64>, AppError> {
 }
 
 /// 手动删除，不波及消耗记录与项目。首版没有任何自动删除。
-pub async fn delete(pool: &PgPool, id: i64) -> Result<bool, AppError> {
+pub async fn delete(executor: impl sqlx::PgExecutor<'_>, id: i64) -> Result<bool, AppError> {
     Ok(sqlx::query("DELETE FROM sessions WHERE id = $1")
         .bind(id)
-        .execute(pool)
+        .execute(executor)
         .await?
         .rows_affected()
         > 0)

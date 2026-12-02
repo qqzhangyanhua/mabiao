@@ -13,6 +13,7 @@ import type {
   SourceDiagnostic,
 } from "../types";
 import { AppearanceSettingsPanel } from "./AppearanceSettingsPanel";
+import { NetworkSettingsPanel } from "./NetworkSettingsPanel";
 import { BackupPanel } from "./BackupPanel";
 import { ConversationIndexPanel } from "./ConversationIndexPanel";
 import { BudgetPanel } from "./BudgetPanel";
@@ -214,6 +215,7 @@ export function Settings({
               onChange={onOverviewLayoutChange}
               onHiddenOfficialProvidersChange={onHiddenOfficialProvidersChange}
             />
+            <NetworkSettingsPanel />
             <RemoteServerPanel />
             <AutoPushPanel />
           </>

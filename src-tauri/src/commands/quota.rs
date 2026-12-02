@@ -150,9 +150,16 @@ pub fn get_official_quota_hook(state: tauri::State<AppState>) -> OfficialQuotaHo
 #[tauri::command]
 pub fn apply_official_quota_hook(
     state: tauri::State<AppState>,
+    settings_path: String,
+    expected_mtime: Option<String>,
 ) -> Result<OfficialQuotaHookDto, String> {
     let env = live_quota_env(&state);
-    official_quota::hook::apply_in(&env, &official_quota::hook::hook_command())
+    official_quota::hook::apply_in(
+        &env,
+        &official_quota::hook::hook_command(),
+        &settings_path,
+        expected_mtime.as_deref(),
+    )
 }
 
 #[tauri::command]
