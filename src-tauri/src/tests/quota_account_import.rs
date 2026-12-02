@@ -328,7 +328,7 @@ fn enabled_local_login_replaces_the_builtin_row() {
     assert_eq!(rows[0].base_provider.as_deref(), Some("codex"));
     assert_eq!(rows[0].account_label.as_deref(), Some("acct_01HZwork"));
     assert!(rows[0].is_active_local);
-    assert_eq!(rows[0].application, "Codex · acct_01HZwork · 当前本机");
+    assert_eq!(rows[0].application, "Codex · acct_01HZwork");
     assert!(!dto.undetected.iter().any(|id| id == "codex"));
 }
 
@@ -420,7 +420,7 @@ fn unmatched_local_login_keeps_a_marked_builtin_beside_enabled_accounts() {
     assert!(builtin.is_active_local);
     assert!(builtin.account_label.is_none());
     assert!(builtin.base_provider.is_none());
-    assert_eq!(builtin.application, "Codex · 当前本机");
+    assert_eq!(builtin.application, "Codex");
     let account = rows
         .iter()
         .find(|row| row.provider == saved.saved_id)

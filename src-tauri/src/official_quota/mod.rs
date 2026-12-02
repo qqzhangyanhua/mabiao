@@ -277,36 +277,28 @@ fn acct_provider_slug(id: &str) -> Option<&str> {
 }
 
 /// 额度行标题。没有账号标签时保持提供方显示名，有标签时为「显示名 · 标签」。
+/// UUID 是机器标识（Grok 的 `user_id`），不放进标题。标题也不写「当前本机」。
 pub fn quota_row_application(display_name: &str, account_label: Option<&str>) -> String {
     match account_label
         .map(str::trim)
-        .filter(|label| !label.is_empty())
+        .filter(|label| !label.is_empty() && !is_uuid_label(label))
     {
         Some(label) => format!("{display_name} · {label}"),
         None => display_name.to_string(),
     }
 }
 
-/// 「当前本机」是后来给额度账号打的标记，不是标题本身。
-pub fn quota_active_local_mark(is_active_local: bool) -> Option<&'static str> {
-    if is_active_local {
-        Some("当前本机")
-    } else {
-        None
+fn is_uuid_label(label: &str) -> bool {
+    let mut parts = label.split('-');
+    for len in [8, 4, 4, 4, 12] {
+        let Some(part) = parts.next() else {
+            return false;
+        };
+        if part.len() != len || !part.chars().all(|c| c.is_ascii_hexdigit()) {
+            return false;
+        }
     }
-}
-
-/// 行标题：有标签时「显示名 · 标签」，当前本机再补「 · 当前本机」。
-pub fn quota_row_title(
-    display_name: &str,
-    account_label: Option<&str>,
-    is_active_local: bool,
-) -> String {
-    let mut title = quota_row_application(display_name, account_label);
-    if quota_active_local_mark(is_active_local).is_some() && !title.ends_with("当前本机") {
-        title = format!("{title} · 当前本机");
-    }
-    title
+    parts.next().is_none()
 }
 
 pub(crate) fn load_account_row(
@@ -319,7 +311,7 @@ pub(crate) fn load_account_row(
     let display = provider
         .map(OfficialQuotaProvider::display_name)
         .unwrap_or(account.config.provider.as_str());
-    let title = quota_row_title(display, Some(&account.config.name), active_local);
+    let title = quota_row_application(display, Some(&account.config.name));
     let mut row = load_row_by_id(conn, &account.config.id, &title, now);
     row.base_provider = provider.map(|item| item.as_str().to_string());
     row.account_label = Some(account.config.name.clone());

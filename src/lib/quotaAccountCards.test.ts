@@ -108,6 +108,39 @@ describe("quotaAccountCards", () => {
     ]);
   });
 
+  it("hides uuid account names and falls back to the provider label", () => {
+    const uuid = "12b6259d-a38a-4462-8587-be5dcf34d230";
+    const cards = buildQuotaAccountCards(
+      [
+        {
+          provider: "acct:grok:1",
+          base_provider: "grok",
+          account_label: uuid,
+          application: "Grok",
+          windows: [],
+          freshness: "official",
+          captured_at: null,
+          error: null,
+          todo: null,
+          plan: null,
+          is_active_local: true,
+        },
+      ],
+      [
+        {
+          id: "acct:grok:1",
+          provider: "grok",
+          name: uuid,
+          hint: uuid,
+          source: "local_snapshot",
+          enabled: true,
+        },
+      ],
+    );
+    expect(cards[0]?.title).toBe("Grok CLI");
+    expect(cards[0]?.subtitle).toBeNull();
+  });
+
   it("classifies quota bar tones by used percentage", () => {
     expect(quotaBarTone(0)).toBe("ok");
     expect(quotaBarTone(69)).toBe("ok");

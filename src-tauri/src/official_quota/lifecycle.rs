@@ -17,8 +17,8 @@ use rusqlite::Connection;
 use super::{
     accounts, apply_failure, apply_fetch_results, apply_success, claude, custom, detect,
     fetch_all_targets_in, fetch_target_forced_in, fetch_target_throttled_in, load_config, notify,
-    quota_row_title, resolve_target_with_accounts_in, row_from_stored, visible_rows, QuotaEnv,
-    QuotaTarget, ThrottledFetch, STALE_AFTER_MINUTES,
+    quota_row_application, resolve_target_with_accounts_in, row_from_stored, visible_rows,
+    QuotaEnv, QuotaTarget, ThrottledFetch, STALE_AFTER_MINUTES,
 };
 use crate::domain::{
     OfficialQuotaConfig, OfficialQuotaDto, OfficialQuotaFreshness, OfficialQuotaProvider,
@@ -136,7 +136,7 @@ pub(crate) fn assemble_dto(
                 if show_builtin {
                     let mut row = load_builtin_row(conn, provider, now, claude_capture);
                     row.is_active_local = true;
-                    row.application = quota_row_title(provider.display_name(), None, true);
+                    row.application = quota_row_application(provider.display_name(), None);
                     rows.push(row);
                 }
                 for placement in placements {

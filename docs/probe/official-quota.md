@@ -107,17 +107,18 @@ Cursor 订阅限额是多档并行，不能只取总量：
 `POST https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary`（消费级账号）或 `https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary`（GCP ToS / 企业账号），body `{}`（从 `loadCodeAssist` 拿到 `cloudaicompanionProject` 就传 `{"project": pid}`）：
 
 - **必须先走 `loadCodeAssist` 判断是否 GCP ToS（`paidTier.usesGcpTos` / `currentTier.usesGcpTos`）再选端点**：实测 `Antigravity.app` 默认 `--cloud_code_endpoint` 是 `https://daily-cloudcode-pa.googleapis.com`，旧 IDE 也在 `usesGcpTos` 非真时切到它。消费级账号（Free / Google AI Pro / Ultra）如果先打 `cloudcode-pa.googleapis.com`，接口也会回 200，但所有桶都是 `remainingFraction: 1`（0% 已用）且 `resetTime` 每次随当前时间漂移 `+5h`/`+7d`，不会触发兜底。
-- **RPC 名是 `retrieveUserQuotaSummary`，不是 `retrieveUserQuota`**；后者对消费级账号一律 403。
+- **摘要 RPC 是 `retrieveUserQuotaSummary`。** `retrieveUserQuota` 按模型拆额度，摘要没有 Gemini 组时才打，见下。
 - **`User-Agent` 必须带 `Antigravity/` 标记**，否则 403「no valid license」。实测 `vscode/1.X.X (Antigravity/4.3.0)`、`…(Antigravity/0.0.0)`、`Antigravity/4.3.0` 都通，`vscode/1.X.X` 和其它 UA 都 403 —— 只认标记，不认版本号。那个 403 是 UA 门禁，不是真的没 license。
 - 响应 `groups[].buckets[]`：`bucketId`（→ 窗口 kind，`-` 换 `_`）、`window`（`weekly` / `5h`）、`remainingFraction`（**剩余**，`(1-x)*100` 才是已用）、`resetTime`（未使用的新桶在 `daily-cloudcode-pa` 上会省略）、`disabled`（为 true 跳过）。
-- 桶的 `displayName` 是「Weekly Limit Remaining」这种剩余口径，直接展示会和已用读反，所以按 `window` 自己起名，group 的 `displayName` 做前缀。
+- 桶的 `displayName` 是「Weekly Limit Remaining」这种剩余口径，直接展示会和已用读反，所以按 `window` 自己起名，group 的 `displayName` 做前缀。Gemini 组写成「Gemini · 周」「Gemini · 5h」。
 - 端点按账号类型分流：消费级按 `daily` → `prod` → `sandbox` 兜底，GCP ToS 按 `prod` → `daily` → `sandbox` 兜底；401/403 不换环境直接结束。
+- 现在的摘要经常只剩 `Claude and GPT models`。Gemini 改走 `POST /v1internal:retrieveUserQuota`（body 与摘要相同，带上 `loadCodeAssist` 的 project）。`buckets[]` 按 `modelId` 拆开，`remainingFraction` 仍是剩余。`gemini*` 且带 `resetTime` 的桶合成两条：重置在 12 小时内是「Gemini · 5h」，更远是「Gemini · 周」。200 就停，不再换端点。这个接口失败不影响已经拿到的 Claude / GPT 窗口。摘要里已经有 `gemini*` 窗口时不再打它。
 
 `POST /v1internal:loadCodeAssist`（同一套 UA 和凭证，先试 `daily` 再试 `prod`；401 立刻走 refresh，其它失败不影响额度窗口）。body 的 `metadata.ideType` 必须是协议枚举（`IDE_UNSPECIFIED`），不能写 `ANTIGRAVITY`。`currentTier.name` 是产品品牌（免费档和 Standard 都叫 `Antigravity`），档次在 `currentTier.id`：`free-tier` / `standard-tier` / `g1-pro-tier`。
 
 **`currentTier` 是 Code Assist 自己的 GCP 项目档位，跟 Google AI 消费者订阅是两套体系**——真机验证过 Google AI Pro 账号的 `currentTier` 仍然是 `free-tier`。实际生效的 Google AI 订阅档（Pro/Ultra）在 `paidTier`：其 `availableCredits` 挂着真实的 `GOOGLE_ONE_AI` 额度，`upgradeSubscriptionText` 说的是「往上升到 Ultra」而不是「开通这一档」，因此取套餐要**优先读 `paidTier`，没有才落回 `currentTier`**。
 
-`v1internal:fetchAvailableModels` 也能拿到每个模型的 `quotaInfo.{remainingFraction, resetTime}`，是同一个 5h 桶的数字，当前不采。
+`v1internal:fetchAvailableModels` 的 `groupedModels` 当前只有 Claude，不采。Gemini 额度以 `retrieveUserQuota` 为准。
 
 ## Droid (Factory)
 
@@ -131,7 +132,7 @@ Cursor 订阅限额是多档并行，不能只取总量：
 `GET https://api.factory.ai/api/billing/limits`，`Authorization: Bearer <access_token>`：
 
 - `limits.standard.{fiveHour,weekly,monthly}` → 窗口 `five_hour` / `weekly` / `monthly`，标签「标准 …」
-- `limits.core.{fiveHour,weekly,monthly}` → 窗口 `core_*`，标签「Core …」（Droid Core 池）
+- `limits.core.{fiveHour,weekly,monthly}` 不展示（Droid Core 的 5 小时 / 周 / 月）
 - 每档 `usedPercent`（0–100）、`windowEnd`（ISO，→ `resets_at`）、`secondsRemaining`
 - 另有 `extraUsageBalanceCents` / `overagePreference` / `usesTokenRateLimitsBilling`，当前不采
 - **这个接口本身没有套餐名字段**，套餐名要另打下面的套餐接口。

@@ -72,9 +72,7 @@ export const OFFICIAL_QUOTA_EXHAUST_TITLE =
 export const COPILOT_RESET_TITLE =
   "GitHub 官方按 UTC 零点重置（每月 1 日 00:00:00 UTC），不是本机时区日切";
 
-/** 行标题用 Rust 已经拼好的 `application`。当前本机标记只在还没写上时补一次。
- *  调用方按整行传入；提供方、标签不在这里再拼一次。
- */
+/** 行标题用 Rust 已经拼好的 `application`。不追加「当前本机」。 */
 export function officialQuotaRowTitle(
   row: Pick<OfficialQuotaRow, "application"> & {
     provider?: string;
@@ -83,11 +81,7 @@ export function officialQuotaRowTitle(
     is_active_local?: boolean;
   },
 ): string {
-  let title = row.application;
-  if (row.is_active_local && !title.endsWith("当前本机")) {
-    title = `${title} · 当前本机`;
-  }
-  return title;
+  return row.application;
 }
 
 export function officialQuotaResetLabel(

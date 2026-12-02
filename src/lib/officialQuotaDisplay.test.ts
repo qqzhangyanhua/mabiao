@@ -410,7 +410,7 @@ describe("officialQuotaRowTitle", () => {
     ).toBe("Copilot");
   });
 
-  it("uses the application Rust already built, and only adds the local mark", () => {
+  it("uses the application Rust already built and does not add a local mark", () => {
     expect(
       officialQuotaRowTitle({
         provider: "acct:codex:ab12",
@@ -427,7 +427,7 @@ describe("officialQuotaRowTitle", () => {
         account_label: "别再用来拼标题",
         is_active_local: true,
       }),
-    ).toBe("Codex · 工作号 · 当前本机");
+    ).toBe("Codex · 工作号");
     expect(
       officialQuotaRowTitle({
         provider: "claude",
@@ -435,14 +435,14 @@ describe("officialQuotaRowTitle", () => {
         account_label: "   ",
         is_active_local: true,
       }),
-    ).toBe("Claude · 当前本机");
+    ).toBe("Claude");
     expect(
       officialQuotaRowTitle({
-        provider: "codex",
-        application: "Codex · 当前本机",
+        provider: "grok",
+        application: "Grok",
         is_active_local: true,
       }),
-    ).toBe("Codex · 当前本机");
+    ).toBe("Grok");
     expect(
       officialQuotaRowTitle({
         provider: "claude",

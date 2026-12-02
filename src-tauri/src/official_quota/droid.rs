@@ -37,8 +37,8 @@ const LIMITS_URL: &str = "https://api.factory.ai/api/billing/limits";
 const SUBSCRIPTION_SCHEDULE_URL: &str =
     "https://api.factory.ai/api/organization/subscription/schedule";
 const TIMEOUT: Duration = Duration::from_secs(12);
-/// 响应里的两个额度池：standard 是主池，core 是 Droid Core。
-const POOLS: [(&str, &str, &str); 2] = [("standard", "", "标准"), ("core", "core_", "Core")];
+/// 只展示 standard 主池。core（Droid Core 的 5 小时 / 周 / 月）不进界面。
+const POOLS: [(&str, &str, &str); 1] = [("standard", "", "标准")];
 const BUCKETS: [(&str, &str); 3] = [("fiveHour", "5 小时"), ("weekly", "周"), ("monthly", "月")];
 
 pub fn fetch_rate_limits() -> Result<QuotaSnapshot, String> {
@@ -166,7 +166,7 @@ fn tier_keyword_from_plan_name(name: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// standard / core 两个池各三档；`windowEnd` 已过去的档位说明该桶没在计费窗内，跳过
+/// standard 池三档。core 池不展示。`windowEnd` 已过去的档位说明该桶没在计费窗内，跳过
 /// （对齐 droid 自己的显示逻辑）。全部跳过才算结构异常。
 pub fn parse_limits(raw: &str, now: DateTime<Utc>) -> Result<Vec<OfficialQuotaWindow>, String> {
     let value: Value =

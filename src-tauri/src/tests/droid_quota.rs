@@ -34,28 +34,22 @@ const LIVE_SHAPE: &str = r#"{
 }"#;
 
 #[test]
-fn droid_quota_splits_standard_and_core_pools() {
+fn droid_quota_shows_the_standard_pool_and_skips_core() {
     let windows = droid::parse_limits(LIVE_SHAPE, at("2026-08-21T14:00:00Z")).unwrap();
     let kinds: Vec<&str> = windows.iter().map(|w| w.kind.as_str()).collect();
-    // core 的 5 小时窗已经过期，按 droid 自己的显示逻辑跳过。
-    assert_eq!(
-        kinds,
-        [
-            "five_hour",
-            "weekly",
-            "monthly",
-            "core_weekly",
-            "core_monthly"
-        ]
-    );
+    assert_eq!(kinds, ["five_hour", "weekly", "monthly"]);
     assert_eq!(windows[0].label, "标准 5 小时");
     assert_eq!(windows[0].used_percent, Some(1.0));
     assert_eq!(
         windows[0].resets_at.as_deref(),
         Some("2026-08-21T19:39:28.232+00:00")
     );
-    assert_eq!(windows[3].label, "Core 周");
-    assert_eq!(windows[3].used_percent, Some(40.0));
+    assert!(windows
+        .iter()
+        .all(|window| !window.label.starts_with("Core")));
+
+    let core_only = r#"{"limits":{"core":{"fiveHour":{"usedPercent":80,"windowEnd":"2026-08-21T19:39:28.232Z"},"weekly":{"usedPercent":40,"windowEnd":"2026-08-27T12:05:57.869Z"},"monthly":{"usedPercent":15,"windowEnd":"2026-09-19T12:05:57.869Z"}}}}"#;
+    assert!(droid::parse_limits(core_only, at("2026-08-21T14:00:00Z")).is_err());
 }
 
 #[test]

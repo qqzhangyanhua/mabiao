@@ -119,9 +119,149 @@ fn antigravity_quota_converts_remaining_fraction_to_used_percent() {
 fn antigravity_quota_labels_by_window_not_by_remaining_wording() {
     let windows = antigravity::parse_quota_summary(LIVE_SHAPE).unwrap();
     // 官方 displayName 是「Weekly Limit Remaining」，照抄会和已用口径读反。
-    assert_eq!(windows[0].label, "Gemini Models 周");
-    assert_eq!(windows[1].label, "Gemini Models 5 小时");
+    assert_eq!(windows[0].label, "Gemini · 周");
+    assert_eq!(windows[1].label, "Gemini · 5h");
     assert_eq!(windows[2].label, "Claude and GPT models 周");
+}
+
+#[test]
+fn antigravity_model_quota_folds_gemini_into_five_hour_and_week() {
+    let now = at_utc("2026-12-01T16:00:00Z");
+    let raw = r#"{
+        "buckets": [
+            {"modelId":"claude-opus-5-5-high","tokenType":"WTUS","remainingFraction":1,"resetTime":"2026-12-01T21:00:00Z"},
+            {"modelId":"gemini-3-flash","tokenType":"WTUS","remainingFraction":0.6,"resetTime":"2026-12-01T20:00:00Z"},
+            {"modelId":"gemini-2.5-flash","tokenType":"WTUS","remainingFraction":0.4,"resetTime":"2026-12-01T20:00:00Z"},
+            {"modelId":"gemini-3-pro","tokenType":"WTUS","remainingFraction":0.2,"resetTime":"2026-12-08T16:00:00Z"},
+            {"modelId":"tab_flash_lite_preview","tokenType":"WTUS","remainingFraction":1}
+        ]
+    }"#;
+    let windows = antigravity::parse_model_quota(raw, now);
+    assert_eq!(
+        windows
+            .iter()
+            .map(|window| window.label.as_str())
+            .collect::<Vec<_>>(),
+        ["Gemini · 周", "Gemini · 5h"]
+    );
+    assert_eq!(windows[0].kind, "gemini_weekly");
+    assert!((windows[0].used_percent.unwrap() - 80.0).abs() < 1e-6);
+    assert_eq!(
+        windows[0].resets_at.as_deref(),
+        Some("2026-12-08T16:00:00Z")
+    );
+    assert_eq!(windows[1].kind, "gemini_5h");
+    assert!((windows[1].used_percent.unwrap() - 60.0).abs() < 1e-6);
+}
+
+#[test]
+fn antigravity_model_quota_fills_gemini_when_summary_has_only_claude() {
+    let transport = Arc::new(MockAntigravityTransport {
+        keychain: None,
+        oauth_clients: Vec::new(),
+        requests: Mutex::new(Vec::new()),
+        handler: Box::new(|req| {
+            if req.url.contains("loadCodeAssist") {
+                return Ok(json_response(200, LIVE_PRO_ACCOUNT_CODE_ASSIST));
+            }
+            if req.url.contains("retrieveUserQuotaSummary") {
+                return Ok(json_response(
+                    200,
+                    r#"{"groups":[{"displayName":"Claude and GPT models","buckets":[
+                        {"bucketId":"3p-weekly","window":"weekly","remainingFraction":0.5,"resetTime":"2026-12-06T00:00:00Z"},
+                        {"bucketId":"3p-5h","window":"5h","remainingFraction":0.9,"resetTime":"2026-11-29T13:30:00Z"}
+                    ]}]}"#,
+                ));
+            }
+            if req.url == "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota" {
+                return Ok(json_response(
+                    200,
+                    r#"{"buckets":[
+                        {"modelId":"claude-opus-5-5","remainingFraction":0,"resetTime":"2026-11-29T12:00:00Z"},
+                        {"modelId":"gemini-3-flash","remainingFraction":0.4,"resetTime":"2026-11-29T12:00:00Z"},
+                        {"modelId":"gemini-3-pro","remainingFraction":0.2,"resetTime":"2026-12-06T08:30:00Z"}
+                    ]}"#,
+                ));
+            }
+            Err(format!("unexpected url: {}", req.url))
+        }),
+    });
+    let (_dir, env) = test_env(transport.clone());
+
+    let snapshot = antigravity::fetch_with_access_token_in(&env, "ya29.consumer-live").unwrap();
+    assert_eq!(snapshot.plan.as_deref(), Some("Pro"));
+    assert_eq!(
+        snapshot
+            .windows
+            .iter()
+            .map(|window| window.label.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "Gemini · 周",
+            "Gemini · 5h",
+            "Claude and GPT models 周",
+            "Claude and GPT models 5 小时",
+        ]
+    );
+    assert!((snapshot.windows[0].used_percent.unwrap() - 80.0).abs() < 1e-6);
+    assert!((snapshot.windows[1].used_percent.unwrap() - 60.0).abs() < 1e-6);
+
+    let requests = transport.requests.lock().unwrap();
+    let model = requests
+        .iter()
+        .find(|req| req.url.contains("retrieveUserQuota") && !req.url.contains("Summary"))
+        .unwrap();
+    assert_eq!(
+        model.url,
+        "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota"
+    );
+    assert_eq!(
+        model.body,
+        HttpBody::Text(r#"{"project":"redacted-project"}"#.to_string())
+    );
+    assert!(requests
+        .iter()
+        .all(|req| { !req.url.starts_with("https://cloudcode-pa.googleapis.com/") }));
+}
+
+#[test]
+fn antigravity_model_quota_failure_keeps_claude_windows() {
+    let transport = Arc::new(MockAntigravityTransport {
+        keychain: None,
+        oauth_clients: Vec::new(),
+        requests: Mutex::new(Vec::new()),
+        handler: Box::new(|req| {
+            if req.url.contains("loadCodeAssist") {
+                return Ok(json_response(200, LIVE_PRO_ACCOUNT_CODE_ASSIST));
+            }
+            if req.url.contains("retrieveUserQuotaSummary") {
+                return Ok(json_response(
+                    200,
+                    r#"{"groups":[{"displayName":"Claude and GPT models","buckets":[
+                        {"bucketId":"3p-5h","window":"5h","remainingFraction":0.9,"resetTime":"2026-11-29T13:30:00Z"}
+                    ]}]}"#,
+                ));
+            }
+            Err("model quota down".to_string())
+        }),
+    });
+    let (_dir, env) = test_env(transport);
+
+    let snapshot = antigravity::fetch_with_access_token_in(&env, "ya29.consumer-live").unwrap();
+    assert_eq!(
+        snapshot
+            .windows
+            .iter()
+            .map(|window| window.label.as_str())
+            .collect::<Vec<_>>(),
+        ["Claude and GPT models 5 小时"]
+    );
+}
+
+fn at_utc(raw: &str) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::parse_from_rfc3339(raw)
+        .unwrap()
+        .with_timezone(&chrono::Utc)
 }
 
 #[test]

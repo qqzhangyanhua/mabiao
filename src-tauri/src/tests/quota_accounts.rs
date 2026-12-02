@@ -158,10 +158,13 @@ fn quota_row_title_uses_the_account_label_only_when_present() {
         official_quota::quota_row_application("Codex", Some("工作号")),
         "Codex · 工作号"
     );
-    assert_eq!(official_quota::quota_active_local_mark(false), None);
     assert_eq!(
-        official_quota::quota_active_local_mark(true),
-        Some("当前本机")
+        official_quota::quota_row_application("Grok", Some("12b6259d-a38a-4462-8587-be5dcf34d230")),
+        "Grok"
+    );
+    assert_eq!(
+        official_quota::quota_row_application("Grok", Some("12B6259D-A38A-4462-8587-BE5DCF34D230")),
+        "Grok"
     );
 }
 
