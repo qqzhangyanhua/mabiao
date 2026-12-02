@@ -1,0 +1,69 @@
+src-tauri/src/commands/usage.rs
+  s_ec50429e9849b3::t_9449af3a896fe4 7-9,115-130
+src-tauri/src/lib.rs
+  s_ec50429e9849b3::t_683b915094369c 375
+src/components/ApplicationAnalytics.tsx
+  s_29072c63bdc13a::t_92dd2844b49ddb 11-12,18-19,22-23,26,45,109,114-115,128-138,226,240,255,265,323,335,372-374
+src/components/Breakdown.model.hook.test.tsx
+  s_ec50429e9849b3::t_58561bbb1dfeee 1-334
+src/components/Overview.tsx
+  s_ec50429e9849b3::t_f99c88fb20b204 1,28,30-33,161-177,220,292-298,315,323,326-328,387
+src/components/OverviewKpiSection.tsx
+  s_29072c63bdc13a::t_a135c6a00f452e 22,41,91,107,120,138-141
+src/components/Trend.structure.hook.test.tsx
+  s_73ad29c9a8e68c::t_701e78150d86e2 39,55,63-74
+src/components/Trend.tsx
+  s_ec50429e9849b3::t_63399d462e1b0e 1,11,15,25,31,33-34,91-92,105-133,151,173-190,279-286,300-313,342-353
+src/components/TrendDetailTable.tsx
+  s_ec50429e9849b3::t_0ea61e5f4ce39a 1-255
+src/lib/breakdownTable.ts
+  s_ec50429e9849b3::t_59f90a39e4b435 1-90
+src/lib/exportRows.test.ts
+  s_29072c63bdc13a::t_d5bbd51a10309a 62,69,73,94-95,99-100,121,123-132
+src/lib/overviewMetrics.ts
+  s_ec50429e9849b3::t_fb74f7a07ee4be 1-136
+src/lib/trendComparison.test.ts
+  s_73ad29c9a8e68c::t_06871256544809 1-140
+src/lib/trendComparison.ts
+  s_73ad29c9a8e68c::t_03bec7232fa3a9 1-149
+src/lib/trendMetric.ts
+  s_73ad29c9a8e68c::t_6ddcffbc8af589 113-117,136-145,150,155,160-161,168,171,226-241
+src/lib/trendStats.ts
+  s_73ad29c9a8e68c::t_562f3ad34bf050 17-18,23,31-32,36,42,47-50,60-61,66
+src/lib/type.ts
+  s_73ad29c9a8e68c::t_6ee0d242123165 19-20,25
+src/styles/views/trend.css
+  s_73ad29c9a8e68c::t_4d7cdef96111e3 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "16f5d53849901c2d1a23a71474bc717eb2466aac",
+  "prompts": {},
+  "sessions": {
+    "s_29072c63bdc13a": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a2357e-0562-7d53-81c9-fe4cbffdc516",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_73ad29c9a8e68c": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23535-781e-7fe3-af45-1f790cad57d7",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_ec50429e9849b3": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23550-8251-7733-86a5-ae2d7abf8971",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
