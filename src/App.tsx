@@ -169,7 +169,7 @@ export default function App() {
                     setGrain={data.setGrain}
                     theme={theme}
                     filter={data.filter}
-                    revision={String(data.sessionsRevision)}
+                    revision={`${data.sessionsRevision}-${data.pricingRevision}`}
                     onOpenConversation={(session) => data.openConversations(session)}
                     onError={data.reportError}
                   />
@@ -192,12 +192,12 @@ export default function App() {
                 ) : null}
                 {["model", "project"].includes(view) ? (
                   <LazyBreakdown
+                    key={view}
                     title={view === "model" ? "按模型" : "按项目"}
                     icon={view === "model" ? "model" : "project"}
+                    dimension={view === "model" ? "model" : "project"}
                     rows={data.breakdown}
-                    showVendorIcon={view === "model"}
-                    projectNames={view === "project"}
-                    filter={view === "project" ? data.filter : undefined}
+                    filter={data.filter}
                     revision={`${data.sessionsRevision}-${data.pricingRevision}`}
                     theme={theme}
                     onOpenConversation={(session) => data.openConversations(session)}

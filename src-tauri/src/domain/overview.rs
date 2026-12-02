@@ -44,6 +44,8 @@ pub struct OverviewDto {
     pub reasoning_tokens: i64,
     pub session_count: i64,
     pub cost: Option<f64>,
+    #[serde(default)]
+    pub cache_savings_usd: Option<f64>,
     pub unpriced: bool,
     pub cost_breakdown: OverviewCostBreakdown,
     pub cost_sources: OverviewCostSources,

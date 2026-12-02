@@ -1,28 +1,29 @@
-import { CommitAttributionSummary } from "./CommitAttribution";
 import {
   memo,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
 } from "react";
 import { Icon } from "../icons";
-import { applicationStackedTrendOption, modelPalette } from "../lib/chartTheme";
 import type { ResolvedTheme } from "../hooks/useTheme";
+import { applicationStackedTrendOption, modelPalette } from "../lib/chartTheme";
+import { applicationEfficiencyTable, applicationProjectMatrixTable } from "../lib/exportRows";
 import {
   formatCacheHitRate,
   formatCompact,
   formatPercent,
   formatTokens,
-  projectLabel,
+  formatUsdAmount,
+  formatUsdCompact,
 } from "../lib/format";
-import { applicationEfficiencyTable, applicationProjectMatrixTable } from "../lib/exportRows";
 import type { ApplicationAnalyticsDto, Filter, Grain } from "../types";
+import { ApplicationProjectMatrixSection } from "./ApplicationAnalyticsParts";
+import { CommitAttributionSummary } from "./CommitAttribution";
 import { EmptyState } from "./EmptyState";
-import { ExportButton } from "./ExportButton";
 import { ExportableChart } from "./ExportableChart";
+import { ExportButton } from "./ExportButton";
 import { LowCacheHitSessions } from "./LowCacheHitSessions";
 import { SourceLabel } from "./SourceIcon";
 import { GrainSwitch } from "./ui/GrainSwitch";
@@ -41,6 +42,7 @@ const emptyAnalytics: ApplicationAnalyticsDto = {
     cache_hit_rate: null,
     average_session_tokens: null,
     reasoning_share: null,
+    cache_savings_usd: null,
   },
   by_application: [],
   trend: [],
@@ -104,18 +106,13 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
     rowRefs.current.get(target)?.focus();
     pendingFocusRef.current = null;
   });
+
   const option = useMemo(
     () => applicationStackedTrendOption(data.trend, data.by_application, theme),
     [data.trend, data.by_application, theme],
   );
-  const maxProjectCell = Math.max(
-    0,
-    ...data.projects.flatMap((row) =>
-      data.by_application.map((application) => row.values[application.source] ?? 0),
-    ),
-  );
-  const efficiencyExport = applicationEfficiencyTable(data);
-  const matrixExport = applicationProjectMatrixTable(data);
+  const efficiencyExport = useMemo(() => applicationEfficiencyTable(data), [data]);
+  const matrixExport = useMemo(() => applicationProjectMatrixTable(data), [data]);
 
   return (
     <div className="stack application-analytics">
@@ -127,6 +124,17 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
           </span>
           <strong>{formatCacheHitRate(data.summary.cache_hit_rate)}</strong>
           <small>缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算</small>
+        </article>
+        <article className="efficiency-card tone-cyan">
+          <span className="efficiency-label">
+            <Icon name="share" size={14} /> 缓存省钱估算
+          </span>
+          <strong>
+            {data.summary.cache_savings_usd != null
+              ? formatUsdCompact(data.summary.cache_savings_usd, false)
+              : "—"}
+          </strong>
+          <small>按已定价记录的输入与缓存读单价差估算</small>
         </article>
         <article className="efficiency-card tone-cyan">
           <span className="efficiency-label">
@@ -215,6 +223,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
                 <th>会话数</th>
                 <th>平均会话 Token</th>
                 <th>缓存命中率</th>
+                <th>缓存省钱</th>
                 <th>推理占比</th>
               </tr>
             </thead>
@@ -228,6 +237,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
                   sessionCount={row.metrics.session_count}
                   averageSessionTokens={row.metrics.average_session_tokens}
                   cacheHitRate={row.metrics.cache_hit_rate}
+                  cacheSavingsUsd={row.metrics.cache_savings_usd ?? null}
                   reasoningShare={row.metrics.reasoning_share}
                   selected={selected?.source === row.source}
                   rowRef={(node) => {
@@ -242,7 +252,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
               ))}
               {data.by_application.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="analytics-empty">
+                  <td colSpan={7} className="analytics-empty">
                     <EmptyState icon="source" title="暂无来源数据" />
                   </td>
                 </tr>
@@ -252,73 +262,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
         </div>
       </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>来源 × 项目交叉统计</h2>
-            <p className="panel-note">
-              行按项目总 Token 排序，颜色越深表示该来源在项目中的消耗越高。
-            </p>
-          </div>
-          <ExportButton
-            filename="来源项目交叉"
-            headers={matrixExport.headers}
-            rows={matrixExport.rows}
-          />
-        </div>
-        <div className="table-scroll cross-table-wrap">
-          <table className="cross-table">
-            <thead>
-              <tr>
-                <th className="sticky-col">项目</th>
-                {data.by_application.map((application) => (
-                  <th key={application.source}>
-                    <SourceLabel
-                      source={application.source}
-                      fallback={application.application}
-                      size={14}
-                    />
-                  </th>
-                ))}
-                <th>总计</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.projects.map((row) => (
-                <tr key={row.project}>
-                  <td className="sticky-col" title={row.project}>
-                    {projectLabel(row.project)}
-                  </td>
-                  {data.by_application.map((application) => {
-                    const value = row.values[application.source] ?? 0;
-                    const intensity = maxProjectCell > 0 ? value / maxProjectCell : 0;
-                    return (
-                      <td
-                        key={application.source}
-                        className={value > 0 ? "matrix-cell active" : "matrix-cell"}
-                        style={{ "--matrix-alpha": 0.08 + intensity * 0.44 } as CSSProperties}
-                        title={`${row.project} · ${application.application}: ${formatTokens(value)} Token`}
-                      >
-                        {value > 0 ? formatCompact(value) : "—"}
-                      </td>
-                    );
-                  })}
-                  <td>
-                    <strong>{formatCompact(row.total_tokens)}</strong>
-                  </td>
-                </tr>
-              ))}
-              {data.projects.length === 0 ? (
-                <tr>
-                  <td colSpan={data.by_application.length + 2} className="analytics-empty">
-                    <EmptyState icon="project" title="暂无项目交叉数据" />
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <ApplicationProjectMatrixSection data={data} matrixExport={matrixExport} />
 
       {selected ? (
         <SideDrawer
@@ -376,6 +320,7 @@ function EfficiencyRow({
   sessionCount,
   averageSessionTokens,
   cacheHitRate,
+  cacheSavingsUsd,
   reasoningShare,
   selected,
   rowRef,
@@ -387,6 +332,7 @@ function EfficiencyRow({
   sessionCount: number;
   averageSessionTokens: number | null;
   cacheHitRate: number | null;
+  cacheSavingsUsd: number | null;
   reasoningShare: number | null;
   selected: boolean;
   rowRef?: (node: HTMLTableRowElement | null) => void;
@@ -422,6 +368,9 @@ function EfficiencyRow({
       <td>{formatAverage(averageSessionTokens)}</td>
       <td className={cacheHitRate == null ? "muted" : undefined}>
         {formatCacheHitRate(cacheHitRate)}
+      </td>
+      <td className={cacheSavingsUsd == null ? "muted" : undefined}>
+        {cacheSavingsUsd != null ? formatUsdAmount(cacheSavingsUsd) : "—"}
       </td>
       <td>{formatPercent(reasoningShare)}</td>
     </tr>

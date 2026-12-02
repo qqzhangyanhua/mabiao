@@ -1,7 +1,12 @@
+use std::collections::BTreeMap;
+
 use rusqlite::{params_from_iter, Connection};
 
 use crate::cursor_account;
-use crate::domain::{CursorUsageEvent, Filter, NamedAmount, PriceTable, SeriesPoint, Source};
+use crate::domain::{
+    call_latency_metrics, CursorUsageEvent, Filter, ModelLatencyAccumulator, ModelLatencyBenchmark,
+    NamedAmount, PriceTable, SeriesPoint, Source,
+};
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
 
@@ -43,7 +48,8 @@ pub(super) fn trend_installed_with_cursor(
             SUM(d.cache_read_tokens),
             SUM(d.cache_creation_tokens),
             SUM(d.reasoning_tokens),
-            SUM({ROLLUP_COST_EXPR})
+            SUM({ROLLUP_COST_EXPR}),
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR})
         FROM ({}) d
         {ROLLUP_PRICE_JOINS}
         GROUP BY 1
@@ -62,6 +68,7 @@ pub(super) fn trend_installed_with_cursor(
                 cache_creation_tokens: row.get(5)?,
                 reasoning_tokens: row.get(6)?,
                 cost: row.get(7)?,
+                cache_savings_usd: row.get(8)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -215,6 +222,7 @@ pub(super) fn breakdown_installed_with_cursor(
         "SELECT {name_expr} AS name,
             SUM(d.total_tokens),
             SUM({ROLLUP_COST_EXPR}),
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR}),
             COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0)
         FROM ({}) d
         {ROLLUP_PRICE_JOINS}
@@ -228,27 +236,31 @@ pub(super) fn breakdown_installed_with_cursor(
                 row.get::<_, String>(0)?,
                 row.get::<_, i64>(1)?,
                 row.get::<_, Option<f64>>(2)?,
-                row.get::<_, i64>(3)?,
+                row.get::<_, Option<f64>>(3)?,
+                row.get::<_, i64>(4)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
 
-    let grand: i64 = raw.iter().map(|(_, total, _, _)| *total).sum();
+    let grand: i64 = raw.iter().map(|(_, total, _, _, _)| *total).sum();
     let mut rows: Vec<NamedAmount> = raw
         .into_iter()
-        .map(|(name, total_tokens, cost, unpriced_count)| NamedAmount {
-            name: display_name(&name, dimension),
-            total_tokens,
-            share: if grand == 0 {
-                0.0
-            } else {
-                total_tokens as f64 / grand as f64
+        .map(
+            |(name, total_tokens, cost, cache_savings_usd, unpriced_count)| NamedAmount {
+                name: display_name(&name, dimension),
+                total_tokens,
+                share: if grand == 0 {
+                    0.0
+                } else {
+                    total_tokens as f64 / grand as f64
+                },
+                cost,
+                cache_savings_usd,
+                unpriced: unpriced_count > 0,
             },
-            cost,
-            unpriced: unpriced_count > 0,
-        })
+        )
         .collect();
     rows.sort_by(|a, b| {
         b.total_tokens
@@ -263,4 +275,94 @@ pub(super) fn breakdown_installed_with_cursor(
         }
     }
     Ok(rows)
+}
+
+/// 按模型聚合响应耗时（首字 TTFT 与输出速度 tok/s）的中位数、P95、均值与有效样本数。
+///
+/// 无有效耗时样本的模型仍保留行，样本数为 0、分位数与均值为 `None`，绝不把缺失值当 0 计入。
+pub fn model_latency_benchmarks(
+    conn: &Connection,
+    filter: &Filter,
+) -> Result<Vec<ModelLatencyBenchmark>, String> {
+    let inner = rollup_source(
+        &rollup_plan(
+            filter.from.as_deref(),
+            filter.to.as_deref(),
+            crate::store::rollup_is_ready(conn),
+            None,
+        ),
+        filter,
+    );
+    let model_sql = format!(
+        "SELECT d.model, COALESCE(SUM(d.total_tokens), 0)
+         FROM ({}) d
+         GROUP BY 1",
+        inner.sql,
+    );
+    let mut model_stmt = conn.prepare(&model_sql).map_err(|e| e.to_string())?;
+    let model_rows = model_stmt
+        .query_map(params_from_iter(inner.params.iter()), |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut groups: BTreeMap<String, (i64, ModelLatencyAccumulator)> = BTreeMap::new();
+    for row in model_rows {
+        let (raw_model, total_tokens) = row.map_err(|e| e.to_string())?;
+        let key = display_name(&raw_model, "model");
+        groups.entry(key).or_default().0 += total_tokens;
+    }
+    if groups.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let (mut clauses, params) = filter_clauses(filter);
+    clauses.push("(r.ttft_ms IS NOT NULL OR r.decode_ms IS NOT NULL)".to_string());
+    let sample_sql = format!(
+        "SELECT r.model, r.source, r.ttft_ms, r.decode_ms, r.output_tokens, r.reasoning_tokens
+         FROM usage_records r {}",
+        where_sql(&clauses),
+    );
+    let mut sample_stmt = conn.prepare(&sample_sql).map_err(|e| e.to_string())?;
+    let sample_rows = sample_stmt
+        .query_map(params_from_iter(params.iter()), |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<i64>>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, i64>(5)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    for row in sample_rows {
+        let (raw_model, source, ttft_ms, decode_ms, output_tokens, reasoning_tokens) =
+            row.map_err(|e| e.to_string())?;
+        let key = display_name(&raw_model, "model");
+        let metrics = call_latency_metrics(
+            Source::parse(&source),
+            ttft_ms,
+            decode_ms,
+            output_tokens,
+            reasoning_tokens,
+        );
+        groups.entry(key).or_default().1.add(metrics);
+    }
+
+    let mut ranked: Vec<(String, i64, ModelLatencyAccumulator)> = groups
+        .into_iter()
+        .map(|(model, (total_tokens, acc))| (model, total_tokens, acc))
+        .collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    Ok(ranked
+        .into_iter()
+        .map(|(model, _, acc)| {
+            let (ttft_ms, tokens_per_second) = acc.finish();
+            ModelLatencyBenchmark {
+                model,
+                ttft_ms,
+                tokens_per_second,
+            }
+        })
+        .collect())
 }

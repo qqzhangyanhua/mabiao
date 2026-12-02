@@ -1,5 +1,5 @@
 import { DISPLAY_NAMES } from "../generated/displayIdentity";
-import type { Filter, Grain } from "../types";
+import type { Filter, Grain, LatencyQuantiles } from "../types";
 import { bucketToDateRange, parseDateValue } from "./calendar";
 
 export function humanStatus(error: unknown): string {
@@ -647,13 +647,35 @@ export function formatTtft(ms: number | null | undefined): string {
   return `≈${(ms / 1000).toFixed(1)}s`;
 }
 
-export function formatTokensPerSecond(tps: number | null | undefined): string {
+function roundedTpsPrefix(tps: number | null | undefined): string | null {
   if (tps === null || tps === undefined || !Number.isFinite(tps) || tps <= 0) {
-    return "—";
+    return null;
   }
   const rounded = Math.round(tps);
   if (rounded < 1) {
+    return null;
+  }
+  return `≈${rounded}`;
+}
+
+export function formatTokensPerSecond(tps: number | null | undefined): string {
+  const prefix = roundedTpsPrefix(tps);
+  return prefix ? `${prefix} tok/s` : "—";
+}
+
+export function formatTtftQuantilesSummary(quantiles?: LatencyQuantiles | null): string {
+  if (!quantiles || quantiles.sample_count <= 0) {
     return "—";
   }
-  return `≈${rounded} tok/s`;
+  return `${formatTtft(quantiles.median)} / ${formatTtft(quantiles.p95)} / ${formatTtft(quantiles.mean)}`;
+}
+
+export function formatSpeedQuantilesSummary(quantiles?: LatencyQuantiles | null): string {
+  if (!quantiles || quantiles.sample_count <= 0) {
+    return "—";
+  }
+  const p50 = roundedTpsPrefix(quantiles.median) ?? "—";
+  const p95 = roundedTpsPrefix(quantiles.p95) ?? "—";
+  const mean = roundedTpsPrefix(quantiles.mean) ?? "—";
+  return `${p50} / ${p95} / ${mean} tok/s`;
 }

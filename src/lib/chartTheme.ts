@@ -591,10 +591,19 @@ export function breakdownBarOption(
   labels: string[],
   values: number[],
   theme: ChartTheme = "dark",
+  metric: "tokens" | "cost" = "tokens",
 ): EChartsOption {
   const p = paletteFor(theme);
   return {
-    tooltip: { ...tooltipBase(theme), trigger: "axis", axisPointer: { type: "shadow" } },
+    tooltip: {
+      ...tooltipBase(theme),
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      valueFormatter:
+        metric === "cost"
+          ? (value) => (typeof value === "number" ? formatUsdAmount(value) : String(value ?? ""))
+          : (value) => (typeof value === "number" ? formatCompact(value) : String(value ?? "")),
+    },
     grid: { left: 8, right: 24, top: 8, bottom: 8, containLabel: true },
     xAxis: {
       type: "value",
@@ -602,7 +611,8 @@ export function breakdownBarOption(
       axisLabel: {
         color: p.text,
         fontSize: 11,
-        formatter: (v: number) => formatCompact(v),
+        formatter: (v: number) =>
+          metric === "cost" ? (v === 0 ? "$0" : formatUsdAmount(v)) : formatCompact(v),
       },
     },
     yAxis: {

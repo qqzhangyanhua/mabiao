@@ -339,6 +339,61 @@ pub struct SessionLatencyMetrics {
     pub tokens_per_second: Option<f64>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct LatencyQuantiles {
+    pub sample_count: u32,
+    pub mean: Option<f64>,
+    pub median: Option<f64>,
+    pub p95: Option<f64>,
+}
+
+pub fn summarize_latency_quantiles(mut samples: Vec<f64>) -> LatencyQuantiles {
+    samples.retain(|value| value.is_finite());
+    if samples.is_empty() {
+        return LatencyQuantiles::default();
+    }
+    samples.sort_by(|a, b| a.total_cmp(b));
+    let n = samples.len();
+    let mean = samples.iter().sum::<f64>() / n as f64;
+    let quantile = |q: f64| -> f64 {
+        let pos = q * (n - 1) as f64;
+        let lo = pos.floor() as usize;
+        let hi = pos.ceil() as usize;
+        let frac = pos - lo as f64;
+        samples[lo] + (samples[hi] - samples[lo]) * frac
+    };
+    LatencyQuantiles {
+        sample_count: u32::try_from(n).unwrap_or(u32::MAX),
+        mean: Some(mean),
+        median: Some(quantile(0.5)),
+        p95: Some(quantile(0.95)),
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct ModelLatencyAccumulator {
+    ttft: Vec<f64>,
+    speed: Vec<f64>,
+}
+
+impl ModelLatencyAccumulator {
+    pub(crate) fn add(&mut self, call: CallLatencyMetrics) {
+        if let Some(ms) = call.ttft_ms {
+            self.ttft.push(ms as f64);
+        }
+        if let Some(tps) = call.tokens_per_second {
+            self.speed.push(tps);
+        }
+    }
+
+    pub(crate) fn finish(self) -> (LatencyQuantiles, LatencyQuantiles) {
+        (
+            summarize_latency_quantiles(self.ttft),
+            summarize_latency_quantiles(self.speed),
+        )
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct SessionLatencyAccumulator {
     // 两项独立记样本数，有首字估算的调用可能没有有效速度，反过来也一样。

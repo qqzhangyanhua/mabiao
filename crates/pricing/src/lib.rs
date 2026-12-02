@@ -14,16 +14,16 @@ mod sql_frag;
 mod types;
 
 pub use apply::{
-    apply_entry, apply_entry_attribution, derive_priced, price_usage, price_usage_cached,
-    CostAttribution, PricedCost, PricedUsage, PricingBasis, CACHE_CREATE_1H_MULTIPLIER,
-    LONG_CONTEXT_THRESHOLD,
+    apply_entry, apply_entry_attribution, cache_savings_usd, derive_priced, price_usage,
+    price_usage_cached, CostAttribution, PricedCost, PricedUsage, PricingBasis,
+    CACHE_CREATE_1H_MULTIPLIER, LONG_CONTEXT_THRESHOLD,
 };
 pub use catalog::{merge_preferred, sanitize_entries, MAX_SNAPSHOT_PRICE_PER_TOKEN};
 pub use lookup::{
     find_price, find_price_by_signature, model_lookup_keys, resolve_entry, PriceCache, PriceIndex,
 };
 pub use sql_frag::{
-    cache_create_1h_multiplier, five_minute_tokens_sql, long_context_threshold,
+    cache_create_1h_multiplier, cache_savings_sql, five_minute_tokens_sql, long_context_threshold,
     one_hour_above_rate_sql, one_hour_rate_sql, one_hour_tokens_sql, tiered_preaggregated_sql,
     tiered_sql,
 };

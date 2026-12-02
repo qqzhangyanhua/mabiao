@@ -1,14 +1,11 @@
-import { invoke } from "@tauri-apps/api/core";
 import {
-  useEffect,
   useMemo,
-  useRef,
-  useState,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   type RefObject,
 } from "react";
+import { usePagedIpcQuery } from "../hooks/usePagedIpcQuery";
 import { CATALOG_PAGE_SIZE } from "../lib/conversationCatalogItems";
 import {
   conversationQueryFromFilter,
@@ -60,53 +57,16 @@ export function BreakdownProjectSessions({
     [expandable, filter, project],
   );
   const resetKey = `${JSON.stringify(query)}\n${revision}`;
-  const [page, setPage] = useState(1);
-  const [seenResetKey, setSeenResetKey] = useState(resetKey);
-  const requestKey = `${resetKey}\n${page}`;
-  const [seenRequestKey, setSeenRequestKey] = useState(requestKey);
-  const [data, setData] = useState<ConversationPage>(emptyPage);
-  const [loading, setLoading] = useState(expandable);
-  const generationRef = useRef(0);
-
-  if (seenResetKey !== resetKey) {
-    setSeenResetKey(resetKey);
-    setSeenRequestKey(`${resetKey}\n1`);
-    setPage(1);
-    setData(emptyPage);
-    setLoading(expandable);
-  } else if (seenRequestKey !== requestKey) {
-    setSeenRequestKey(requestKey);
-    setLoading(expandable);
-  }
-
-  useEffect(() => {
-    if (!query) {
-      generationRef.current += 1;
-      return;
-    }
-    const generation = ++generationRef.current;
-    invoke<ConversationPage>("get_conversation_sessions_page", {
-      query: { ...query, page },
-    })
-      .then((next) => {
-        if (generation === generationRef.current) {
-          setData(next);
-        }
-      })
-      .catch((error: unknown) => {
-        if (generation === generationRef.current) {
-          onError?.(error);
-        }
-      })
-      .finally(() => {
-        if (generation === generationRef.current) {
-          setLoading(false);
-        }
-      });
-    return () => {
-      generationRef.current += 1;
-    };
-  }, [page, query, revision, onError]);
+  const { page, setPage, data, loading } = usePagedIpcQuery<ConversationPage>({
+    command: "get_conversation_sessions_page",
+    resetKey,
+    enabled: Boolean(query),
+    emptyData: emptyPage,
+    buildArgs: (currentPage) => ({
+      query: { ...query, page: currentPage },
+    }),
+    onError,
+  });
 
   const pageCount = Math.max(1, Math.ceil(data.total / CATALOG_PAGE_SIZE));
   const note = expandable

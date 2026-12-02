@@ -118,6 +118,7 @@ fn bucket_models(events: &[CursorUsageEvent], grand: i64) -> Vec<NamedAmount> {
                 total_tokens as f64 / grand as f64
             },
             cost: None,
+            cache_savings_usd: None,
             unpriced: true,
         })
         .collect();
@@ -160,6 +161,7 @@ fn bucket_daily(events: &[CursorUsageEvent]) -> Vec<SeriesPoint> {
             cache_creation_tokens: acc.cache_creation_tokens,
             reasoning_tokens: 0,
             cost: None,
+            cache_savings_usd: None,
         })
         .collect()
 }

@@ -14,10 +14,13 @@ export function summarizeTrend(points: SeriesPoint[]): TrendStats {
       totalTokens: 0,
       hasCost: false,
       totalCost: 0,
+      hasCacheSavings: false,
+      totalCacheSavings: 0,
       bucketAvg: 0,
       peak: null,
       sparkTokens: [],
       sparkCost: [],
+      sparkCacheSavings: [],
       maxTotal: 1,
     };
   }
@@ -25,17 +28,25 @@ export function summarizeTrend(points: SeriesPoint[]): TrendStats {
   let totalTokens = 0;
   let totalCost = 0;
   let hasCost = false;
+  let totalCacheSavings = 0;
+  let hasCacheSavings = false;
   let peak = points[0];
   const sparkTokens: number[] = [];
   const sparkCost: number[] = [];
+  const sparkCacheSavings: number[] = [];
 
   for (const point of points) {
     totalTokens += point.total_tokens;
     sparkTokens.push(point.total_tokens);
     sparkCost.push(point.cost ?? 0);
+    sparkCacheSavings.push(point.cache_savings_usd ?? 0);
     if (point.cost != null) {
       hasCost = true;
       totalCost += point.cost;
+    }
+    if (point.cache_savings_usd != null) {
+      hasCacheSavings = true;
+      totalCacheSavings += point.cache_savings_usd;
     }
     if (point.total_tokens > peak.total_tokens) {
       peak = point;
@@ -46,10 +57,13 @@ export function summarizeTrend(points: SeriesPoint[]): TrendStats {
     totalTokens,
     hasCost,
     totalCost,
+    hasCacheSavings,
+    totalCacheSavings,
     bucketAvg: totalTokens / points.length,
     peak,
     sparkTokens,
     sparkCost,
+    sparkCacheSavings,
     maxTotal: Math.max(1, peak.total_tokens),
   };
 }

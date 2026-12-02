@@ -29,6 +29,7 @@ const ANALYTICS: ApplicationAnalyticsDto = {
     cache_hit_rate: 0.45,
     average_session_tokens: 200,
     reasoning_share: 0.1,
+    cache_savings_usd: null,
   },
   by_application: [
     {
@@ -40,6 +41,7 @@ const ANALYTICS: ApplicationAnalyticsDto = {
         cache_hit_rate: 0.3,
         average_session_tokens: 200,
         reasoning_share: 0.1,
+        cache_savings_usd: null,
       },
     },
     {
@@ -51,6 +53,7 @@ const ANALYTICS: ApplicationAnalyticsDto = {
         cache_hit_rate: 0.6,
         average_session_tokens: 200,
         reasoning_share: 0.05,
+        cache_savings_usd: null,
       },
     },
   ],

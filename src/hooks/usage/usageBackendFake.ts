@@ -356,6 +356,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
       reasoning_tokens: 0,
       session_count: sessions.size,
       cost: hasCost ? totalCost : null,
+      cache_savings_usd: hasCost ? 0 : null,
       unpriced: unpricedRecords > 0,
       cost_breakdown: {
         input: hasCost ? totalCost : null,
@@ -413,6 +414,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         cache_creation_tokens: 0,
         reasoning_tokens: 0,
         cost: v.hasCost ? v.cost : null,
+        cache_savings_usd: v.hasCost ? 0 : null,
       }));
   }
 
@@ -455,6 +457,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         total_tokens: item.tokens,
         share: grand === 0 ? 0 : item.tokens / grand,
         cost: item.hasCost ? item.cost : null,
+        cache_savings_usd: item.hasCost ? 0 : null,
         unpriced: item.unpriced,
       }))
       .sort((a, b) => b.total_tokens - a.total_tokens || a.name.localeCompare(b.name));
@@ -623,6 +626,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
           cache_hit_rate: null,
           average_session_tokens: tokens,
           reasoning_share: 0,
+          cache_savings_usd: 0,
         },
       }),
     );
@@ -636,6 +640,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
           cache_hit_rate: null,
           average_session_tokens: null,
           reasoning_share: null,
+          cache_savings_usd: 0,
         },
       });
     }
@@ -646,6 +651,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         cache_hit_rate: null,
         average_session_tokens: matched.length > 0 ? localTotal / matched.length : null,
         reasoning_share: 0,
+        cache_savings_usd: matched.length > 0 ? 0 : null,
       },
       by_application: byApplication,
       trend: [],
@@ -727,6 +733,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         total_tokens: item.tokens,
         share: grandTokens === 0 ? 0 : item.tokens / grandTokens,
         cost: item.hasCost ? item.cost : null,
+        cache_savings_usd: item.hasCost ? 0 : null,
         unpriced: item.unpriced,
         cache_hit_rate: null,
         ttft_ms: null,
@@ -737,6 +744,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
             total_tokens: m.tokens,
             share: item.tokens === 0 ? 0 : m.tokens / item.tokens,
             cost: m.hasCost ? m.cost : null,
+            cache_savings_usd: m.hasCost ? 0 : null,
             unpriced: m.unpriced,
           }))
           .sort((a, b) => b.total_tokens - a.total_tokens || a.name.localeCompare(b.name)),
@@ -770,6 +778,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         session_count: allSessions.size,
         total_tokens: grandTokens,
         cost: hasTotalCost ? byProvider.reduce((s, r) => s + (r.cost ?? 0), 0) : null,
+        cache_savings_usd: hasTotalCost ? 0 : null,
         unpriced_count: byProvider.filter((r) => r.unpriced).length,
         cache_hit_rate: null,
         channels,

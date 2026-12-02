@@ -16,16 +16,18 @@ fn add_amount(slot: &mut Option<f64>, value: Option<f64>) {
     }
 }
 
-fn fold_overview_costs(
-    items: impl IntoIterator<Item = CostAttribution>,
-) -> (
-    Option<f64>,
-    bool,
-    OverviewCostBreakdown,
-    OverviewCostSources,
-) {
+pub struct OverviewCostRollup {
+    pub cost: Option<f64>,
+    pub cache_savings_usd: Option<f64>,
+    pub unpriced: bool,
+    pub breakdown: OverviewCostBreakdown,
+    pub sources: OverviewCostSources,
+}
+
+fn fold_overview_costs(items: impl IntoIterator<Item = CostAttribution>) -> OverviewCostRollup {
     let mut total = 0.0;
     let mut any = false;
+    let mut cache_savings_usd = None;
     let mut unpriced = false;
     let mut breakdown = OverviewCostBreakdown::default();
     let mut sources = OverviewCostSources::default();
@@ -38,6 +40,7 @@ fn fold_overview_costs(
             unpriced = true;
             sources.unpriced_records += 1;
         }
+        add_amount(&mut cache_savings_usd, item.derived.cache_savings_usd);
         add_amount(&mut breakdown.input, item.input);
         add_amount(&mut breakdown.output, item.output);
         add_amount(&mut breakdown.cache_read, item.cache_read);
@@ -49,24 +52,17 @@ fn fold_overview_costs(
             CostSource::None => {}
         }
     }
-    (
-        if any { Some(total) } else { None },
+    OverviewCostRollup {
+        cost: if any { Some(total) } else { None },
+        cache_savings_usd,
         unpriced,
         breakdown,
         sources,
-    )
+    }
 }
 
-/// 概览费用：总额 + 四档口径 + 来源分层。优先级与 `sum_costs` 相同。
-pub fn overview_costs(
-    records: &[&UsageRecord],
-    prices: &PriceTable,
-) -> (
-    Option<f64>,
-    bool,
-    OverviewCostBreakdown,
-    OverviewCostSources,
-) {
+/// 概览费用：总额 + 缓存省钱 + 四档口径 + 来源分层。优先级与 `sum_costs` 相同。
+pub fn overview_costs(records: &[&UsageRecord], prices: &PriceTable) -> OverviewCostRollup {
     let mut cache = PriceCache::new(prices);
     fold_overview_costs(records.iter().map(|record| {
         let usage = PricedUsage {
@@ -79,9 +75,6 @@ pub fn overview_costs(
             cache_creation_1h_tokens: record.cache_creation_1h_tokens,
             native_cost: record.native_cost,
         };
-        if usage.native_cost.is_some() {
-            return apply_entry_attribution(&usage, None);
-        }
         let entry = cache.resolve(&record.model, &record.provider, false);
         apply_entry_attribution(&usage, entry)
     }))
@@ -174,9 +167,16 @@ pub(crate) fn finish_unpriced_groups(
     rows
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct CostRollup {
+    pub cost: Option<f64>,
+    pub cache_savings_usd: Option<f64>,
+    pub unpriced: bool,
+}
+
 pub fn sum_costs(records: &[&UsageRecord], prices: &PriceTable) -> (Option<f64>, bool) {
     let mut cache = PriceCache::new(prices);
-    accumulate_costs(records.iter().map(|record| {
+    let rolled = accumulate_costs(records.iter().map(|record| {
         let usage = PricedUsage {
             model: &record.model,
             provider: &record.provider,
@@ -187,12 +187,10 @@ pub fn sum_costs(records: &[&UsageRecord], prices: &PriceTable) -> (Option<f64>,
             cache_creation_1h_tokens: record.cache_creation_1h_tokens,
             native_cost: record.native_cost,
         };
-        if usage.native_cost.is_some() {
-            return apply_entry(&usage, None);
-        }
         let entry = cache.resolve(&record.model, &record.provider, false);
         apply_entry(&usage, entry)
-    }))
+    }));
+    (rolled.cost, rolled.unpriced)
 }
 
 /// Cursor 账号事件没有 native_cost，按模型走用户价目 / LiteLLM 快照。
@@ -201,6 +199,14 @@ pub fn sum_cursor_event_costs(
     events: &[&CursorUsageEvent],
     prices: &PriceTable,
 ) -> (Option<f64>, bool) {
+    let rolled = sum_cursor_event_costs_with_savings(events, prices);
+    (rolled.cost, rolled.unpriced)
+}
+
+pub fn sum_cursor_event_costs_with_savings(
+    events: &[&CursorUsageEvent],
+    prices: &PriceTable,
+) -> CostRollup {
     let mut cache = PriceCache::new(prices);
     accumulate_costs(events.iter().map(|event| {
         let usage = PricedUsage {
@@ -218,18 +224,24 @@ pub fn sum_cursor_event_costs(
     }))
 }
 
-fn accumulate_costs(derived: impl IntoIterator<Item = DerivedCost>) -> (Option<f64>, bool) {
+fn accumulate_costs(derived: impl IntoIterator<Item = DerivedCost>) -> CostRollup {
     let mut total = 0.0;
     let mut any = false;
+    let mut cache_savings_usd = None;
     let mut unpriced = false;
     for item in derived {
         if let Some(amount) = item.amount {
             total += amount;
             any = true;
         }
+        add_amount(&mut cache_savings_usd, item.cache_savings_usd);
         if item.unpriced {
             unpriced = true;
         }
     }
-    (if any { Some(total) } else { None }, unpriced)
+    CostRollup {
+        cost: if any { Some(total) } else { None },
+        cache_savings_usd,
+        unpriced,
+    }
 }

@@ -3,7 +3,14 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::overview::Filter;
-use super::usage::SessionLatencyMetrics;
+use super::usage::{LatencyQuantiles, SessionLatencyMetrics};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelLatencyBenchmark {
+    pub model: String,
+    pub ttft_ms: LatencyQuantiles,
+    pub tokens_per_second: LatencyQuantiles,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SeriesPoint {
@@ -15,6 +22,8 @@ pub struct SeriesPoint {
     pub cache_creation_tokens: i64,
     pub reasoning_tokens: i64,
     pub cost: Option<f64>,
+    #[serde(default)]
+    pub cache_savings_usd: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -23,6 +32,8 @@ pub struct NamedAmount {
     pub total_tokens: i64,
     pub share: f64,
     pub cost: Option<f64>,
+    #[serde(default)]
+    pub cache_savings_usd: Option<f64>,
     pub unpriced: bool,
 }
 
@@ -60,6 +71,8 @@ pub struct EfficiencyMetrics {
     pub cache_hit_rate: Option<f64>,
     pub average_session_tokens: Option<f64>,
     pub reasoning_share: Option<f64>,
+    #[serde(default)]
+    pub cache_savings_usd: Option<f64>,
 }
 
 /// 缓存命中率：`cache_read / (input + cache_read)`。
@@ -240,6 +253,8 @@ pub struct ProviderSummary {
     pub session_count: i64,
     pub total_tokens: i64,
     pub cost: Option<f64>,
+    #[serde(default)]
+    pub cache_savings_usd: Option<f64>,
     pub unpriced_count: u32,
     pub cache_hit_rate: Option<f64>,
     pub channels: Vec<ProviderChannelSummary>,
@@ -262,6 +277,8 @@ pub struct ProviderRow {
     pub total_tokens: i64,
     pub share: f64,
     pub cost: Option<f64>,
+    #[serde(default)]
+    pub cache_savings_usd: Option<f64>,
     pub unpriced: bool,
     pub cache_hit_rate: Option<f64>,
     #[serde(flatten)]

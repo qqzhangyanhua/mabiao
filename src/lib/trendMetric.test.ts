@@ -22,6 +22,7 @@ const reasoningIncluded: SeriesPoint = {
   cache_creation_tokens: 10,
   reasoning_tokens: 30,
   cost: 1.5,
+  cache_savings_usd: null,
 };
 
 describe("metricValue", () => {
@@ -295,5 +296,6 @@ function point(
     cache_creation_tokens: extras.cache_creation_tokens ?? 0,
     reasoning_tokens: extras.reasoning_tokens ?? 0,
     cost: extras.cost === undefined ? null : extras.cost,
+    cache_savings_usd: null,
   };
 }

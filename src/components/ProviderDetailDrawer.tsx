@@ -7,6 +7,7 @@ import {
   formatTokensPerSecond,
   formatTtft,
   formatUsd,
+  formatUsdAmount,
   providerChannelLabel,
 } from "../lib/format";
 import type { Filter, ProviderRow } from "../types";
@@ -99,6 +100,13 @@ export function ProviderDetailDrawer({
             <span>缓存命中率</span>
             <strong>{formatCacheHitRate(row.cache_hit_rate)}</strong>
             <small>缓存读 {formatCompact(row.cache_read_tokens)}</small>
+          </div>
+          <div className="provider-drawer-metric">
+            <span>缓存省钱估算</span>
+            <strong>
+              {row.cache_savings_usd != null ? formatUsdAmount(row.cache_savings_usd) : "—"}
+            </strong>
+            <small>输入与缓存读差价</small>
           </div>
           <div className="provider-drawer-metric">
             <span>平均速度 / 首字</span>

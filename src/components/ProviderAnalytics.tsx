@@ -46,6 +46,7 @@ const EMPTY_ANALYTICS: ProviderAnalyticsDto = {
     session_count: 0,
     total_tokens: 0,
     cost: null,
+    cache_savings_usd: null,
     unpriced_count: 0,
     cache_hit_rate: null,
     channels: [],
@@ -170,6 +171,10 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
   }
 
   const costKpi = formatUsdKpi(data.summary.cost, data.summary.cost == null);
+  const savingsKpi = formatUsdKpi(
+    data.summary.cache_savings_usd ?? null,
+    data.summary.cache_savings_usd == null,
+  );
   const unpricedLink =
     onOpenUnpricedDiagnosis != null ? unpricedKpiLink(data.summary.unpriced_count) : null;
   const exportTable = useMemo(() => providerAnalyticsTable(visibleRows), [visibleRows]);
@@ -199,6 +204,14 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
           value={costKpi.value}
           title={costKpi.title}
           hint={`缓存命中率 ${formatCacheHitRate(data.summary.cache_hit_rate)}`}
+        />
+        <KpiCard
+          icon="share"
+          tone="cyan"
+          label="缓存省钱估算"
+          value={savingsKpi.value}
+          title={savingsKpi.title}
+          hint="按输入与缓存读差价估算"
         />
         <KpiCard
           icon="filter"

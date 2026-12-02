@@ -4,9 +4,9 @@ use tauri::Manager;
 
 use crate::domain::{
     ApplicationAnalyticsDto, BillingWindowsDto, Filter, FilterOptions, LowCacheHitSessionsDto,
-    NamedAmount, OverviewBundleDto, OverviewBundleRequest, OverviewDto, ProviderAnalyticsDto,
-    ReportDto, ReportPeriod, SeriesPoint, SessionPage, SessionQuery, SessionRow, UnpricedGroupDto,
-    UsageCallPage, WorkTimelineDto,
+    ModelLatencyBenchmark, NamedAmount, OverviewBundleDto, OverviewBundleRequest, OverviewDto,
+    ProviderAnalyticsDto, ReportDto, ReportPeriod, SeriesPoint, SessionPage, SessionQuery,
+    SessionRow, UnpricedGroupDto, UsageCallPage, WorkTimelineDto,
 };
 use crate::AppState;
 
@@ -112,7 +112,22 @@ pub async fn get_application_analytics(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
-        query::application_analytics(&conn, &filter, &grain)
+        let prices = state.effective_prices();
+        query::application_analytics_with_prices(&conn, &filter, &prices, &grain)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_model_latency_benchmarks(
+    app: tauri::AppHandle,
+    filter: Filter,
+) -> Result<Vec<ModelLatencyBenchmark>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.lock_read()?;
+        query::model_latency_benchmarks(&conn, &filter)
     })
     .await
     .map_err(|e| e.to_string())?

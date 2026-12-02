@@ -47,6 +47,7 @@ const points: SeriesPoint[] = [
     cache_creation_tokens: 10,
     reasoning_tokens: 30,
     cost: 2,
+    cache_savings_usd: null,
   },
   {
     bucket: "2026-08-15",
@@ -57,6 +58,7 @@ const points: SeriesPoint[] = [
     cache_creation_tokens: 0,
     reasoning_tokens: 0,
     cost: null,
+    cache_savings_usd: null,
   },
   {
     bucket: "2026-08-16",
@@ -67,6 +69,7 @@ const points: SeriesPoint[] = [
     cache_creation_tokens: 0,
     reasoning_tokens: 0,
     cost: 4,
+    cache_savings_usd: null,
   },
 ];
 

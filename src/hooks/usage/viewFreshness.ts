@@ -46,7 +46,7 @@ export const CURSOR_OVERLAY_VIEW_SET: ReadonlySet<View> = new Set(CURSOR_OVERLAY
 export const VIEW_DEPENDENCIES: Record<View, ViewDependency> = {
   overview: { grain: true, pricing: true, cursor: true },
   trend: { grain: true, pricing: true, cursor: true },
-  application: { grain: true, pricing: false, cursor: true },
+  application: { grain: true, pricing: true, cursor: true },
   model: { grain: false, pricing: true, cursor: false },
   provider: { grain: true, pricing: true, cursor: false },
   project: { grain: false, pricing: true, cursor: true },

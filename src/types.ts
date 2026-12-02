@@ -32,6 +32,7 @@ export type OverviewDto = {
   reasoning_tokens: number;
   session_count: number;
   cost: number | null;
+  cache_savings_usd: number | null;
   unpriced: boolean;
   cost_breakdown: OverviewCostBreakdown;
   cost_sources: OverviewCostSources;
@@ -354,6 +355,19 @@ export type TrayNavigationTarget =
   | { kind: "conversation_detail"; source: string; session_id: string }
   | { kind: "conversation_catalog" };
 
+export type LatencyQuantiles = {
+  sample_count: number;
+  mean: number | null;
+  median: number | null;
+  p95: number | null;
+};
+
+export type ModelLatencyBenchmark = {
+  model: string;
+  ttft_ms: LatencyQuantiles;
+  tokens_per_second: LatencyQuantiles;
+};
+
 export type SeriesPoint = {
   bucket: string;
   total_tokens: number;
@@ -363,6 +377,7 @@ export type SeriesPoint = {
   cache_creation_tokens: number;
   reasoning_tokens: number;
   cost: number | null;
+  cache_savings_usd: number | null;
 };
 
 export type NamedAmount = {
@@ -370,6 +385,7 @@ export type NamedAmount = {
   total_tokens: number;
   share: number;
   cost: number | null;
+  cache_savings_usd: number | null;
   unpriced: boolean;
 };
 
@@ -403,6 +419,7 @@ export type EfficiencyMetrics = {
   cache_hit_rate: number | null;
   average_session_tokens: number | null;
   reasoning_share: number | null;
+  cache_savings_usd: number | null;
 };
 
 export type ApplicationEfficiency = {
@@ -448,6 +465,7 @@ export type ProviderSummary = {
   session_count: number;
   total_tokens: number;
   cost: number | null;
+  cache_savings_usd: number | null;
   unpriced_count: number;
   cache_hit_rate: number | null;
   channels: ProviderChannelSummary[];
@@ -469,6 +487,7 @@ export type ProviderRow = {
   total_tokens: number;
   share: number;
   cost: number | null;
+  cache_savings_usd: number | null;
   unpriced: boolean;
   cache_hit_rate: number | null;
   ttft_ms: number | null;

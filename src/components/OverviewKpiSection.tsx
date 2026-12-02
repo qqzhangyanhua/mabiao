@@ -19,6 +19,7 @@ export function OverviewKpiSection({
   dailyDelta,
   cacheHitValue,
   cacheHitHint,
+  cacheSavingsDetail,
   spark,
   costSpark,
   live,
@@ -37,6 +38,7 @@ export function OverviewKpiSection({
   dailyDelta: Delta;
   cacheHitValue: string;
   cacheHitHint: string;
+  cacheSavingsDetail?: ReactNode;
   spark: number[];
   costSpark: number[];
   live: boolean;
@@ -86,6 +88,7 @@ export function OverviewKpiSection({
         tone="cyan"
         label="缓存命中率"
         value={cacheHitValue}
+        detail={cacheSavingsDetail}
         hint={cacheHitHint}
         title={cacheHitHint}
       />
@@ -101,6 +104,7 @@ export function OverviewStatusBar({
   cacheCreation,
   reasoning,
   cacheHitRateLabel,
+  cacheSavingsLabel,
   rate,
   spark,
   sparkColor,
@@ -113,6 +117,7 @@ export function OverviewStatusBar({
   cacheCreation: string;
   reasoning: string;
   cacheHitRateLabel: string;
+  cacheSavingsLabel?: string | null;
   rate: string;
   spark: number[];
   sparkColor: string;
@@ -130,7 +135,10 @@ export function OverviewStatusBar({
         <strong>
           {cacheRead} / {cacheCreation} / {reasoning}
         </strong>
-        <em>读 / 写 / 推理 · 命中率 {cacheHitRateLabel}（近似口径）</em>
+        <em>
+          读 / 写 / 推理 · 命中率 {cacheHitRateLabel}（近似口径）
+          {cacheSavingsLabel ? ` · 省钱 ${cacheSavingsLabel}` : ""}
+        </em>
       </div>
       <div className="stat-block">
         <span className="muted">Token 速率（估算）</span>

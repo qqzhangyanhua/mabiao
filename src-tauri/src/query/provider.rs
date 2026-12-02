@@ -27,6 +27,7 @@ struct RawProviderAggregate {
     reasoning_tokens: i64,
     total_tokens: i64,
     cost: Option<f64>,
+    cache_savings_usd: Option<f64>,
     unpriced: bool,
 }
 
@@ -34,6 +35,7 @@ struct RawProviderModel {
     name: String,
     total_tokens: i64,
     cost: Option<f64>,
+    cache_savings_usd: Option<f64>,
     unpriced: bool,
 }
 
@@ -190,6 +192,7 @@ fn query_provider_analytics_from_temp(
             COALESCE(SUM(d.reasoning_tokens), 0),
             COALESCE(SUM(d.total_tokens), 0),
             SUM({ROLLUP_COST_EXPR}),
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR}),
             COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0)
          FROM provider_analytics_src d
          {ROLLUP_PRICE_JOINS}
@@ -211,7 +214,8 @@ fn query_provider_analytics_from_temp(
                 reasoning_tokens: row.get(9)?,
                 total_tokens: row.get(10)?,
                 cost: row.get(11)?,
-                unpriced: row.get::<_, i64>(12)? > 0,
+                cache_savings_usd: row.get(12)?,
+                unpriced: row.get::<_, i64>(13)? > 0,
             })
         })
         .map_err(|e| e.to_string())?
@@ -222,6 +226,7 @@ fn query_provider_analytics_from_temp(
         "SELECT d.provider, d.model,
             COALESCE(SUM(d.total_tokens), 0),
             SUM({ROLLUP_COST_EXPR}),
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR}),
             COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0)
          FROM provider_analytics_src d
          {ROLLUP_PRICE_JOINS}
@@ -235,14 +240,15 @@ fn query_provider_analytics_from_temp(
                 row.get::<_, String>(1)?,
                 row.get::<_, i64>(2)?,
                 row.get::<_, Option<f64>>(3)?,
-                row.get::<_, i64>(4)? > 0,
+                row.get::<_, Option<f64>>(4)?,
+                row.get::<_, i64>(5)? > 0,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     let mut models_by_provider: BTreeMap<String, Vec<RawProviderModel>> = BTreeMap::new();
-    for (provider, model, total_tokens, cost, unpriced) in raw_models {
+    for (provider, model, total_tokens, cost, cache_savings_usd, unpriced) in raw_models {
         models_by_provider
             .entry(provider)
             .or_default()
@@ -250,6 +256,7 @@ fn query_provider_analytics_from_temp(
                 name: model_display_name(&model),
                 total_tokens,
                 cost,
+                cache_savings_usd,
                 unpriced,
             });
     }
@@ -332,6 +339,15 @@ fn query_provider_analytics_from_temp(
     let total_calls: i64 = raw_providers.iter().map(|row| row.call_count).sum();
     let has_total_cost = raw_providers.iter().any(|row| row.cost.is_some());
     let total_cost = has_total_cost.then(|| raw_providers.iter().filter_map(|row| row.cost).sum());
+    let has_total_savings = raw_providers
+        .iter()
+        .any(|row| row.cache_savings_usd.is_some());
+    let total_cache_savings = has_total_savings.then(|| {
+        raw_providers
+            .iter()
+            .filter_map(|row| row.cache_savings_usd)
+            .sum()
+    });
 
     let mut by_provider: Vec<ProviderRow> = raw_providers
         .into_iter()
@@ -354,6 +370,7 @@ fn query_provider_analytics_from_temp(
                         item.total_tokens as f64 / raw.total_tokens as f64
                     },
                     cost: item.cost,
+                    cache_savings_usd: item.cache_savings_usd,
                     unpriced: item.unpriced,
                 })
                 .collect();
@@ -392,6 +409,7 @@ fn query_provider_analytics_from_temp(
                     raw.total_tokens as f64 / grand_tokens as f64
                 },
                 cost: raw.cost,
+                cache_savings_usd: raw.cache_savings_usd,
                 unpriced: raw.unpriced,
                 cache_hit_rate: cache_hit,
                 timing,
@@ -417,6 +435,7 @@ fn query_provider_analytics_from_temp(
             session_count,
             total_tokens: grand_tokens,
             cost: total_cost,
+            cache_savings_usd: total_cache_savings,
             unpriced_count,
             cache_hit_rate: cache_hit_rate(total_cache_read, total_cache_creation, total_input),
             channels,

@@ -1,4 +1,4 @@
-import { projectLabel, providerChannelLabel } from "./format";
+import { overviewCacheHitRate, projectLabel, providerChannelLabel } from "./format";
 import { formatBucket } from "./chartTheme";
 import { cacheTokens, trendTableRows } from "./trendStats";
 import type {
@@ -28,30 +28,52 @@ function ratioCell(value: number | null): string | number {
 
 export function trendSeriesTable(points: SeriesPoint[]): ExportTable {
   return {
-    headers: ["时间", "总量", "输入", "输出", "缓存", "推理", "费用", "占总量%", "环比%"],
-    rows: trendTableRows(points).map((row) => [
-      formatBucket(row.point.bucket),
-      row.point.total_tokens,
-      row.point.input_tokens,
-      row.point.output_tokens,
-      cacheTokens(row.point),
-      row.point.reasoning_tokens,
-      costCell(row.point.cost),
-      Number(row.shareOfTotal.toFixed(2)),
-      row.periodDelta == null ? "" : Number(row.periodDelta.toFixed(2)),
-    ]),
+    headers: [
+      "时间",
+      "总量",
+      "输入",
+      "输出",
+      "缓存",
+      "推理",
+      "费用",
+      "缓存省钱",
+      "缓存命中率%",
+      "占总量%",
+      "环比%",
+    ],
+    rows: trendTableRows(points).map((row) => {
+      const hitRate = overviewCacheHitRate(
+        row.point.cache_read_tokens,
+        row.point.cache_creation_tokens,
+        row.point.input_tokens,
+      );
+      return [
+        formatBucket(row.point.bucket),
+        row.point.total_tokens,
+        row.point.input_tokens,
+        row.point.output_tokens,
+        cacheTokens(row.point),
+        row.point.reasoning_tokens,
+        costCell(row.point.cost),
+        costCell(row.point.cache_savings_usd ?? null),
+        hitRate == null ? "" : Number((hitRate * 100).toFixed(1)),
+        Number(row.shareOfTotal.toFixed(2)),
+        row.periodDelta == null ? "" : Number(row.periodDelta.toFixed(2)),
+      ];
+    }),
   };
 }
 
 export function applicationEfficiencyTable(data: ApplicationAnalyticsDto): ExportTable {
   return {
-    headers: ["来源", "总 Token", "会话数", "平均会话 Token", "缓存命中率", "推理占比"],
+    headers: ["来源", "总 Token", "会话数", "平均会话 Token", "缓存命中率", "缓存省钱", "推理占比"],
     rows: data.by_application.map((row) => [
       row.application,
       row.metrics.total_tokens,
       row.metrics.session_count,
       ratioCell(row.metrics.average_session_tokens),
       ratioCell(row.metrics.cache_hit_rate),
+      costCell(row.metrics.cache_savings_usd ?? null),
       ratioCell(row.metrics.reasoning_share),
     ]),
   };
@@ -71,6 +93,7 @@ export function providerAnalyticsTable(rows: ProviderRow[]): ExportTable {
       "平均速度 (tok/s)",
       "平均首字 (ms)",
       "费用 (USD)",
+      "缓存省钱 (USD)",
     ],
     rows: rows.map((row) => [
       row.display_name,
@@ -84,6 +107,7 @@ export function providerAnalyticsTable(rows: ProviderRow[]): ExportTable {
       row.tokens_per_second == null ? "" : Number(row.tokens_per_second.toFixed(1)),
       row.ttft_ms == null ? "" : Math.round(row.ttft_ms),
       costCell(row.cost),
+      costCell(row.cache_savings_usd ?? null),
     ]),
   };
 }

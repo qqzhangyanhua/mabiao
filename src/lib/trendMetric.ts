@@ -110,7 +110,11 @@ const METRIC_SERIES_NAME: Record<TrendMetric, string> = {
   cost: "费用",
 };
 
-function metricTooltip(points: SeriesPoint[], metric: TrendMetric) {
+function metricTooltip(
+  points: SeriesPoint[],
+  metric: TrendMetric,
+  previousSeries?: readonly { bucket: string; value: number | null }[],
+) {
   return (raw: unknown): string => {
     const items = Array.isArray(raw) ? raw : [raw];
     const index = chartClickDataIndex(items[0]);
@@ -129,29 +133,42 @@ function metricTooltip(points: SeriesPoint[], metric: TrendMetric) {
     if (metric === "cost") {
       lines.push(`费用 ${formatUsd(point.cost, point.cost == null)}`);
     }
+    const prev = index == null ? undefined : previousSeries?.[index];
+    if (prev) {
+      const formattedPrev =
+        prev.value == null
+          ? "—"
+          : metric === "cost"
+            ? formatUsd(prev.value, false)
+            : formatCompact(prev.value);
+      lines.push(`上一周期 (${formatBucket(prev.bucket)}) ${formattedPrev}`);
+    }
     return lines.join("<br/>");
   };
 }
 
-/** 使用统计只画当前指标一条线。费用用 null 断开，0 画在 0。概览仍用 areaTrendOption。 */
+/** 使用统计画当前指标线，可选叠加紧邻上一等长周期虚线。费用用 null 断开，0 画在 0。 */
 export function metricTrendOption(
   points: SeriesPoint[],
   metric: TrendMetric,
   theme: ChartTheme = "dark",
+  previousSeries?: readonly { bucket: string; value: number | null }[],
 ): EChartsOption {
   const palette = chartPalette(theme);
   const name = METRIC_SERIES_NAME[metric];
   const showSymbol = points.length <= 48;
+  const hasPrevious = Boolean(previousSeries && previousSeries.length > 0);
+  const legendNames = hasPrevious ? [name, "上一周期"] : [name];
   return {
     tooltip: {
       backgroundColor: palette.tooltipBg,
       borderColor: palette.tooltipBorder,
       textStyle: { color: palette.tooltipText, fontSize: 12 },
       trigger: "axis",
-      formatter: metricTooltip(points, metric),
+      formatter: metricTooltip(points, metric, previousSeries),
     },
     legend: {
-      data: [name],
+      data: legendNames,
       top: 0,
       right: 32,
       itemWidth: 10,
@@ -206,6 +223,22 @@ export function metricTrendOption(
           },
         },
       },
+      ...(previousSeries && previousSeries.length > 0
+        ? [
+            {
+              name: "上一周期",
+              type: "line" as const,
+              smooth: 0.35,
+              symbol: "circle",
+              symbolSize: 5,
+              showSymbol,
+              connectNulls: false,
+              data: previousSeries.map((item) => item.value),
+              lineStyle: { width: 1.8, type: "dashed" as const, color: palette.text },
+              itemStyle: { color: palette.text },
+            },
+          ]
+        : []),
     ],
   };
 }

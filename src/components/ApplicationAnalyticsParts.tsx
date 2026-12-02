@@ -1,0 +1,92 @@
+import type { CSSProperties } from "react";
+import type { ExportTable } from "../lib/exportRows";
+import { formatCompact, formatTokens, projectLabel } from "../lib/format";
+import type { ApplicationAnalyticsDto } from "../types";
+import { EmptyState } from "./EmptyState";
+import { ExportButton } from "./ExportButton";
+import { SourceLabel } from "./SourceIcon";
+
+export function ApplicationProjectMatrixSection({
+  data,
+  matrixExport,
+}: {
+  data: ApplicationAnalyticsDto;
+  matrixExport: ExportTable;
+}) {
+  const maxProjectCell = Math.max(
+    0,
+    ...data.projects.flatMap((row) =>
+      data.by_application.map((application) => row.values[application.source] ?? 0),
+    ),
+  );
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>来源 × 项目交叉统计</h2>
+          <p className="panel-note">
+            行按项目总 Token 排序，颜色越深表示该来源在项目中的消耗越高。
+          </p>
+        </div>
+        <ExportButton
+          filename="来源项目交叉"
+          headers={matrixExport.headers}
+          rows={matrixExport.rows}
+        />
+      </div>
+      <div className="table-scroll cross-table-wrap">
+        <table className="cross-table">
+          <thead>
+            <tr>
+              <th className="sticky-col">项目</th>
+              {data.by_application.map((application) => (
+                <th key={application.source}>
+                  <SourceLabel
+                    source={application.source}
+                    fallback={application.application}
+                    size={14}
+                  />
+                </th>
+              ))}
+              <th>总计</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.projects.map((row) => (
+              <tr key={row.project}>
+                <td className="sticky-col" title={row.project}>
+                  {projectLabel(row.project)}
+                </td>
+                {data.by_application.map((application) => {
+                  const value = row.values[application.source] ?? 0;
+                  const intensity = maxProjectCell > 0 ? value / maxProjectCell : 0;
+                  return (
+                    <td
+                      key={application.source}
+                      className={value > 0 ? "matrix-cell active" : "matrix-cell"}
+                      style={{ "--matrix-alpha": 0.08 + intensity * 0.44 } as CSSProperties}
+                      title={`${row.project} · ${application.application}: ${formatTokens(value)} Token`}
+                    >
+                      {value > 0 ? formatCompact(value) : "—"}
+                    </td>
+                  );
+                })}
+                <td>
+                  <strong>{formatCompact(row.total_tokens)}</strong>
+                </td>
+              </tr>
+            ))}
+            {data.projects.length === 0 ? (
+              <tr>
+                <td colSpan={data.by_application.length + 2} className="analytics-empty">
+                  <EmptyState icon="project" title="暂无项目交叉数据" />
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
