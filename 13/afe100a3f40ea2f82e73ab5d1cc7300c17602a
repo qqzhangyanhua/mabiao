@@ -1,0 +1,140 @@
+src/components/WorkTimelineWeek.tsx
+  s_ad049cd2e575ec::t_3803ad98e1aa3a 1-59
+src-tauri/src/domain/conversation.rs
+  s_ad049cd2e575ec::t_e7b8c40523bfd7 31-36,103-137
+  s_ad049cd2e575ec::t_30a11cc55dda61 138
+src/components/WorkTimeline.week.hook.test.tsx
+  s_ad049cd2e575ec::t_062b72109186f3 46,49,51
+  s_ad049cd2e575ec::t_c715d6b6d06d73 55-56,59,61,69-75
+  s_ad049cd2e575ec::t_6f65c06f610f5c 1-45,47-48,50,52-54,57-58,60,62-68,76-78
+src/lib/conversationCatalogSort.test.ts
+  s_ad049cd2e575ec::t_73991e9623d857 30-36
+  s_ad049cd2e575ec::t_512280853d48c7 1,3-5,7-9,15-17,19-27,37-38
+  s_ad049cd2e575ec::t_d5314cc6a12464 2,28-29
+  s_ad049cd2e575ec::t_e544dec5fa38ca 6,10-14,18
+src/styles/views/work-timeline-week.css
+  s_ad049cd2e575ec::t_bcca8e83c80e54 1-60
+src/styles.css
+  s_ad049cd2e575ec::t_ed357ac7f34c75 21
+src/components/CommandPalette.actions.hook.test.tsx
+  s_ad049cd2e575ec::t_67721490a13006 1-92
+src-tauri/src/tests/conversation_catalog_sort.rs
+  s_ad049cd2e575ec::t_59ca98c5b69fcb 1-53,55-130
+  s_ad049cd2e575ec::t_ed1d769475f1f6 54
+src/types.ts
+  s_ad049cd2e575ec::t_004bfbebf7a590 572-590
+src/lib/useConversationCatalog.ts
+  s_ad049cd2e575ec::t_d8dfe1a3a51488 195
+  s_ad049cd2e575ec::t_53d386ea2ea344 2-9,11-12,21-22,29-30,55-56,141-152,154-156,193-194,196,198-199,201-202
+  s_ad049cd2e575ec::t_ea92ff9e78518d 197
+  s_ad049cd2e575ec::t_79f05060b85e62 108
+  s_ad049cd2e575ec::t_a24e5c7f2bd55c 23,31,57,66-74,127-139,153,157,200
+  s_ad049cd2e575ec::t_a511381a24d36f 140
+src/components/CommandPalette.hook.test.tsx
+  s_ad049cd2e575ec::t_76e6f5e184c8ea 12,172
+  s_ad049cd2e575ec::t_1bcbe363b8de59 168
+src-tauri/src/conversation/catalog_sort.rs
+  s_ad049cd2e575ec::t_681b88ffa18527 18
+  s_ad049cd2e575ec::t_0c5f6e62a34758 1-9,12-17,19-71,73-82,89-104,110-267,271-272,274-277,279-289,292-345
+  s_ad049cd2e575ec::t_9b3375dce6f2eb 10-11,268-270,273,278,290-291
+  s_ad049cd2e575ec::t_ed1d769475f1f6 72,83-88,105-109
+src/lib/conversationCatalogItems.test.ts
+  s_ad049cd2e575ec::t_59c82efc3c1a68 55-61
+src-tauri/src/conversation/catalog_search.rs
+  s_ad049cd2e575ec::t_7496dd18a4ba90 112-115,117-129,131-132,134-135,138-141
+  s_ad049cd2e575ec::t_93a9b4e2d805c3 116,130,133,136-137
+  s_ad049cd2e575ec::t_24ba46d8b044ad 10
+  s_ad049cd2e575ec::t_f938d001363540 16-17,32,35,43-47,55-57,68-78,89
+  s_ad049cd2e575ec::t_018d116a2365cb 48-54,104-111
+src/lib/conversationCatalogSort.ts
+  s_ad049cd2e575ec::t_fee01e0ddcd01a 7,9
+  s_ad049cd2e575ec::t_aef40590b0437a 19-22,26,28
+  s_ad049cd2e575ec::t_52337061e6bba3 1-6,8,10-17
+  s_ad049cd2e575ec::t_d140a04e9b4de1 18,23-25,27,29-32
+src/lib/conversationCatalogExport.test.ts
+  s_ad049cd2e575ec::t_6fde4567df4898 1-54
+src/components/WorkTimelineKpis.tsx
+  s_ad049cd2e575ec::t_27812dd2778835 1-25,27-50
+  s_ad049cd2e575ec::t_c2097579350aa7 26
+src/components/WorkTimeline.tsx
+  s_ad049cd2e575ec::t_af9812a98d63ca 26-31
+  s_ad049cd2e575ec::t_b134eda628f081 153,159,164,221-222,224
+  s_ad049cd2e575ec::t_c9cf1a79c8abc8 175,229-234,270-304,306-310,313,319,325-326
+  s_ad049cd2e575ec::t_0f9b915e429efd 4-5,33,35,37-38,70,74,80-81,108-109
+  s_ad049cd2e575ec::t_d31f99f25697a8 110-112
+src-tauri/src/tests/conversation.rs
+  s_ad049cd2e575ec::t_aaf4d6a166b1fb 2059-2080
+src/lib/conversationCatalogItems.ts
+  s_ad049cd2e575ec::t_a47cd64a66ec25 15,17
+src/lib/workTimelineWeek.ts
+  s_ad049cd2e575ec::t_e08f69ffa98b3c 1-60
+src/components/ToolNameFilter.tsx
+  s_ad049cd2e575ec::t_69f1f31fd57586 1-79
+src-tauri/src/lib.rs
+  s_ad049cd2e575ec::t_afedf18e6e7ca1 461
+src-tauri/src/tests/mod.rs
+  s_ad049cd2e575ec::t_e1302af39c45cd 26
+src/lib/conversationCatalogExport.ts
+  s_ad049cd2e575ec::t_130ac1f59ebd98 1-35
+src/App.tsx
+  s_ad049cd2e575ec::t_5eb3efd15d2a13 28,41,336-341,343-347
+  s_ad049cd2e575ec::t_a3ee91c45f0a9d 252
+src/lib/commandPalette.ts
+  s_ad049cd2e575ec::t_3070445c2b99fc 5-7,27-28,37-40,378-379
+  s_ad049cd2e575ec::t_319802b9f1cbac 380
+src/lib/commandPaletteCommands.ts
+  s_ad049cd2e575ec::t_542492f628276d 4
+  s_ad049cd2e575ec::t_a7c239cfeb6d7e 1-3,5-227
+src/components/WorkTimeline.hook.test.tsx
+  s_ad049cd2e575ec::t_b78a71fe527d88 301
+  s_ad049cd2e575ec::t_6d5d7f2e0d7393 291,294
+src-tauri/src/conversation/catalog.rs
+  s_ad049cd2e575ec::t_ed1d769475f1f6 11
+  s_ad049cd2e575ec::t_c0e01a4698d780 302-312
+  s_ad049cd2e575ec::t_d9213e4a2f2d01 6-7,19-20,245-275,279-284,288,326
+src/hooks/useUsageData.ts
+  s_ad049cd2e575ec::t_a07bef963c105c 217
+src/components/ConversationCatalog.tsx
+  s_ad049cd2e575ec::t_5609d5465b0225 208-213,215-222,224-226
+  s_ad049cd2e575ec::t_137a72e3406c81 1-7,14-15,19,21,24,28-42,44-51,53-54,56-67,87-88,90-91,112-113,115-116,130-132,134,156,165-170
+  s_ad049cd2e575ec::t_3e859d9d9a0de6 43,52,55,214,223
+  s_ad049cd2e575ec::t_21247468de0cdb 89,114,133
+src/components/CommandPalette.tsx
+  s_ad049cd2e575ec::t_af298bbe3a4b66 314
+  s_ad049cd2e575ec::t_7ad3ecb38cecbf 17,37-40,64-67,234-235,240-251
+src/hooks/usage/usageViewController.ts
+  s_ad049cd2e575ec::t_f92e583d2c706c 985-989
+src/lib/workTimelineWeek.test.ts
+  s_ad049cd2e575ec::t_74988a2a2ad5ed 1-54
+src/lib/useWorkTimelineQuery.ts
+  s_ad049cd2e575ec::t_68a1d95afb692c 1-48
+src/components/Conversations.tsx
+  s_ad049cd2e575ec::t_27ec407501dc08 59-60,62-63,323-324,326-327
+  s_ad049cd2e575ec::t_2755da9074625f 61,325
+src/views/lazyViews.tsx
+  s_ad049cd2e575ec::t_3d672d259c9879 54-57
+src-tauri/src/commands/conversations.rs
+  s_ad049cd2e575ec::t_ed1d769475f1f6 5-9
+  s_ad049cd2e575ec::t_1eb9d37eb9cb5a 28-37
+  s_ad049cd2e575ec::t_65cc97241924f9 38-42
+src/lib/commandPalette.test.ts
+  s_ad049cd2e575ec::t_3d99cdeee416fb 4,120,123,262-287,376-382
+src-tauri/src/conversation/mod.rs
+  s_ad049cd2e575ec::t_1342d4f5cec916 20,85-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "13afe100a3f40ea2f82e73ab5d1cc7300c17602a",
+  "prompts": {},
+  "sessions": {
+    "s_ad049cd2e575ec": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23628-a42d-7941-a9ab-c9f1b94ede1d",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
