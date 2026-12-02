@@ -1,0 +1,163 @@
+src/styles/views/trend.css
+  s_73ad29c9a8e68c::t_4d7cdef96111e3 11
+src/components/Breakdown.model.hook.test.tsx
+  s_ec50429e9849b3::t_58561bbb1dfeee 1-388
+src/components/TrendDetailTable.tsx
+  s_ec50429e9849b3::t_0ea61e5f4ce39a 1-255
+src/components/OverviewKpiSection.tsx
+  s_29072c63bdc13a::t_a135c6a00f452e 22,41,91,107,120,138-141
+src/lib/format.ts
+  s_539c36abea1599::t_8d76d626fa35a9 2
+src/components/Overview.tsx
+  s_50d05f6d390d09::t_e878d6947f413f 27
+  s_ec50429e9849b3::t_f99c88fb20b204 1,29-30,59,164-180,223,295-299,316,324,327-329,388
+  s_50d05f6d390d09::t_ffaf6c2f2fc865 25
+  1f33c99bab121da3 26
+src-tauri/src/commands/usage.rs
+  s_ec50429e9849b3::t_9449af3a896fe4 7-9,115-130
+src/components/ApplicationAnalytics.tsx
+  s_29072c63bdc13a::t_92dd2844b49ddb 11-12,18-19,22-23,26,45,109,114-115,128-138,226,240,255,265,323,335,372-374
+src/lib/trendMetric.ts
+  s_73ad29c9a8e68c::t_6ddcffbc8af589 113-117,136-145,150,155,160-161,168,171,226-241
+src/components/Trend.structure.hook.test.tsx
+  s_73ad29c9a8e68c::t_701e78150d86e2 40,56,64-75
+src/lib/exportRows.test.ts
+  e60c54fce4c88d4b 233-235
+  s_29072c63bdc13a::t_d5bbd51a10309a 65,72,76,87,98-99,103-104,118,126,128-137
+src/components/BreakdownProjectSessions.tsx
+  s_87201aa209d901::t_4a1bfb81799f46 66
+  s_87201aa209d901::t_77cf7eb268794e 63,65,67
+  s_937eb898714473::t_beada777d660c6 60-62,64,68-69
+src/lib/trendStats.ts
+  s_73ad29c9a8e68c::t_562f3ad34bf050 17-18,23,31-32,36,42,47-50,60-61,66
+src/lib/type.ts
+  s_73ad29c9a8e68c::t_6ee0d242123165 19-20,25
+src-tauri/src/lib.rs
+  s_ec50429e9849b3::t_683b915094369c 375
+src/lib/breakdownTable.ts
+  s_ec50429e9849b3::t_59f90a39e4b435 1-114
+src/components/Breakdown.tsx
+  s_87201aa209d901::t_59a3e7cec42b00 333-334
+  s_f71c3dc81c93e0::t_0b48d0e6a6363e 100-133,137-142,149-151,155-158,163-167,169-178,181,183,186,189-191,193,198,205-211,214,218-222,225
+  s_81dde7ba9dfdd4::t_8e0e43381f4361 271
+  s_f71c3dc81c93e0::t_dcacc026ed4a79 99
+  s_f71c3dc81c93e0::t_99915c801f4689 97-98
+src-tauri/src/aggregate.rs
+  s_5e8fd97e9bc69d::t_99664d40636788 160,378,436,440-441
+  s_5e8fd97e9bc69d::t_ca156c5216e57a 158-159
+  s_5e8fd97e9bc69d::t_245ea5e28918d9 376-377
+  s_5e8fd97e9bc69d::t_36e3d5e73bbc5a 435
+  s_5e8fd97e9bc69d::t_1b14f9ff2ba540 442-443
+src/lib/overviewMetrics.ts
+  s_ec50429e9849b3::t_fb74f7a07ee4be 1-89
+src/lib/trendComparison.ts
+  s_73ad29c9a8e68c::t_03bec7232fa3a9 1-222
+src-tauri/src/cost.rs
+  s_5e8fd97e9bc69d::t_5d411a9885a4b9 61,246
+  s_b9f0c19bc7f34f::t_0c8cb0266bb069 19-27,30,43,55-57,64-65,170-176,179,192-193,202-209,227,230,237,242-245
+src/components/Trend.tsx
+  2cd4fb9b37c339d3 324
+  s_ec50429e9849b3::t_63399d462e1b0e 1,11,15,25,31,33-34,91-92,105-133,151,173-191,229-230,234,280-287,301-314,343-354
+src/lib/trendComparison.test.ts
+  s_73ad29c9a8e68c::t_06871256544809 1-185
+src-tauri/src/query/analytics.rs
+  s_b9f0c19bc7f34f::t_3e5cecd03f41f5 9,17,23-32,54,66,71-72,78-84,92,106,109-110,116-117,119-122,133,142-151,166,258
+src-tauri/src/query/sql.rs
+  s_b9f0c19bc7f34f::t_76fe0cda3a7b0f 376-389
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "735b5128803c4a71c8f148ce12b69991f3528817",
+  "prompts": {},
+  "sessions": {
+    "s_29072c63bdc13a": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a2357e-0562-7d53-81c9-fe4cbffdc516",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_50d05f6d390d09": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a066b7-1e6e-7cf3-83a9-f95a174283de",
+        "model": "grok-4.6"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_539c36abea1599": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a0723e-4a7a-7470-a4c5-9221d6a7e8a0",
+        "model": "grok-4.6"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_5e8fd97e9bc69d": {
+      "agent_id": {
+        "tool": "droid",
+        "id": "4c0b7d6e-8a24-420e-bea5-b471273aa352",
+        "model": "grok-4.6"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_73ad29c9a8e68c": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23535-781e-7fe3-af45-1f790cad57d7",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_81dde7ba9dfdd4": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a0287a-493b-7570-9cba-9881095ff5ca",
+        "model": "grok-4.6"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_87201aa209d901": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a07211-c41b-7e80-b1b1-e9fed3e2a4f7",
+        "model": "grok-4.6"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_937eb898714473": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23201-c9a4-7e70-a05e-1af638a00b14",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_b9f0c19bc7f34f": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a235c7-d5ca-79c3-949f-edf35b9a5f31",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_ec50429e9849b3": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23550-8251-7733-86a5-ae2d7abf8971",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_f71c3dc81c93e0": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "f569826c-d693-464b-8b5c-0310af284942",
+        "model": "grok-4.6"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
