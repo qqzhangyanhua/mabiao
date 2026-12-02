@@ -1,0 +1,63 @@
+src/lib/quotaAccountCards.ts
+  s_944fbdc06ac865::t_b26dd695ad4336 63-71
+  s_944fbdc06ac865::t_b3bedfc97372ab 95-98,102-103,127
+src-tauri/src/official_quota/antigravity.rs
+  s_944fbdc06ac865::t_a2251d7ee3a79f 2-3,24,209,490-497
+  s_944fbdc06ac865::t_86d1cd6f192938 206-208
+  s_944fbdc06ac865::t_7748089194b5cc 247-251,253-254,258,426,429,431-437,440-489,498-522
+  s_944fbdc06ac865::t_1a65e1a33a86a3 55-56,205,210-212,214-223,228-246,252,255-257
+  s_944fbdc06ac865::t_99c76d3a4ef2fc 213
+  s_944fbdc06ac865::t_63aa1aab5fa8bc 259
+src-tauri/src/official_quota/mod.rs
+  s_944fbdc06ac865::t_f99922c0b53a31 280
+  s_944fbdc06ac865::t_7e28caaeecc689 284,291-299,301
+  s_944fbdc06ac865::t_9321187ac8f362 314
+src/lib/officialQuotaDisplay.test.ts
+  s_944fbdc06ac865::t_cbbfd5a5ccf341 413,430,438,441-442,445
+src-tauri/src/official_quota/droid.rs
+  s_944fbdc06ac865::t_0cc4a07219813e 40-41,169
+docs/probe/official-quota.md
+  s_944fbdc06ac865::t_e7f2bde0ba4ee2 135
+  s_944fbdc06ac865::t_2c1089bfb03f0a 113,115,121
+  s_944fbdc06ac865::t_f75f35ff0f8f24 110
+src-tauri/src/tests/antigravity_quota.rs
+  s_944fbdc06ac865::t_9c5d16724dbc49 157-221,225-260,265
+  s_944fbdc06ac865::t_97c580a0bff68e 122-123,127-140,145-148,153-156,261-264
+  s_944fbdc06ac865::t_86d1cd6f192938 141-144,149-152,222-224
+  s_944fbdc06ac865::t_fea65e24e9fa90 266
+src-tauri/src/tests/droid_quota.rs
+  s_944fbdc06ac865::t_7c754529edad10 47-49
+  s_944fbdc06ac865::t_0c1e4109464db0 37,40,50-52
+src/lib/officialQuotaDisplay.ts
+  s_944fbdc06ac865::t_aa8f16fac4a505 75,84
+src-tauri/src/tests/quota_account_import.rs
+  s_944fbdc06ac865::t_557d003a30bb73 331,423
+src-tauri/src/tests/quota_accounts.rs
+  s_944fbdc06ac865::t_dd00180d995990 163-165
+  s_944fbdc06ac865::t_21fd01ca9ae495 167
+  s_944fbdc06ac865::t_c5cdcf320763d0 166
+  s_944fbdc06ac865::t_a3fd50971453c8 162
+src-tauri/src/official_quota/lifecycle.rs
+  s_944fbdc06ac865::t_c5cdcf320763d0 21
+  s_944fbdc06ac865::t_fb2ea9783d8106 20,139
+src/lib/quotaAccountCards.test.ts
+  s_944fbdc06ac865::t_6029414574e3cc 119
+  s_944fbdc06ac865::t_6f47e7a1b5d69a 140
+  s_944fbdc06ac865::t_0b64eb60698119 111-118,120-139,141-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "a7b0af5f42bf97ad9b1140176ef2bedf79ed90f5",
+  "prompts": {},
+  "sessions": {
+    "s_944fbdc06ac865": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a2323d-dee3-75f0-9d0e-d14eab45e86c",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
