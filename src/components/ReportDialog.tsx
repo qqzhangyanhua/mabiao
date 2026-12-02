@@ -52,7 +52,8 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
   const [weekDto, setWeekDto] = useState<ReportDto | null>(null);
   const [weekError, setWeekError] = useState<string | null>(null);
   const [weekLoading, setWeekLoading] = useState(true);
-  const [copying, setCopying] = useState(false);
+  const [imageAction, setImageAction] = useState<"copy" | "save" | null>(null);
+  const copying = imageAction !== null;
   const [copyStatus, setCopyStatus] = useState<CopyStatus | null>(null);
 
   useEffect(() => {
@@ -62,7 +63,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 切周期时先置 loading，避免沿用上一周海报
     setWeekLoading(true);
     setWeekError(null);
-    setCopying(false);
+    setImageAction(null);
     setCopyStatus(null);
     void invoke<ReportDto>("get_report", {
       period: reportPeriodPayload(periodKind, offset, customFrom, customTo),
@@ -162,7 +163,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     }
     copyingRef.current = true;
     const run = ++copyRun.current;
-    setCopying(true);
+    setImageAction(save ? "save" : "copy");
     setCopyStatus(null);
     try {
       const dataUrl = await capturePoster(node);
@@ -188,7 +189,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     } finally {
       if (run === copyRun.current) {
         copyingRef.current = false;
-        setCopying(false);
+        setImageAction(null);
       }
     }
   }
@@ -337,10 +338,10 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
               }}
               disabled={!canCopy}
             >
-              <Icon name={copyStatus?.tone === "ok" && !copying ? "check" : "copy"} size={14} />
-              {copying ? "正在复制…" : "复制图片"}
+              <Icon name="copy" size={14} />
+              {imageAction === "copy" ? "正在复制…" : "复制图片"}
             </Button>
-            <Button disabled={!canCopy} onClick={() => void sharePoster(true)}>另存 PNG</Button>
+            <Button disabled={!canCopy} onClick={() => void sharePoster(true)}>{imageAction === "save" ? "正在保存…" : "另存 PNG"}</Button>
             {copyStatus ? (
               <p
                 className={`report-dialog-copy-status is-${copyStatus.tone}`}

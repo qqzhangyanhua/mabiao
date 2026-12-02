@@ -2693,6 +2693,19 @@ fn configured_claude_pi_and_gemini_roots_feed_the_unified_conversation_services(
     )
     .unwrap();
     assert!(raw_export.default_name.ends_with(".json"));
+    let saved = home.join(&raw_export.default_name);
+    crate::conversation::write_conversation_export(
+        &conn,
+        home,
+        "gemini",
+        "gemini-session-1",
+        crate::domain::ConversationExportFormat::Json,
+        &saved,
+        None,
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(saved).unwrap(), raw_export.content);
+
     let gemini_no_usage =
         crate::conversation::load_parsed_detail(&conn, home, "gemini", "gemini-no-usage").unwrap();
     assert!(usage_rows(&conn, "gemini", "gemini-no-usage").is_empty());

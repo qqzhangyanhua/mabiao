@@ -4,7 +4,7 @@ use std::io::{IsTerminal, Read};
 
 use clap::{Parser, Subcommand};
 use mabiao_server::account_lifecycle::{self, AccountChange};
-use mabiao_server::{accounts, db, router, router_with_web, AppState};
+use mabiao_server::{accounts, db, router, router_with_web, AppState, TrustedLoginProxy};
 use push_protocol::RemoteRole;
 
 #[derive(Parser)]
@@ -23,6 +23,9 @@ enum Command {
     Serve {
         #[arg(long, env = "MABIAO_BIND", default_value = "0.0.0.0:8080")]
         bind: String,
+        /// 只信任这个 TCP 对端转发的 X-Forwarded-For 地址。
+        #[arg(long, env = "MABIAO_TRUSTED_LOGIN_PROXY")]
+        trusted_login_proxy: Option<std::net::IpAddr>,
         /// 管理网页构建产物（`server/web/dist`）所在目录。不设则只提供 API。
         /// 调试构建下，若该目录上一级是带 vite.config.ts 的网页项目，会执行
         /// `vite build --watch`：保存源码后刷新浏览器即可。`MABIAO_WEB_WATCH=0` 关闭。
@@ -128,7 +131,11 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     let pool = db::connect(&database_url).await?;
     db::migrate(&pool).await?;
     match cli.command {
-        Command::Serve { bind, web_dir } => {
+        Command::Serve {
+            bind,
+            web_dir,
+            trusted_login_proxy,
+        } => {
             match mabiao_server::team_pricing::backfill_missing(&pool).await {
                 Ok(filled) if filled > 0 => tracing::info!(filled, "已补算统一费用"),
                 Ok(_) => {}
@@ -148,6 +155,11 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     (router_with_web(state, dir), Some(watch))
                 }
                 None => (router(state), None),
+            };
+            let app = if let Some(proxy) = trusted_login_proxy {
+                app.layer(axum::Extension(TrustedLoginProxy(proxy)))
+            } else {
+                app
             };
             let listener = tokio::net::TcpListener::bind(&bind).await?;
             tracing::info!(%bind, "mabiao-server 已启动");
@@ -208,6 +220,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
 #[tokio::main]
 async fn main() {
     tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )

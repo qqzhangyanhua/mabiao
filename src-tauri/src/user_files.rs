@@ -58,15 +58,15 @@ pub fn write_quota_auth_file(
     )
 }
 
-pub fn write_claude_hook(
-    home: &Path,
+pub(crate) fn write_claude_hook(
+    scan_env: &crate::scan_paths::ScanEnv,
     data_dir: &Path,
     path: &Path,
     content: &[u8],
     expected_mtime: Option<&str>,
 ) -> Result<WriteUserFileResult, String> {
     if !path.is_absolute()
-        || path.file_name().and_then(|name| name.to_str()) != Some("settings.json")
+        || path != scan_env.claude_hook_settings_path()
         || path
             .components()
             .any(|part| part == std::path::Component::ParentDir)
@@ -74,7 +74,7 @@ pub fn write_claude_hook(
         return Err("该路径不在 Claude 钩子可写名单中".into());
     }
     write_protected(
-        home,
+        scan_env.home(),
         data_dir,
         path,
         content,
@@ -93,6 +93,30 @@ pub fn observe_mtime(path: &Path) -> Result<Option<String>, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("读取目标文件状态失败：{error}")),
     }
+}
+
+/// 原生目录对话框授权的全新备份目录。备份文件只在这个新目录中构建。
+pub(crate) fn write_backup_directory(
+    parent: &Path,
+    prefix: &str,
+    write_contents: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    if !parent.is_absolute() || !parent.is_dir() || !is_plain_name(prefix) {
+        return Err("备份目标必须是绝对目录路径".into());
+    }
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(prefix);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o700));
+    }
+    let directory = builder
+        .tempdir_in(parent)
+        .map_err(|error| format!("创建备份目录失败：{error}"))?;
+    write_contents(directory.path())?;
+    let _ = directory.keep();
+    Ok(())
 }
 
 pub fn write_export(

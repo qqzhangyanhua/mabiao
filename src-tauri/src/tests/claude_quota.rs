@@ -25,14 +25,16 @@ fn claude_statusline_parses_rate_limits_and_rejects_leaked_epoch() {
 #[test]
 fn claude_hook_refuses_to_overwrite_existing_status_line() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("settings.json");
+    let env = crate::scan_paths::ScanEnv::new(dir.path());
+    let path = env.claude_hook_settings_path();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(
         &path,
         r#"{"statusLine":{"type":"command","command":"echo old"}}"#,
     )
     .unwrap();
     let preview = official_quota::hook::apply(
-        dir.path(),
+        &env,
         dir.path(),
         &path,
         "\"/app\" statusline",
@@ -47,10 +49,12 @@ fn claude_hook_refuses_to_overwrite_existing_status_line() {
 #[test]
 fn claude_hook_writes_when_status_line_missing() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("settings.json");
+    let env = crate::scan_paths::ScanEnv::new(dir.path());
+    let path = env.claude_hook_settings_path();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "{}").unwrap();
     let preview = official_quota::hook::apply(
-        dir.path(),
+        &env,
         dir.path(),
         &path,
         "\"/app\" statusline",
@@ -61,7 +65,9 @@ fn claude_hook_writes_when_status_line_missing() {
     assert!(preview.already_configured);
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("statusline"));
-    let backups = dir.path().join("claude-hook-backups/settings.json");
+    let backups = dir
+        .path()
+        .join("claude-hook-backups/.claude__settings.json");
     let backup = std::fs::read_dir(backups)
         .unwrap()
         .next()
@@ -79,7 +85,7 @@ fn claude_hook_writes_when_status_line_missing() {
     }
     assert!(!crate::user_files::is_allowed(dir.path(), &path));
     assert!(
-        official_quota::hook::apply(dir.path(), dir.path(), &path, "new", None)
+        official_quota::hook::apply(&env, dir.path(), &path, "new", None)
             .unwrap_err()
             .contains("外部被修改")
     );

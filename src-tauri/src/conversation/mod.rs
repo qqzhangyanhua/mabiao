@@ -7,13 +7,12 @@ use crate::domain::{
 };
 
 mod agent_graph;
-mod attribution;
-pub(crate) use attribution::{attribution_sessions, edit_events};
 mod agy;
 mod aider;
 mod alma;
 mod amp;
 pub(crate) mod attachments;
+mod attribution;
 mod backfill;
 mod buddy_jsonl;
 mod catalog;
@@ -76,6 +75,7 @@ use merge::merge_parsed_conversations;
 use normalize::{FileIndexCursor, ParsedConversation};
 
 pub use attachments::{load_attachment, load_attachment_thumbnail};
+pub(crate) use attribution::{attribution_sessions, edit_events};
 pub use backfill::{
     backfill_event_index, backfill_event_index_step, backfill_event_index_step_prioritized,
     event_index_progress, session_needs_event_backfill,

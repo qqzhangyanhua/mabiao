@@ -64,18 +64,19 @@ fn network_config_round_trips_through_disk() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(net::CONFIG_NAME);
     // 文件不存在时是默认值，不该报错。
-    assert_eq!(net::load_config(&path), NetworkConfig::default());
+    assert_eq!(net::load_config(&path).unwrap(), NetworkConfig::default());
 
     let config = NetworkConfig {
         proxy: Some("socks5://127.0.0.1:7891".into()),
         ..Default::default()
     };
     net::save_config(&path, &config).unwrap();
-    assert_eq!(net::load_config(&path), config);
+    assert_eq!(net::load_config(&path).unwrap(), config);
 
-    // 内容坏掉时回落默认值，不能让整个应用起不来。
     std::fs::write(&path, "{not json").unwrap();
-    assert_eq!(net::load_config(&path), NetworkConfig::default());
+    assert!(net::load_config(&path)
+        .unwrap_err()
+        .contains("解析网络设置失败"));
 }
 
 #[test]

@@ -32,6 +32,8 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env \
 服务只监听明文 HTTP，且 compose 只把端口绑在 `127.0.0.1:8080`。桌面端接受 http 与 https。
 要对局域网或公网开放，改端口绑定；需要加密时再在前面放 Caddy / nginx 终结 TLS。
 
+使用反向代理时，可以给 \`mabiao-server serve\` 传 \`--trusted-login-proxy <IP>\`，或为服务进程设置 \`MABIAO_TRUSTED_LOGIN_PROXY\`。填写服务实际看到的代理对端 IP，并让代理覆盖客户端传入的 \`X-Forwarded-For\`，或在最右端追加真实客户端 IP。服务仅从此代理读取该头部的最右地址，其他连接按 TCP 对端限流。地址维度每 15 分钟最多 25 次失败，账号维度每 15 分钟最多 5 次失败。
+
 ## 备份
 
 数据都在 `pgdata` 卷里。用 `pg_dump` 备份：

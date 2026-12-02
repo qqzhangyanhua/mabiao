@@ -37,11 +37,14 @@ pub fn config_path() -> PathBuf {
     crate::paths::app_data_dir().join(CONFIG_NAME)
 }
 
-pub fn load_config(path: &Path) -> NetworkConfig {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+pub fn load_config(path: &Path) -> Result<NetworkConfig, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => {
+            serde_json::from_str(&text).map_err(|error| format!("解析网络设置失败：{error}"))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(NetworkConfig::default()),
+        Err(error) => Err(format!("读取网络设置失败：{error}")),
+    }
 }
 
 pub fn save_config(path: &Path, config: &NetworkConfig) -> Result<(), String> {
@@ -87,7 +90,11 @@ pub fn resolve_proxy(
 }
 
 fn current_proxy() -> Option<String> {
-    resolve_proxy(&load_config(&config_path()), |key| std::env::var(key).ok())
+    let config = load_config(&config_path()).unwrap_or_else(|error| {
+        eprintln!("{error}");
+        NetworkConfig::default()
+    });
+    resolve_proxy(&config, |key| std::env::var(key).ok())
 }
 
 /// 建一个带代理的 agent。代理串解析不了就退回直连——宁可直连成功，
@@ -100,7 +107,7 @@ pub fn http_client(
     timeout: Duration,
     redirects: bool,
 ) -> Result<reqwest::blocking::Client, String> {
-    let config = load_config(&config_path());
+    let config = load_config(&config_path())?;
     configured_client(&config, timeout, redirects, |key| std::env::var(key).ok())
 }
 
@@ -127,8 +134,13 @@ pub(crate) fn configured_client(
             "localhost,127.0.0.0/8,::1,{}",
             bypass.as_deref().unwrap_or("")
         );
-        builder =
-            builder.proxy(parse_proxy(&raw)?.no_proxy(reqwest::NoProxy::from_string(&bypass)));
+        match parse_proxy(&raw) {
+            Ok(proxy) => {
+                builder = builder.proxy(proxy.no_proxy(reqwest::NoProxy::from_string(&bypass)))
+            }
+            Err(error) if config.proxy.is_none() => eprintln!("环境变量代理配置无法使用：{error}"),
+            Err(error) => return Err(error),
+        }
     }
     builder.build().map_err(|error| {
         if config.root_certificate.is_some() {

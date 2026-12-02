@@ -230,7 +230,13 @@ pub struct IsolatedHttpTransport;
 
 impl QuotaTransport for IsolatedHttpTransport {
     fn http(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
-        execute_http(request)
+        let agent = crate::net::configured_client(
+            &crate::net::NetworkConfig::default(),
+            request.timeout,
+            false,
+            |_| None,
+        )?;
+        execute_request(agent, request)
     }
 }
 
@@ -239,6 +245,13 @@ fn execute_http(req: &HttpRequest) -> Result<HttpResponse, String> {
         req.timeout,
         !crate::remote_server::address::is_loopback_address(&req.url),
     )?;
+    execute_request(agent, req)
+}
+
+fn execute_request(
+    agent: reqwest::blocking::Client,
+    req: &HttpRequest,
+) -> Result<HttpResponse, String> {
     let mut call = match req.method {
         HttpMethod::Get => agent.get(&req.url),
         HttpMethod::Post => agent.post(&req.url),

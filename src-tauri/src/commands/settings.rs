@@ -162,8 +162,10 @@ pub fn get_price_snapshot_url() -> String {
 }
 
 #[tauri::command]
-pub fn get_network_config() -> crate::net::NetworkConfig {
-    crate::net::load_config(&crate::net::config_path())
+pub async fn get_network_config() -> Result<crate::net::NetworkConfig, String> {
+    tauri::async_runtime::spawn_blocking(|| crate::net::load_config(&crate::net::config_path()))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

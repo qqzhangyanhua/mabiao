@@ -35,7 +35,8 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
     () => loadWorkNotesPosterPreference().posterStyleId,
   );
   const [viewMode, setViewMode] = useState<WorkNotesViewMode>("fit");
-  const [copying, setCopying] = useState(false);
+  const [imageAction, setImageAction] = useState<"copy" | "save" | null>(null);
+  const copying = imageAction !== null;
   const [copyStatus, setCopyStatus] = useState<CopyStatus | null>(null);
   const [textCopyStatus, setTextCopyStatus] = useState<CopyStatus | null>(null);
   const poster = toWorkNotesPosterViewModel(dto);
@@ -64,7 +65,7 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
     }
     copyingRef.current = true;
     const run = ++copyRun.current;
-    setCopying(true);
+    setImageAction(save ? "save" : "copy");
     setCopyStatus(null);
     try {
       const dataUrl = await capturePoster(node);
@@ -93,7 +94,7 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
     } finally {
       if (run === copyRun.current) {
         copyingRef.current = false;
-        setCopying(false);
+        setImageAction(null);
       }
     }
   }
@@ -146,10 +147,10 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
                 void sharePoster();
               }}
             >
-              <Icon name={copyStatus?.tone === "ok" && !copying ? "check" : "copy"} size={14} />
-              {copying ? "正在复制…" : "复制图片"}
+              <Icon name="copy" size={14} />
+              {imageAction === "copy" ? "正在复制…" : "复制图片"}
             </Button>
-            <Button disabled={copying} onClick={() => void sharePoster(true)}>另存 PNG</Button>
+            <Button disabled={copying} onClick={() => void sharePoster(true)}>{imageAction === "save" ? "正在保存…" : "另存 PNG"}</Button>
             {copyStatus ? (
               <p className={`work-notes-copy-status is-${copyStatus.tone}`} role={copyStatus.tone === "error" ? "alert" : "status"}>
                 {copyStatus.text}

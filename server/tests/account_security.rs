@@ -238,3 +238,41 @@ async fn device_revocation_preserves_existing_registration_and_refuses_v1_push(p
         StatusCode::FORBIDDEN
     );
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn trusted_proxy_keeps_client_rate_limits_separate(pool: PgPool) {
+    use axum::body::Body;
+    use axum::extract::ConnectInfo;
+    use axum::http::Request;
+    use mabiao_server::TrustedLoginProxy;
+    use std::net::SocketAddr;
+    use tower::ServiceExt;
+
+    let peer: SocketAddr = "192.0.2.1:80".parse().unwrap();
+    let app = app(&pool).layer(axum::Extension(TrustedLoginProxy(peer.ip())));
+    for attempt in 0..27 {
+        let address = if attempt == 26 {
+            "198.51.100.14"
+        } else {
+            "198.51.100.12"
+        };
+        let body = json!({"protocol_version": 1, "account": format!("guest{attempt}"), "password": "wrong"});
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/login")
+            .header("content-type", "application/json")
+            .header("x-forwarded-for", format!("203.0.113.{attempt}, {address}"))
+            .extension(ConnectInfo(peer))
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let status = app.clone().oneshot(request).await.unwrap().status();
+        assert_eq!(
+            status,
+            if attempt == 25 {
+                StatusCode::TOO_MANY_REQUESTS
+            } else {
+                StatusCode::UNAUTHORIZED
+            }
+        );
+    }
+}

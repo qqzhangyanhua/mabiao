@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::{ConnectInfo, FromRequestParts, State};
 use axum::http::request::Parts;
@@ -14,20 +14,40 @@ const WINDOW_SECONDS: i64 = 15 * 60;
 const ACCOUNT_LIMIT: i64 = 5;
 const ADDRESS_LIMIT: i64 = 25;
 
-// 只信任监听器提供的连接地址。测试或嵌入式 Router 可以没有 ConnectInfo。
+/// 仅由部署者指定的反向代理可以转交客户端地址。
+#[derive(Clone)]
+pub struct TrustedLoginProxy(pub IpAddr);
+
 pub struct ClientAddress(Option<String>);
 
 impl FromRequestParts<AppState> for ClientAddress {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _: &AppState) -> Result<Self, Self::Rejection> {
+        let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>();
         Ok(Self(
-            parts
-                .extensions
-                .get::<ConnectInfo<SocketAddr>>()
-                .map(|info| info.0.ip().to_string()),
+            peer.map(|info| client_ip(parts, info.0.ip()).to_string()),
         ))
     }
+}
+
+fn client_ip(parts: &Parts, peer: IpAddr) -> IpAddr {
+    let peer = peer.to_canonical();
+    let trusted = parts.extensions.get::<TrustedLoginProxy>();
+    if trusted.is_some_and(|proxy| proxy.0.to_canonical() == peer) {
+        if let Some(address) = parts
+            .headers
+            .get_all("x-forwarded-for")
+            .iter()
+            .next_back()
+            .and_then(|header| header.to_str().ok())
+            .and_then(|list| list.rsplit(',').next())
+            .and_then(|entry| entry.trim().parse::<IpAddr>().ok())
+        {
+            return address.to_canonical();
+        }
+    }
+    peer
 }
 
 pub async fn login(

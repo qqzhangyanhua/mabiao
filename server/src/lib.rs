@@ -16,6 +16,7 @@ pub mod db;
 pub mod devices;
 pub mod error;
 mod login;
+pub use login::TrustedLoginProxy;
 pub mod password;
 pub mod project_admin;
 pub mod projects;

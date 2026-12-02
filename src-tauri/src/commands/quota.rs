@@ -4,9 +4,7 @@ use std::time::Duration;
 
 use tauri::{Emitter, Manager};
 
-use crate::domain::{
-    OfficialQuotaConfig, OfficialQuotaConfigPatch, OfficialQuotaDto, OfficialQuotaHookDto,
-};
+use crate::domain::{OfficialQuotaConfig, OfficialQuotaConfigPatch, OfficialQuotaDto};
 use crate::official_quota;
 use crate::AppState;
 
@@ -139,27 +137,6 @@ fn refresh_saved_accounts_background(app: tauri::AppHandle, saved_ids: Vec<Strin
             });
         }
     });
-}
-
-#[tauri::command]
-pub fn get_official_quota_hook(state: tauri::State<AppState>) -> OfficialQuotaHookDto {
-    let env = live_quota_env(&state);
-    official_quota::hook::preview_in(&env, &official_quota::hook::hook_command())
-}
-
-#[tauri::command]
-pub fn apply_official_quota_hook(
-    state: tauri::State<AppState>,
-    settings_path: String,
-    expected_mtime: Option<String>,
-) -> Result<OfficialQuotaHookDto, String> {
-    let env = live_quota_env(&state);
-    official_quota::hook::apply_in(
-        &env,
-        &official_quota::hook::hook_command(),
-        &settings_path,
-        expected_mtime.as_deref(),
-    )
 }
 
 #[tauri::command]

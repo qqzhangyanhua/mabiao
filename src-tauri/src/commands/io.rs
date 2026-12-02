@@ -28,10 +28,11 @@ pub async fn backup_data(app: tauri::AppHandle) -> Result<bool, String> {
             return Ok(false);
         };
         let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
-        let dest = base.join(format!("mabiao-{stamp}"));
         let state = app.state::<AppState>();
         let conn = state.lock_write()?;
-        backup::backup_to(&conn, &dest, &app_data_paths(&state))?;
+        user_files::write_backup_directory(&base, &format!("mabiao-{stamp}-"), |dest| {
+            backup::backup_to(&conn, dest, &app_data_paths(&state)).map(|_| ())
+        })?;
         Ok(true)
     })
     .await

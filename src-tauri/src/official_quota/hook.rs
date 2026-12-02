@@ -30,13 +30,7 @@ pub fn apply_in(
         return Err("Claude 设置路径已变更，请重新打开设置".into());
     }
     let data_dir = env.paths.config.parent().ok_or("缺少应用数据目录")?;
-    apply(
-        env.scan_env.home(),
-        data_dir,
-        &path,
-        command,
-        expected_mtime,
-    )
+    apply(&env.scan_env, data_dir, &path, command, expected_mtime)
 }
 
 pub fn hook_command() -> String {
@@ -49,7 +43,7 @@ pub fn preview(settings_path: &Path, command: &str) -> OfficialQuotaHookDto {
 }
 
 pub(crate) fn apply(
-    home: &Path,
+    scan_env: &ScanEnv,
     data_dir: &Path,
     settings_path: &Path,
     command: &str,
@@ -91,7 +85,7 @@ pub(crate) fn apply(
         serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?
     );
     user_files::write_claude_hook(
-        home,
+        scan_env,
         data_dir,
         settings_path,
         content.as_bytes(),

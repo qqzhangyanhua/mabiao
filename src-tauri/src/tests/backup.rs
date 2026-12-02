@@ -533,3 +533,23 @@ fn restore_adds_the_pending_backfill_column_to_backups_from_older_versions() {
     );
     assert_conversation_index_matches_parse(&restored, &home, "codex", "conv-1");
 }
+
+#[test]
+fn explicit_backup_uses_a_new_directory_without_overwriting_existing_backup() {
+    let root = tempfile::tempdir().unwrap();
+    let existing = root.path().join("mabiao-example");
+    std::fs::create_dir(&existing).unwrap();
+    std::fs::write(existing.join(backup::DB_NAME), b"existing").unwrap();
+    crate::user_files::write_backup_directory(root.path(), "mabiao-example-", |dest| {
+        assert_ne!(dest, existing);
+        let conn = store::open_memory().unwrap();
+        let paths = backup_paths(root.path());
+        backup::backup_to(&conn, dest, &paths).map(|_| ())
+    })
+    .unwrap();
+    assert_eq!(
+        std::fs::read(existing.join(backup::DB_NAME)).unwrap(),
+        b"existing"
+    );
+    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
+}

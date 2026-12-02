@@ -98,7 +98,9 @@ pub(crate) fn load_agent_relations(
     );
     children.sort_by(|left, right| left.relationship_id.cmp(&right.relationship_id));
 
-    let parent = build_parent_link(current_session_id, &catalog, &parent_claims);
+    let mut parent = build_parent_link(current_session_id, &catalog, &parent_claims);
+    let links = parent.iter_mut().chain(children.iter_mut());
+    hydrate_linked_sessions(conn, links)?;
     let statuses = parent
         .iter()
         .map(|link| link.status)
@@ -119,6 +121,25 @@ pub(crate) fn load_agent_relations(
         parent,
         children,
     })
+}
+
+fn hydrate_linked_sessions<'a>(
+    conn: &Connection,
+    links: impl Iterator<Item = &'a mut ConversationAgentLink>,
+) -> Result<(), String> {
+    let mut targets = Vec::new();
+    let mut sessions = Vec::new();
+    for link in links {
+        if let Some(session) = link.session.take() {
+            sessions.push(session);
+            targets.push(&mut link.session);
+        }
+    }
+    super::hydrate::sessions(conn, None, &mut sessions)?;
+    for (target, session) in targets.into_iter().zip(sessions) {
+        *target = Some(session);
+    }
+    Ok(())
 }
 
 pub(crate) fn load_agent_catalog(

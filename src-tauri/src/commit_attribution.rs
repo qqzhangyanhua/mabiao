@@ -1,9 +1,10 @@
 //! 按需读取 Git 历史。输出只活在一条查询内。
 
+mod git;
+
+use git::{history, repository, Commit};
 use std::collections::{BTreeMap, HashSet};
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -16,14 +17,6 @@ use crate::domain::{
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
-struct Commit {
-    hash: String,
-    time: DateTime<Utc>,
-    additions: u64,
-    deletions: u64,
-    paths: HashSet<PathBuf>,
-}
-
 fn window(start: &str, end: &str) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
     let start = DateTime::parse_from_rfc3339(start).ok()?.to_utc();
     let end = DateTime::parse_from_rfc3339(end).ok()?.to_utc();
@@ -31,183 +24,6 @@ fn window(start: &str, end: &str) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
         return None;
     }
     Some((start, end.checked_add_signed(TimeDelta::minutes(15))?))
-}
-
-fn git(project: &Path, args: &[&str], deadline: Instant) -> Result<Option<std::fs::File>, String> {
-    if Instant::now() >= deadline {
-        return Err("扫描 Git 提交历史超时，请缩小项目或时间筛选范围".into());
-    }
-    let mut output = tempfile::tempfile().map_err(|e| format!("无法读取 Git 历史输出：{e}"))?;
-    let mut command = Command::new("git");
-    command
-        .current_dir(project)
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_COMMON_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_INDEX_FILE")
-        .env_remove("GIT_CONFIG_PARAMETERS")
-        .env_remove("GIT_CONFIG_COUNT")
-        .env_remove("GIT_OBJECT_DIRECTORY")
-        .env_remove("GIT_ALTERNATE_OBJECT_DIRECTORIES")
-        .env("GIT_NO_LAZY_FETCH", "1")
-        .env("GIT_ALLOW_PROTOCOL", "")
-        .args([
-            "--no-optional-locks",
-            "--no-pager",
-            "-c",
-            "protocol.allow=never",
-        ])
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .stdout(output.try_clone().map_err(|e| e.to_string())?);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-    }
-    let Ok(mut child) = command.spawn() else {
-        return Ok(None);
-    };
-    let outcome = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Ok(status.success()),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(15)),
-            Ok(None) => break Err("扫描 Git 提交历史超时，请缩小项目或时间筛选范围".into()),
-            Err(error) => break Err(format!("读取 Git 历史失败：{error}")),
-        }
-    };
-    if outcome.is_err() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
-    if !outcome? {
-        return Ok(None);
-    }
-    output.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
-    Ok(Some(output))
-}
-
-fn repository(project: &Path, deadline: Instant) -> Result<Option<PathBuf>, String> {
-    if !project.is_absolute() || !project.is_dir() {
-        return Ok(None);
-    }
-    let Some(mut output) = git(project, &["rev-parse", "--show-toplevel"], deadline)? else {
-        return Ok(None);
-    };
-    let mut text = String::new();
-    output
-        .read_to_string(&mut text)
-        .map_err(|e| e.to_string())?;
-    Ok(Some(PathBuf::from(text.trim_end_matches(['\r', '\n']))))
-}
-
-fn history(
-    root: &Path,
-    min: DateTime<Utc>,
-    max: DateTime<Utc>,
-    with_paths: bool,
-    deadline: Instant,
-) -> Result<Vec<Commit>, String> {
-    // --since 按提交者时间过滤，归因使用作者时间，所以在读取后筛选。
-    let Some(output) = git(
-        root,
-        &[
-            "log",
-            "--all",
-            "HEAD",
-            "--format=%x00%H%x00%at",
-            "--numstat",
-            "-z",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--find-renames",
-            "--no-decorate",
-            "--no-notes",
-            "--no-show-signature",
-            "--diff-merges=first-parent",
-        ],
-        deadline,
-    )?
-    else {
-        return Ok(Vec::new());
-    };
-    let mut tokens = BufReader::new(output).split(0);
-    let mut current: Option<Commit> = None;
-    let mut commits = Vec::new();
-    while let Some(token) = tokens.next() {
-        if Instant::now() >= deadline {
-            return Err("扫描 Git 提交历史超时，请缩小项目或时间筛选范围".into());
-        }
-        let token = token.map_err(|e| e.to_string())?;
-        if token.is_empty() {
-            if let Some(commit) = current.take() {
-                commits.push(commit);
-            }
-            let Some(Ok(hash)) = tokens.next() else { break };
-            let Some(Ok(timestamp)) = tokens.next() else {
-                break;
-            };
-            let time = std::str::from_utf8(&timestamp)
-                .ok()
-                .and_then(|value| value.parse().ok())
-                .and_then(|unix| DateTime::from_timestamp(unix, 0));
-            current = time
-                .filter(|time| *time >= min && *time <= max)
-                .map(|time| Commit {
-                    hash: String::from_utf8_lossy(&hash).into_owned(),
-                    time,
-                    additions: 0,
-                    deletions: 0,
-                    paths: HashSet::new(),
-                });
-        } else {
-            let line = String::from_utf8_lossy(&token);
-            let mut columns = line.trim_start_matches('\n').splitn(3, '\t');
-            let (Some(additions), Some(deletions), Some(path)) =
-                (columns.next(), columns.next(), columns.next())
-            else {
-                continue;
-            };
-            // numstat -z 的重命名记录先留空路径，再跟两个以 NUL 分隔的路径。
-            let renamed = if path.is_empty() {
-                let (Some(old), Some(new)) = (tokens.next(), tokens.next()) else {
-                    return Err("Git 返回了不完整的重命名记录".into());
-                };
-                Some((
-                    old.map_err(|e| e.to_string())?,
-                    new.map_err(|e| e.to_string())?,
-                ))
-            } else {
-                None
-            };
-            if let Some(commit) = &mut current {
-                commit.additions += additions.parse::<u64>().unwrap_or(0);
-                commit.deletions += deletions.parse::<u64>().unwrap_or(0);
-                if with_paths {
-                    match renamed {
-                        Some((old, new)) => {
-                            commit
-                                .paths
-                                .insert(PathBuf::from(String::from_utf8_lossy(&old).as_ref()));
-                            commit
-                                .paths
-                                .insert(PathBuf::from(String::from_utf8_lossy(&new).as_ref()));
-                        }
-                        None => {
-                            commit.paths.insert(PathBuf::from(path));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if let Some(commit) = current {
-        commits.push(commit);
-    }
-    commits.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.hash.cmp(&b.hash)));
-    Ok(commits)
 }
 
 const EDIT_TOOLS: &[&str] = &[
@@ -322,9 +138,7 @@ pub(crate) fn for_session(
         return Ok(Vec::new());
     }
     let events = load_edits()?;
-    let project = project
-        .canonicalize()
-        .unwrap_or_else(|_| project.to_path_buf());
+    let project = dunce::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
     let mut paths = Vec::new();
     for event in events
         .iter()

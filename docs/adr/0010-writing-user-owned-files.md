@@ -23,11 +23,12 @@
 ## Consequences
 
 - 第一个遵守本 ADR 的功能是全局指令编辑。新增任何「写用户文件」的能力，必须先扩白名单，并说明为何该路径是用户手写、本应用有权改。
-- 对话导出仅允许原子创建用户刚刚通过原生保存对话框确认的 `.md` 或 `.jsonl` 新目标；目标已存在或在确认后被创建时一律拒绝，因此不触发原文件备份，也不产生对话正文的自动备份。该临时授权不构成任意文件编辑能力。
+- 文件导出只可原子创建用户刚刚通过原生保存对话框选择的新目标，允许 `.md`、`.json`、`.jsonl`、`.ndjson`、`.csv`、`.png`（见 ADR 0032）。目标已存在或在确认后被创建时拒绝写入。备份包在用户选定目录下新建专用子目录，写完清单后才可恢复。
 - 白名单随 Source 版本变化；扩名单是显式决策，不是实现细节。
 - 2026-08-23：扩 `~/.grok/` 下 Grok 官方候选指令文件名（`AGENTS.md` / `Agents.md` / `AGENT.md` / `CLAUDE.md` / `Claude.md` / `CLAUDE.local.md`）。这些是用户手写全局指令，本应用已扫描展示，编辑权与 Claude / Codex / Gemini 同源。不包含 `config.toml`、`sessions`、`auth.json`。
 - 同日再扩 `~/.grok/rules/*.md`。Grok 会加载该目录下的 markdown，与候选文件名同源、用户手写。可写标志由 `is_allowed` 在扫描时写入 DTO，前端不再维护第二份路径表。
 - 2026-11-30：为额度账号显式手动切换新增专用入口 `user_files::write_quota_auth_file`，仅允许覆盖纯 JSON CLI 凭证文件（Codex `auth.json`、Claude `.credentials.json`、Grok `auth.json`、OpenCode `auth.json` 局部合并 `opencode-go`、Cursor CLI `auth.json`），走同一套 mtime 校验、0600 写前备份（`quota-auth-backups/`，不进用户备份包）与 0600 原子 rename；第三方数据库（Cursor / Antigravity / Windsurf 的 `state.vscdb`、sqlite、leveldb 等）维持严格禁止写入，IDE 平台多账号通过 `--user-data-dir` 隔离目录多开支持。
+- Claude 状态栏钩子只可编辑 Claude 首选配置根下的 `settings.json`，通过专用的 `user_files::write_claude_hook` 写入。用预览时的目标路径和 mtime 检查冲突，原文件以 0600 权限备份到应用目录下的 `claude-hook-backups/`，该目录不进备份包。全局指令编辑的白名单仍只包含全局指令路径。
 - mtime 校验挡不住并发写，只挡「打开后外部已改、再保存覆盖」。
 - 备份目录会增长；按文件保留最近若干份，不进 git，不进本机用量备份包的语义（除非后续修订本 ADR）。
 - 只读打开、跳到外部编辑器，不属于本 ADR 的写入，不受白名单限制。

@@ -1,5 +1,4 @@
 mod attribution;
-pub use attribution::*;
 mod billing;
 mod brand;
 mod conversation;
@@ -16,6 +15,7 @@ mod usage;
 mod work_notes;
 mod work_timeline;
 
+pub use attribution::*;
 pub use billing::*;
 pub use brand::*;
 pub use conversation::*;

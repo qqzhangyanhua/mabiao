@@ -2375,6 +2375,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "dirs",
+ "dunce",
  "getrandom 0.4.2",
  "image",
  "mimalloc",
