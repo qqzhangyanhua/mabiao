@@ -214,6 +214,7 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     saveBudget: controller.saveBudget,
     reloadAfterRestore: controller.reloadAfterRestore,
     refreshCursorAccount: controller.refreshCursorAccount,
+    refreshOfficialQuota: controller.refreshOfficialQuota,
     clearCursorAccountUsage: controller.clearCursorAccountUsage,
     cursorAccountAutoRefresh,
     setCursorAccountAutoRefresh,

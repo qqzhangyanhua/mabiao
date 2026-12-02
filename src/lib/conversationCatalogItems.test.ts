@@ -52,6 +52,13 @@ describe("conversationCatalogItems", () => {
       { type: "row", row: row("a", "title") },
     ]);
   });
+
+  it("skips headings when a non-default sort is active", () => {
+    expect(conversationCatalogItems([row("a", "title"), row("b", "body")], true, false)).toEqual([
+      { type: "row", row: row("a", "title") },
+      { type: "row", row: row("b", "body") },
+    ]);
+  });
 });
 
 describe("conversationCatalogEmptyCopy", () => {

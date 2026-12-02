@@ -12,8 +12,9 @@ export type ConversationCatalogItem =
 export function conversationCatalogItems(
   rows: ConversationSessionRow[],
   searching: boolean,
+  groupMatches = true,
 ): ConversationCatalogItem[] {
-  if (!searching) {
+  if (!searching || !groupMatches) {
     return rows.map((row) => ({ type: "row" as const, row }));
   }
   const items: ConversationCatalogItem[] = [];

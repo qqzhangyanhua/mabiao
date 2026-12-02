@@ -569,6 +569,25 @@ export type ConversationQuery = {
   to?: string | null;
   tool_names?: string[];
   tool_failed?: boolean;
+  sort_by?: CatalogSortKey | null;
+  sort_dir?: SortDir | null;
+};
+
+export type CatalogSortKey = "ended_at" | "tokens" | "cost" | "speed" | "ttft";
+
+export type ConversationCatalogExportRow = {
+  source: string;
+  session_id: string;
+  title: string;
+  project: string;
+  model: string;
+  started_at: string;
+  ended_at: string;
+  total_tokens: number;
+  cost: number | null;
+  unpriced: boolean;
+  ttft_ms: number | null;
+  tokens_per_second: number | null;
 };
 
 export type ConversationMatchField = "title" | "body";

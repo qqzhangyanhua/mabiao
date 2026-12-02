@@ -7,12 +7,14 @@ use crate::domain::{
     PriceTable, Source,
 };
 
+use super::catalog_sort;
 use super::event_store::{
     event_index_ready_sql, excerpt_span, referenced_text, restore_event_id, ReferencedLine, TextRef,
 };
 use super::hydrate;
 use super::session_store::row_from_sql;
-use super::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
+use super::DEFAULT_PAGE_SIZE;
+use crate::query::sql::install_prices;
 
 const TITLE_LIKE_FIELDS: usize = 7;
 const SNIPPET_RADIUS: usize = 48;
@@ -27,18 +29,31 @@ pub(super) fn sessions_page_with_search(
     prices: &PriceTable,
     predicate: &str,
     filter_params: Vec<rusqlite::types::Value>,
+    cap: u32,
 ) -> Result<ConversationPage, String> {
     let page = query.page.unwrap_or(1).max(1);
-    let page_size = query
-        .page_size
-        .unwrap_or(DEFAULT_PAGE_SIZE)
-        .clamp(1, MAX_PAGE_SIZE);
+    let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, cap);
     let offset = i64::from((page - 1) * page_size);
     let search = query.search.as_deref().unwrap_or("").trim();
     let include_body = search.chars().count() >= FTS_MIN_CHARS;
     let with_sql = ranked_with_sql(predicate, include_body);
     let mut params = filter_params;
     push_search_params(&mut params, search, include_body);
+
+    if catalog_sort::needs_metric_sort(query) {
+        return metric_search_page(
+            conn,
+            query,
+            prices,
+            MetricSearch {
+                with_sql: &with_sql,
+                params,
+                search,
+                include_body,
+                cap,
+            },
+        );
+    }
 
     let total = conn
         .query_row(
@@ -50,6 +65,17 @@ pub(super) fn sessions_page_with_search(
 
     params.push(rusqlite::types::Value::Integer(i64::from(page_size)));
     params.push(rusqlite::types::Value::Integer(offset));
+    let order_by = if catalog_sort::is_default_catalog_order(query) {
+        "ranked.match_rank ASC, filtered.ended_at DESC, filtered.source ASC, filtered.session_id ASC"
+            .to_string()
+    } else {
+        catalog_sort::ended_order_sql(
+            "filtered.ended_at",
+            "filtered.source",
+            "filtered.session_id",
+            catalog_sort::catalog_order(query).dir,
+        )
+    };
     let sql = format!(
         r#"
         {with_sql}
@@ -60,7 +86,7 @@ pub(super) fn sessions_page_with_search(
         FROM ranked
         JOIN filtered
           ON filtered.source = ranked.source AND filtered.session_id = ranked.session_id
-        ORDER BY ranked.match_rank ASC, filtered.ended_at DESC, filtered.source ASC, filtered.session_id ASC
+        ORDER BY {order_by}
         LIMIT ? OFFSET ?
         "#
     );
@@ -71,6 +97,44 @@ pub(super) fn sessions_page_with_search(
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
     hydrate_body_matches(conn, search, include_body, &mut rows)?;
+    hydrate::sessions(conn, Some(prices), &mut rows)?;
+    Ok(ConversationPage { rows, total })
+}
+
+struct MetricSearch<'a> {
+    with_sql: &'a str,
+    params: Vec<rusqlite::types::Value>,
+    search: &'a str,
+    include_body: bool,
+    cap: u32,
+}
+
+fn metric_search_page(
+    conn: &Connection,
+    query: &ConversationQuery,
+    prices: &PriceTable,
+    ranked: MetricSearch<'_>,
+) -> Result<ConversationPage, String> {
+    install_prices(conn, prices)?;
+    let sql = format!(
+        r#"
+        {with_sql}
+        SELECT ranked.source, ranked.session_id, ranked.match_rank, filtered.ended_at,
+               usage_metrics.total_tokens, usage_metrics.cost,
+               timing_metrics.ttft_ms, timing_metrics.tokens_per_second
+        FROM ranked
+        JOIN filtered
+          ON filtered.source = ranked.source AND filtered.session_id = ranked.session_id
+        {joins}
+        "#,
+        with_sql = ranked.with_sql,
+        joins = catalog_sort::metric_joins_on("ranked"),
+    );
+    let mut keys = catalog_sort::query_sort_rows(conn, &sql, &ranked.params)?;
+    let order = catalog_sort::catalog_order(query);
+    keys.sort_by(|left, right| catalog_sort::cmp_catalog_rows(left, right, order));
+    let (mut rows, total) = catalog_sort::rows_for_sorted_keys(conn, keys, query, ranked.cap)?;
+    hydrate_body_matches(conn, ranked.search, ranked.include_body, &mut rows)?;
     hydrate::sessions(conn, Some(prices), &mut rows)?;
     Ok(ConversationPage { rows, total })
 }

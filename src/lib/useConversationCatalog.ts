@@ -1,7 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
-import type { ConversationPage, Filter } from "../types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  CatalogSortKey,
+  ConversationCatalogExportRow,
+  ConversationPage,
+  Filter,
+  SortDir,
+} from "../types";
 import { CATALOG_PAGE_SIZE } from "./conversationCatalogItems";
+import { catalogExportRows } from "./conversationCatalogExport";
+import { catalogSortFields, nextCatalogSort } from "./conversationCatalogSort";
 import { humanStatus } from "./format";
 import { useConversationIndexProgress } from "./useConversationIndexProgress";
 
@@ -10,11 +18,17 @@ function catalogQueryKey(
   search: string,
   toolNames: string[],
   toolFailed: boolean,
+  sortBy: CatalogSortKey,
+  sortDir: SortDir,
+  sortExplicit: boolean,
 ): string {
   return JSON.stringify({
     search,
     toolNames,
     toolFailed,
+    sortBy,
+    sortDir,
+    sortExplicit,
     sources: filter.sources,
     projects: filter.projects,
     models: filter.models,
@@ -38,6 +52,9 @@ export function useConversationCatalog({
   const [toolNames, setToolNames] = useState<string[]>([]);
   const [toolFailed, setToolFailed] = useState(false);
   const [toolNameOptions, setToolNameOptions] = useState<string[]>([]);
+  const [sortBy, setSortBy] = useState<CatalogSortKey>("ended_at");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [sortExplicit, setSortExplicit] = useState(false);
   const [page, setPage] = useState(1);
   const [reloadTick, setReloadTick] = useState(0);
   const [pageData, setPageData] = useState<ConversationPage>({ rows: [], total: 0 });
@@ -46,7 +63,15 @@ export function useConversationCatalog({
   const indexProgress = useConversationIndexProgress(revision);
   const catalogGeneration = useRef(0);
   const toolNamesGeneration = useRef(0);
-  const queryKey = catalogQueryKey(filter, search, toolNames, toolFailed);
+  const queryKey = catalogQueryKey(
+    filter,
+    search,
+    toolNames,
+    toolFailed,
+    sortBy,
+    sortDir,
+    sortExplicit,
+  );
   const [seenQueryKey, setSeenQueryKey] = useState(queryKey);
   if (seenQueryKey !== queryKey) {
     setSeenQueryKey(queryKey);
@@ -80,6 +105,7 @@ export function useConversationCatalog({
         to: filter.to,
         tool_names: toolNames,
         tool_failed: toolFailed,
+        ...catalogSortFields(sortBy, sortDir, sortExplicit),
       },
     })
       .then((result) => {
@@ -98,7 +124,37 @@ export function useConversationCatalog({
           setLoading(false);
         }
       });
-  }, [filter, revision, search, page, reloadTick, toolNames, toolFailed, onError]);
+  }, [
+    filter,
+    revision,
+    search,
+    page,
+    reloadTick,
+    toolNames,
+    toolFailed,
+    sortBy,
+    sortDir,
+    sortExplicit,
+    onError,
+  ]);
+
+  const loadExportRows = useCallback(async () => {
+    const rows = await invoke<ConversationCatalogExportRow[]>("get_conversation_catalog_export", {
+      query: {
+        search: search || null,
+        sources: filter.sources,
+        projects: filter.projects,
+        models: filter.models,
+        providers: filter.providers,
+        from: filter.from,
+        to: filter.to,
+        tool_names: toolNames,
+        tool_failed: toolFailed,
+        ...catalogSortFields(sortBy, sortDir, sortExplicit),
+      },
+    });
+    return catalogExportRows(rows);
+  }, [filter, search, toolNames, toolFailed, sortBy, sortDir, sortExplicit]);
 
   useEffect(() => {
     const generation = ++toolNamesGeneration.current;
@@ -134,6 +190,16 @@ export function useConversationCatalog({
     toolFailed,
     setToolFailed,
     toolNameOptions,
+    sortBy,
+    sortDir,
+    sortExplicit,
+    setSort: (column: CatalogSortKey) => {
+      const next = nextCatalogSort(sortBy, sortDir, column, sortExplicit);
+      setSortBy(next.sortBy);
+      setSortDir(next.sortDir);
+      setSortExplicit(true);
+    },
+    loadExportRows,
     page,
     setPage,
     pageData,

@@ -23,6 +23,7 @@ mod conversation;
 mod conversation_boundary;
 mod conversation_cache_layout;
 mod conversation_catalog_deferred;
+mod conversation_catalog_sort;
 mod conversation_context;
 mod conversation_discover_once;
 mod conversation_event_search;

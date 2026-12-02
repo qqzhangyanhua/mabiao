@@ -17,6 +17,7 @@ mod backfill;
 mod buddy_jsonl;
 mod catalog;
 mod catalog_search;
+mod catalog_sort;
 mod cherry;
 mod claude;
 mod cline;
@@ -81,8 +82,8 @@ pub use backfill::{
     event_index_progress, session_needs_event_backfill,
 };
 pub use catalog::{
-    catalog_tool_names, latest_openable_session, sessions_page, sessions_page_with_prices,
-    usage_records_page, OpenableConversationRef,
+    catalog_export_rows, catalog_tool_names, latest_openable_session, sessions_page,
+    sessions_page_with_prices, usage_records_page, OpenableConversationRef,
 };
 pub use context_content::load_context_item_content;
 #[cfg(test)]

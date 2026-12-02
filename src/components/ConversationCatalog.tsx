@@ -1,21 +1,70 @@
-import type { ConversationIndexProgressDto, ConversationPage, ConversationSessionRow } from "../types";
+import type {
+  CatalogSortKey,
+  ConversationIndexProgressDto,
+  ConversationPage,
+  ConversationSessionRow,
+  SortDir,
+} from "../types";
 import {
   CATALOG_PAGE_SIZE,
   conversationCatalogEmptyCopy,
   conversationCatalogItems,
   conversationIndexIncomplete,
 } from "../lib/conversationCatalogItems";
+import { CATALOG_EXPORT_HEADERS } from "../lib/conversationCatalogExport";
+import { isDefaultCatalogSort } from "../lib/conversationCatalogSort";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import { ConversationCatalogRow } from "./ConversationCatalogRow";
 import { EmptyState } from "./EmptyState";
+import { ExportButton } from "./ExportButton";
 import { LoadingOverlay } from "./LoadingOverlay";
-import { ResponseTimingHeaders } from "./SessionTableParts";
+import { SortArrow } from "./SessionTableParts";
 import { Pagination } from "./Pagination";
 import { Spinner } from "./Spinner";
+import { ToolNameFilter } from "./ToolNameFilter";
 import { Button } from "./ui/Button";
 import { SearchField } from "./ui/Field";
 import { Segmented } from "./ui/Segmented";
-import { Select } from "./ui/Select";
+
+const SORT_COLUMNS: { column: CatalogSortKey; label: string; ariaLabel: string; className?: string }[] = [
+  { column: "tokens", label: "token", ariaLabel: "按 Token 排序" },
+  { column: "cost", label: "费用", ariaLabel: "按费用排序" },
+  { column: "speed", label: "速度", ariaLabel: "按出字速度排序", className: "timing-col-head" },
+  { column: "ttft", label: "首字", ariaLabel: "按首字耗时排序", className: "timing-col-head" },
+];
+
+function SortableHead({
+  label,
+  column,
+  sortBy,
+  sortDir,
+  ariaLabel,
+  className,
+  sortExplicit,
+  onSort,
+}: {
+  label: string;
+  column: CatalogSortKey;
+  sortBy: CatalogSortKey;
+  sortDir: SortDir;
+  ariaLabel: string;
+  className?: string;
+  sortExplicit: boolean;
+  onSort: (column: CatalogSortKey) => void;
+}) {
+  const active = sortExplicit && sortBy === column;
+  return (
+    <th
+      className={className}
+      aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+    >
+      <button type="button" className="sort-th" aria-label={ariaLabel} onClick={() => onSort(column)}>
+        {label}
+        <SortArrow active={active} dir={sortDir} />
+      </button>
+    </th>
+  );
+}
 
 const FAILURE_OPTIONS = [
   { value: "all", label: "全部" },
@@ -35,6 +84,11 @@ export function ConversationCatalog({
   toolNames,
   toolNameOptions,
   toolFailed,
+  sortBy,
+  sortDir,
+  sortExplicit,
+  onSort,
+  loadExportRows,
   onToolNames,
   onToolFailed,
   onPush,
@@ -55,6 +109,11 @@ export function ConversationCatalog({
   toolNames: string[];
   toolNameOptions: string[];
   toolFailed: boolean;
+  sortBy: CatalogSortKey;
+  sortDir: SortDir;
+  sortExplicit: boolean;
+  onSort: (column: CatalogSortKey) => void;
+  loadExportRows: () => Promise<(string | number)[][]>;
   onToolNames: (names: string[]) => void;
   onToolFailed: (failed: boolean) => void;
   onPush: () => void;
@@ -68,7 +127,11 @@ export function ConversationCatalog({
   const maxTotal = Math.max(1, ...rows.map((row) => row.total_tokens));
   const searching = search.length > 0;
   const indexIncomplete = conversationIndexIncomplete(indexProgress);
-  const catalogItems = conversationCatalogItems(rows, searching);
+  const catalogItems = conversationCatalogItems(
+    rows,
+    searching,
+    !sortExplicit && isDefaultCatalogSort(sortBy, sortDir),
+  );
   const emptyCopy = conversationCatalogEmptyCopy({
     searching,
     query: search,
@@ -90,15 +153,7 @@ export function ConversationCatalog({
             placeholder="搜索标题、正文、来源、项目、模型、ID 或时间"
             ariaLabel="搜索对话记录"
           />
-          <Select
-            ariaLabel="工具名"
-            value={toolNames[0] ?? ""}
-            options={[
-              { value: "", label: "全部工具" },
-              ...toolNameOptions.map((name) => ({ value: name, label: name })),
-            ]}
-            onChange={(value) => onToolNames(value ? [value] : [])}
-          />
+          <ToolNameFilter options={toolNameOptions} selected={toolNames} onChange={onToolNames} />
           <Segmented
             ariaLabel="工具失败"
             value={toolFailed ? "failed" : "all"}
@@ -107,6 +162,12 @@ export function ConversationCatalog({
           />
         </div>
         <div className="conversation-catalog-actions">
+          <ExportButton
+            label="导出目录"
+            filename="对话目录"
+            headers={[...CATALOG_EXPORT_HEADERS]}
+            getRows={loadExportRows}
+          />
           <Button size="sm" onClick={onPush}>
             推送
           </Button>
@@ -144,10 +205,25 @@ export function ConversationCatalog({
                 <th>来源</th>
                 <th>项目</th>
                 <th>模型</th>
-                <th>token</th>
-                <th>费用</th>
-                <ResponseTimingHeaders averaged />
-                <th>起止</th>
+                {SORT_COLUMNS.map((column) => (
+                  <SortableHead
+                    key={column.column}
+                    {...column}
+                    sortBy={sortBy}
+                    sortDir={sortDir}
+                    sortExplicit={sortExplicit}
+                    onSort={onSort}
+                  />
+                ))}
+                <SortableHead
+                  label="起止"
+                  column="ended_at"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  sortExplicit={sortExplicit}
+                  ariaLabel="按结束时间排序"
+                  onSort={onSort}
+                />
                 <th>能力</th>
                 <th>状态</th>
               </tr>

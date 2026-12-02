@@ -9,6 +9,7 @@ import { StatefulUsageBackendFake } from "../hooks/usage/usageBackendFake";
 import { useUsageData } from "../hooks/useUsageData";
 import { clearDimensionFilters } from "../lib/filterChips";
 import type { FilterPreset } from "../lib/filterPresets";
+import { PALETTE_BUILTIN_ACTION_KINDS } from "../lib/commandPaletteCommands";
 import { NAV_VIEWS } from "../lib/nav";
 import { SETTINGS_TABS } from "../lib/settingsTabs";
 import { bindInvokeQueue, resolveAct } from "../lib/conversationHookTestSupport";
@@ -164,11 +165,11 @@ describe("CommandPalette component seam", () => {
     });
 
     const options = screen.getAllByRole("option");
-    // 13 views + 16 settings anchors + 3 common actions + 1 saved preset + 5 recent conversations = 38
+    // 13 views + 16 settings anchors + builtin actions + 1 saved preset + 5 recent conversations
     const expectedAnchorCount = SETTINGS_TABS.flatMap((tab) => tab.anchors).length;
     expect(NAV_VIEWS).toHaveLength(13);
     expect(expectedAnchorCount).toBe(16);
-    expect(options).toHaveLength(13 + 16 + 3 + 1 + 5);
+    expect(options).toHaveLength(13 + 16 + PALETTE_BUILTIN_ACTION_KINDS.length + 1 + 5);
 
     expect(screen.getByRole("option", { name: /预算与提醒/ })).toBeTruthy();
     expect(screen.getByRole("option", { name: /刷新数据/ })).toBeTruthy();

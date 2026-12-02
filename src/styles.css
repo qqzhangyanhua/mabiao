@@ -18,6 +18,7 @@
 @import "./styles/views/provider.css";
 @import "./styles/shared/tones.css";
 @import "./styles/views/work-timeline.css";
+@import "./styles/views/work-timeline-week.css";
 @import "./styles/views/work-timeline-controls.css";
 @import "./styles/views/settings-extra.css";
 @import "./styles/views/official-quota.css";

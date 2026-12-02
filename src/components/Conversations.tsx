@@ -56,6 +56,11 @@ export function Conversations({
     toolFailed,
     setToolFailed,
     toolNameOptions,
+    sortBy,
+    sortDir,
+    sortExplicit,
+    setSort,
+    loadExportRows,
     page,
     setPage,
     pageData,
@@ -315,6 +320,11 @@ export function Conversations({
       toolNames={toolNames}
       toolNameOptions={toolNameOptions}
       toolFailed={toolFailed}
+      sortBy={sortBy}
+      sortDir={sortDir}
+      sortExplicit={sortExplicit}
+      onSort={setSort}
+      loadExportRows={loadExportRows}
       onToolNames={setToolNames}
       onToolFailed={setToolFailed}
       onPush={() => setPushOpen(true)}

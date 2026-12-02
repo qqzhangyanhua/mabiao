@@ -2,12 +2,9 @@ import { BODYLESS_CONVERSATION_SOURCES } from "../generated/displayIdentity";
 import type { IconName } from "../icons";
 import type { ConversationSessionRow, Filter, FilterOptions, View } from "../types";
 import { conversationDetailSummary } from "./conversationDisplay";
-import { withModelFilter, withProjectFilter, withSourceFilter } from "./filterChips";
-import {
-  describeFilterPreset,
-  viewHasSharedFilters,
-  type FilterPreset,
-} from "./filterPresets";
+import { withModelFilter, withProjectFilter, withProviderFilter, withSourceFilter } from "./filterChips";
+import { buildActionItems, buildDimensionItems } from "./commandPaletteCommands";
+import { viewHasSharedFilters, type FilterPreset } from "./filterPresets";
 import { projectLabel, shortId, sourceLabel } from "./format";
 import { NAV_GROUPS, shortcutKeyForView } from "./nav";
 import { SETTINGS_TABS } from "./settingsTabs";
@@ -27,7 +24,8 @@ export type CommandPaletteCategory =
 export type CommandPaletteDimensionAction =
   | { kind: "filter-project"; value: string }
   | { kind: "filter-source"; value: string }
-  | { kind: "filter-model"; value: string };
+  | { kind: "filter-model"; value: string }
+  | { kind: "filter-provider"; value: string };
 
 export type CommandPaletteAction =
   | { kind: "view"; view: View }
@@ -36,6 +34,10 @@ export type CommandPaletteAction =
   | { kind: "clear-filters" }
   | { kind: "restore-onboarding" }
   | { kind: "filter-preset"; preset: FilterPreset }
+  | { kind: "range-preset"; preset: "today" | "7" | "30" | "month" | "all" }
+  | { kind: "theme-mode"; mode: "system" | "light" | "dark" }
+  | { kind: "refresh-official-quota" }
+  | { kind: "open-report-share" }
   | CommandPaletteDimensionAction
   | { kind: "conversation"; source: string; session_id: string };
 
@@ -210,135 +212,6 @@ function buildNavigationItems(isMac: boolean): CommandPaletteItem[] {
   return [...viewItems, ...anchorItems];
 }
 
-function buildActionItems(
-  filterPresets: readonly FilterPreset[],
-  hasActiveFilters: boolean,
-): CommandPaletteItem[] {
-  const commonActions: CommandPaletteItem[] = [
-    {
-      id: "action:refresh",
-      category: "actions",
-      label: "刷新数据",
-      subtitle: "重新扫描本机消耗记录与对话目录",
-      badge: "操作",
-      shortcut: "R",
-      icon: "refresh",
-      keywords: ["刷新", "同步", "摄取", "重新扫描", "refresh", "ingest", "reload"],
-      action: { kind: "refresh" },
-    },
-    {
-      id: "action:clear-filters",
-      category: "actions",
-      label: "清空当前维度筛选",
-      subtitle: hasActiveFilters
-        ? "清除已选项目、来源、模型与接口筛选"
-        : "当前无已选维度筛选",
-      badge: "操作",
-      shortcut: "Esc",
-      icon: "filter",
-      keywords: ["清空", "清除", "重置", "维度", "筛选", "clear", "reset", "filters"],
-      action: { kind: "clear-filters" },
-    },
-    {
-      id: "action:restore-onboarding",
-      category: "actions",
-      label: "显示快速上手检查卡",
-      subtitle: "恢复概览页的新手配置检查清单并前往概览",
-      badge: "操作",
-      icon: "check",
-      keywords: ["快速上手", "检查卡", "新手", "引导", "恢复", "概览", "onboarding", "checklist"],
-      action: { kind: "restore-onboarding" },
-    },
-  ];
-
-  const presetItems: CommandPaletteItem[] = filterPresets.map((preset) => {
-    const description = describeFilterPreset(preset);
-    return {
-      id: `preset:${preset.id}`,
-      category: "actions" as const,
-      label: preset.name,
-      subtitle: description,
-      badge: "筛选预设",
-      icon: "bookmark" as const,
-      keywords: [
-        preset.name,
-        description,
-        "筛选预设",
-        "预设",
-        "preset",
-        ...preset.projects,
-        ...preset.projects.map(projectLabel),
-        ...preset.sources,
-        ...preset.sources.map(sourceLabel),
-        ...preset.models,
-        ...preset.providers,
-      ],
-      action: { kind: "filter-preset", preset },
-    };
-  });
-
-  return [...commonActions, ...presetItems];
-}
-
-function dedupeStrings(values: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const value of values) {
-    if (seen.has(value)) {
-      continue;
-    }
-    seen.add(value);
-    out.push(value);
-  }
-  return out;
-}
-
-function buildDimensionItems(options: FilterOptions): CommandPaletteItem[] {
-  const projects: CommandPaletteItem[] = dedupeStrings(options.projects).map((project) => {
-    const label = projectLabel(project);
-    return {
-      id: `filter:project:${project}`,
-      category: "dimensions" as const,
-      label,
-      subtitle: project && project !== label ? `按项目筛选 · ${project}` : "按项目筛选",
-      badge: "项目",
-      icon: "project" as const,
-      keywords: [label, project, "项目", "project", "筛选"],
-      action: { kind: "filter-project", value: project },
-    };
-  });
-
-  const sources: CommandPaletteItem[] = dedupeStrings(options.sources).map((source) => {
-    const label = sourceLabel(source);
-    return {
-      id: `filter:source:${source}`,
-      category: "dimensions" as const,
-      label,
-      subtitle: label !== source ? `按来源筛选 · ${source}` : "按来源筛选",
-      badge: "来源",
-      sourceSlug: source,
-      keywords: [label, source, "来源", "source", "筛选"],
-      action: { kind: "filter-source", value: source },
-    };
-  });
-
-  const models: CommandPaletteItem[] = dedupeStrings(options.models).map((model) => {
-    const label = model || "（未标注）";
-    return {
-      id: `filter:model:${model}`,
-      category: "dimensions" as const,
-      label,
-      subtitle: "按模型筛选",
-      badge: "模型",
-      icon: "model" as const,
-      keywords: [label, model, "模型", "model", "筛选"],
-      action: { kind: "filter-model", value: model },
-    };
-  });
-
-  return [...projects, ...sources, ...models];
-}
-
 function buildConversationItems(
   rows: readonly ConversationSessionRow[],
   mode: "recent" | "search",
@@ -501,6 +374,9 @@ export function resolveDimensionQuickFilter(
       break;
     case "filter-model":
       nextFilter = withModelFilter(currentFilter, target.value);
+      break;
+    case "filter-provider":
+      nextFilter = withProviderFilter(currentFilter, target.value);
       break;
   }
   return { targetView, nextFilter, switchedToOverview };

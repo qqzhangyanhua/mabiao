@@ -2056,6 +2056,28 @@ fn conversation_catalog_filters_by_tool_name_and_failure() {
     )
     .unwrap();
     assert_eq!(failed_read.total, 0);
+
+    let either_tool = crate::conversation::sessions_page(
+        &conn,
+        &crate::domain::ConversationQuery {
+            tool_names: vec!["Read".into(), "Bash".into()],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(either_tool.total, 2);
+
+    let failed_either = crate::conversation::sessions_page(
+        &conn,
+        &crate::domain::ConversationQuery {
+            tool_names: vec!["Read".into(), "Bash".into()],
+            tool_failed: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(failed_either.total, 1);
+    assert_eq!(failed_either.rows[0].session_id, "fail-1");
 }
 
 #[test]

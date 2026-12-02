@@ -14,6 +14,7 @@ import {
 import { consumeEscape } from "../lib/escapeShortcut";
 import { hasDimensionFilters } from "../lib/filterChips";
 import type { FilterPreset } from "../lib/filterPresets";
+import type { ThemeMode } from "../hooks/useTheme";
 import type { ConversationPage, ConversationSessionRow, Filter, FilterOptions, View } from "../types";
 import { SourceIcon } from "./SourceIcon";
 
@@ -33,6 +34,10 @@ export type CommandPaletteProps = {
   onApplyFilterPreset: (preset: FilterPreset) => void;
   onApplyDimensionFilter: (nextFilter: Filter, targetView: View) => void;
   onOpenConversation: (session: { id: string; source: string }) => void;
+  onApplyRangePreset?: (preset: "today" | "7" | "30" | "month" | "all") => void;
+  onSetThemeMode?: (mode: ThemeMode) => void;
+  onRefreshOfficialQuota?: () => void;
+  onOpenReportShare?: () => void;
 };
 
 type DialogProps = Omit<CommandPaletteProps, "open">;
@@ -56,6 +61,10 @@ function CommandPaletteDialog({
   onApplyFilterPreset,
   onApplyDimensionFilter,
   onOpenConversation,
+  onApplyRangePreset = () => undefined,
+  onSetThemeMode = () => undefined,
+  onRefreshOfficialQuota = () => undefined,
+  onOpenReportShare = () => undefined,
 }: DialogProps) {
   const mac = isMac ?? isMacPlatform();
   const modLabel = primaryModifierLabel(mac);
@@ -222,11 +231,24 @@ function CommandPaletteDialog({
         return;
       case "filter-project":
       case "filter-source":
-      case "filter-model": {
+      case "filter-model":
+      case "filter-provider": {
         const resolved = resolveDimensionQuickFilter(view, filter, action);
         onApplyDimensionFilter(resolved.nextFilter, resolved.targetView);
         return;
       }
+      case "range-preset":
+        onApplyRangePreset(action.preset);
+        return;
+      case "theme-mode":
+        onSetThemeMode(action.mode);
+        return;
+      case "refresh-official-quota":
+        onRefreshOfficialQuota();
+        return;
+      case "open-report-share":
+        onOpenReportShare();
+        return;
       case "conversation":
         onOpenConversation({ id: action.session_id, source: action.source });
         return;
@@ -289,7 +311,7 @@ function CommandPaletteDialog({
             aria-controls="command-palette-listbox"
             aria-activedescendant={activeIndex >= 0 ? optionDomId(activeIndex) : undefined}
             aria-label="搜索命令、视图、设置项、维度或对话记录"
-            placeholder="搜索视图、设置项、筛选预设、项目、来源、模型或对话…"
+            placeholder="搜索视图、设置项、筛选预设、项目、来源、模型、接口或对话…"
             value={query}
             onChange={(event) => handleQueryChange(event.target.value)}
           />

@@ -982,6 +982,11 @@ export class UsageViewController {
     }
   };
 
+  refreshOfficialQuota = async (): Promise<void> => {
+    const refreshed = await this.backend.refreshOfficialQuota();
+    this.setOfficialQuota(refreshed);
+  };
+
   refreshCursorAccount = async (): Promise<void> => {
     if (this.cursorRefreshInflight) {
       return this.cursorRefreshInflight;

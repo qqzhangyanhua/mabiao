@@ -25,6 +25,7 @@ import {
   LazyProviderAnalytics,
   LazySettings,
   LazyTrend,
+  LazyReportDialog,
   LazyWorkTimeline,
   LazyWorkNotes,
 } from "./views/lazyViews";
@@ -37,6 +38,7 @@ export default function App() {
   const onboarding = useOnboardingChecklist();
   const filterPresets = useFilterPresets();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [reportShareOpen, setReportShareOpen] = useState(false);
   const { view } = data;
   const detectedSources = data.diagnostics.filter((row) => row.detected).map((row) => row.source);
   useOfficialQuotaUpdates(data.setOfficialQuota);
@@ -247,6 +249,7 @@ export default function App() {
                   <LazyWorkTimeline
                     key={data.worktimeNavigationKey}
                     initialDay={data.worktimeDay ?? parseWorktimeDay(window.location.hash)}
+                    revision={data.sessionsRevision + data.pricingRevision}
                     onSessionClick={(session) => data.openConversations(session)}
                   />
                 ) : null}
@@ -330,7 +333,18 @@ export default function App() {
           }
         }}
         onOpenConversation={(session) => data.openConversations(session)}
+        onApplyRangePreset={data.applyPreset}
+        onSetThemeMode={setThemeMode}
+        onRefreshOfficialQuota={() => {
+          void data.refreshOfficialQuota().catch(data.reportError);
+        }}
+        onOpenReportShare={() => setReportShareOpen(true)}
       />
+      {reportShareOpen ? (
+        <Suspense fallback={null}>
+          <LazyReportDialog onClose={() => setReportShareOpen(false)} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

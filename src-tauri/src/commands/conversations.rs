@@ -2,11 +2,11 @@ use crate::{conversation, ingest, staged, user_files};
 use tauri::Manager;
 
 use crate::domain::{
-    ConversationAttachmentContentDto, ConversationContextItemContentDto, ConversationDetailDto,
-    ConversationDetailStateDto, ConversationEventAnchor, ConversationEventCategory,
-    ConversationEventContentDto, ConversationEventPage, ConversationEventSearchHit,
-    ConversationExportFormat, ConversationIndexProgressDto, ConversationPage, ConversationQuery,
-    ConversationUsagePage,
+    ConversationAttachmentContentDto, ConversationCatalogExportRow,
+    ConversationContextItemContentDto, ConversationDetailDto, ConversationDetailStateDto,
+    ConversationEventAnchor, ConversationEventCategory, ConversationEventContentDto,
+    ConversationEventPage, ConversationEventSearchHit, ConversationExportFormat,
+    ConversationIndexProgressDto, ConversationPage, ConversationQuery, ConversationUsagePage,
 };
 use crate::AppState;
 
@@ -20,6 +20,21 @@ pub async fn get_conversation_sessions_page(
         let conn = state.lock_read()?;
         let prices = state.effective_prices();
         conversation::sessions_page_with_prices(&conn, &query, &prices)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_conversation_catalog_export(
+    app: tauri::AppHandle,
+    query: ConversationQuery,
+) -> Result<Vec<ConversationCatalogExportRow>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.lock_read()?;
+        let prices = state.effective_prices();
+        conversation::catalog_export_rows(&conn, &query, &prices)
     })
     .await
     .map_err(|e| e.to_string())?
