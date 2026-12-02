@@ -1,0 +1,85 @@
+src-tauri/Cargo.lock
+  s_73ad29c9a8e68c::t_acdeb0b2e17323 2378
+src-tauri/Cargo.toml
+  s_73ad29c9a8e68c::t_0d2ecb570ca19c 43
+src-tauri/src/commands/settings.rs
+  s_73ad29c9a8e68c::t_15a37ec1885f22 165-168
+src-tauri/src/official_quota/hook.rs
+  s_73ad29c9a8e68c::t_21a632ee56eaa7 33,46,88
+src-tauri/src/tests/claude_quota.rs
+  s_73ad29c9a8e68c::t_008b12bc547bb9 28-30,37,52-54,57,68-70,88
+src-tauri/src/tests/net.rs
+  s_73ad29c9a8e68c::t_499f9043233220 67,74,77-79
+deploy/README.md
+  s_c1a9730636fd27::t_d29755f4751992 35-36
+docs/adr/0010-writing-user-owned-files.md
+  s_c1a9730636fd27::t_2a9c9de0081b34 26,31
+server/src/lib.rs
+  s_c1a9730636fd27::t_b6d94dcb940b9f 19
+server/src/login.rs
+  s_c1a9730636fd27::t_2664b8482df30c 1,17-20,27,29,34-52
+server/tests/account_security.rs
+  s_c1a9730636fd27::t_390f93cf7649a9 241-278
+src-tauri/src/backup.rs
+  s_c1a9730636fd27::t_e9716c8890650c 67-71
+src-tauri/src/commands/io.rs
+  s_c1a9730636fd27::t_fc4b263f9e2ef0 33-35
+src-tauri/src/commands/mod.rs
+  s_c1a9730636fd27::t_328338c445504b 9,15,23
+src-tauri/src/commands/quota.rs
+  s_c1a9730636fd27::t_7677bc7a35e7c0 7
+src-tauri/src/commands/quota_hook.rs
+  s_c1a9730636fd27::t_84801b8556d5cb 1-36
+src-tauri/src/commit_attribution.rs
+  s_c1a9730636fd27::t_e99c557b6c390b 3-5,141
+src-tauri/src/commit_attribution/git.rs
+  s_c1a9730636fd27::t_e9d2134619d24c 1-261
+src-tauri/src/conversation/agent_graph.rs
+  s_c1a9730636fd27::t_a2891a273cafb9 101-103,126-144
+src-tauri/src/conversation/mod.rs
+  s_c1a9730636fd27::t_397bb7c71421f1 15,78
+src-tauri/src/domain.rs
+  s_c1a9730636fd27::t_90b74ec2baacf8 18
+src-tauri/src/net.rs
+  s_c1a9730636fd27::t_47b11dd22632a4 40-47,93-97,110,137-143
+src-tauri/src/official_quota/env.rs
+  s_c1a9730636fd27::t_5b4776eccfa980 233-239,248-254
+src-tauri/src/tests/backup.rs
+  s_c1a9730636fd27::t_af8b2bee97f9fa 536-555
+src-tauri/src/tests/conversation.rs
+  s_c1a9730636fd27::t_316698c52e1ed6 2696-2708
+src-tauri/src/tests/quota_env_loopback.rs
+  s_c1a9730636fd27::t_78d7814e38c797 228-236,243-251,258-266
+src-tauri/src/user_files.rs
+  s_c1a9730636fd27::t_19bd24e7a6d286 61-62,69,77,98-121
+src/components/ConversationDetailView.hook.test.tsx
+  s_c1a9730636fd27::t_4a83c811331ce8 98-115
+src/components/ReportDialog.tsx
+  s_c1a9730636fd27::t_9b9780278cd01b 55-56,66,166,192,341-342,344
+src/components/WorkNotesShare.tsx
+  s_c1a9730636fd27::t_2cdc3955edf78f 38-39,68,97,150-151,153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "128717b29607c8362707f6eac5f35dff3ef42319",
+  "prompts": {},
+  "sessions": {
+    "s_73ad29c9a8e68c": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23535-781e-7fe3-af45-1f790cad57d7",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_c1a9730636fd27": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2351e-d103-7200-866e-876e498cff83",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
