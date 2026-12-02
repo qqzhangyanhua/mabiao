@@ -1,0 +1,151 @@
+README.en.md
+  s_c1a9730636fd27::t_80d940cad8c3ff 77
+README.md
+  s_c1a9730636fd27::t_ce27cd05832ac4 77
+server/src/account_lifecycle.rs
+  s_c1a9730636fd27::t_6a415001f4ba4c 1-143
+server/src/account_routes.rs
+  s_c1a9730636fd27::t_29014613a126ba 1-219
+server/src/accounts.rs
+  s_c1a9730636fd27::t_4d700ad77e9d36 6,61-70,76,85,89-93
+server/src/analytics.rs
+  s_c1a9730636fd27::t_f4dacbc0c1f9c4 7,38,41,47,50
+server/src/auth.rs
+  s_c1a9730636fd27::t_d60ce9034e68d5 7,9,40-57,63-65,68,73-108
+server/src/devices.rs
+  s_c1a9730636fd27::t_442d4551ee4295 14-15,25,30,36-38,43,50-58
+server/src/error.rs
+  s_c1a9730636fd27::t_b47c555f9975a3 11,18,43-53,127-133
+server/src/lib.rs
+  s_c1a9730636fd27::t_042cb43dc1ec72 5-6,11,18,25
+server/src/main.rs
+  s_c1a9730636fd27::t_04123688212a4f 6,38-71,79,154-159,166-203
+server/src/project_admin.rs
+  s_c1a9730636fd27::t_60a61bdade69c1 96-98,103-116
+server/src/push.rs
+  s_c1a9730636fd27::t_5b9f254fdabbea 17,178-190
+server/src/routes.rs
+  s_c1a9730636fd27::t_88bf43e8d2903b 8,19,30,42-43,132,135,140,245,248,345,350-361,367,373-374
+server/src/scope.rs
+  s_c1a9730636fd27::t_ac8ce812a8776f 91,101-104,116,131,143-151,154,157-160
+server/src/service_keys.rs
+  s_c1a9730636fd27::t_b1a97b92332dcb 1-110
+server/src/sessions.rs
+  s_c1a9730636fd27::t_b6e7558b483506 222,225
+server/src/tokens.rs
+  s_c1a9730636fd27::t_b13304a5d7a75e 3,16-19,22-23,36-39,49,55-60,68-76,80-122
+server/tests/account_operations.rs
+  s_c1a9730636fd27::t_f4f0d19919d9d8 1-325
+server/web/src/App.test.tsx
+  s_c1a9730636fd27::t_0e26def2e1f8bf 98,271-272,278
+server/web/src/api/client.ts
+  s_c1a9730636fd27::t_3bb9a944b43d17 3-7,65-76,189-202
+server/web/src/api/types.ts
+  s_c1a9730636fd27::t_7cf0ab50c3c44f 250,335-364
+server/web/src/auth.tsx
+  s_c1a9730636fd27::t_3ed4b488af4af2 15-16,61,66-70,91
+server/web/src/components/Layout.tsx
+  s_c1a9730636fd27::t_0db0d1b4056317 14,132-145,218-219,222,225
+server/web/src/pages/AccountSecurity.tsx
+  s_c1a9730636fd27::t_2f3edcbad9146c 1-115
+server/web/src/pages/MemberAccountActions.tsx
+  s_c1a9730636fd27::t_81c855f5ca17ed 1-68
+server/web/src/pages/MemberPage.tsx
+  s_c1a9730636fd27::t_595fd7764f6408 1,113
+server/web/src/pages/MembersPage.tsx
+  s_c1a9730636fd27::t_6130f8c2e58739 1-2,208,302
+server/web/src/pages/TeamSecurity.tsx
+  s_c1a9730636fd27::t_1d01517dc8d2d3 1-155
+src-tauri/Cargo.lock
+  s_c1a9730636fd27::t_f7b790b0df700b 271-293,549-554,600-608,1261-1266,1274,1478,1481,1503,1509,1825-1839,2135,2142-2171,2178-2196,2363-2368,2384,2515,2535,2810-2815,3167-3223,3262-3270,3354,3361,3367-3370,3373,3376,3488,3498-3509,3516,3520-3546,3553,3565-3570,3580-3588,3652-3674,3799-3810,3917-3932,4166,4222,4364,4387,4582-4587,4602-4611,5303-5311,5931
+src-tauri/Cargo.toml
+  s_c1a9730636fd27::t_c0f7541ee3016a 49
+src-tauri/src/commands/conversations.rs
+  s_c1a9730636fd27::t_d25da9d1698388 273-276,279
+src-tauri/src/commands/io.rs
+  s_c1a9730636fd27::t_fe125d335e03cb 1,99,119,173,182-198
+src-tauri/src/commands/mod.rs
+  s_c1a9730636fd27::t_7a1d8eed2c0312 1-2
+src-tauri/src/commands/quota.rs
+  s_c1a9730636fd27::t_1a4696baecda22 153-154,157-162
+src-tauri/src/commands/settings.rs
+  s_c1a9730636fd27::t_ad9d5663d78060 163-176
+src-tauri/src/conversation/agent_graph.rs
+  s_c1a9730636fd27::t_6ad6b3a0f3d104 17,128-145
+src-tauri/src/conversation/attribution.rs
+  s_c1a9730636fd27::t_ce3c56dd725d2e 1-49
+src-tauri/src/conversation/export.rs
+  s_c1a9730636fd27::t_99daabe36886b8 124-136,138
+src-tauri/src/conversation/mod.rs
+  s_c1a9730636fd27::t_ac5c7d8039a9c1 10-11
+src-tauri/src/conversation/read.rs
+  s_c1a9730636fd27::t_ae28e31f56ec0e 274-278
+src-tauri/src/domain.rs
+  s_c1a9730636fd27::t_6f02bfff9536fd 1-2
+src-tauri/src/domain/attribution.rs
+  s_c1a9730636fd27::t_685521d84d4cf3 1-30
+src-tauri/src/domain/conversation.rs
+  s_c1a9730636fd27::t_7473b116f94ef5 410
+src-tauri/src/domain/quota.rs
+  s_c1a9730636fd27::t_b2b72d927731df 282
+src-tauri/src/official_quota/env.rs
+  s_c1a9730636fd27::t_b05ca080c1b851 188,194,226,233,237-241,247,249-253,255-258,260-263,266-269
+src-tauri/src/official_quota/hook.rs
+  s_c1a9730636fd27::t_1487db40cdb5e2 8,22-39,51-59,61-62,65,79-81,89-95,97-99,111,116
+src-tauri/src/query/analytics.rs
+  s_c1a9730636fd27::t_c8eeaf3f013985 33,43-56
+src-tauri/src/remote_server/client.rs
+  s_c1a9730636fd27::t_cbf9413db7ba39 38-39,66-71,79-82,84,91-94,98-101,103-107,109,111-119,121-124,153-160,193
+src-tauri/src/tests/claude_quota.rs
+  s_c1a9730636fd27::t_401b9ee436a354 34-41,52-59,64-85
+src-tauri/src/tests/conversation.rs
+  s_c1a9730636fd27::t_06f6bb048e19b9 2729-2742
+src-tauri/src/tests/mod.rs
+  s_c1a9730636fd27::t_df75a2313605f3 21
+src-tauri/src/user_files.rs
+  s_c1a9730636fd27::t_309481795e12ed 61-86,88-94,121-132,134-141,153-154,161,206,280-285,287-292,294-305,307-315
+src/components/ApplicationAnalytics.tsx
+  s_c1a9730636fd27::t_3b28c2a7848524 1,122
+src/components/CommitAttribution.tsx
+  s_c1a9730636fd27::t_cdbf69f0d1462d 1-103
+src/components/ConversationDetailHead.tsx
+  s_c1a9730636fd27::t_e10ab55f3db35a 31,85-91
+src/components/ConversationDetailView.tsx
+  s_c1a9730636fd27::t_94e93ebc0d3fb6 1,32,190,206,267-269
+src/components/Conversations.tsx
+  s_c1a9730636fd27::t_cb52c94ed7dcc0 257-259,274,282-285
+src/components/NetworkSettingsPanel.tsx
+  s_c1a9730636fd27::t_72d3885d1bcf6e 1-81
+src/components/OfficialQuotaSettingsPanel.tsx
+  s_c1a9730636fd27::t_c6ea6875f0b52f 56,59-62
+src/components/ReportDialog.tsx
+  s_c1a9730636fd27::t_03169635001577 4,154,172-177,336,343
+src/components/Settings.tsx
+  s_c1a9730636fd27::t_b51c9407cde178 16,218
+src/components/WorkNotesShare.tsx
+  s_c1a9730636fd27::t_ffd8ca7b5b8a7e 1-2,12,56,74-79,101,103-111,146,150,152-154,162,169,171-173
+src/components/type.ts
+  s_c1a9730636fd27::t_31b50fbf338460 82
+src/lib/conversationNavigation.ts
+  s_c1a9730636fd27::t_0d6119e4d128d0 3
+src/lib/workNotesCopy.ts
+  s_c1a9730636fd27::t_10eb6fe5857e27 77-88
+src/types.ts
+  s_c1a9730636fd27::t_b26186f06aa381 191,788,1423-1453
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "34e9f109a9bc8bf80947e24815b79f9df5349dd5",
+  "prompts": {},
+  "sessions": {
+    "s_c1a9730636fd27": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2351e-d103-7200-866e-876e498cff83",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
