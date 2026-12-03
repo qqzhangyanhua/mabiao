@@ -73,38 +73,35 @@ pub fn reject_webhook_url(url: &str) -> Result<(), AppError> {
 }
 
 pub fn blocked_webhook_host(url: &str) -> bool {
-    let Ok(parsed) = url::parse_loose(url) else {
-        return true;
-    };
-    parsed.blocked
+    match webhook_host(url) {
+        Some(host) => host_is_blocked(host),
+        None => true,
+    }
 }
 
-/// 不引入 URL 库：只认 `http(s)://host[:port]/...`，主机是字面地址或 localhost 时拦截。
-mod url {
-    pub struct Parsed {
-        pub blocked: bool,
-    }
-
-    pub fn parse_loose(raw: &str) -> Result<Parsed, ()> {
-        let rest = raw
-            .strip_prefix("https://")
-            .or_else(|| raw.strip_prefix("http://"))
-            .ok_or(())?;
-        if rest.is_empty() {
-            return Err(());
-        }
-        let host_port = rest.split(['/', '?', '#']).next().unwrap_or("");
-        let host = if let Some(inside) = host_port.strip_prefix('[') {
-            inside.split(']').next().unwrap_or("").to_string()
-        } else {
-            host_port.split(':').next().unwrap_or("").to_string()
-        };
-        if host.is_empty() {
-            return Err(());
-        }
-        Ok(Parsed {
-            blocked: super::host_is_blocked(&host),
-        })
+/// 只认 `http(s)://[userinfo@]host[:port]/...`。userinfo 不参与主机截取，没有主机算拦截。
+fn webhook_host(raw: &str) -> Option<&str> {
+    let rest = raw
+        .strip_prefix("https://")
+        .or_else(|| raw.strip_prefix("http://"))?;
+    let authority = rest
+        .split(['/', '?', '#'])
+        .next()
+        .filter(|part| !part.is_empty())?;
+    let host_port = match authority.rsplit_once('@') {
+        Some((_, host)) => host,
+        None => authority,
+    };
+    let host = if let Some(inside) = host_port.strip_prefix('[') {
+        inside.split(']').next().unwrap_or("")
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    let host = host.trim_end_matches('.');
+    if host.is_empty() {
+        None
+    } else {
+        Some(host)
     }
 }
 
@@ -113,30 +110,28 @@ fn host_is_blocked(host: &str) -> bool {
     {
         return true;
     }
+    let host = host.split_once('%').map(|(ip, _)| ip).unwrap_or(host);
     match host.parse::<IpAddr>() {
-        Ok(IpAddr::V4(ip)) => {
-            ip.is_loopback()
-                || ip.is_private()
-                || ip.is_link_local()
-                || ip.is_unspecified()
-                || ip.is_broadcast()
-        }
-        Ok(IpAddr::V6(ip)) => {
-            ip.is_loopback()
-                || ip.is_unspecified()
-                || is_unique_local(&ip)
-                || is_ipv6_link_local(&ip)
-        }
+        Ok(IpAddr::V4(ip)) => v4_blocked(ip),
+        Ok(IpAddr::V6(ip)) => match ip.to_ipv4_mapped() {
+            Some(v4) => v4_blocked(v4),
+            None => {
+                ip.is_loopback()
+                    || ip.is_unspecified()
+                    || ip.is_unique_local()
+                    || ip.is_unicast_link_local()
+            }
+        },
         Err(_) => false,
     }
 }
 
-fn is_unique_local(ip: &std::net::Ipv6Addr) -> bool {
-    (ip.segments()[0] & 0xfe00) == 0xfc00
-}
-
-fn is_ipv6_link_local(ip: &std::net::Ipv6Addr) -> bool {
-    (ip.segments()[0] & 0xffc0) == 0xfe80
+fn v4_blocked(ip: std::net::Ipv4Addr) -> bool {
+    ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_unspecified()
+        || ip.is_broadcast()
 }
 
 pub fn provider_ok(provider: &str) -> bool {
@@ -404,6 +399,14 @@ mod tests {
             "http://localhost/hook",
             "http://[::1]/hook",
             "http://0.0.0.0/hook",
+            "http://[::ffff:127.0.0.1]/hook",
+            "http://[::ffff:10.1.2.3]/hook",
+            "http://[::ffff:192.168.0.8]/hook",
+            "http://[::ffff:169.254.169.254]/hook",
+            "http://[::ffff:0.0.0.0]/hook",
+            "http://user@127.0.0.1/hook",
+            "http://foo:bar@10.1.2.3:8080/hook",
+            "http://127.0.0.1./hook",
             "not a url",
         ] {
             assert!(reject_webhook_url(url).is_err(), "{url}");

@@ -220,6 +220,7 @@ export const zhViews = {
     source: "来源",
     model: "模型",
     search: "检索",
+    total: (count: number) => `共 ${count} 场`,
     exportFiltered: "导出筛选结果",
     exportJson: "导出 JSON",
     exportMarkdown: "导出 Markdown",

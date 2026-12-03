@@ -74,6 +74,7 @@ export function OverviewPage() {
             summary={data}
             mode={view.mode}
             range={{ fromDay: view.fromDay, toDay: view.toDay }}
+            grain={grain}
             showAccounts
             linkAccounts
             sessions={sessions.data?.total}

@@ -22,20 +22,20 @@ struct ToolCount {
 
 struct ContextRow {
     class: &'static str,
-    kind: String,
+    kind: &'static str,
     item_id: String,
     label: String,
 }
 
 pub fn search_text(session: &SessionPayload) -> String {
     let mut parts = Vec::with_capacity(session.events.len() + 1);
-    parts.push(session.title.clone());
+    parts.push(session.title.as_str());
     for event in &session.events {
         if let Some(text) = event.text.as_deref().filter(|text| !text.is_empty()) {
-            parts.push(text.to_string());
+            parts.push(text);
         }
         if let Some(name) = event.name.as_deref().filter(|name| !name.is_empty()) {
-            parts.push(name.to_string());
+            parts.push(name);
         }
     }
     let mut text = parts.join(" ");
@@ -109,9 +109,11 @@ fn context_rows(session: &SessionPayload) -> Vec<ContextRow> {
         .collect();
     let mut rows = Vec::new();
     for item in &manifest.items {
-        if !matches!(item.kind, ContextKind::McpServer | ContextKind::Skill) {
-            continue;
-        }
+        let kind = match item.kind {
+            ContextKind::McpServer => "mcp_server",
+            ContextKind::Skill => "skill",
+            _ => continue,
+        };
         let called_this = called.contains(item.label.as_str()) || called.contains(item.id.as_str());
         let class = match item.layer {
             ContextLayer::Injected if !called_this => "unused_injected",
@@ -124,10 +126,7 @@ fn context_rows(session: &SessionPayload) -> Vec<ContextRow> {
         };
         rows.push(ContextRow {
             class,
-            kind: serde_json::to_value(item.kind)
-                .ok()
-                .and_then(|value| value.as_str().map(str::to_string))
-                .unwrap_or_default(),
+            kind,
             item_id: item.id.clone(),
             label: if item.label.is_empty() {
                 item.id.clone()

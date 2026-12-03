@@ -225,6 +225,7 @@ export const enViews = {
     source: "Source",
     model: "Model",
     search: "Search",
+    total: (count: number) => (count === 1 ? "1 session" : `${count} sessions`),
     exportFiltered: "Export filtered results",
     exportJson: "Export JSON",
     exportMarkdown: "Export Markdown",
