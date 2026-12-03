@@ -137,7 +137,7 @@ pub(crate) fn model_label_from_models_json(raw: &str) -> String {
 
 pub(crate) fn cursor_hash_models_by_session(
     conn: &Connection,
-    session_ids: &[String],
+    session_ids: &[impl AsRef<str>],
 ) -> Result<BTreeMap<String, String>, String> {
     if session_ids.is_empty() {
         return Ok(BTreeMap::new());
@@ -148,9 +148,10 @@ pub(crate) fn cursor_hash_models_by_session(
     );
     let mut statement = conn.prepare(&sql).map_err(|error| error.to_string())?;
     let rows = statement
-        .query_map(params_from_iter(session_ids.iter()), |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
+        .query_map(
+            params_from_iter(session_ids.iter().map(AsRef::as_ref)),
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
@@ -209,7 +210,7 @@ pub(super) fn hydrate_cursor_hash_models(
     let session_ids = rows
         .iter()
         .filter(|row| row.source == Source::CursorAgent.as_str() && row.model.is_empty())
-        .map(|row| row.session_id.clone())
+        .map(|row| row.session_id.as_str())
         .collect::<Vec<_>>();
     if session_ids.is_empty() {
         return Ok(());

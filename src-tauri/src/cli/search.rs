@@ -146,7 +146,7 @@ fn fill_cursor_models(conn: &Connection, hits: &mut [CatalogHit]) -> Result<(), 
     let ids = hits
         .iter()
         .filter(|hit| hit.source == cursor && hit.model.is_empty())
-        .map(|hit| hit.session_id.clone())
+        .map(|hit| hit.session_id.as_str())
         .collect::<Vec<_>>();
     let models = cursor_hash_models_by_session(conn, &ids)?;
     for hit in hits.iter_mut() {
