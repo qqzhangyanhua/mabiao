@@ -16,6 +16,7 @@ import {
   loadWorkNotesPreference,
   resolveWorkNotesEngine,
   saveWorkNotesPreference,
+  workNotesDtoForLanguage,
   workNotesLanguage,
   type WorkNotesPreference,
 } from "../lib/workNotesPreference";
@@ -88,11 +89,10 @@ export function WorkNotesPanel() {
     rawDto &&
     preview &&
     rawDto.start_date === preview.start_date &&
-    rawDto.end_date === preview.end_date &&
-    workNotesLanguage(rawDto.language) === language
-      ? rawDto
+    rawDto.end_date === preview.end_date
+      ? workNotesDtoForLanguage(rawDto, language)
       : null;
-  const dto = progressDto ?? preview?.cached ?? null;
+  const dto = progressDto ?? workNotesDtoForLanguage(preview?.cached, language);
 
   function persist(next: WorkNotesPreference) {
     saveWorkNotesPreference(next);
@@ -111,6 +111,7 @@ export function WorkNotesPanel() {
     const scopeChanged = previewScopeRef.current !== scope;
     previewScopeRef.current = scope;
     if (scopeChanged) {
+      setPreview(null);
       setPreviewLoading(true);
       setPreviewError(null);
       setPickerOpen(false);

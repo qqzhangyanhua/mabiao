@@ -5,6 +5,7 @@ import {
   installedWorkNoteEngines,
   loadWorkNotesPreference,
   parseWorkNotesPreference,
+  workNotesDtoForLanguage,
   workNotesLanguage,
   resolveWorkNotesEngine,
   saveWorkNotesPreference,
@@ -120,6 +121,19 @@ describe("workNotesLanguage", () => {
     expect(
       parseWorkNotesPreference(JSON.stringify({ engineId: "codex", language: "en-US" })).language,
     ).toBe("en");
+  });
+});
+
+describe("workNotesDtoForLanguage", () => {
+  it("hides a cached note written in the other language", () => {
+    const chinese = { language: "zh-CN", headline: "中文纪要" };
+    const english = { language: "en", headline: "English note" };
+    expect(workNotesDtoForLanguage(chinese, "en")).toBeNull();
+    expect(workNotesDtoForLanguage(english, "zh-CN")).toBeNull();
+    expect(workNotesDtoForLanguage(english, "en")).toBe(english);
+    expect(workNotesDtoForLanguage({ headline: "旧缓存" }, "zh-CN")?.headline).toBe("旧缓存");
+    expect(workNotesDtoForLanguage({ headline: "旧缓存" }, "en")).toBeNull();
+    expect(workNotesDtoForLanguage(null, "zh-CN")).toBeNull();
   });
 });
 

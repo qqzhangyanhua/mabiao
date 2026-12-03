@@ -16,6 +16,17 @@ export function workNotesLanguage(raw: unknown): WorkNotesLanguage {
   return raw === "en" || raw === "en-US" || raw === "en-GB" ? "en" : "zh-CN";
 }
 
+/** 旧缓存没有 language 时按中文。选了另一种语言就不能拿来展示。 */
+export function workNotesDtoForLanguage<T extends { language?: string }>(
+  dto: T | null | undefined,
+  language: WorkNotesLanguage,
+): T | null {
+  if (!dto || workNotesLanguage(dto.language) !== language) {
+    return null;
+  }
+  return dto;
+}
+
 export function defaultWorkNotesPreference(): WorkNotesPreference {
   return { engineId: "codex", models: {}, detected: [], language: "zh-CN" };
 }

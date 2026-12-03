@@ -3206,6 +3206,41 @@ fn version_manager_bin_dirs_are_found_and_version_read() {
 }
 
 #[test]
+fn nvm_default_alias_ignores_paths_outside_the_version_root() {
+    let home = tempfile::tempdir().unwrap();
+    let version = home.path().join(".nvm/versions/node/v22.0.0/bin");
+    let outside = home.path().join("outside/bin");
+    std::fs::create_dir_all(&version).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::create_dir_all(home.path().join(".nvm/alias")).unwrap();
+    let alias = home.path().join(".nvm/alias/default");
+
+    for raw in [
+        "../../outside",
+        "/tmp/outside",
+        "v22.0.0/../../outside",
+        r"..\outside",
+    ] {
+        std::fs::write(&alias, format!("{raw}\n")).unwrap();
+        let dirs = work_notes::version_manager_bin_dirs(home.path());
+        assert!(
+            dirs.iter().all(|dir| dir.starts_with(home.path())),
+            "{raw} escaped the home dir: {dirs:?}"
+        );
+        assert!(
+            !dirs.iter().any(|dir| dir.starts_with(&outside)),
+            "{raw} used the outside dir: {dirs:?}"
+        );
+        assert!(dirs.contains(&version), "{raw} dropped the version scan");
+        assert_ne!(dirs.first(), Some(&outside));
+    }
+
+    std::fs::write(&alias, "v22.0.0\n").unwrap();
+    let dirs = work_notes::version_manager_bin_dirs(home.path());
+    assert_eq!(dirs.first(), Some(&version));
+}
+
+#[test]
 fn old_work_notes_cache_gains_language_without_dropping_rows() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();
     conn.execute_batch(
