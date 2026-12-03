@@ -1,0 +1,39 @@
+src/lib/workNotesPreference.test.ts
+  s_c49710e2d7be1e::t_afc18b1c7f1c1c 8,127-136
+  s_e030284e62134f::t_4bd9f80966ab10 137-139
+src/components/WorkNotesPanel.tsx
+  s_c49710e2d7be1e::t_0c45e9590fc316 19,92-93,95
+  s_c49710e2d7be1e::t_ac0e6abdc5381a 114
+src-tauri/src/tests/work_notes.rs
+  s_c49710e2d7be1e::t_e71d830c56fc11 3208-3238
+  s_c49710e2d7be1e::t_075022503f1cfc 3239-3242
+src/lib/workNotesPreference.ts
+  s_c49710e2d7be1e::t_d9fc0fb3c9bd51 19-29
+src-tauri/src/work_notes/engines.rs
+  s_c49710e2d7be1e::t_a225f4680b04a3 4,669-671,676-689
+  s_e030284e62134f::t_2cf6eb783ae72c 690-691
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "8dbef196f76dfb29c060b5202f5ce95812f863f6",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_e030284e62134f": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b1f-bd1f-71b1-b01c-d8088ddcef7b",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
