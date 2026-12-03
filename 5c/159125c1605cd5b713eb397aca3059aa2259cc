@@ -1,0 +1,36 @@
+src-tauri/src/scan_paths/spec.rs
+  s_c49710e2d7be1e::t_163106d6e4c5ea 218-221
+src-tauri/src/conversation/continue_dev.rs
+  s_c49710e2d7be1e::t_6a6eb2dd69e6ab 262
+src-tauri/src/adapters/continue_dev.rs
+  s_c49710e2d7be1e::t_fceedaaeee7086 232
+src-tauri/src/adapters/copilot_chat.rs
+  s_c49710e2d7be1e::t_10a6ca2e90a8a1 84-85
+  s_c49710e2d7be1e::t_359fbc6cd835b7 86-87,235
+src-tauri/src/adapters/amp.rs
+  s_c49710e2d7be1e::t_7145101135d849 218,274-283
+  s_c49710e2d7be1e::t_1a08f9d7efd50c 284-285
+src-tauri/src/conversation/copilot_chat.rs
+  s_c49710e2d7be1e::t_c5eb187c6da11d 62
+src-tauri/src/adapters/kiro.rs
+  s_c49710e2d7be1e::t_1de5835ec88aa4 115-116
+  s_c49710e2d7be1e::t_3f92c36324797b 117-118
+src-tauri/src/conversation/kiro.rs
+  s_c49710e2d7be1e::t_f9569284e08a36 257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "5c159125c1605cd5b713eb397aca3059aa2259cc",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
