@@ -1,0 +1,41 @@
+src-tauri/src/tests/ingest.rs
+  s_c49710e2d7be1e::t_0be7582e898549 1731-1732
+src-tauri/src/adapters/copilot_chat.rs
+  s_c49710e2d7be1e::t_55d14ff368df42 78,92-109,127-221
+  s_c49710e2d7be1e::t_b079cab6e6b97a 19-20,52
+  s_061b8c83e09832::t_7c324265f0a2c9 222
+src-tauri/src/scan_paths/mod.rs
+  s_c49710e2d7be1e::t_b1d040b2c38914 244
+src-tauri/src/tests/plaintext_adapters.rs
+  s_c49710e2d7be1e::t_af91723cab8d8d 164
+  s_c49710e2d7be1e::t_3a4589bb14434c 181-188,191,195-219
+  s_c49710e2d7be1e::t_b94c0ec77fe179 220-221
+src-tauri/tests/fixtures/copilot-chat.jsonl
+  s_c49710e2d7be1e::t_28a042de8c8890 6
+src-tauri/src/adapters/copilot_chat/replay.rs
+  s_c49710e2d7be1e::t_9d8b6e6cab6718 1-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "b12fff7858f431db84079cc848f79cb5e17f9f04",
+  "prompts": {},
+  "sessions": {
+    "s_061b8c83e09832": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b8f-9975-7171-bd16-f27efecd155c",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
