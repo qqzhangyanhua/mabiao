@@ -5,6 +5,7 @@
 //!
 //! 事件 `details` 不在这里取：推送只带语义事件的 `text`，原始载荷不出本机。
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -224,35 +225,34 @@ fn parse_full(
     session: &ConversationSessionRow,
 ) -> Result<Vec<ConversationEvent>, String> {
     let paths = parse_paths(home, stage.source, session, &stage.sql_paths)?;
-    events_from_paths(stage.source, session, &paths)
+    events_from_paths(stage.source, session, paths.as_ref())
 }
 
-fn parse_paths(
+fn parse_paths<'a>(
     home: &Path,
     source: Source,
     session: &ConversationSessionRow,
-    sql_paths: &[PathBuf],
-) -> Result<Vec<PathBuf>, String> {
+    sql_paths: &'a [PathBuf],
+) -> Result<Cow<'a, [PathBuf]>, String> {
     let roots = conversation_source_roots(home, source);
     let representative = PathBuf::from(&session.source_file);
     if !representative.exists() {
         return Err("原始文件已不存在，无法读取对话详情".to_string());
     }
     ensure_trusted_path(&representative, &roots)?;
-    let mut paths = sql_paths.to_vec();
-    if !paths.is_empty() && !paths.iter().any(|path| path == &representative) {
+    if sql_paths.is_empty() {
+        return Ok(Cow::Owned(vec![representative]));
+    }
+    if !sql_paths.iter().any(|path| path == &representative) {
         return Err("会话索引的代表文件与来源清单不一致".to_string());
     }
-    if paths.is_empty() {
-        paths.push(representative);
-    }
-    for path in &paths {
+    for path in sql_paths {
         if !path.exists() {
             return Err("原始文件已不存在，无法读取对话详情".to_string());
         }
         ensure_trusted_path(path, &roots)?;
     }
-    Ok(paths)
+    Ok(Cow::Borrowed(sql_paths))
 }
 
 fn finish_context(

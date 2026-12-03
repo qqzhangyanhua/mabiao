@@ -156,10 +156,8 @@ fn call_tool(
         .get("name")
         .and_then(Value::as_str)
         .ok_or((-32602, "缺少工具名"))?;
-    let arguments = params
-        .get("arguments")
-        .cloned()
-        .unwrap_or_else(|| json!({}));
+    let empty = json!({});
+    let arguments = params.get("arguments").unwrap_or(&empty);
     if name == SESSION_EVENTS_TOOL && !allow_body {
         return Ok(tool_error(
             "未启用会话正文：启动 mabiao mcp 时需要 --allow-body",
@@ -167,18 +165,18 @@ fn call_tool(
     }
     let text = match name {
         "mabiao_usage" => {
-            super::stats::usage_json(env, arg(&arguments, "from"), arg(&arguments, "to"))
+            super::stats::usage_json(env, arg(arguments, "from"), arg(arguments, "to"))
         }
-        "mabiao_quota" => quota_text(env, arg(&arguments, "provider")),
+        "mabiao_quota" => quota_text(env, arg(arguments, "provider")),
         "mabiao_search" => super::search::page_json(
             env,
-            arg(&arguments, "query"),
-            arg_limit(&arguments).unwrap_or(20).clamp(1, 100),
+            arg(arguments, "query"),
+            arg_limit(arguments).unwrap_or(20).clamp(1, 100),
         ),
         "mabiao_checkup" => {
-            super::stats::checkup_json(env, arg(&arguments, "from"), arg(&arguments, "to"))
+            super::stats::checkup_json(env, arg(arguments, "from"), arg(arguments, "to"))
         }
-        SESSION_EVENTS_TOOL => session_events(env, &arguments),
+        SESSION_EVENTS_TOOL => session_events(env, arguments),
         _ => return Ok(tool_error("未知工具")),
     };
     match text {

@@ -44,29 +44,31 @@ pub(super) fn run(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandE
     args::reject_unknown(&args, &["help", "query", "source", "limit", "format"])
         .map_err(usage_error)?;
     args::reject_rest(&args).map_err(usage_error)?;
+    let table_format = match args::one(&args, "format").map_err(usage_error)? {
+        None | Some("json") => false,
+        Some("table") => true,
+        Some(other) => {
+            return Err(usage_error(format!(
+                "未知格式：{other}（可用：json、table）"
+            )));
+        }
+    };
     let query = args::one(&args, "query")
         .map_err(usage_error)?
         .unwrap_or("")
-        .trim()
-        .to_string();
-    let sources = args::many(&args, "source").to_vec();
+        .trim();
+    let sources = args::many(&args, "source");
     let limit = args::limit(&args, DEFAULT_LIMIT, MAX_LIMIT).map_err(usage_error)?;
-    let page = page(env, &query, &sources, limit).map_err(fail)?;
-    match args::one(&args, "format").map_err(usage_error)? {
-        None | Some("json") => format::write_pretty(io, &page).map_err(fail),
-        Some("table") => {
-            io.write_stdout_text(&table(&page));
-            Ok(())
-        }
-        Some(other) => Err(usage_error(format!(
-            "未知格式：{other}（可用：json、table）"
-        ))),
+    let page = page(env, query, sources, limit).map_err(fail)?;
+    if table_format {
+        io.write_stdout_text(&table(&page));
+        return Ok(());
     }
+    format::write_pretty(io, &page).map_err(fail)
 }
 
 pub(crate) fn page_json(env: &Env, query: Option<&str>, limit: u32) -> Result<String, String> {
-    let query = query.unwrap_or("").trim().to_string();
-    format::write_compact(&page(env, &query, &[], limit)?)
+    format::write_compact(&page(env, query.unwrap_or("").trim(), &[], limit)?)
 }
 
 fn page(env: &Env, query: &str, sources: &[String], limit: u32) -> Result<CatalogPage, String> {

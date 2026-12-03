@@ -67,9 +67,8 @@ pub(super) fn run(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandE
     }
     args::reject_unknown(&args, &["help", "provider", "compact"]).map_err(usage_error)?;
     args::reject_rest(&args).map_err(usage_error)?;
-    let providers = args::many(&args, "provider").to_vec();
     let compact = args::has(&args, "compact");
-    let dto = cached(env, &providers).map_err(fail)?;
+    let dto = cached(env, args::many(&args, "provider")).map_err(fail)?;
     if compact {
         let text = compact_lines(&dto);
         if !text.is_empty() {
