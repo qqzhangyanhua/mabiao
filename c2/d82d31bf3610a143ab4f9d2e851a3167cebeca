@@ -1,0 +1,112 @@
+docs/adr/0009-global-instruction-dimension.md
+  s_37d0900ec6054b::t_1596eb8441eef3 27,29
+src-tauri/src/tests/instructions.rs
+  s_37d0900ec6054b::t_dc93eee7d6ea86 518-526
+src/lib/instructionDiff.test.ts
+  s_37d0900ec6054b::t_bf074627a53ca2 1-23
+src/components/GlobalInstructionPanel.tsx
+  s_37d0900ec6054b::t_f53614543c281f 22,140
+  s_37d0900ec6054b::t_a43c5f719d8589 372-377,383-401
+  s_37d0900ec6054b::t_ab0ffbd83a9aa1 402
+CONTEXT.md
+  s_37d0900ec6054b::t_1c2b02e47352a6 116
+src-tauri/src/instructions/goose.rs
+  s_37d0900ec6054b::t_eafdb3e6a62287 1-25
+src-tauri/src/instructions/checkup.rs
+  s_37d0900ec6054b::t_64b77f6d1a1ccd 172,184,187-188,197-198
+  s_37d0900ec6054b::t_30b0576ddb8edc 13-15,24,161-171,173-183,185-186,189-196,199-202
+  s_37d0900ec6054b::t_c174d1af14d440 235
+  s_37d0900ec6054b::t_b437333a78e37d 203
+src-tauri/src/instructions/terms.rs
+  s_37d0900ec6054b::t_cdeb0989338c76 55-58
+  s_37d0900ec6054b::t_d78500c9e5c284 1-48,59-108
+  s_37d0900ec6054b::t_586c71de0c4103 49-54
+src-tauri/src/instructions/omp.rs
+  s_37d0900ec6054b::t_e8581f4f6ee8a6 1-25
+src-tauri/src/commands/instruction.rs
+  s_37d0900ec6054b::t_b1bb09c9a44533 4-7,54-98,100-104
+  s_37d0900ec6054b::t_9312f0d9b9dd83 99
+  s_37d0900ec6054b::t_1f786b4b13abee 105
+src-tauri/src/lib.rs
+  s_37d0900ec6054b::t_13190963c5eef7 391-393
+src-tauri/src/instructions/zed.rs
+  s_37d0900ec6054b::t_206a7353aef464 1-65,67-69
+  s_37d0900ec6054b::t_5d5dce9c8a6902 66
+src-tauri/src/user_files.rs
+  s_37d0900ec6054b::t_25de6fe4b95085 8,222-247,252-357
+  s_37d0900ec6054b::t_8bbc84adb56eac 358
+src-tauri/src/instructions/claude_memory.rs
+  s_37d0900ec6054b::t_23324df701cf6f 9-10,13-17,45-86
+  s_37d0900ec6054b::t_c039d1f13c183d 87-88
+src-tauri/src/instructions/windsurf.rs
+  s_37d0900ec6054b::t_a9911c76f97c35 1-26
+src-tauri/src/instructions/trae.rs
+  s_37d0900ec6054b::t_9b11ef9d3f2931 1-49
+src/components/InstructionOverlap.tsx
+  s_37d0900ec6054b::t_af57d0aa2dbcad 44
+src-tauri/src/instructions/aider.rs
+  s_37d0900ec6054b::t_9829e07b03254a 1-17
+src-tauri/src/instructions/compare.rs
+  s_37d0900ec6054b::t_a2c87b57c7d727 1-85
+src-tauri/src/tests/instructions_coverage.rs
+  s_37d0900ec6054b::t_454edf6ff7b3d8 230
+  s_37d0900ec6054b::t_cef8c2babe4aba 1-8,10-229,231-232,237-336,339-425
+  s_37d0900ec6054b::t_76ac61b4a6f1b1 233-234,236,337-338
+  s_37d0900ec6054b::t_3126e77d1aaef5 9
+  s_37d0900ec6054b::t_7f0d6af8501126 235
+docs/adr/0010-writing-user-owned-files.md
+  s_37d0900ec6054b::t_88797892ab4e5a 31
+src/types.ts
+  s_37d0900ec6054b::t_a55836302b44dd 259-264,302,319-329
+  s_37d0900ec6054b::t_a58b25956c2319 330
+src-tauri/src/domain/instruction.rs
+  s_37d0900ec6054b::t_c7f7c618ad1750 94-101,159,178-191
+src/lib/instructionDiff.ts
+  s_37d0900ec6054b::t_9090dfab0d1a54 1-74
+src-tauri/src/instructions/file.rs
+  s_37d0900ec6054b::t_1519159891e183 73-78,80-84,90-111
+  s_37d0900ec6054b::t_b4f62e70076165 79,85-89
+src-tauri/src/instructions/roo.rs
+  s_37d0900ec6054b::t_580019b85e5573 1-46
+src-tauri/src/instructions/mod.rs
+  s_37d0900ec6054b::t_edfaa08286076b 1,5,7,18,22,24,29-33,59-67,78,81,89,168-192
+src-tauri/src/instructions/kilo.rs
+  s_37d0900ec6054b::t_f78f415cbf47a9 1-26
+src/components/InstructionCompare.tsx
+  s_37d0900ec6054b::t_d6e06900490d15 1-34
+src/components/InstructionBackups.tsx
+  s_37d0900ec6054b::t_717b2187adce7e 3,114
+  s_37d0900ec6054b::t_b7f2d569d1bcfa 1-2,4-113,115-134
+  s_37d0900ec6054b::t_0d2885193b342e 135-144
+src-tauri/src/instructions/cline.rs
+  s_37d0900ec6054b::t_8a413f99fc0545 1-15,17-37
+  s_37d0900ec6054b::t_f92176c07386ca 16
+src-tauri/src/instructions/conflict.rs
+  s_37d0900ec6054b::t_553535fcba5f72 10,42,47
+src-tauri/src/tests/mod.rs
+  s_37d0900ec6054b::t_624c73a53a8b8e 60
+src/styles/views/instruction.css
+  s_37d0900ec6054b::t_006726d91c5c05 25,36,273-336
+src/components/InstructionEditor.tsx
+  s_37d0900ec6054b::t_3ab2fdaaa93c3a 5,56
+src/components/GlobalInstructionPanel.preview.hook.test.tsx
+  s_37d0900ec6054b::t_4e2a883f60f776 105
+  s_37d0900ec6054b::t_ec1b509eb86c0f 1-56,58,60,62-80,82,84-85,87-91,93-94,96-97,99,101-104,106-120
+  s_37d0900ec6054b::t_81ff3528150106 57,59,61,81,83,86,92,95,98,100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "c2d82d31bf3610a143ab4f9d2e851a3167cebeca",
+  "prompts": {},
+  "sessions": {
+    "s_37d0900ec6054b": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a2366b-cc39-7093-a7b4-e4d40daab8e7",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
