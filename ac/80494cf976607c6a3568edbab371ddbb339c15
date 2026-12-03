@@ -44,6 +44,7 @@ src-tauri/src/tests/work_notes.rs
   s_75f61a7779351f::t_1d24786b919e4a 2954
   s_75f61a7779351f::t_744ec2c6627846 3097-3103,3113-3121,3123
   s_75f61a7779351f::t_031728d0043ce3 2782-2784,2788-2791,2830-2833,2908-2911,3043-3050,3059-3063,3066-3070,3172-3176,3188-3193
+  s_585e5325f007f1::t_5c6861a2319982 2740,2750-2752
 src/lib/workNotesPreference.ts
   s_75f61a7779351f::t_f16d3282f77af1 6-7,12,15-18,20,36-44,130,142
 src-tauri/src/work_notes/job.rs
@@ -93,6 +94,14 @@ src/types.ts
   "base_commit_sha": "ac80494cf976607c6a3568edbab371ddbb339c15",
   "prompts": {},
   "sessions": {
+    "s_585e5325f007f1": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b1f-d345-7ea2-9ed4-a18ee64efb51",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
     "s_75f61a7779351f": {
       "agent_id": {
         "tool": "grok",
