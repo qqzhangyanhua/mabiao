@@ -188,7 +188,7 @@ export const Trend = memo(function Trend({
   const chartPoints = comparison ? comparison.chartPoints : points;
   const option = useMemo(
     () => metricTrendOption(chartPoints, metric, theme, comparison?.previousSeries),
-    [chartPoints, metric, theme, comparison],
+    [chartPoints, metric, theme, comparison, locale],
   );
   const stats = useMemo(() => summarizeTrend(points), [points]);
   const mean = useMemo(() => metricMean(points, metric), [points, metric]);

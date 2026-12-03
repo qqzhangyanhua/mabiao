@@ -30,9 +30,10 @@ import {
   LazyWorkNotes,
 } from "./views/lazyViews";
 import { ViewFallback } from "./views/ViewFallback";
-import { t } from "./i18n/index";
+import { useI18n, t } from "./i18n/index";
 
 export default function App() {
+  useI18n();
   const data = useUsageData();
   const { theme, mode: themeMode, setMode: setThemeMode } = useTheme();
   const { layout: overviewLayout, setLayout: setOverviewLayout } = useOverviewLayout();

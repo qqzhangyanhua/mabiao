@@ -38,6 +38,18 @@ function literals(source: string): string[] {
   return found;
 }
 
+function labelLiterals(source: string): string[] {
+  const found: string[] = [];
+  const pattern = /\b(?:label|title)\s*:\s*(["'`])((?:\\.|(?!\1)[\s\S])*?)\1/g;
+  for (const match of source.matchAll(pattern)) {
+    const raw = (match[2] ?? "").replace(/\\(["'`\\])/g, "$1");
+    if (HAN.test(raw)) {
+      found.push(raw);
+    }
+  }
+  return found;
+}
+
 describe("message catalog", () => {
   afterEach(() => {
     setActiveLocale("zh-CN");
@@ -61,7 +73,8 @@ describe("message catalog", () => {
     const keys = new Set(Object.keys(zh));
     const missing: string[] = [];
     for (const file of sourceFiles()) {
-      for (const key of literals(readFileSync(file, "utf8"))) {
+      const source = readFileSync(file, "utf8");
+      for (const key of [...literals(source), ...labelLiterals(source)]) {
         if (!keys.has(key)) {
           missing.push(`${file}: ${key}`);
         }

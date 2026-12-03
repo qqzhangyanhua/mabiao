@@ -21,7 +21,7 @@ import type {
   OverviewDto,
   TrayQuickAction,
 } from "./types";
-import { t } from "./i18n/index";
+import { useI18n, t } from "./i18n/index";
 
 const TRAY_QUOTA_SECTION_ID = "tray-official-quota";
 
@@ -99,6 +99,7 @@ function TraySpendBar({ onReady }: { onReady: () => void }) {
 }
 
 export default function TrayQuotaApp() {
+  useI18n();
   useTheme();
   const [quota, setQuota] = useState<OfficialQuotaDto | null>(null);
   const [error, setError] = useState<string | null>(null);

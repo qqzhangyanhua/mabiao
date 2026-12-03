@@ -30,7 +30,7 @@ import { SortArrow } from "./SessionTableParts";
 import { GrainSwitch } from "./ui/GrainSwitch";
 import { Segmented } from "./ui/Segmented";
 import { ModelLabel, VendorIcon } from "./VendorIcon";
-import { t } from "../i18n/index";
+import { useI18n, t } from "../i18n/index";
 
 const TREND_METRIC_OPTIONS = [
   { value: "tokens", label: "Token" },
@@ -54,14 +54,15 @@ export function ProviderTrendPanel({
   setGrain: (grain: Grain) => void;
   theme: ResolvedTheme;
 }) {
-  const seriesItems = useMemo(() => providerTrendSeries(providers), [providers]);
+  const { locale } = useI18n();
+  const seriesItems = useMemo(() => providerTrendSeries(providers), [providers, locale]);
   const hasTrendCost = useMemo(
     () => trend.some((point) => (point.total_cost ?? 0) > 0),
     [trend],
   );
   const option = useMemo(
     () => providerStackedTrendOption(trend, providers, metric, theme),
-    [trend, providers, metric, theme],
+    [trend, providers, metric, theme, locale],
   );
 
   return (

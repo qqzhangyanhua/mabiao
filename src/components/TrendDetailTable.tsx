@@ -30,11 +30,11 @@ const TABLE_COLUMNS = 10;
 
 function metricAverageLabel(metric: TrendMetric, grain: Grain): string {
   if (metric === "total") {
-    return t("平均每{v0} Token", { v0: grainUnit[grain] });
+    return t("平均每{v0} Token", { v0: t(grainUnit[grain]) });
   }
   const metricLabel = TREND_METRICS.find((item) => item.value === metric)?.label;
   const label = metricLabel ? t(metricLabel) : "";
-  return t("平均每{v0}{v1}", { v0: grainUnit[grain], v1: label });
+  return t("平均每{v0}{v1}", { v0: t(grainUnit[grain]), v1: label });
 }
 
 function formatMetricAmount(metric: TrendMetric, value: number): string {
@@ -145,13 +145,13 @@ export function TrendDetailTable({
     <div className="panel">
       <div className="panel-head">
         <div>
-          <h2>{grainDetailTitle[grain]}</h2>
+          <h2>{t(grainDetailTitle[grain])}</h2>
           <p className="panel-note">
-            {t("总量含缓存和推理。无用量时段不出现，环比相对")}{grainSparsePrev[grain]}{t("。共")} {totalPoints}{" "}
+            {t("总量含缓存和推理。无用量时段不出现，环比相对")}{t(grainSparsePrev[grain])}{t("。共")} {totalPoints}{" "}
             {t("段，最新在上。")}</p>
         </div>
         <ExportButton
-          filename={grainDetailTitle[grain]}
+          filename={t(grainDetailTitle[grain])}
           headers={exportTable.headers}
           rows={exportTable.rows}
           ccusageFilter={filter}

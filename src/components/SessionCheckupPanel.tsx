@@ -88,8 +88,8 @@ export function SessionCheckupPanel({
           group.kinds.includes(finding.kind),
         );
         return (
-          <section key={group.title} className="conversation-checkup-group" aria-label={group.title}>
-            <h3>{group.title}</h3>
+          <section key={group.title} className="conversation-checkup-group" aria-label={t(group.title)}>
+            <h3>{t(group.title)}</h3>
             {findings.length === 0 ? (
               <p className="muted" role="status">
                 {t("没有命中")}</p>

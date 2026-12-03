@@ -161,7 +161,8 @@ export const Overview = memo(function Overview({
   ingestSources?: SourceIngestReport[];
   diagnostics?: SourceDiagnostic[];
   presenceRevision?: number;
-}) { useI18n();
+}) {
+  const { locale } = useI18n();
   const data = overview ?? emptyOverview;
   const palette = chartPalette(theme);
   const {
@@ -248,6 +249,7 @@ export const Overview = memo(function Overview({
       officialQuota,
       data,
       budgetStatus,
+      locale,
     ],
   );
 

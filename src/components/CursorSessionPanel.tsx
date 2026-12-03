@@ -85,7 +85,7 @@ export function CursorSessionPanel({
 
   const trendOption = useMemo(
     () => cursorSessionDailyOption(data.daily, theme),
-    [data.daily, theme],
+    [data.daily, theme, locale],
   );
 
   const projectOption = useMemo(() => {

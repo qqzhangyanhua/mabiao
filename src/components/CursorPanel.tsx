@@ -57,7 +57,7 @@ export function CursorPanel({
 
   const dailyOption = useMemo(
     () => codeVolumeDailyOption(data.daily, theme),
-    [data.daily, theme],
+    [data.daily, theme, locale],
   );
 
   const branchOption = useMemo(() => {
