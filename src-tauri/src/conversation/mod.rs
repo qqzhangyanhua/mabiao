@@ -611,7 +611,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index: kiro::index,
         index_suffix: None,
         detail: kiro::detail,
-        revision: regular_source_revision,
+        revision: kiro::source_revision,
         raw_extension: Some("jsonl"),
         catalog_writes_events: false,
         has_conversation_body: true,

@@ -31,6 +31,21 @@ pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     Ok(paths)
 }
 
+/// 对话文件是 jsonl，标题和模型在同名 json。修订只盯 jsonl 时，侧车改动不会刷新目录。
+pub(crate) fn json_sidecar_fingerprint(path: &Path) -> String {
+    let Some(json) = json_sidecar_path(path) else {
+        return String::new();
+    };
+    if json.as_path() == path {
+        return String::new();
+    }
+    if json.exists() {
+        session_files::metadata_fingerprint(&json)
+    } else {
+        String::new()
+    }
+}
+
 pub(crate) fn sidecar_fingerprint(path: &Path, _dirs: &[PathBuf]) -> String {
     let Some(stem) = path.file_stem().and_then(|name| name.to_str()) else {
         return String::new();
@@ -100,11 +115,11 @@ fn records_from_sidecar(sidecar: &Value, path: &Path) -> Vec<UsageRecord> {
     let turns = sidecar
         .pointer("/session_state/conversation_metadata/user_turn_metadatas")
         .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
     let mut seen = HashSet::new();
     let mut records = Vec::new();
-    for turn in &turns {
+    for turn in turns {
         let id = text_field(turn, &["message_id", "turn_id", "id"]);
         if !id.is_empty() && !seen.insert(id) {
             continue;

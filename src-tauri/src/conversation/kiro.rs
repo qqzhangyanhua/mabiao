@@ -18,6 +18,14 @@ use crate::domain::{
 };
 use crate::session_files;
 
+pub(super) fn source_revision(path: &Path) -> Result<String, String> {
+    Ok(format!(
+        "{}:{}",
+        super::regular_source_revision(path)?,
+        crate::adapters::kiro::json_sidecar_fingerprint(path)
+    ))
+}
+
 pub(super) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for root in roots {
@@ -256,4 +264,27 @@ fn record_timestamp(record: &Value) -> Option<String> {
     };
     let parsed = crate::adapters::amp::rfc3339_from_unix(raw);
     (!parsed.is_empty()).then_some(parsed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::source_revision;
+    use crate::conversation::regular_source_revision;
+
+    #[test]
+    fn revision_changes_when_only_the_json_sidecar_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let jsonl = dir.path().join("sess-kiro.jsonl");
+        let json = dir.path().join("sess-kiro.json");
+        std::fs::write(&jsonl, "{\"type\":\"prompt\"}\n").unwrap();
+        std::fs::write(&json, r#"{"title":"old"}"#).unwrap();
+        let file_only = regular_source_revision(&jsonl).unwrap();
+        let first = source_revision(&jsonl).unwrap();
+        assert!(first.starts_with(&file_only));
+        assert_ne!(first, file_only);
+        std::fs::write(&json, r#"{"title":"renamed session title"}"#).unwrap();
+        let second = source_revision(&jsonl).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(regular_source_revision(&jsonl).unwrap(), file_only);
+    }
 }

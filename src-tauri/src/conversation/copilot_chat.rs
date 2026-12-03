@@ -56,8 +56,8 @@ fn parse(path: &Path, include_deferred_content: bool) -> Result<ParsedConversati
     let requests = snapshot
         .get("requests")
         .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
     for (index, request) in requests.iter().enumerate() {
         let timestamp = crate::adapters::amp::rfc3339_from_unix(i64_field(request, &["timestamp"]));
         update_time_bounds(&timestamp, &mut started_at, &mut ended_at);
@@ -88,9 +88,9 @@ fn parse(path: &Path, include_deferred_content: bool) -> Result<ParsedConversati
         let parts = request
             .get("response")
             .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        for part in &parts {
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        for part in parts {
             push_response_part(
                 index,
                 &timestamp,

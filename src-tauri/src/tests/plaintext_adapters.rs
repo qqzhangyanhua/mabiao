@@ -156,7 +156,7 @@ fn continue_scan_dirs_use_the_same_relative_path_and_env_leaf() {
 }
 
 #[test]
-fn copilot_chat_adapter_keeps_last_snapshot_and_drops_duplicate_requests() {
+fn copilot_chat_adapter_replays_patches_and_keeps_latest_request_usage() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sess-copilot-chat-1.jsonl");
     std::fs::write(&path, fixture("copilot-chat.jsonl")).unwrap();
@@ -174,7 +174,7 @@ fn copilot_chat_adapter_keeps_last_snapshot_and_drops_duplicate_requests() {
     assert_eq!(records[0].native_cost, None);
     assert!(records[0].ttft_ms.is_none());
     assert!(records[0].decode_ms.is_none());
-    assert!(records[0].occurred_at.starts_with("2025-10-09T08:53:21"));
+    assert!(records[0].occurred_at.starts_with("2025-10-09T08:53:22"));
     assert_eq!(records[1].input_tokens, 100);
     assert_eq!(records[1].output_tokens, 25);
     assert_eq!(records[1].total_tokens, 125);
@@ -182,6 +182,56 @@ fn copilot_chat_adapter_keeps_last_snapshot_and_drops_duplicate_requests() {
         records.iter().map(|row| row.total_tokens).sum::<i64>(),
         1085
     );
+}
+
+#[test]
+fn copilot_chat_pretty_json_is_one_session_when_no_line_is_a_log_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sess-pretty.json");
+    std::fs::write(
+        &path,
+        r#"{
+  "version": 3,
+  "sessionId": "sess-pretty",
+  "requests": [
+    {
+      "requestId": "req-pretty",
+      "timestamp": 1760000001000,
+      "modelId": "copilot/gpt-4.1",
+      "result": {"metadata": {"usage": {"prompt_tokens": 12, "completion_tokens": 3}}}
+    }
+  ]
+}
+"#,
+    )
+    .unwrap();
+    let records = copilot_chat::parse(&path, dir.path()).unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].session_id, "sess-pretty");
+    assert_eq!(records[0].input_tokens, 12);
+    assert_eq!(records[0].output_tokens, 3);
+}
+
+#[test]
+fn copilot_chat_indexed_push_truncates_then_appends() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("splice.jsonl");
+    std::fs::write(
+        &path,
+        concat!(
+            r#"{"kind":0,"v":{"version":3,"sessionId":"sess-splice","requests":["#,
+            r#"{"requestId":"keep","timestamp":1760000001000,"modelId":"copilot/gpt-4.1","result":{"metadata":{"usage":{"prompt_tokens":10,"completion_tokens":1}}}},"#,
+            r#"{"requestId":"drop","timestamp":1760000002000,"modelId":"copilot/gpt-4.1","result":{"metadata":{"usage":{"prompt_tokens":20,"completion_tokens":2}}}}]}}"#,
+            "\n",
+            r#"{"kind":2,"k":["requests"],"i":1,"v":[{"requestId":"added","timestamp":1760000003000,"modelId":"copilot/gpt-4.1","result":{"metadata":{"usage":{"prompt_tokens":30,"completion_tokens":3}}}}]}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    let records = copilot_chat::parse(&path, dir.path()).unwrap();
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0].input_tokens, 10);
+    assert_eq!(records[1].input_tokens, 30);
 }
 
 #[test]

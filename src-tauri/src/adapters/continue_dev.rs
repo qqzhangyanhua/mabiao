@@ -43,11 +43,11 @@ fn records_from_session(session: &Value, path: &Path) -> Vec<UsageRecord> {
     let history = session
         .get("history")
         .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
     let mut seen = HashSet::new();
     let mut records = Vec::new();
-    for item in &history {
+    for item in history {
         let Some(record) = turn_record(
             session,
             item,

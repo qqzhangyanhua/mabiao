@@ -60,8 +60,8 @@ fn parse(path: &Path, include_deferred_content: bool) -> Result<ParsedConversati
     let history = session
         .get("history")
         .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
     for (index, item) in history.iter().enumerate() {
         let message = item.get("message").unwrap_or(item);
         if let Some(next) = item
