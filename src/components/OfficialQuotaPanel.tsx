@@ -19,6 +19,7 @@ import {
   officialQuotaStatusLabel,
   officialQuotaUndetectedNote,
 } from "../lib/officialQuotaDisplay";
+import { applyProviderRefresh, type OfficialQuotaSink } from "../lib/officialQuotaRefresh";
 import { officialQuotaAttributionId } from "../lib/overviewLayout";
 import { trayQuotaRowSummary } from "../lib/trayQuotaLayout";
 import type { OfficialQuotaDto, OfficialQuotaRow, OfficialQuotaWindow } from "../types";
@@ -36,7 +37,7 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
   onOpenSettings,
 }: {
   data: OfficialQuotaDto | null;
-  onQuota: (value: OfficialQuotaDto) => void;
+  onQuota: OfficialQuotaSink;
   onError: (error: unknown) => void;
   onOpenSettings?: (provider: string) => void;
 }) {
@@ -53,7 +54,10 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
       return next;
     });
     try {
-      onQuota(await invoke<OfficialQuotaDto>("refresh_official_quota_provider", { provider }));
+      const next = await invoke<OfficialQuotaDto>("refresh_official_quota_provider_force", {
+        provider,
+      });
+      onQuota((current) => applyProviderRefresh(current, next, provider));
     } catch (error) {
       onError(error);
     } finally {

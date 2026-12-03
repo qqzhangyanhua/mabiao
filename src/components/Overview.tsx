@@ -27,6 +27,7 @@ import { OverviewLayoutBar } from "./OverviewLayoutBar";
 import { OverviewPanels } from "./OverviewPanels";
 import { useSourcePresence } from "../hooks/useSourcePresence";
 import { formatClock, formatCompact, formatUsd } from "../lib/format";
+import type { OfficialQuotaSink } from "../lib/officialQuotaRefresh";
 import { deriveOverviewMetrics } from "../lib/overviewMetrics";
 import {
   SETTINGS_OFFICIAL_QUOTA_ANCHOR,
@@ -146,7 +147,7 @@ export const Overview = memo(function Overview({
   onLayoutChange: (layout: OverviewLayout) => void;
   onHiddenOfficialProvidersChange: (hiddenProviders: string[]) => void;
   detectedSources: string[];
-  onOfficialQuota: (value: OfficialQuotaDto) => void;
+  onOfficialQuota: OfficialQuotaSink;
   onQuotaError: (error: unknown) => void;
   onOpenUnpricedDiagnosis?: () => void;
   onOpenScanPaths?: () => void;

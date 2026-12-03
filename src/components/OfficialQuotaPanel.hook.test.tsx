@@ -152,7 +152,7 @@ describe("OfficialQuotaPanel error disclosure and retry", () => {
     const pendingCodex = deferred<OfficialQuotaDto>();
     const pendingClaude = deferred<OfficialQuotaDto>();
     invokeMock.mockImplementation((cmd: string, args?: unknown) => {
-      if (cmd === "refresh_official_quota_provider") {
+      if (cmd === "refresh_official_quota_provider_force") {
         const provider = (args as { provider?: string } | undefined)?.provider;
         if (provider === "codex") {
           return pendingCodex.promise;
@@ -186,7 +186,7 @@ describe("OfficialQuotaPanel error disclosure and retry", () => {
         plan: "Pro",
       },
     ]);
-    const refreshed = makeQuota([
+    const codexRefreshed = makeQuota([
       {
         ...data.rows[0],
         windows: [makeWindow("session_5h", "5 小时", 15)],
@@ -194,9 +194,29 @@ describe("OfficialQuotaPanel error disclosure and retry", () => {
         captured_at: "2026-11-30T12:05:00Z",
         error: null,
       },
-      data.rows[1],
+      {
+        ...data.rows[1],
+        windows: [makeWindow("session_5h", "5 小时", 20)],
+      },
     ]);
-    const onQuota = vi.fn();
+    const claudeRefreshed = makeQuota([
+      {
+        ...data.rows[0],
+        windows: [],
+        freshness: "unavailable",
+        error: rawError,
+      },
+      {
+        ...data.rows[1],
+        windows: [makeWindow("session_5h", "5 小时", 40)],
+      },
+    ]);
+    const onQuota =
+      vi.fn<
+        (
+          next: OfficialQuotaDto | ((prev: OfficialQuotaDto | null) => OfficialQuotaDto | null),
+        ) => void
+      >();
 
     render(<OfficialQuotaPanel data={data} onQuota={onQuota} onError={vi.fn()} />);
 
@@ -219,7 +239,7 @@ describe("OfficialQuotaPanel error disclosure and retry", () => {
 
     fireEvent.click(retryBtn);
 
-    expect(invokeMock).toHaveBeenCalledWith("refresh_official_quota_provider", {
+    expect(invokeMock).toHaveBeenCalledWith("refresh_official_quota_provider_force", {
       provider: "codex",
     });
     expect(retryBtn.disabled).toBe(true);
@@ -228,18 +248,24 @@ describe("OfficialQuotaPanel error disclosure and retry", () => {
 
     // 另一行可以并发触发刷新，不被 codex 阻塞
     fireEvent.click(claudeHeadRefresh);
-    expect(invokeMock).toHaveBeenCalledWith("refresh_official_quota_provider", {
+    expect(invokeMock).toHaveBeenCalledWith("refresh_official_quota_provider_force", {
       provider: "claude",
     });
     expect(claudeHeadRefresh.disabled).toBe(true);
 
-    pendingCodex.resolve(refreshed);
-    pendingClaude.resolve(refreshed);
+    pendingCodex.resolve(codexRefreshed);
+    pendingClaude.resolve(claudeRefreshed);
     await waitFor(() => {
-      expect(onQuota).toHaveBeenCalledWith(refreshed);
+      expect(onQuota).toHaveBeenCalledTimes(2);
       expect(retryBtn.disabled).toBe(false);
       expect(claudeHeadRefresh.disabled).toBe(false);
     });
+    let merged: OfficialQuotaDto | null = data;
+    for (const [update] of onQuota.mock.calls) {
+      merged = typeof update === "function" ? update(merged) : update;
+    }
+    expect(merged?.rows[0]?.windows[0]?.used_percent).toBe(15);
+    expect(merged?.rows[1]?.windows[0]?.used_percent).toBe(40);
   });
 
   it("does not register a duplicate polling interval and provides header 刷新全部 and todo 去设置 actions", async () => {

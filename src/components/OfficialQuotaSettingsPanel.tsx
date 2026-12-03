@@ -10,6 +10,7 @@ import {
   officialQuotaSettingsRefreshNote,
   officialQuotaUndetectedNote,
 } from "../lib/officialQuotaDisplay";
+import type { OfficialQuotaSink } from "../lib/officialQuotaRefresh";
 import type { OfficialQuotaConfig, OfficialQuotaDto, OfficialQuotaHookDto } from "../types";
 import { QuotaAccountPanel } from "./QuotaAccountPanel";
 import { Button } from "./ui/Button";
@@ -20,7 +21,7 @@ export function OfficialQuotaSettingsPanel({
   onError,
 }: {
   quota: OfficialQuotaDto | null;
-  onQuota: (value: OfficialQuotaDto) => void;
+  onQuota: OfficialQuotaSink;
   onError: (error: unknown) => void;
 }) {
   const [hook, setHook] = useState<OfficialQuotaHookDto | null>(null);

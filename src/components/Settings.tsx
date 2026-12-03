@@ -1,5 +1,6 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import type { ThemeMode } from "../hooks/useTheme";
+import type { OfficialQuotaSink } from "../lib/officialQuotaRefresh";
 import type { OverviewLayout } from "../lib/overviewLayout";
 import { hashForTab, SETTINGS_TABS, tabFromHash } from "../lib/settingsTabs";
 import type { SettingsTabId } from "../lib/type";
@@ -107,7 +108,7 @@ export function Settings({
   onClearCursorAccountUsage: () => Promise<void>;
   onSaveBudget: (config: BudgetConfig) => void;
   officialQuota: OfficialQuotaDto | null;
-  onOfficialQuota: (value: OfficialQuotaDto) => void;
+  onOfficialQuota: OfficialQuotaSink;
   onQuotaError: (error: unknown) => void;
   overviewLayout: OverviewLayout;
   onOverviewLayoutChange: (layout: OverviewLayout) => void;

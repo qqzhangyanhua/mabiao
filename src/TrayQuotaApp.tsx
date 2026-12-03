@@ -10,6 +10,7 @@ import { useOfficialQuotaUpdates } from "./hooks/useOfficialQuotaUpdates";
 import { useTheme } from "./hooks/useTheme";
 import { Icon } from "./icons";
 import { formatUsd, setDisplayCurrency } from "./lib/format";
+import { applyProviderRefresh } from "./lib/officialQuotaRefresh";
 import { officialQuotaEmptyCopy } from "./lib/officialQuotaDisplay";
 import { visibleOfficialQuotaRows } from "./lib/overviewLayout";
 import { readSectionOpen, writeSectionOpen } from "./lib/sectionCollapse";
@@ -72,9 +73,10 @@ export default function TrayQuotaApp() {
       return next;
     });
     try {
-      setQuota(
-        await invoke<OfficialQuotaDto>("refresh_official_quota_provider_force", { provider }),
-      );
+      const next = await invoke<OfficialQuotaDto>("refresh_official_quota_provider_force", {
+        provider,
+      });
+      setQuota((current) => applyProviderRefresh(current, next, provider));
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));

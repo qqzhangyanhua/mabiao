@@ -221,11 +221,11 @@ export function officialQuotaFreshnessTitle(
 }
 
 export function officialQuotaRefreshHint(staleAfterMinutes: number): string {
-  return `每 ${staleAfterMinutes} 分钟自动刷新 · 超过 ${staleAfterMinutes} 分钟未更新标为过期（指缓存）`;
+  return `托盘后台自动刷新 · 超过 ${staleAfterMinutes} 分钟未更新标为过期（指缓存）`;
 }
 
 export function officialQuotaSettingsRefreshNote(staleAfterMinutes: number): string {
-  return `打开总览或点「刷新额度」时取数；总览打开期间每 ${staleAfterMinutes} 分钟自动再刷。超过 ${staleAfterMinutes} 分钟未更新标为过期，仍显示上次数字。`;
+  return `打开总览或点「刷新额度」时取数；之后由托盘后台自动刷新，总览不再单独轮询。超过 ${staleAfterMinutes} 分钟未更新标为过期，仍显示上次数字。`;
 }
 
 export function officialQuotaUndetectedNote(undetected: string[]): string | null {

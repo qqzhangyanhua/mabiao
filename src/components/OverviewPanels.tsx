@@ -1,4 +1,5 @@
 import type { ResolvedTheme } from "../hooks/useTheme";
+import type { OfficialQuotaSink } from "../lib/officialQuotaRefresh";
 import type {
   BillingWindowsDto,
   CursorAccountUsageDto,
@@ -78,7 +79,7 @@ export function OverviewPanels({
   sessions: SessionRow[];
   grain: Grain;
   theme: ResolvedTheme;
-  onOfficialQuota: (value: OfficialQuotaDto) => void;
+  onOfficialQuota: OfficialQuotaSink;
   onQuotaError: (error: unknown) => void;
   onOpenQuotaSettings?: (provider: string) => void;
   onOpenCursor: () => void;

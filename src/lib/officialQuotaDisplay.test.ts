@@ -68,17 +68,22 @@ describe("officialQuotaFreshnessTitle", () => {
 });
 
 describe("officialQuotaRefreshHint", () => {
-  it("states the refresh interval and stale threshold together", () => {
+  it("names tray refresh and the stale threshold without claiming the overview polls", () => {
     expect(officialQuotaRefreshHint(10)).toBe(
-      "每 10 分钟自动刷新 · 超过 10 分钟未更新标为过期（指缓存）",
+      "托盘后台自动刷新 · 超过 10 分钟未更新标为过期（指缓存）",
     );
+    expect(officialQuotaRefreshHint(10)).not.toContain("总览");
   });
 });
 
 describe("officialQuotaSettingsRefreshNote", () => {
-  it("says when the snapshot is taken and what stale means", () => {
-    expect(officialQuotaSettingsRefreshNote(10)).toContain("每 10 分钟自动再刷");
-    expect(officialQuotaSettingsRefreshNote(10)).toContain("仍显示上次数字");
+  it("says the overview fetches on open and does not keep its own poll", () => {
+    const note = officialQuotaSettingsRefreshNote(10);
+    expect(note).toContain("打开总览或点「刷新额度」时取数");
+    expect(note).toContain("托盘后台自动刷新");
+    expect(note).toContain("总览不再单独轮询");
+    expect(note).toContain("仍显示上次数字");
+    expect(note).not.toContain("总览打开期间");
   });
 });
 

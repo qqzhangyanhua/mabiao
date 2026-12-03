@@ -21,6 +21,7 @@ import {
   type SavedQuotaAccountDto,
   type SwitchQuotaAccountDto,
 } from "../lib/quotaAccountMeta";
+import { applyProviderRefresh, type OfficialQuotaSink } from "../lib/officialQuotaRefresh";
 import type { OfficialQuotaDto } from "../types";
 import { QuotaAccountAddDialog } from "./QuotaAccountAddDialog";
 import { QuotaAccountCard, type QuotaCardEditDraft } from "./QuotaAccountCard";
@@ -57,7 +58,7 @@ export function QuotaAccountPanel({
   onToggleSettingsDrawer,
 }: {
   quota?: OfficialQuotaDto | null;
-  onQuota: (value: OfficialQuotaDto) => void;
+  onQuota: OfficialQuotaSink;
   onRefreshAll?: () => void;
   refreshingAll?: boolean;
   alertsEnabled?: boolean;
@@ -233,11 +234,10 @@ export function QuotaAccountPanel({
     });
     setError(null);
     try {
-      onQuota(
-        await invoke<OfficialQuotaDto>("refresh_official_quota_provider_force", {
-          provider: target,
-        }),
-      );
+      const next = await invoke<OfficialQuotaDto>("refresh_official_quota_provider_force", {
+        provider: target,
+      });
+      onQuota((current) => applyProviderRefresh(current, next, target));
     } catch (cause) {
       setError(humanStatus(cause));
     } finally {
