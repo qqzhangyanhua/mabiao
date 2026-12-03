@@ -1,0 +1,31 @@
+src/components/OfficialQuotaWindows.tsx
+  s_c49710e2d7be1e::t_7c5410ad70355d 56
+src/i18n/messages/ui09.ts
+  s_c49710e2d7be1e::t_d09ead2a575f50 164-195,360-391
+src/lib/officialQuotaDisplay.ts
+  s_c49710e2d7be1e::t_cd18e5394d68f2 27,99
+src/lib/conversationContext.ts
+  s_c49710e2d7be1e::t_4de137869fffd2 185,260
+src/lib/officialQuotaDisplay.test.ts
+  s_c49710e2d7be1e::t_1bd22f9927ee84 2,186-214
+  s_c49710e2d7be1e::t_81788a082ed10f 215
+src/lib/conversationContext.test.ts
+  s_c49710e2d7be1e::t_5fbc32c4bae845 359-404
+  s_c49710e2d7be1e::t_d38ef61f650e5c 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "8db2f697f5c5096983065b9e83d331c1432e16ef",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
