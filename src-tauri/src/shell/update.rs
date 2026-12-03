@@ -13,8 +13,8 @@ pub struct UpdateCheck {
     pub update_available: bool,
 }
 
-pub fn current_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
+pub fn current_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
 }
 
 pub fn version_is_newer(latest: &str, current: &str) -> bool {

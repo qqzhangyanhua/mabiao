@@ -40,11 +40,11 @@ pub struct ShellPrefs {
 
 pub fn focus_existing(app: &AppHandle, args: &[String]) {
     let open = forwarded_open(args);
-    let app = app.clone();
-    let _ = app.clone().run_on_main_thread(move || {
-        tray::show_main(&app);
-        if let Some(target) = open.and_then(|open| resolve_open(&app, open)) {
-            tray::publish_navigation(&app, target);
+    let moved = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        tray::show_main(&moved);
+        if let Some(target) = open.and_then(|open| resolve_open(&moved, open)) {
+            tray::publish_navigation(&moved, target);
         }
     });
 }
@@ -90,7 +90,7 @@ pub fn spawn_update_check(app: &AppHandle) {
     std::thread::spawn(move || {
         let notice = match update::fetch_latest_version() {
             Ok(latest) => UpdateNotice {
-                result: Some(update::check_against(&update::current_version(), &latest)),
+                result: Some(update::check_against(update::current_version(), &latest)),
                 error: None,
             },
             Err(error) => UpdateNotice {
@@ -98,10 +98,10 @@ pub fn spawn_update_check(app: &AppHandle) {
                 error: Some(error),
             },
         };
-        if let Ok(mut slot) = LAST_UPDATE.lock() {
-            *slot = Some(notice.clone());
-        }
         let _ = app.emit("shell-update", &notice);
+        if let Ok(mut slot) = LAST_UPDATE.lock() {
+            *slot = Some(notice);
+        }
     });
 }
 
@@ -138,7 +138,7 @@ pub fn last_update_check() -> Option<UpdateNotice> {
 #[tauri::command]
 pub fn check_for_update() -> Result<UpdateCheck, String> {
     let latest = update::fetch_latest_version()?;
-    Ok(update::check_against(&update::current_version(), &latest))
+    Ok(update::check_against(update::current_version(), &latest))
 }
 
 fn resolve_open(app: &AppHandle, open: GuiOpen) -> Option<TrayNavigationTarget> {

@@ -300,10 +300,10 @@ fn emit_navigate(app: &AppHandle, target: &TrayNavigationTarget) {
 }
 
 pub fn publish_navigation(app: &AppHandle, target: TrayNavigationTarget) {
+    emit_navigate(app, &target);
     app.state::<crate::AppState>()
         .pending_tray_navigation
-        .set(target.clone());
-    emit_navigate(app, &target);
+        .set(target);
 }
 
 pub fn show_main(app: &AppHandle) {
