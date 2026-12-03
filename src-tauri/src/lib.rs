@@ -358,8 +358,8 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
                 if window.label() == tray_popup::LABEL {
                     api.prevent_close();
                     let _ = window.hide();
@@ -369,6 +369,12 @@ pub fn run() {
                     shell::remember(window);
                 }
             }
+            tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
+                if window.label() == "main" =>
+            {
+                shell::remember(window);
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             commands::ping,
@@ -513,6 +519,7 @@ pub fn run() {
             shell::get_shell_prefs,
             shell::set_shell_prefs,
             shell::check_for_update,
+            shell::last_update_check,
             commands::export_image,
             commands::backup_data,
             commands::restore_data,

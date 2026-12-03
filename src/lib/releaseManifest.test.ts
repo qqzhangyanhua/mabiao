@@ -101,4 +101,25 @@ describe("release manifests", () => {
     const raw = run(packageScript, ["--check"]);
     expect(raw).toContain(packageVersion());
   });
+
+  it("writes the given checksums and does not use :no_check", () => {
+    const dmg = "a".repeat(64);
+    const exe = "b".repeat(64);
+    const raw = run(packageScript, [
+      "--print",
+      "--version",
+      "0.1.8",
+      "--dmg-sha256",
+      dmg,
+      "--exe-sha256",
+      exe,
+    ]);
+    expect(raw).toContain(`sha256 "${dmg}"`);
+    expect(raw).toContain(`"hash": "${exe}"`);
+    expect(raw).toContain(`InstallerSha256: ${exe}`);
+    expect(raw).not.toContain(":no_check");
+    expect(raw).toContain('version "0.1.8"');
+    expect(raw).toContain("Mabiao_#{version}_aarch64.dmg");
+    expect(raw).toContain("Mabiao_0.1.8_x64-setup.exe");
+  });
 });

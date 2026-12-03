@@ -87,6 +87,7 @@ export const ui09Zh = {
   "检查更新失败：{v0}": "检查更新失败：{v0}",
   "写入剪贴板失败，请改用「另存 PNG」": "写入剪贴板失败，请改用「另存 PNG」",
   "开机自启设置失败：{v0}": "开机自启设置失败：{v0}",
+  "检查更新设置失败：{v0}": "检查更新设置失败：{v0}",
 } as const;
 
 export const ui09En: { [K in keyof typeof ui09Zh]: string } = {
@@ -177,4 +178,5 @@ export const ui09En: { [K in keyof typeof ui09Zh]: string } = {
   "检查更新失败：{v0}": "Could not check for updates: {v0}",
   "写入剪贴板失败，请改用「另存 PNG」": "Could not write the clipboard image. Use Save PNG as instead.",
   "开机自启设置失败：{v0}": "Could not save launch-at-login: {v0}",
+  "检查更新设置失败：{v0}": "Could not save the update check: {v0}",
 };

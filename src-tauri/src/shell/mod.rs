@@ -20,22 +20,22 @@ use crate::tray;
 pub use navigate::{forwarded_open, parse_gui_open, GuiOpen};
 pub use update::UpdateCheck;
 
+static LAST_FRAME: Mutex<Option<window_state::WindowFrame>> = Mutex::new(None);
+static LAST_UPDATE: Mutex<Option<UpdateNotice>> = Mutex::new(None);
+
+#[derive(Clone, Serialize)]
+pub struct UpdateNotice {
+    pub result: Option<UpdateCheck>,
+    pub error: Option<String>,
+}
+
 const PREFS_NAME: &str = "shell_prefs.json";
 const WINDOW_STATE_NAME: &str = "window_state.json";
-
-static STARTUP_ARGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShellPrefs {
     pub autostart: bool,
     pub check_updates: bool,
-}
-
-pub fn arm_startup(args: &[String]) {
-    let mut guard = STARTUP_ARGS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    *guard = args.to_vec();
 }
 
 pub fn focus_existing(app: &AppHandle, args: &[String]) {
@@ -50,12 +50,7 @@ pub fn focus_existing(app: &AppHandle, args: &[String]) {
 }
 
 pub fn apply_startup(app: &AppHandle) {
-    let args = {
-        let mut guard = STARTUP_ARGS
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        std::mem::take(&mut *guard)
-    };
+    let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(target) = forwarded_open(&args).and_then(|open| resolve_open(app, open)) {
         tray::publish_navigation(app, target);
     }
@@ -68,19 +63,22 @@ pub fn restore_main(app: &AppHandle) {
 }
 
 pub fn remember(window: &tauri::Window) {
-    let Ok(position) = window.outer_position() else {
+    let previous = LAST_FRAME.lock().ok().and_then(|slot| *slot);
+    let Some(frame) = window_state::next_frame(
+        window.is_minimized().unwrap_or(false),
+        window.outer_position().ok().map(|pos| (pos.x, pos.y)),
+        window
+            .inner_size()
+            .ok()
+            .map(|size| (size.width, size.height)),
+        window.is_maximized().unwrap_or(false),
+        previous,
+    ) else {
         return;
     };
-    let Ok(size) = window.outer_size() else {
-        return;
-    };
-    let frame = window_state::WindowFrame {
-        x: position.x,
-        y: position.y,
-        width: size.width,
-        height: size.height,
-        maximized: window.is_maximized().unwrap_or(false),
-    };
+    if let Ok(mut slot) = LAST_FRAME.lock() {
+        *slot = Some(frame);
+    }
     let _ = window_state::save_frame(&state_path(), &frame);
 }
 
@@ -89,14 +87,21 @@ pub fn spawn_update_check(app: &AppHandle) {
         return;
     }
     let app = app.clone();
-    std::thread::spawn(move || match update::fetch_latest_version() {
-        Ok(latest) => {
-            let view = update::check_against(&update::current_version(), &latest);
-            if view.update_available {
-                let _ = app.emit("shell-update", &view);
-            }
+    std::thread::spawn(move || {
+        let notice = match update::fetch_latest_version() {
+            Ok(latest) => UpdateNotice {
+                result: Some(update::check_against(&update::current_version(), &latest)),
+                error: None,
+            },
+            Err(error) => UpdateNotice {
+                result: None,
+                error: Some(error),
+            },
+        };
+        if let Ok(mut slot) = LAST_UPDATE.lock() {
+            *slot = Some(notice.clone());
         }
-        Err(error) => eprintln!("检查更新失败：{error}"),
+        let _ = app.emit("shell-update", &notice);
     });
 }
 
@@ -113,14 +118,21 @@ pub fn get_shell_prefs(app: AppHandle) -> Result<ShellPrefs, String> {
 
 #[tauri::command]
 pub fn set_shell_prefs(app: AppHandle, prefs: ShellPrefs) -> Result<ShellPrefs, String> {
-    prefs::save_check_updates(&prefs_path(), prefs.check_updates)?;
     let launch = app.autolaunch();
-    if prefs.autostart {
-        launch.enable().map_err(|error| error.to_string())?;
+    let autostart = if prefs.autostart {
+        launch.enable()
     } else {
-        launch.disable().map_err(|error| error.to_string())?;
-    }
+        launch.disable()
+    };
+    autostart.map_err(|error| format!("autostart: {error}"))?;
+    prefs::save_check_updates(&prefs_path(), prefs.check_updates)
+        .map_err(|error| format!("check_updates: {error}"))?;
     get_shell_prefs(app)
+}
+
+#[tauri::command]
+pub fn last_update_check() -> Option<UpdateNotice> {
+    LAST_UPDATE.lock().ok().and_then(|slot| slot.clone())
 }
 
 #[tauri::command]

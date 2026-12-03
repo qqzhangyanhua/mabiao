@@ -88,6 +88,31 @@ fn contains(area: WorkArea, x: i32, y: i32) -> bool {
     x >= left && y >= top && x < left + area.width as i64 && y < top + area.height as i64
 }
 
+/// 正常窗口记下外框位置和客户区尺寸。最小化或图标坐标沿用上一帧，避免把任务栏收起的位置写进文件。
+pub fn next_frame(
+    minimized: bool,
+    outer_position: Option<(i32, i32)>,
+    inner_size: Option<(u32, u32)>,
+    maximized: bool,
+    previous: Option<WindowFrame>,
+) -> Option<WindowFrame> {
+    if minimized {
+        return previous;
+    }
+    let (x, y) = outer_position?;
+    if x <= -16_000 || y <= -16_000 {
+        return previous;
+    }
+    let (width, height) = inner_size?;
+    Some(WindowFrame {
+        x,
+        y,
+        width,
+        height,
+        maximized,
+    })
+}
+
 fn overlaps(area: WorkArea, frame: WindowFrame) -> bool {
     let left = frame.x as i64;
     let top = frame.y as i64;
@@ -121,6 +146,30 @@ mod tests {
             height: 700,
             maximized,
         }
+    }
+
+    #[test]
+    fn minimized_or_iconic_close_keeps_the_inner_frame() {
+        let previous = saved(40, 30, false);
+        let kept = next_frame(
+            true,
+            Some((-32000, -32000)),
+            Some((200, 100)),
+            false,
+            Some(previous),
+        );
+        assert_eq!(kept, Some(previous));
+        let iconic = next_frame(
+            false,
+            Some((-32000, 40)),
+            Some((900, 600)),
+            false,
+            Some(previous),
+        );
+        assert_eq!(iconic, Some(previous));
+        let open = next_frame(false, Some((40, 30)), Some((1080, 700)), false, None).unwrap();
+        assert_eq!((open.width, open.height), (1080, 700));
+        assert_eq!((open.x, open.y), (40, 30));
     }
 
     #[test]

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import { Button } from "./ui/Button";
@@ -14,11 +15,39 @@ type UpdateCheck = {
   update_available: boolean;
 };
 
+type UpdateNotice = {
+  result: UpdateCheck | null;
+  error: string | null;
+};
+
 function messageOf(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
   }
   return String(error);
+}
+
+function preferenceError(caught: unknown): string {
+  const message = messageOf(caught);
+  const autostart = "autostart: ";
+  const updates = "check_updates: ";
+  if (message.startsWith(updates)) {
+    return t("检查更新设置失败：{v0}", { v0: message.slice(updates.length) });
+  }
+  if (message.startsWith(autostart)) {
+    return t("开机自启设置失败：{v0}", { v0: message.slice(autostart.length) });
+  }
+  return t("开机自启设置失败：{v0}", { v0: message });
+}
+
+function statusOf(notice: UpdateNotice): string | null {
+  if (notice.error) {
+    return t("检查更新失败：{v0}", { v0: notice.error });
+  }
+  if (notice.result?.update_available) {
+    return t("发现新版本 {v0}", { v0: notice.result.latest });
+  }
+  return null;
 }
 
 export function ShellSettings() {
@@ -45,13 +74,39 @@ export function ShellSettings() {
     };
   }, []);
 
+  useEffect(() => {
+    let alive = true;
+    let unlisten: (() => void) | null = null;
+    void listen<UpdateNotice>("shell-update", (event) => {
+      if (!alive) return;
+      const status = statusOf(event.payload);
+      if (status) setStatus(status);
+    })
+      .then((stop) => {
+        if (alive) unlisten = stop;
+        else stop();
+      })
+      .catch(() => {});
+    void invoke<UpdateNotice | null>("last_update_check")
+      .then((notice) => {
+        if (!alive || !notice) return;
+        const status = statusOf(notice);
+        if (status) setStatus(status);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, []);
+
   async function save(next: ShellPrefs) {
     try {
       const saved = await invoke<ShellPrefs>("set_shell_prefs", { prefs: next });
       setPrefs(saved);
       setError(null);
     } catch (caught: unknown) {
-      setError(t("开机自启设置失败：{v0}", { v0: messageOf(caught) }));
+      setError(preferenceError(caught));
     }
   }
 

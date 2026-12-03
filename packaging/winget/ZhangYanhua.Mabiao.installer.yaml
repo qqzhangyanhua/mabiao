@@ -4,6 +4,6 @@ InstallerType: nullsoft
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/qqzhangyanhua/mabiao/releases/download/v0.1.7/Mabiao_0.1.7_x64-setup.exe
-    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+    InstallerSha256: 2dd761cb8cb4a46a52228b3e394a6e7dd9d16c327cb54221951b4bab81636061
 ManifestType: installer
 ManifestVersion: 1.6.0

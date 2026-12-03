@@ -4,6 +4,7 @@
 // 签名由 `tauri signer sign` 单独做，这里只接收 --signature。
 
 import { writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 
 const PLATFORMS = ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "windows-x86_64"];
 
@@ -17,26 +18,6 @@ const FILES = {
 function fail(message) {
   console.error(message);
   process.exit(1);
-}
-
-function values(argv, flag) {
-  const found = [];
-  for (let index = 0; index < argv.length; index += 1) {
-    if (argv[index] === flag) {
-      const value = argv[index + 1];
-      if (!value || value.startsWith("--")) {
-        fail(`缺少 ${flag} 的取值`);
-      }
-      found.push(value);
-      index += 1;
-    }
-  }
-  return found;
-}
-
-function one(argv, flag) {
-  const found = values(argv, flag);
-  return found.length > 0 ? found[found.length - 1] : undefined;
 }
 
 function pair(entry, flag) {
@@ -75,35 +56,33 @@ function build(version, checksums, signatures) {
   if (Object.keys(platforms).length === 0) {
     fail("至少给一个 --checksum platform=sha256");
   }
-  const doc = {
-    version,
-    pub_date: new Date().toISOString(),
-    platforms,
-  };
-  for (const item of Object.values(doc.platforms)) {
-    if (!item.url.startsWith("https://") || !item.url.includes(doc.version)) {
-      fail("清单里的地址不合法");
-    }
-    if (Number.isNaN(Date.parse(doc.pub_date))) {
-      fail("pub_date 不是时间");
-    }
-  }
-  return `${JSON.stringify(doc, null, 2)}\n`;
+  return `${JSON.stringify({ version, pub_date: new Date().toISOString(), platforms }, null, 2)}\n`;
 }
 
-const argv = process.argv.slice(2);
-const print = argv.includes("--print");
+const { values } = parseArgs({
+  args: process.argv.slice(2),
+  strict: true,
+  options: {
+    print: { type: "boolean" },
+    version: { type: "string" },
+    out: { type: "string" },
+    checksum: { type: "string", multiple: true },
+    signature: { type: "string", multiple: true },
+  },
+});
+
+const print = values.print === true;
 const key = process.env.TAURI_SIGNING_PRIVATE_KEY ?? "";
 if (!print && key.trim() === "") {
   process.exit(0);
 }
 
-const version = one(argv, "--version");
+const version = values.version;
 if (!version) {
   fail("需要 --version");
 }
 const checksums = {};
-for (const entry of values(argv, "--checksum")) {
+for (const entry of values.checksum ?? []) {
   const [platform, sha] = pair(entry, "--checksum");
   if (!Object.hasOwn(FILES, platform)) {
     fail(`未知平台：${platform}`);
@@ -111,7 +90,7 @@ for (const entry of values(argv, "--checksum")) {
   checksums[platform] = sha;
 }
 const signatures = {};
-for (const entry of values(argv, "--signature")) {
+for (const entry of values.signature ?? []) {
   const [platform, signature] = pair(entry, "--signature");
   if (!Object.hasOwn(FILES, platform)) {
     fail(`未知平台：${platform}`);
@@ -123,6 +102,5 @@ const text = build(version, checksums, signatures);
 if (print) {
   process.stdout.write(text);
 } else {
-  const out = one(argv, "--out") ?? "latest.json";
-  writeFileSync(out, text);
+  writeFileSync(values.out ?? "latest.json", text);
 }
