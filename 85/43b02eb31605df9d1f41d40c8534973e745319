@@ -1,0 +1,107 @@
+docs/adr/0001-adapter-per-source-architecture.md
+  s_2583e03925548d::t_1fceaef10a5d9e 3,5,22
+docs/adr/0005-configurable-source-paths.md
+  s_2583e03925548d::t_d2ffa886599c7a 32-35,66
+docs/agent-layers.md
+  s_2583e03925548d::t_c6aa1c6ae4219b 9
+server/web/src/generated/brandMarks.ts
+  s_2583e03925548d::t_ddc9c197702e81 80-84
+server/web/src/generated/displayIdentity.ts
+  s_2583e03925548d::t_ddfdce3943541b 42-45,96-97,144-147,191-194,238-241,279-280
+src-tauri/src/adapters/continue_dev.rs
+  s_2583e03925548d::t_283109089e06a3 1-177
+src-tauri/src/adapters/copilot_chat.rs
+  s_2583e03925548d::t_e7fa4e4fa18c75 1-290
+src-tauri/src/adapters/extension_tasks.rs
+  s_2583e03925548d::t_0971e5c907df8a 1,7,14,19,26,57-84,94-113,115-117,143-195,202,224-248
+src-tauri/src/adapters/kiro.rs
+  s_2583e03925548d::t_7f0da7b6c22957 1-183
+src-tauri/src/adapters/mod.rs
+  s_2583e03925548d::t_89f08e6553fb30 12,14,29,34,85-89,316-363
+src-tauri/src/adapters/plain_session.rs
+  s_2583e03925548d::t_054f826a1feeae 1-61
+src-tauri/src/conversation/continue_dev.rs
+  s_2583e03925548d::t_da74247b418f18 1-154
+src-tauri/src/conversation/copilot_chat.rs
+  s_2583e03925548d::t_d91c7e9cc2998b 1-175
+src-tauri/src/conversation/export.rs
+  s_2583e03925548d::t_ce36f02ac92650 56,68-69,89,134-135,145,151-157
+src-tauri/src/conversation/extension_tasks.rs
+  s_2583e03925548d::t_e29178f1d8aa69 10-12,16-17,27-44,93-101,113-120,184-187
+src-tauri/src/conversation/kiro.rs
+  s_2583e03925548d::t_fb067292a02521 1-104
+src-tauri/src/conversation/mod.rs
+  s_2583e03925548d::t_fd900d907f39d7 31,33,53,180,197,208,219,230,241,252,263,274,285,296,307,318,329,340,351,362-406,417,428,439,450,461,472,483,494,505,516,527,538,549,560,571,582,593,604,615,641-653
+src-tauri/src/conversation/normalize/events.rs
+  s_2583e03925548d::t_c686c478fc287e 112-131
+src-tauri/src/conversation/normalize/mod.rs
+  s_2583e03925548d::t_1ac61b081b22e9 28-29
+src-tauri/src/domain.rs
+  s_2583e03925548d::t_4f1279b4b357c2 12,30
+src-tauri/src/domain/brand.rs
+  s_2583e03925548d::t_9835969573b9b2 39-40,44,78-79,117-118
+src-tauri/src/domain/conversation.rs
+  s_2583e03925548d::t_594c5527138325 4
+src-tauri/src/domain/ingest.rs
+  s_2583e03925548d::t_1035ec145757d0 1
+src-tauri/src/domain/source.rs
+  s_2583e03925548d::t_84deb446f2f739 1-317
+src-tauri/src/domain/usage.rs
+  s_2583e03925548d::t_cd55b7cad8e8b0 3
+src-tauri/src/ingest.rs
+  s_2583e03925548d::t_131afbe2dd9250 811-823,855-861,868
+src-tauri/src/scan_paths/spec.rs
+  s_2583e03925548d::t_1758911a520e2e 1,13-14,192,347-350
+src-tauri/src/scan_paths/spec/plain_file_sources.rs
+  s_2583e03925548d::t_b67568c2675879 1-60
+src-tauri/src/store/records.rs
+  s_2583e03925548d::t_8d6b900baf3d53 78-111
+src-tauri/src/test_support/helpers.rs
+  s_2583e03925548d::t_97f1486b8072e2 187,263-290
+src-tauri/src/tests/display_identity/marks.rs
+  s_2583e03925548d::t_76907885f1de6b 346-361
+src-tauri/src/tests/ingest.rs
+  s_2583e03925548d::t_ca790211baf990 1587,2228-2229,2256-2257,2284-2285,2365,2367,2369,2371-2372,2410-2411,2420-2422,2424
+src-tauri/src/tests/mod.rs
+  s_2583e03925548d::t_15c29223b6b0ca 120-121
+src-tauri/src/tests/plain_file_sources.rs
+  s_2583e03925548d::t_b6d57cf2d7f071 1-434
+src-tauri/tests/fixtures/cline-ide.api_conversation_history.json
+  s_2583e03925548d::t_8568f128d33738 1-6
+src-tauri/tests/fixtures/cline-ide.task_metadata.json
+  s_2583e03925548d::t_3c0f9810dac2c8 1
+src-tauri/tests/fixtures/cline-ide.ui_messages.json
+  s_2583e03925548d::t_a31c31969a0557 1-6
+src-tauri/tests/fixtures/continue-session.json
+  s_2583e03925548d::t_91a3c80cd55bbe 1-13
+src-tauri/tests/fixtures/continue-tokens-generated.jsonl
+  s_2583e03925548d::t_2fe0bb5203cbd9 1
+src-tauri/tests/fixtures/copilot-chat-session.jsonl
+  s_2583e03925548d::t_2808ced87a5b86 1-10
+src-tauri/tests/fixtures/kiro-messages.jsonl
+  s_2583e03925548d::t_b0de0a198eb1d2 1-8
+src-tauri/tests/fixtures/kiro-session.json
+  s_2583e03925548d::t_7a42642dd72895 1
+src/generated/brandMarks.ts
+  s_2583e03925548d::t_0b1f51742b787e 80-84
+src/generated/displayIdentity.ts
+  s_2583e03925548d::t_717831c72521c5 42-45,96-97,144-147,191-194,238-241,279-280
+src/lib/overviewLayout.ts
+  s_2583e03925548d::t_791fa400661b21 39,54-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "8543b02eb31605df9d1f41d40c8534973e745319",
+  "prompts": {},
+  "sessions": {
+    "s_2583e03925548d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23993-3839-71a3-8edd-0eadf46bbd8f",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
