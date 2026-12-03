@@ -3,19 +3,15 @@
 use std::fs;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CheckUpdatesPref {
-    #[serde(default)]
-    pub check_updates: bool,
-}
-
 pub fn load_check_updates(path: &Path) -> bool {
     fs::read_to_string(path)
         .ok()
-        .and_then(|text| serde_json::from_str::<CheckUpdatesPref>(&text).ok())
-        .map(|prefs| prefs.check_updates)
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|value| {
+            value
+                .get("check_updates")
+                .and_then(serde_json::Value::as_bool)
+        })
         .unwrap_or(false)
 }
 
@@ -23,8 +19,7 @@ pub fn save_check_updates(path: &Path, check_updates: bool) -> Result<(), String
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
-    let text = serde_json::to_string(&CheckUpdatesPref { check_updates })
-        .map_err(|error| error.to_string())?;
+    let text = serde_json::json!({ "check_updates": check_updates }).to_string();
     fs::write(path, text).map_err(|error| error.to_string())
 }
 
@@ -38,6 +33,10 @@ mod tests {
         let path = dir.path().join("shell_prefs.json");
         assert!(!load_check_updates(&path));
         save_check_updates(&path, true).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            r#"{"check_updates":true}"#
+        );
         assert!(load_check_updates(&path));
         save_check_updates(&path, false).unwrap();
         assert!(!load_check_updates(&path));
