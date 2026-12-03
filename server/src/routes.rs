@@ -224,7 +224,7 @@ async fn admin_delete_price(
     team_pricing::lock_exclusive(&mut tx).await?;
     let model = team_pricing::delete(&mut tx, id)
         .await?
-        .ok_or_else(|| AppError::not_found("团队价目不存在"))?;
+        .ok_or_else(|| AppError::not_found("团队价目不存在").with_reason("team_price_not_found"))?;
     let table = team_pricing::load_table(&mut tx).await?;
     let recomputed =
         team_pricing::recompute(&mut tx, &table, team_pricing::Scope::Model(&model)).await?;

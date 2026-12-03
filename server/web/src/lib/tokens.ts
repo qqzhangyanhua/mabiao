@@ -6,12 +6,12 @@ export interface TokenSplit {
   reasoning: number;
 }
 
-export const TOKEN_PARTS: { key: keyof TokenSplit; label: string; colorVar: string }[] = [
-  { key: "input", label: "输入", colorVar: "var(--token-input)" },
-  { key: "output", label: "输出", colorVar: "var(--token-output)" },
-  { key: "cache_read", label: "缓存读", colorVar: "var(--token-cache-read)" },
-  { key: "cache_creation", label: "缓存写", colorVar: "var(--token-cache-write)" },
-  { key: "reasoning", label: "推理", colorVar: "var(--token-reasoning)" },
+export const TOKEN_PARTS: { key: keyof TokenSplit; colorVar: string }[] = [
+  { key: "input", colorVar: "var(--token-input)" },
+  { key: "output", colorVar: "var(--token-output)" },
+  { key: "cache_read", colorVar: "var(--token-cache-read)" },
+  { key: "cache_creation", colorVar: "var(--token-cache-write)" },
+  { key: "reasoning", colorVar: "var(--token-reasoning)" },
 ];
 
 export function emptySplit(): TokenSplit {

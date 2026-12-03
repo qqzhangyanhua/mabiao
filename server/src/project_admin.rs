@@ -147,12 +147,17 @@ pub async fn merge(
     .fetch_all(&mut *conn)
     .await?;
     for id in [source, target] {
-        let (_, merged_into) = locked
-            .iter()
-            .find(|(row_id, _)| *row_id == id)
-            .ok_or_else(|| AppError::not_found(format!("项目 {id} 不存在")))?;
+        let (_, merged_into) =
+            locked
+                .iter()
+                .find(|(row_id, _)| *row_id == id)
+                .ok_or_else(|| {
+                    AppError::not_found(format!("项目 {id} 不存在"))
+                        .with_reason("project_id_not_found")
+                })?;
         if merged_into.is_some() {
-            return Err(AppError::conflict(format!("项目 {id} 已被合并过")));
+            return Err(AppError::conflict(format!("项目 {id} 已被合并过"))
+                .with_reason("project_id_already_merged"));
         }
     }
 

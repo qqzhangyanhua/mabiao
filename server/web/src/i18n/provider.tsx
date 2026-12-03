@@ -15,6 +15,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = locale;
+    document.title = catalogOf(locale).brand.product;
   }, [locale]);
 
   const value = useMemo<I18nValue>(

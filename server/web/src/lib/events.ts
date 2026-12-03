@@ -1,15 +1,4 @@
-import type { EventKind, SessionEvent } from "../api/types";
-
-export const EVENT_KIND_LABEL: Record<EventKind, string> = {
-  message: "消息",
-  plan: "计划",
-  tool_call: "工具调用",
-  tool_result: "工具结果",
-  model_change: "切换模型",
-  error: "错误",
-  system_status: "系统状态",
-  unadapted: "未适配",
-};
+import type { SessionEvent } from "../api/types";
 
 export type SessionToolStep = { call: SessionEvent; result: SessionEvent | null };
 

@@ -23,10 +23,12 @@ function Composition({
   rows,
   weight,
   colorOf,
+  labelOf,
 }: {
   rows: Breakdown[];
   weight: (row: Breakdown) => number;
   colorOf: Map<string, string>;
+  labelOf: (row: Breakdown) => string;
 }) {
   const { m } = useI18n();
   const total = rows.reduce((sum, row) => sum + weight(row), 0);
@@ -36,7 +38,7 @@ function Composition({
   const parts = [
     ...top.map((row) => ({
       key: row.key,
-      label: row.label,
+      label: labelOf(row),
       value: weight(row),
       color: colorOf.get(row.key) ?? "var(--chart-1)",
     })),
@@ -90,7 +92,7 @@ export function BreakdownTable({ title, rows, mode, linkOf, labelOf, markOf }: P
         <p className="py-4 text-center text-sm text-muted-foreground">{m.common.noData}</p>
       ) : (
         <>
-          <Composition rows={sorted} weight={weight} colorOf={colorOf} />
+          <Composition rows={sorted} weight={weight} colorOf={colorOf} labelOf={nameOf} />
           <div className="overflow-x-auto">
             <table className={tableClass}>
               <caption className="sr-only">{title}</caption>

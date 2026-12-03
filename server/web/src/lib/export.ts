@@ -2,7 +2,6 @@ import type {
   AccountView,
   Breakdown,
   CoverageView,
-  SessionDetail,
   SessionListItem,
   SummaryResponse,
   WorkTimelineResponse,
@@ -11,6 +10,7 @@ import { catalogOf } from "../i18n/catalog";
 import type { Locale } from "../i18n/locale";
 import type { CsvCell } from "./csv";
 import { formatDateTime } from "./format";
+import { projectBreakdownLabel } from "./projectLabel";
 
 function stamp(value: string | null | undefined, locale: Locale): string | null {
   if (!value) return null;
@@ -19,13 +19,14 @@ function stamp(value: string | null | undefined, locale: Locale): string | null 
 
 /** 当前视图的全部拆分表。两种费用都导出，不随页面上的切换变，方便在表格里自己对照。 */
 export function summaryRows(summary: SummaryResponse, locale: Locale = "zh-CN"): CsvCell[][] {
-  const labels = catalogOf(locale).export.summary;
-  const dimensions: [string, Breakdown[]][] = [
-    [labels.day, summary.by_day],
-    [labels.account, summary.by_account],
-    [labels.source, summary.by_source],
-    [labels.model, summary.by_model],
-    [labels.project, summary.by_project],
+  const catalog = catalogOf(locale);
+  const labels = catalog.export.summary;
+  const dimensions: [string, Breakdown[], boolean][] = [
+    [labels.day, summary.by_day, false],
+    [labels.account, summary.by_account, false],
+    [labels.source, summary.by_source, false],
+    [labels.model, summary.by_model, false],
+    [labels.project, summary.by_project, true],
   ];
   const rows: CsvCell[][] = [
     [
@@ -39,11 +40,11 @@ export function summaryRows(summary: SummaryResponse, locale: Locale = "zh-CN"):
       labels.unpriced,
     ],
   ];
-  for (const [dimension, items] of dimensions) {
+  for (const [dimension, items, projects] of dimensions) {
     for (const item of items) {
       rows.push([
         dimension,
-        item.label,
+        projects ? projectBreakdownLabel(item, catalog.timeline.unassigned) : item.label,
         item.record_count,
         item.session_count,
         item.total_tokens,
@@ -149,43 +150,13 @@ export function memberRows(
 }
 
 export function sessionsAsJson(sessions: SessionListItem[], locale: Locale = "zh-CN"): string {
-  const labels = catalogOf(locale).export.sessions;
+  const [header, ...rows] = sessionRows(sessions, locale);
+  const keys = (header ?? []).map((cell) => String(cell ?? ""));
   return JSON.stringify(
-    sessions.map((session) => ({
-      [labels.member]: session.account,
-      [labels.device]: session.device_name,
-      [labels.source]: session.source,
-      [labels.title]: session.title,
-      [labels.project]: session.project_name ?? session.project,
-      [labels.model]: session.model,
-      [labels.started]: stamp(session.started_at, locale),
-      [labels.ended]: stamp(session.ended_at, locale),
-      [labels.events]: session.event_count,
-      [labels.pushed]: stamp(session.pushed_at, locale),
-      [labels.speed]: session.tokens_per_second ?? null,
-      [labels.ttft]: session.ttft_ms ?? null,
-    })),
+    rows.map((row) => Object.fromEntries(keys.map((key, index) => [key, row[index] ?? null]))),
     null,
     2,
   );
-}
-
-export function sessionDetailRows(detail: SessionDetail, locale: Locale = "zh-CN"): CsvCell[][] {
-  const labels = catalogOf(locale).export.detail;
-  const session = detail.session;
-  const fields: [string, CsvCell][] = [
-    [labels.member, session.account],
-    [labels.source, session.source],
-    [labels.title, session.title],
-    [labels.project, session.project_name ?? session.project],
-    [labels.model, session.model],
-    [labels.device, session.device_name],
-    [labels.started, stamp(session.started_at, locale)],
-    [labels.ended, stamp(session.ended_at, locale)],
-    [labels.events, session.event_count],
-    [labels.redactions, detail.redaction_count],
-  ];
-  return [[labels.field, labels.value], ...fields];
 }
 
 export function toMarkdown(rows: CsvCell[][]): string {
@@ -194,14 +165,4 @@ export function toMarkdown(rows: CsvCell[][]): string {
     `| ${cells.map((cell) => String(cell ?? "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ")).join(" | ")} |`;
   const rule = `| ${header.map(() => "---").join(" | ")} |`;
   return [line(header), rule, ...rows.slice(1).map(line)].join("\n") + "\n";
-}
-
-export function downloadText(filename: string, text: string, type: string): void {
-  const blob = new Blob([text], { type });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
 }

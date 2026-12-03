@@ -121,6 +121,9 @@ function auditAction(action: string, labels: Catalog["audit"]): string {
     case "project_merged":
     case "service_key_created":
     case "service_key_revoked":
+    case "team_price_saved":
+    case "team_price_deleted":
+    case "price_snapshot_refreshed":
       return labels[action];
     default:
       return action;

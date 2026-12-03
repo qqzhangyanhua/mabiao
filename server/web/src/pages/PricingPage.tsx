@@ -50,14 +50,14 @@ function blankRates(): Record<RateField, string> {
 }
 
 function ratesFromPrice(price: TeamPrice): Record<RateField, string> {
-  return Object.fromEntries(RATE_FIELDS.map(([key]) => [key, formatPerMillion(rateOf(price, key))])) as Record<
+  return Object.fromEntries(RATE_FIELDS.map((key) => [key, formatPerMillion(rateOf(price, key))])) as Record<
     RateField,
     string
   >;
 }
 
 function ratesToBody(rates: Record<RateField, string>) {
-  return Object.fromEntries(RATE_FIELDS.map(([key]) => [key, parsePerMillion(rates[key] ?? "")])) as Record<
+  return Object.fromEntries(RATE_FIELDS.map((key) => [key, parsePerMillion(rates[key] ?? "")])) as Record<
     RateField,
     number
   >;
@@ -223,7 +223,7 @@ export function PricingPage() {
             <FieldLabel>{p.provider}</FieldLabel>
             <Input value={provider} onChange={(event) => setProvider(event.target.value)} />
           </label>
-          {RATE_FIELDS.map(([key]) => (
+          {RATE_FIELDS.map((key) => (
             <label key={key} className="flex flex-col gap-1 text-sm">
               <FieldLabel>
                 {p.perMillion(p.rates[key])}
@@ -265,7 +265,7 @@ export function PricingPage() {
                     <th scope="col" className={`px-4 py-2 ${thClass}`}>
                       {p.providerCol}
                     </th>
-                    {RATE_FIELDS.map(([key]) => (
+                    {RATE_FIELDS.map((key) => (
                       <th key={key} scope="col" className={`px-4 py-2 ${numCellClass} ${thClass}`}>
                         {p.rates[key]}
                       </th>
@@ -283,7 +283,7 @@ export function PricingPage() {
                         {price.model}
                       </th>
                       <td className="px-4 py-2">{price.provider ?? "—"}</td>
-                      {RATE_FIELDS.map(([key]) => (
+                      {RATE_FIELDS.map((key) => (
                         <td key={key} className={`px-4 py-2 ${numCellClass}`}>
                           {editingId === price.id ? (
                             <Input
