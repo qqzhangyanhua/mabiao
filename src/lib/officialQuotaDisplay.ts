@@ -5,6 +5,7 @@ import type {
   OfficialQuotaWindow,
   QuotaExhaustDto,
 } from "../types";
+import { appCopy } from "./appCopy";
 import { formatClock, formatUtcClock, formatWindowClock, relativeTime } from "./format";
 import { officialQuotaAttributionId, officialQuotaProviderLabel } from "./overviewLayout";
 import { t } from "../i18n/index";
@@ -306,14 +307,14 @@ export function officialQuotaNotice(row: {
   windows: { length: number };
 }): OfficialQuotaNotice | null {
   if (row.todo) {
-    return { kind: "todo", text: row.todo };
+    return { kind: "todo", text: appCopy(row.todo) };
   }
   if (row.error) {
     const hasWindows = row.windows.length > 0;
     return {
       kind: "error",
       summary: hasWindows ? t("刷新失败，当前展示上次缓存") : t("取数失败"),
-      detail: row.error,
+      detail: appCopy(row.error),
       canRetryInline: !hasWindows,
     };
   }

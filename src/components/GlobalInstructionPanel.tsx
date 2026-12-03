@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { appCopy } from "../lib/appCopy";
 import { formatBytes, formatClock, humanStatus } from "../lib/format";
 import type {
   GlobalInstructionDto,
@@ -355,7 +356,7 @@ function InstructionRow({
       </div>
       {open ? (
         <div className="instruction-body">
-          {file.error ? <p className="instruction-error">{file.error}</p> : null}
+          {file.error ? <p className="instruction-error">{appCopy(file.error)}</p> : null}
           {file.action === "cursor_settings" ? (
             <Button type="button" variant="ghost" onClick={onCursorSettings}>
               {t("在 Cursor 中打开设置")}</Button>

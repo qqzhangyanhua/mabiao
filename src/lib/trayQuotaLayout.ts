@@ -1,5 +1,6 @@
 import type { OfficialQuotaRow } from "../types";
 import { t } from "../i18n/index";
+import { appCopy } from "./appCopy";
 
 export const TRAY_QUOTA_LAYOUT_KEY = "mabiao:tray-quota-layout";
 export const TRAY_QUOTA_WIDTH = 372;
@@ -124,7 +125,8 @@ export function trayQuotaRowSummary(
   row: Pick<OfficialQuotaRow, "windows" | "error"> & { todo?: string | null },
 ): string {
   if (row.windows.length === 0) {
-    return shorten(row.todo ?? row.error ?? t("暂无"));
+    const raw = row.todo ?? row.error;
+    return shorten(raw ? appCopy(raw) : t("暂无"));
   }
   let max: number | null = null;
   for (const window of row.windows) {

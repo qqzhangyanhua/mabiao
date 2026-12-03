@@ -8,6 +8,7 @@ import {
 } from "../lib/officialQuotaDisplay";
 import type { OfficialQuotaWindow } from "../types";
 import { t } from "../i18n/index";
+import { appCopy } from "../lib/appCopy";
 
 /**
  * 一组额度窗口的画法：有百分比就画进度条、只有金额就报金额。
@@ -37,7 +38,7 @@ export function OfficialQuotaWindows({
             className={exhaust ? "official-quota-window has-exhaust" : "official-quota-window"}
             key={window.kind}
           >
-            <span title={t(window.label)}>{t(window.label)}</span>
+            <span title={appCopy(window.label)}>{appCopy(window.label)}</span>
             <strong>{percent == null ? (amount ?? "—") : `${percent.toFixed(0)}%`}</strong>
             {percent == null ? null : (
               <div className="billing-bar" aria-hidden="true">
