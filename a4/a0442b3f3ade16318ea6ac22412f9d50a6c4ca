@@ -1,0 +1,136 @@
+src-tauri/src/official_quota/custom/store.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 33-35
+src-tauri/src/domain/quota.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 5-7,10-45,188-194
+src/TrayQuotaApp.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 5,12,16-23,37-99,107-110,208,222-227,229
+src-tauri/src/lib.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 389-390
+src-tauri/src/tests/custom_quota/panel_commands.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 80,101,123,163,190,211,242,268-269,271,274,276,278-330,342-345
+src-tauri/src/tests/custom_quota/volcengine.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 199
+CONTEXT.md
+  s_d51fc2ae3520b7::t_8a865f7670b967 80
+src/lib/officialQuotaDisplay.test.ts
+  s_d51fc2ae3520b7::t_8a865f7670b967 20,22,75,80-107,110,258-260,299-309
+src-tauri/src/commands/settings.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 51-66
+src/App.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 127,286-288
+src/components/BudgetPanel.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 3,20-68,76,78-108,116-127,130-146,148-157,166,169-291,304,306-308,311-313
+  s_d51fc2ae3520b7::t_a0a82a0b097104 314
+src-tauri/src/official_quota/accounts/mod.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 164-165
+src-tauri/src/official_quota/custom/balance.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 1-112
+src/components/OfficialQuotaPanel.hook.test.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 184
+src/components/OverviewPanels.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 47,83,97-102,118-119,136-137,202
+src-tauri/src/official_quota/mod.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 345-355,484-487
+src-tauri/src/tray/label.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 1-99
+src-tauri/src/official_quota/custom/openrouter.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 1-56
+src/styles/views/quota-tray.css
+  s_d51fc2ae3520b7::t_8a865f7670b967 194-210
+src/components/Overview.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 112,156,370
+src-tauri/src/official_quota/custom/panel.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 25-27,73-75,237,286-290,312
+src-tauri/src/tests/custom_quota/enabled.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 48,64,91
+src/components/type.ts
+  s_d51fc2ae3520b7::t_8a865f7670b967 69,71
+src-tauri/src/tests/custom_quota/balance_presets.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 1-330
+src-tauri/src/official_quota/accounts/refresh.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 1,4,38,42,45,54,66-97
+  s_d51fc2ae3520b7::t_5662a39d46957d 98-100
+src-tauri/src/budget/alerts.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 1-320
+src-tauri/src/tests/custom_quota/litellm_proxy.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 217,282
+src/lib/customQuotaDraft.test.ts
+  s_d51fc2ae3520b7::t_8a865f7670b967 12-13,35,213-219
+  s_d51fc2ae3520b7::t_fcd6311ea985f1 220-222
+src-tauri/src/budget.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 4,15-18,43,45,47-74,97-114,182-189,195,200-209,213,215-224,241,273-274,276-277,280-297
+src-tauri/src/official_quota/notify.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 9,19,31-36,39-45,77-78,106-111,115-117,120-128,130-145,152,162-166,177,232-351,405-406,417-422
+  s_d51fc2ae3520b7::t_9717cedc2c77c5 423
+src-tauri/src/tests/custom_quota/newapi.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 144
+docs/agent-layers.md
+  s_d51fc2ae3520b7::t_8a865f7670b967 79-80
+src/lib/officialQuotaDisplay.ts
+  s_d51fc2ae3520b7::t_8a865f7670b967 68,161-163,177-179,221,225-246
+src/types.ts
+  s_d51fc2ae3520b7::t_8a865f7670b967 144-145,333-342,345-351,365-373,811,814,817
+docs/adr/0033-pure-balance-quota-windows.md
+  s_d51fc2ae3520b7::t_8a865f7670b967 1-25
+src/components/Settings.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 8,104,260
+src-tauri/src/official_quota/claude_usage.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 10-12
+src-tauri/src/tests/query.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 1972,2121
+src-tauri/src/tests/custom_quota/mod.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 9,40
+src-tauri/src/official_quota/custom/mod.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 10,16,47-48,127,130,136-139,348-351,373-376
+src-tauri/src/domain/billing.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 3-4,18-40
+src-tauri/src/tests/backup.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 57,66,87-94,111
+src/components/OfficialQuotaPanel.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 2,15,21,23,34,39,44,46-56,59,65-77,93-102,111,113-117,132,134,156-157,159,208,224,301,363,371,384,403,418,427,434-443
+src/components/CustomQuotaProviderForm.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 8,18,238-248,257-258
+src/lib/customQuotaDraft.ts
+  s_d51fc2ae3520b7::t_8a865f7670b967 34-35,46,74-98
+  s_d51fc2ae3520b7::t_04676dd5a9ace8 99
+src-tauri/src/tests/custom_quota/backoff.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 318
+src-tauri/src/tests/quota_account_profile.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 905-957
+  s_d51fc2ae3520b7::t_9c887bdda13761 904
+src-tauri/src/tests/custom_quota/tray_and_alerts.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 188-189,191,195,197-202,205,210-246
+src/components/CustomQuotaProviderPanel.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 6,31,48,65-66,125-129
+src-tauri/src/tests/tray.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 33-65
+src/components/OfficialQuotaWindows.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 1-64
+src-tauri/src/tests/custom_quota/parsing.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 245-246,248-256
+src-tauri/src/tests/custom_quota/preview_and_test.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 96,98,101,104-108,163,227
+src-tauri/src/tray.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 15-21,425-430,432
+src-tauri/src/tests/budget.rs
+  s_d51fc2ae3520b7::t_8a865f7670b967 1,73,93-96,123,132-133,137,141,145,179,199,204-359
+src/components/AppearanceSettingsPanel.tsx
+  s_d51fc2ae3520b7::t_8a865f7670b967 1-2,9-13,31-48,95-110
+  s_d51fc2ae3520b7::t_03611fccd5c59f 111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "a4a0442b3f3ade16318ea6ac22412f9d50a6c4ca",
+  "prompts": {},
+  "sessions": {
+    "s_d51fc2ae3520b7": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b9c-cad9-7713-a799-b2fc09972e02",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
