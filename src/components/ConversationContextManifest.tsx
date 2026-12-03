@@ -13,11 +13,11 @@ import {
   contextLayerHint,
   contextLayerItems,
   contextLayerNote,
+  contextLacksInjectionSnapshot,
   contextLayerTitle,
   contextManifestSummary,
   contextMcpInitSummary,
   contextMetricsFromCache,
-  isUnusedInstall,
   partitionContextItems,
 } from "../lib/conversationContext";
 import { useKeyedAsyncLoad } from "../lib/useKeyedAsyncLoad";
@@ -65,7 +65,9 @@ export function ConversationContextManifestPanel({
       collapsedSummary={contextManifestSummary(manifest)}
     >
       <p className="muted conversation-context-lead">
-        复盘噪音用。已注入来自首轮快照，可展开查看正文；已观测来自本会话事件；磁盘项只表示可能生效。
+        {contextLacksInjectionSnapshot(manifest)
+          ? "复盘噪音用。该来源没有首轮注入快照。已观测来自本会话事件；磁盘项只表示可能生效。"
+          : "复盘噪音用。已注入来自首轮快照，可展开查看正文；已观测来自本会话事件；磁盘项只表示可能生效。"}
       </p>
       {mcpSummary ? <p className="conversation-context-mcp-summary">{mcpSummary}</p> : null}
       {completeness ? (
@@ -73,9 +75,7 @@ export function ConversationContextManifestPanel({
       ) : null}
       <div className="conversation-context-layers">
         {LAYERS.map((layer) => {
-          const items = contextLayerItems(manifest, layer).filter(
-            (item) => !isUnusedInstall(item),
-          );
+          const items = contextLayerItems(manifest, layer);
           if (layer === "on_disk_possible" && items.length === 0) {
             return null;
           }
@@ -165,7 +165,7 @@ function ContextItemGroups({
   volumeIsEstimate: boolean;
   highlightItemKey: string | null;
 }) {
-  const { primary, editorBuiltin, disconnectedMcp } = partitionContextItems(items);
+  const { primary, unusedInstalls, editorBuiltin, disconnectedMcp } = partitionContextItems(items);
   const builtinSummary = contextItemsTokenSummary(editorBuiltin, volumeIsEstimate);
   return (
     <>
@@ -209,6 +209,23 @@ function ContextItemGroups({
             ))}
           </ul>
         </details>
+      ) : null}
+      {unusedInstalls.length > 0 ? (
+        <div className="conversation-context-unused">
+          <p>白装了 · {unusedInstalls.length}</p>
+          <ul>
+            {unusedInstalls.map((item) => (
+              <ContextItemRow
+                key={`${item.layer}:${item.kind}:${item.id}`}
+                item={item}
+                source={source}
+                sessionId={sessionId}
+                volumeIsEstimate={volumeIsEstimate}
+                highlightItemKey={highlightItemKey}
+              />
+            ))}
+          </ul>
+        </div>
       ) : null}
       {disconnectedMcp.length > 0 ? (
         <div className="conversation-context-mcp-failed">

@@ -3,6 +3,7 @@ import type { ConversationContextFirstUse, ConversationContextManifest } from ".
 import { formatClock } from "./format";
 import {
   CHANGED_AFTER_SESSION_NOTE,
+  NO_INJECTION_SNAPSHOT_NOTE,
   CONTEXT_LAYER_HINT,
   CONTEXT_LAYER_TITLE,
   charsToTokens,
@@ -21,6 +22,7 @@ import {
   contextLayerItems,
   contextLayerNote,
   contextLayerTitle,
+  contextLacksInjectionSnapshot,
   contextManifestSummary,
   contextMcpInitSummary,
   contextMetricsFromCache,
@@ -231,6 +233,24 @@ describe("conversationContext", () => {
       }),
     ).toBe(false);
     expect(contextManifestSummary(manifest)).not.toContain("白装了");
+  });
+
+  it("does not describe a source without an injection snapshot as injected", () => {
+    const manifest: ConversationContextManifest = {
+      items: [],
+      has_injected_snapshot: false,
+      injected_note: NO_INJECTION_SNAPSHOT_NOTE,
+    };
+    expect(contextLacksInjectionSnapshot(manifest)).toBe(true);
+    expect(contextLayerTitle("injected", manifest)).toBe("无注入快照");
+    expect(contextLayerBadge("injected", manifest)).toBe("无快照");
+    const hint = contextLayerHint("injected", manifest);
+    expect(hint).toContain("可能生效");
+    expect(hint).not.toContain("已注入");
+    expect(contextManifestSummary(manifest)).toBe("无注入快照 · 已观测 0 · 可能生效 0");
+    expect(contextManifestSummary(manifest)).not.toContain("已注入");
+    expect(contextInjectedDegraded("injected", manifest)).toBe(false);
+    expect(contextForbiddenCopy(hint, "on_disk_possible")).toBe(false);
   });
 
   it("distinguishes missing Cursor snapshot copy from injected snapshot copy", () => {

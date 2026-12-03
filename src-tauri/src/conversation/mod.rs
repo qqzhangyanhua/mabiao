@@ -67,6 +67,7 @@ mod refresh;
 mod responses_wire;
 mod roo;
 mod scan_roots;
+pub(crate) mod session_checkup;
 mod session_store;
 mod trae;
 pub(crate) mod trusted_path;
@@ -91,7 +92,7 @@ pub use catalog::{
 };
 pub use context_content::load_context_item_content;
 #[cfg(test)]
-pub(crate) use context_manifest::assemble;
+pub(crate) use context_manifest::{assemble, for_session};
 pub(crate) use discover::{
     detail_claude, detail_gemini, detail_omp, detail_pi, diagnostic_detail, diagnostic_index,
     discover_codex, discover_droid, discover_dsh, discover_extension, discover_gemini,
@@ -117,6 +118,7 @@ pub(crate) use read::{load_prepared_parsed, read_consistent_snapshot};
 #[cfg(test)]
 pub(crate) use scan_roots::catalog_roots;
 pub(crate) use scan_roots::catalog_roots_with_env;
+pub use session_checkup::run as run_session_checkup;
 pub use session_store::load_session;
 
 pub use export::build_export;

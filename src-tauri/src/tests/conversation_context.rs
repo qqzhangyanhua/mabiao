@@ -1200,21 +1200,42 @@ fn cursor_missing_transcript_does_not_treat_synthetic_status_as_observed() {
 }
 
 #[test]
-fn non_cursor_detail_leaves_shared_manifest_slot_empty() {
+fn codex_detail_keeps_injected_empty_without_a_snapshot() {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path();
+    let project = home.join("proj");
+    std::fs::create_dir_all(&project).unwrap();
+    let cwd = serde_json::to_string(&project).unwrap();
     let path = home.join(".codex/sessions/2026/08/rollout-conv-1.jsonl");
     write_text(
         &path,
-        concat!(
-            "{\"type\":\"session_meta\",\"timestamp\":\"2026-08-21T00:00:00Z\",\"payload\":{\"id\":\"conv-1\",\"cwd\":\"/tmp/proj\"}}\n",
-            "{\"type\":\"response_item\",\"timestamp\":\"2026-08-21T00:00:01Z\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"hi\"}]}}\n"
+        &format!(
+            "{{\"type\":\"session_meta\",\"timestamp\":\"2026-08-21T00:00:00Z\",\"payload\":{{\"id\":\"conv-1\",\"cwd\":{cwd}}}}}\n{{\"type\":\"response_item\",\"timestamp\":\"2026-08-21T00:00:01Z\",\"payload\":{{\"type\":\"message\",\"role\":\"user\",\"content\":[{{\"type\":\"input_text\",\"text\":\"hi\"}}]}}}}\n"
         ),
     );
     let conn = store::open_memory().unwrap();
     crate::conversation::refresh_codex(&conn, home).unwrap();
     let detail = crate::conversation::load_detail(&conn, home, "codex", "conv-1").unwrap();
-    assert!(detail.context_manifest.is_none());
+    let manifest = detail
+        .context_manifest
+        .expect("codex detail carries an honest manifest");
+    assert!(
+        layer_items(&manifest.items, ConversationContextLayer::Injected).is_empty(),
+        "{:?}",
+        manifest.items
+    );
+    assert_eq!(
+        manifest.injected_note.as_deref(),
+        Some("该来源未落盘首轮注入快照")
+    );
+    assert!(!manifest.has_injected_snapshot);
+    assert!(!manifest.metrics_from_cache);
+    assert!(!manifest.volume_is_estimate);
+    assert!(manifest.items.iter().all(|item| !item.is_unused_install));
+    assert!(manifest
+        .on_disk_note
+        .as_deref()
+        .is_some_and(|note| !note.contains("已注入")));
 }
 
 #[test]

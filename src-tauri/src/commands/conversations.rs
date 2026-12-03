@@ -7,6 +7,7 @@ use crate::domain::{
     ConversationEventAnchor, ConversationEventCategory, ConversationEventContentDto,
     ConversationEventPage, ConversationEventSearchHit, ConversationExportFormat,
     ConversationIndexProgressDto, ConversationPage, ConversationQuery, ConversationUsagePage,
+    SessionCheckupReport,
 };
 use crate::AppState;
 
@@ -38,6 +39,22 @@ pub async fn get_conversation_catalog_export(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_session_checkup(
+    app: tauri::AppHandle,
+    query: ConversationQuery,
+) -> Result<SessionCheckupReport, String> {
+    let home = ingest::default_home();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.lock_read()?;
+        let prices = state.effective_prices();
+        conversation::run_session_checkup(&conn, &home, &prices, &query)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

@@ -221,6 +221,44 @@ fn like_pattern(search: &str) -> String {
     format!("%{}%", escape_like(search))
 }
 
+/// 目录搜索命中的会话。时间列用和目录相同的 Cursor 回退，正文走同一套 FTS 加 LIKE 复核。
+pub(super) fn session_search_clause(
+    search: Option<&str>,
+) -> Option<(String, Vec<rusqlite::types::Value>)> {
+    let search = search.unwrap_or("").trim();
+    if search.is_empty() {
+        return None;
+    }
+    let include_body = search.chars().count() >= FTS_MIN_CHARS;
+    let pattern = like_pattern(search);
+    let started = super::catalog::catalog_session_start_sql();
+    let ended = super::catalog::catalog_session_end_sql();
+    let mut sql = format!(
+        "(sessions.title LIKE ? ESCAPE '\\' OR sessions.source LIKE ? ESCAPE '\\' \
+         OR sessions.project LIKE ? ESCAPE '\\' OR sessions.model LIKE ? ESCAPE '\\' \
+         OR sessions.session_id LIKE ? ESCAPE '\\' OR {started} LIKE ? ESCAPE '\\' \
+         OR {ended} LIKE ? ESCAPE '\\'"
+    );
+    let mut params = vec![rusqlite::types::Value::Text(pattern.clone()); TITLE_LIKE_FIELDS];
+    if include_body {
+        sql.push_str(
+            " OR EXISTS (\
+                SELECT 1 FROM conversation_events_fts \
+                JOIN conversation_events AS e ON e.rowid = conversation_events_fts.rowid \
+                WHERE e.source = sessions.source AND e.session_id = sessions.session_id \
+                  AND e.index_generation = sessions.event_index_generation \
+                  AND conversation_events_fts MATCH ? \
+                  AND (e.text_hash IS NOT NULL OR e.text LIKE ? ESCAPE '\\' OR e.name LIKE ? ESCAPE '\\')\
+            )",
+        );
+        params.push(rusqlite::types::Value::Text(fts_candidate_query(search)));
+        params.push(rusqlite::types::Value::Text(pattern.clone()));
+        params.push(rusqlite::types::Value::Text(pattern));
+    }
+    sql.push(')');
+    Some((sql, params))
+}
+
 /// `detail=none` 的倒排里没有位置信息，FTS5 会直接拒绝短语查询。所以不再把整个关键词交给
 /// FTS5，而是自己按字符切成 3 字窗口、每个窗口单独加引号用 AND 连起来：每个窗口被 FTS5
 /// tokenize 出的恰好是一个三元组，大小写折叠这些规则仍由 FTS5 自己决定，不必在 Rust 里

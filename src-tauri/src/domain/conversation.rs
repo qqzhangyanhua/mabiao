@@ -458,7 +458,7 @@ pub struct ConversationDetailDto {
     /// Cursor 本机行为聚合；非 Cursor 或对不上 `cursor_sessions` 时为空。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor_behavior: Option<CursorSessionDetailDto>,
-    /// 会话上下文清单。Cursor / Grok 共用同一形状，其它来源为空。
+    /// 会话上下文清单。Cursor、Grok、Claude Code、Codex、OpenCode 共用同一形状。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_manifest: Option<ConversationContextManifest>,
 }

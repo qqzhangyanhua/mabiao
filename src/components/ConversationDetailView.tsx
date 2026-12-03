@@ -53,6 +53,7 @@ export function ConversationDetailView({
   parentAvailable,
   expandedRelationshipIds,
   matchFocus,
+  contextFocusKey: contextFocusKeyProp = null,
   usageIdentity,
   exportFormat,
   exportStatus,
@@ -84,6 +85,7 @@ export function ConversationDetailView({
     snippet: string | null;
     query: string;
   } | null;
+  contextFocusKey?: string | null;
   usageIdentity: string;
   exportFormat: ConversationExportFormat | null;
   exportStatus: string | null;
@@ -101,7 +103,7 @@ export function ConversationDetailView({
 }) {
   const [usageIdentitySeen, setUsageIdentitySeen] = useState("");
   const [usageTotal, setUsageTotal] = useState<number | null>(null);
-  const [contextFocusKey, setContextFocusKey] = useState<string | null>(null);
+  const [contextFocusKey, setContextFocusKey] = useState<string | null>(contextFocusKeyProp);
   const [category, setCategory] = useState<ConversationEventCategory>("all");
   const [filteredTotal, setFilteredTotal] = useState<number | null>(null);
   const [focusSession, setFocusSession] = useState(`${session.source}:${session.session_id}`);
@@ -114,9 +116,11 @@ export function ConversationDetailView({
   }
   if (focusSession !== sessionKey) {
     setFocusSession(sessionKey);
-    setContextFocusKey(null);
+    setContextFocusKey(contextFocusKeyProp);
     setCategory("all");
     setFilteredTotal(null);
+  } else if (contextFocusKeyProp && contextFocusKeyProp !== contextFocusKey) {
+    setContextFocusKey(contextFocusKeyProp);
   }
 
   const eventSearch = useConversationEventSearch({

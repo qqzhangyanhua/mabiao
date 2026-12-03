@@ -142,14 +142,16 @@
 }
 
 .conversation-context-mcp-failed,
-.conversation-context-builtin {
+.conversation-context-builtin,
+.conversation-context-unused {
   display: grid;
   gap: 8px;
   padding-top: 8px;
 }
 
 .conversation-context-mcp-failed > p,
-.conversation-context-builtin summary {
+.conversation-context-builtin summary,
+.conversation-context-unused > p {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;

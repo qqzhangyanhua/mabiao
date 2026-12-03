@@ -3,6 +3,7 @@ mod checkup;
 pub mod claude;
 mod claude_memory;
 mod cline;
+pub(crate) mod cli_context_disk;
 pub mod codex;
 mod compare;
 mod conflict;

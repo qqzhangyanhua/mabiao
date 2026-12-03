@@ -1,0 +1,54 @@
+.conversation-records {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.conversation-records-switch {
+  display: flex;
+  margin-bottom: 12px;
+}
+
+.conversation-checkup {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.conversation-checkup-group {
+  display: grid;
+  gap: 8px;
+}
+
+.conversation-checkup-group h3,
+.conversation-checkup-group p,
+.conversation-checkup-group ul {
+  margin: 0;
+}
+
+.conversation-checkup-group ul {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.conversation-checkup-hit {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.conversation-checkup-hit:hover {
+  border-color: var(--line-strong);
+}
