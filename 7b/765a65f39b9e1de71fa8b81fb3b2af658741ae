@@ -1,0 +1,134 @@
+src/i18n/messages/ui09.ts
+  s_8f15ba73ffb826::t_ee7e7bd034e60e 79-89,169-179
+.github/workflows/ci.yml
+  s_8f15ba73ffb826::t_87218fc14b1559 205-206,209-220
+docs/platforms.md
+  s_8f15ba73ffb826::t_f2989cb57edb6a 93
+  s_8f15ba73ffb826::t_8c1ba2471fd49e 10-11,40,51,69-71
+  s_8f15ba73ffb826::t_0d50b3beb58d3e 94
+packaging/scoop/mabiao.json
+  s_8f15ba73ffb826::t_2b7929c926721a 1-12
+src/lib/copyReportImage.test.ts
+  s_8f15ba73ffb826::t_8137ba5d93f5cf 1-2,16-19,35-54
+src-tauri/src/cli/mod.rs
+  s_8f15ba73ffb826::t_f9f03391738719 25,166,168-173
+  s_8f15ba73ffb826::t_a9e4c67b33d61e 167
+  s_8f15ba73ffb826::t_65877fc0432e68 174
+src-tauri/src/shell/navigate.rs
+  s_8f15ba73ffb826::t_c70d00880c1b43 1-62,66-69,75-76,81-82
+  s_8f15ba73ffb826::t_cb68c4cbea2f23 63-65,70-74,77-80
+src-tauri/src/shell/prefs.rs
+  s_8f15ba73ffb826::t_9f7caa483f70dd 1-45
+deploy/docker-compose.yml
+  s_8f15ba73ffb826::t_9a9b33909eb3ab 22,31-35,37-42
+.github/workflows/release.yml
+  s_8f15ba73ffb826::t_3be4791e8bb698 263-271
+  s_8f15ba73ffb826::t_b7e76b6a2e4091 64-65,69-70,74-75,79-80,163-262,272-327
+src-tauri/src/tests/cli_dispatch.rs
+  s_8f15ba73ffb826::t_971af13d99afbc 26-31
+  s_8f15ba73ffb826::t_0545bd4f5710fd 32-36
+server/src/health.rs
+  s_8f15ba73ffb826::t_cb68c4cbea2f23 67-69
+  s_8f15ba73ffb826::t_6e7ac5b17ead6b 1-66,70-88
+packaging/winget/ZhangYanhua.Mabiao.installer.yaml
+  s_8f15ba73ffb826::t_2b7929c926721a 1-9
+src/lib/node-release.d.ts
+  s_8f15ba73ffb826::t_6f36832e31e961 1-17
+server/src/lib.rs
+  s_8f15ba73ffb826::t_f14a6b553de497 15,19
+src-tauri/src/cli/push_cmd.rs
+  s_8f15ba73ffb826::t_9911930d7ade9b 95
+packaging/winget/ZhangYanhua.Mabiao.yaml
+  s_8f15ba73ffb826::t_2b7929c926721a 1-5
+src-tauri/Cargo.toml
+  s_8f15ba73ffb826::t_fb63fe1cb84414 61-62
+packaging/winget/ZhangYanhua.Mabiao.locale.en-US.yaml
+  s_8f15ba73ffb826::t_2b7929c926721a 1-9
+scripts/release/update-manifest.mjs
+  s_8f15ba73ffb826::t_920638a88d41c5 1-128
+src-tauri/src/main.rs
+  s_8f15ba73ffb826::t_6aaa08cef507f1 7-11
+server/src/database_url.rs
+  s_8f15ba73ffb826::t_cb68c4cbea2f23 107-109
+  s_8f15ba73ffb826::t_6e7ac5b17ead6b 1-106,110-114
+src-tauri/src/tray_popup.rs
+  s_8f15ba73ffb826::t_cb68c4cbea2f23 78-87,100-104
+  s_8f15ba73ffb826::t_57dcfef5a94c8f 61-77,88-99,105-109,111-117,134-154
+  s_8f15ba73ffb826::t_eb186452a23de0 155
+src/components/ShellSettings.hook.test.tsx
+  s_8f15ba73ffb826::t_9853845fc3997f 1-31,33,35-36,38-39,41,43-47,51-63,67-76
+  s_8f15ba73ffb826::t_860b50f5e93a06 48-50,64-66
+  s_8f15ba73ffb826::t_42bcb613f1474e 32,34,37,40,42
+src-tauri/src/shell/update.rs
+  s_8f15ba73ffb826::t_cb68c4cbea2f23 53-57
+  s_8f15ba73ffb826::t_b065c0375f1471 1-52,58-88
+src-tauri/src/tests/clipboard.rs
+  s_8f15ba73ffb826::t_c2a159d531807f 36-41
+  s_8f15ba73ffb826::t_3899baa8548fd9 35
+src/components/AppearanceSettingsPanel.tsx
+  s_8f15ba73ffb826::t_effb90c0c3f528 8,145
+deploy/.env.example
+  s_8f15ba73ffb826::t_a8933402ee4033 1-2
+src-tauri/src/shell/mod.rs
+  s_8f15ba73ffb826::t_cb68c4cbea2f23 35-37,54-56,106-109
+  s_8f15ba73ffb826::t_3b3bed60d9cf82 1-34,38-53,57-69,71-105,110-141,143-145,148-196
+  s_8f15ba73ffb826::t_f59f62ce68d5fe 70,142,146-147
+src/lib/releaseManifest.test.ts
+  s_8f15ba73ffb826::t_604f7478600df9 1-6,22,39-58,82-83,86-101,103-104
+  s_8f15ba73ffb826::t_96ce4f002eac99 7-8,23-38,60-66,69-71,76-81,84-85
+  s_8f15ba73ffb826::t_7c06e69ac77ab0 9-21,59,67-68,72-75,102
+AGENTS.md
+  s_8f15ba73ffb826::t_7939de86aca1a0 79
+docs/agent-layers.md
+  s_8f15ba73ffb826::t_6b9280d2329601 127
+packaging/homebrew/mabiao.rb
+  s_8f15ba73ffb826::t_2b7929c926721a 1-11
+server/src/main.rs
+  s_8f15ba73ffb826::t_1ff4fb62439af6 60-61,130-137,209,266-271
+src-tauri/src/lib.rs
+  s_8f15ba73ffb826::t_026e247e684157 312
+  s_8f15ba73ffb826::t_fece2d2e5293c7 40,310-311,313-317,347,349-350,366-369,513-515
+deploy/README.md
+  s_8f15ba73ffb826::t_387e1a5e2906e9 10-16
+src-tauri/src/tests/tray_popup.rs
+  s_8f15ba73ffb826::t_cb68c4cbea2f23 60-71,82-93
+  s_8f15ba73ffb826::t_bcb93252eff85a 1,57-59,72-81,94-105
+scripts/release/package-manifests.mjs
+  s_8f15ba73ffb826::t_0979da247114ae 1-102
+server/Dockerfile
+  s_8f15ba73ffb826::t_1384772d71c488 30-31
+src-tauri/src/shell/window_state.rs
+  s_8f15ba73ffb826::t_cb68c4cbea2f23 108-113,117-123,150-155
+  s_8f15ba73ffb826::t_1b41586bbc79b1 1-107,114-116,124-149,156-179
+src/lib/copyReportImage.ts
+  s_8f15ba73ffb826::t_78cc9a6e17043f 14-18,20,25
+  s_8f15ba73ffb826::t_3400406d7650e9 19,21-24
+src-tauri/src/clipboard.rs
+  s_8f15ba73ffb826::t_fc3a925dcc321c 20-26,60,63-64,69,76
+src/components/ShellSettings.tsx
+  s_8f15ba73ffb826::t_2f40e2ded21fc0 1-124
+src-tauri/src/tray.rs
+  s_8f15ba73ffb826::t_7548d1b9acc130 25-29,174,198-204,302-308,311,316-317,319-320,324-337,340,347-353,359
+  s_8f15ba73ffb826::t_cb68c4cbea2f23 354-358
+  s_8f15ba73ffb826::t_6e7ac5b17ead6b 338-339,341-346
+  s_8f15ba73ffb826::t_602706ad4ef853 318
+  s_8f15ba73ffb826::t_37c9f2cb79e802 360
+src-tauri/Cargo.lock
+  s_8f15ba73ffb826::t_dafadb419431bf 265-278,929-937,2400,2416,2418,2570-2581,2787-2810,2894-2908,3298,3615,4028-4039,4303,4353,4423-4436,4457-4472,4958,5681-5691,6053
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "7b765a65f39b9e1de71fa8b81fb3b2af658741ae",
+  "prompts": {},
+  "sessions": {
+    "s_8f15ba73ffb826": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23bdf-89d6-71b3-9b9f-6c5d734db6f9",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
