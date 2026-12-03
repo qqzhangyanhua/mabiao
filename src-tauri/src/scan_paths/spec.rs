@@ -215,20 +215,10 @@ pub(crate) fn copilot_chat_workspace_dirs(home: &Path) -> Vec<PathBuf> {
 
 fn vscode_extension_task_dirs(home: &Path, extension_id: &str) -> Vec<PathBuf> {
     let leaf = format!("User/globalStorage/{extension_id}/tasks");
-    let mut dirs = Vec::new();
-    for app in EDITOR_APPS {
-        for root in [
-            home.join(".config").join(app),
-            home.join("Library/Application Support").join(app),
-            home.join("AppData/Roaming").join(app),
-        ] {
-            dirs.push(root.join(&leaf));
-        }
-    }
-    for root in SERVER_ROOTS {
-        dirs.push(home.join(root).join(&leaf));
-    }
-    dirs
+    editor_user_roots(home)
+        .into_iter()
+        .map(|root| root.join(&leaf))
+        .collect()
 }
 
 /// 全部 39 个 Usage Source 的声明式路径规格表。

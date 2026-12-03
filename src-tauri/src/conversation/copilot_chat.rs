@@ -59,7 +59,7 @@ fn parse(path: &Path, include_deferred_content: bool) -> Result<ParsedConversati
         .cloned()
         .unwrap_or_default();
     for (index, request) in requests.iter().enumerate() {
-        let timestamp = rfc3339_from_unix(i64_field(request, &["timestamp"]));
+        let timestamp = crate::adapters::amp::rfc3339_from_unix(i64_field(request, &["timestamp"]));
         update_time_bounds(&timestamp, &mut started_at, &mut ended_at);
         let next_model = text_field(request, &["modelId", "model"]);
         let next_model = next_model
@@ -218,16 +218,4 @@ fn part_text(part: &Value) -> String {
         return text.to_string();
     }
     text_field(part, &["thinking", "text"])
-}
-
-fn rfc3339_from_unix(raw: i64) -> String {
-    if raw <= 0 {
-        return String::new();
-    }
-    let millis = if raw > 1_000_000_000_000 {
-        raw
-    } else {
-        raw.saturating_mul(1000)
-    };
-    crate::adapters::amp::millis_to_rfc3339(millis)
 }

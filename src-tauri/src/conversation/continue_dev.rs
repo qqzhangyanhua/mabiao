@@ -259,15 +259,6 @@ fn timestamp_of(value: &Value) -> Option<String> {
             return Some(parsed);
         }
     }
-    let raw = i64_field(value, &["timestamp"]);
-    if raw <= 0 {
-        return None;
-    }
-    let millis = if raw > 1_000_000_000_000 {
-        raw
-    } else {
-        raw.saturating_mul(1000)
-    };
-    let parsed = crate::adapters::amp::millis_to_rfc3339(millis);
+    let parsed = crate::adapters::amp::rfc3339_from_unix(i64_field(value, &["timestamp"]));
     (!parsed.is_empty()).then_some(parsed)
 }

@@ -112,7 +112,10 @@ fn records_from_sidecar(sidecar: &Value, path: &Path) -> Vec<UsageRecord> {
         let Some((input, output, cache_read, cache_write)) = turn_tokens(turn) else {
             continue;
         };
-        let occurred_at = rfc3339_from_unix(i64_field(turn, &["end_timestamp", "timestamp"]));
+        let occurred_at = crate::adapters::amp::rfc3339_from_unix(i64_field(
+            turn,
+            &["end_timestamp", "timestamp"],
+        ));
         if occurred_at.is_empty() {
             continue;
         }
@@ -206,16 +209,4 @@ fn is_child(value: &Value) -> bool {
         Some(Value::String(id)) => !id.is_empty(),
         _ => false,
     }
-}
-
-fn rfc3339_from_unix(raw: i64) -> String {
-    if raw <= 0 {
-        return String::new();
-    }
-    let millis = if raw > 1_000_000_000_000 {
-        raw
-    } else {
-        raw.saturating_mul(1000)
-    };
-    crate::adapters::amp::millis_to_rfc3339(millis)
 }

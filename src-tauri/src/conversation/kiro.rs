@@ -254,14 +254,6 @@ fn record_timestamp(record: &Value) -> Option<String> {
             .and_then(Value::as_i64)
             .unwrap_or(0)
     };
-    if raw <= 0 {
-        return None;
-    }
-    let millis = if raw > 1_000_000_000_000 {
-        raw
-    } else {
-        raw.saturating_mul(1000)
-    };
-    let parsed = crate::adapters::amp::millis_to_rfc3339(millis);
+    let parsed = crate::adapters::amp::rfc3339_from_unix(raw);
     (!parsed.is_empty()).then_some(parsed)
 }

@@ -32,7 +32,6 @@ pub(crate) fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, S
     let content = std::str::from_utf8(&bytes)
         .map_err(|error| error.to_string())?
         .trim_start_matches('\u{feff}');
-    serde_json::from_str::<serde::de::IgnoredAny>(content).map_err(|error| error.to_string())?;
     let value: Value = serde_json::from_str(content).map_err(|error| error.to_string())?;
     Ok(records_from_session(&value, path))
 }
@@ -230,7 +229,7 @@ fn item_timestamp(value: &Value) -> Option<String> {
     for key in ["timestamp", "createdAt"] {
         let raw = i64_field(value, &[key]);
         if raw > 0 {
-            let parsed = rfc3339_from_unix(raw);
+            let parsed = crate::adapters::amp::rfc3339_from_unix(raw);
             if !parsed.is_empty() {
                 return Some(parsed);
             }
@@ -257,16 +256,4 @@ fn nested(value: &Value, keys: &[&str]) -> Value {
         }
     }
     Value::Null
-}
-
-fn rfc3339_from_unix(raw: i64) -> String {
-    if raw <= 0 {
-        return String::new();
-    }
-    let millis = if raw > 1_000_000_000_000 {
-        raw
-    } else {
-        raw.saturating_mul(1000)
-    };
-    crate::adapters::amp::millis_to_rfc3339(millis)
 }

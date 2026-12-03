@@ -81,7 +81,10 @@ fn records_from_snapshot(snapshot: &Value, path: &Path) -> Vec<UsageRecord> {
         else {
             continue;
         };
-        let occurred_at = rfc3339_from_unix(i64_field(request, &["timestamp", "creationDate"]));
+        let occurred_at = crate::adapters::amp::rfc3339_from_unix(i64_field(
+            request,
+            &["timestamp", "creationDate"],
+        ));
         if occurred_at.is_empty() {
             continue;
         }
@@ -229,28 +232,7 @@ fn file_uri_or_path(raw: &str) -> String {
         return raw.trim().to_string();
     };
     let rest = rest.strip_prefix("//localhost").unwrap_or(rest);
-    percent_decode(rest)
-}
-
-fn percent_decode(raw: &str) -> String {
-    let bytes = raw.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len() {
-            if let Ok(byte) = u8::from_str_radix(
-                std::str::from_utf8(&bytes[index + 1..index + 3]).unwrap_or(""),
-                16,
-            ) {
-                out.push(byte);
-                index += 3;
-                continue;
-            }
-        }
-        out.push(bytes[index]);
-        index += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    crate::adapters::amp::percent_decode(rest)
 }
 
 fn usd_cost(usage: &Value) -> Option<f64> {
@@ -271,16 +253,4 @@ fn nested(value: &Value, keys: &[&str]) -> Value {
         }
     }
     Value::Null
-}
-
-fn rfc3339_from_unix(raw: i64) -> String {
-    if raw <= 0 {
-        return String::new();
-    }
-    let millis = if raw > 1_000_000_000_000 {
-        raw
-    } else {
-        raw.saturating_mul(1000)
-    };
-    crate::adapters::amp::millis_to_rfc3339(millis)
 }
