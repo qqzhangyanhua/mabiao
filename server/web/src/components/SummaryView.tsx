@@ -3,6 +3,7 @@ import type { Breakdown, SummaryResponse } from "../api/types";
 import { costOf, type CostMode } from "../lib/cost";
 import { formatCost, formatTokens } from "../lib/format";
 import { eachDay, type DayRange } from "../lib/range";
+import { projectBreakdownLabel } from "../lib/projectLabel";
 import { sourceLabel } from "../lib/source";
 import type { TokenSplit } from "../lib/tokens";
 import { useI18n } from "../i18n/provider";
@@ -59,6 +60,7 @@ export function SummaryView({
   const href = useHref();
   const { m } = useI18n();
   const o = m.overview;
+  const projectName = (row: Breakdown) => projectBreakdownLabel(row, m.timeline.unassigned);
   const dimensions: { id: Dimension; label: string }[] = [
     { id: "day", label: o.byDay },
     { id: "account", label: o.byAccount },
@@ -157,6 +159,7 @@ export function SummaryView({
             rows={summary.by_project}
             mode={mode}
             splits={projectSplits}
+            labelOf={projectName}
             columns={3}
             className="lg:col-span-2"
             moreHref={href({ page: "projects" })}
@@ -191,7 +194,13 @@ export function SummaryView({
           title={dims.find((item) => item.id === dimension)?.label ?? o.split}
           rows={tableRows[dimension]}
           mode={mode}
-          labelOf={dimension === "source" ? (row) => sourceLabel(row.label) : undefined}
+          labelOf={
+            dimension === "source"
+              ? (row) => sourceLabel(row.label)
+              : dimension === "project"
+                ? projectName
+                : undefined
+          }
           markOf={
             dimension === "source" ? (row) => <SourceIcon source={row.key} size={16} /> : undefined
           }

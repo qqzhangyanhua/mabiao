@@ -46,6 +46,30 @@ describe("summaryRows", () => {
     expect(rows.slice(1).map((r) => r[0])).toEqual(["按天", "按成员", "按 Agent 工具", "按模型"]);
     expect(rows[1]).toEqual(["按天", "2026-03-01", 2, 0, 3000, 1, 9, 1]);
   });
+
+  it("names an unmatched project from the catalog and leaves a real name", () => {
+    const summary: SummaryResponse = {
+      totals: {
+        record_count: 2,
+        total_tokens: 3000,
+        cost_snapshot_total: 9,
+        unified_cost_total: 1,
+        unified_unpriced_count: 1,
+      },
+      by_day: [],
+      by_account: [],
+      by_source: [],
+      by_model: [],
+      by_project: [
+        { ...row("", 1, 9), label: "未归属项目", id: null },
+        { ...row("mabiao", 1, 9), label: "未归属项目", id: 4 },
+      ],
+    };
+    const names = summaryRows(summary, "en")
+      .filter((cells) => cells[0] === "By project")
+      .map((cells) => cells[1]);
+    expect(names).toEqual(["No project", "未归属项目"]);
+  });
 });
 
 describe("timelineRows", () => {

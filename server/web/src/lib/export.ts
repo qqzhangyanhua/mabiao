@@ -10,6 +10,7 @@ import { catalogOf } from "../i18n/catalog";
 import type { Locale } from "../i18n/locale";
 import type { CsvCell } from "./csv";
 import { formatDateTime } from "./format";
+import { projectBreakdownLabel } from "./projectLabel";
 
 function stamp(value: string | null | undefined, locale: Locale): string | null {
   if (!value) return null;
@@ -18,13 +19,14 @@ function stamp(value: string | null | undefined, locale: Locale): string | null 
 
 /** 当前视图的全部拆分表。两种费用都导出，不随页面上的切换变，方便在表格里自己对照。 */
 export function summaryRows(summary: SummaryResponse, locale: Locale = "zh-CN"): CsvCell[][] {
-  const labels = catalogOf(locale).export.summary;
-  const dimensions: [string, Breakdown[]][] = [
-    [labels.day, summary.by_day],
-    [labels.account, summary.by_account],
-    [labels.source, summary.by_source],
-    [labels.model, summary.by_model],
-    [labels.project, summary.by_project],
+  const catalog = catalogOf(locale);
+  const labels = catalog.export.summary;
+  const dimensions: [string, Breakdown[], boolean][] = [
+    [labels.day, summary.by_day, false],
+    [labels.account, summary.by_account, false],
+    [labels.source, summary.by_source, false],
+    [labels.model, summary.by_model, false],
+    [labels.project, summary.by_project, true],
   ];
   const rows: CsvCell[][] = [
     [
@@ -38,11 +40,11 @@ export function summaryRows(summary: SummaryResponse, locale: Locale = "zh-CN"):
       labels.unpriced,
     ],
   ];
-  for (const [dimension, items] of dimensions) {
+  for (const [dimension, items, projects] of dimensions) {
     for (const item of items) {
       rows.push([
         dimension,
-        item.label,
+        projects ? projectBreakdownLabel(item, catalog.timeline.unassigned) : item.label,
         item.record_count,
         item.session_count,
         item.total_tokens,

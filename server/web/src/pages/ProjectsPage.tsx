@@ -10,6 +10,7 @@ import { useAsync } from "../hooks";
 import { downloadCsv } from "../lib/csv";
 import { summaryRows } from "../lib/export";
 import { withIdleProjects } from "../lib/idleProjects";
+import { projectBreakdownLabel } from "../lib/projectLabel";
 import { useScopeComposition } from "../useInsights";
 import { useHref, useView } from "../view";
 
@@ -72,6 +73,7 @@ export function ProjectsPage() {
             rows={rows}
             mode={view.mode}
             splits={insights.projectSplits}
+            labelOf={(row) => projectBreakdownLabel(row, m.timeline.unassigned)}
             limit={null}
             hrefOf={(row) => (row.id === null ? undefined : href({ page: "project", projectId: row.id }))}
           />
