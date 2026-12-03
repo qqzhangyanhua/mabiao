@@ -2,7 +2,8 @@ use rusqlite::{params_from_iter, types::Value, Connection};
 use serde::Serialize;
 
 use crate::conversation::catalog_filter_sql;
-use crate::domain::ConversationQuery;
+use crate::conversation::cursor_hash_models_by_session;
+use crate::domain::{ConversationQuery, Source};
 
 use super::args;
 use super::format;
@@ -99,10 +100,20 @@ fn query_catalog(
     let mut params = params;
     params.push(Value::from(i64::from(limit)));
     let sql = format!(
-        "SELECT source, session_id, title, project, model, started_at, ended_at
+        "SELECT sessions.source, sessions.session_id, sessions.title, sessions.project, sessions.model,
+                COALESCE(NULLIF(sessions.started_at, ''), cursor_times.first_seen_at, '') AS started_at,
+                COALESCE(NULLIF(sessions.ended_at, ''), cursor_times.last_seen_at, cursor_times.first_seen_at, '') AS ended_at
          FROM conversation_sessions AS sessions
+         LEFT JOIN cursor_sessions AS cursor_times
+           ON sessions.source = 'cursor_agent' AND sessions.session_id = cursor_times.session_id
          WHERE {filter}
-         ORDER BY ended_at DESC, source, session_id
+         ORDER BY COALESCE(
+             NULLIF(sessions.ended_at, ''),
+             NULLIF(sessions.started_at, ''),
+             cursor_times.last_seen_at,
+             cursor_times.first_seen_at,
+             ''
+         ) DESC, sessions.source ASC, sessions.session_id ASC
          LIMIT ?"
     );
     let mut stmt = conn.prepare(&sql).map_err(|error| error.to_string())?;
@@ -123,10 +134,29 @@ fn query_catalog(
     for row in rows {
         hits.push(row.map_err(|error| error.to_string())?);
     }
+    fill_cursor_models(conn, &mut hits)?;
     Ok(CatalogPage {
         rows: hits,
         total: u32::try_from(total).unwrap_or(u32::MAX),
     })
+}
+
+fn fill_cursor_models(conn: &Connection, hits: &mut [CatalogHit]) -> Result<(), String> {
+    let cursor = Source::CursorAgent.as_str();
+    let ids = hits
+        .iter()
+        .filter(|hit| hit.source == cursor && hit.model.is_empty())
+        .map(|hit| hit.session_id.clone())
+        .collect::<Vec<_>>();
+    let models = cursor_hash_models_by_session(conn, &ids)?;
+    for hit in hits.iter_mut() {
+        if hit.source == cursor && hit.model.is_empty() {
+            if let Some(model) = models.get(&hit.session_id) {
+                hit.model.clone_from(model);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn predicate(query: &str, sources: &[String]) -> (String, Vec<Value>) {

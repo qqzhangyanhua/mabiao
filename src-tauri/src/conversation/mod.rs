@@ -94,6 +94,7 @@ pub use catalog::{
 pub use context_content::load_context_item_content;
 #[cfg(test)]
 pub(crate) use context_manifest::{assemble, for_session};
+pub(crate) use cursor_bridge::cursor_hash_models_by_session;
 pub(crate) use discover::{
     detail_claude, detail_gemini, detail_omp, detail_pi, diagnostic_detail, diagnostic_index,
     discover_codex, discover_droid, discover_dsh, discover_extension, discover_gemini,

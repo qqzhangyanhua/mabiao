@@ -122,6 +122,78 @@ fn search_returns_catalog_metadata_and_not_event_text() {
 }
 
 #[test]
+fn stats_prices_from_the_user_file_and_the_refreshed_snapshot() {
+    let scratch = scratch();
+    let conn = open_db(&scratch.env);
+    seed_usage(&conn, 100);
+    drop(conn);
+    std::fs::write(
+        scratch.env.app_data.join("litellm_prices.json"),
+        r#"{"as_of":"2026-12-01","source":"litellm","entries":[{"model":"gpt-5.5","input":0.001,"output":0.0,"cache_read":0.0,"cache_creation":0.0}]}"#,
+    )
+    .unwrap();
+
+    let (outcome, stdout, stderr) = run(&["stats"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let dto: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    // 100 input tokens at the snapshot cap. The bundled gpt-5.5 rate is 0.0017.
+    assert_eq!(dto["usage"]["cost"].as_f64(), Some(0.1));
+
+    std::fs::write(
+        scratch.env.app_data.join("prices.json"),
+        r#"{"prices":[{"model":"gpt-5.5","provider":"openai","input":2.0,"output":0.0,"cache_read":0.0,"cache_creation":0.0}]}"#,
+    )
+    .unwrap();
+    let (outcome, stdout, stderr) = run(&["stats"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let dto: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(dto["usage"]["cost"].as_f64(), Some(200.0));
+}
+
+#[test]
+fn search_uses_cursor_clocks_and_does_not_write_the_model() {
+    let scratch = scratch();
+    let conn = open_db(&scratch.env);
+    conn.execute(
+        "INSERT INTO conversation_sessions(
+            source, session_id, title, project, model, started_at, ended_at, source_file
+         ) VALUES
+         ('codex', 'older', '旧', '/proj', 'gpt', '2026-08-01T00:00:00Z', '2026-08-01T01:00:00Z', '/tmp/a'),
+         ('cursor_agent', 'sess-clock', '光标', '/proj', '', '', '', '/tmp/b')",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO cursor_sessions (
+            source_file, session_id, project, turn_count, success_count, error_count,
+            aborted_count, tool_calls_json, models_json, first_seen_at, last_seen_at
+         ) VALUES ('/tmp/b', 'sess-clock', '', 0, 0, 0, 0, '[]', ?1, '2026-09-02T01:00:00Z', '2026-09-02T02:00:00Z')",
+        [r#"["composer-2"]"#],
+    )
+    .unwrap();
+    drop(conn);
+
+    let (outcome, stdout, stderr) = run(&["search"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let dto: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(dto["rows"][0]["session_id"], "sess-clock");
+    assert_eq!(dto["rows"][0]["started_at"], "2026-09-02T01:00:00Z");
+    assert_eq!(dto["rows"][0]["ended_at"], "2026-09-02T02:00:00Z");
+    assert_eq!(dto["rows"][0]["model"], "composer-2");
+    assert_eq!(dto["rows"][1]["session_id"], "older");
+
+    let conn = open_db(&scratch.env);
+    let stored: String = conn
+        .query_row(
+            "SELECT model FROM conversation_sessions WHERE session_id = 'sess-clock'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(stored, "");
+}
+
+#[test]
 fn export_writes_daily_json_or_one_session() {
     let scratch = scratch();
     let conn = open_db(&scratch.env);

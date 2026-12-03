@@ -68,7 +68,7 @@ pub(crate) fn checkup_json(
 
 fn report(env: &Env, from: Option<&str>, to: Option<&str>) -> Result<StatsReport, String> {
     let filter = filter_from(from, to);
-    let prices = prices();
+    let prices = prices(env);
     with_readonly(env, empty_report, |conn| {
         let usage = query::overview(conn, &filter, &prices)?;
         let timing = query::model_latency_benchmarks(conn, &filter)?;

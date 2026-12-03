@@ -43,7 +43,7 @@ fn preview(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandError> {
         return format::write_pretty(io, &empty_preview()).map_err(fail);
     }
     let conns = ReadOnlyConnections::open(&env.db).map_err(fail)?;
-    let prices = readonly::prices();
+    let prices = readonly::prices(env);
     let remote = RemoteServerPaths::in_dir(&env.app_data);
     let history = env.app_data.join(HISTORY_FILE);
     let dto = push::preview(
@@ -76,7 +76,7 @@ fn execute(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandError> {
         return format::write_pretty(io, &empty_outcome()).map_err(fail);
     }
     let conns = ReadOnlyConnections::open(&env.db).map_err(fail)?;
-    let prices = readonly::prices();
+    let prices = readonly::prices(env);
     let remote = RemoteServerPaths::in_dir(&env.app_data);
     let outcome = push::run(
         &PushEnv {

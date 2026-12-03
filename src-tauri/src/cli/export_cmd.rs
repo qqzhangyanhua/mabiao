@@ -42,8 +42,9 @@ fn daily(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandError> {
     }
     let from = args::one(&args, "from").map_err(usage_error)?;
     let to = args::one(&args, "to").map_err(usage_error)?;
+    let prices = prices(env);
     let json = with_readonly(env, empty_daily, |conn| {
-        query::ccusage_daily_json(conn, &filter_from(from, to), &prices())
+        query::ccusage_daily_json(conn, &filter_from(from, to), &prices)
     })
     .map_err(fail)?;
     io.write_stdout_text(&json);
