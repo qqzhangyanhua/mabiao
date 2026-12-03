@@ -1067,6 +1067,27 @@ fn usage_payload_strips_percent_encoded_at_from_git_remote() {
 }
 
 #[test]
+fn too_many_custom_matches_fail_preview_instead_of_skipping_the_session() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    seed_codex(
+        home,
+        "boom",
+        "/w",
+        "2026-09-01T00:00:00Z",
+        "2026-09-01T00:10:00Z",
+        &"a".repeat(1_001),
+        "ok",
+    );
+    let conn = refreshed(home);
+    let h = Harness::new(home, conn);
+    let path = crate::push::redact::config_beside_history(&h.history);
+    write_config(&path, "a").unwrap();
+    let error = push::preview(&h.env(), &range(None, None)).unwrap_err();
+    assert!(error.contains("匹配过多"), "{error}");
+}
+
+#[test]
 fn a_saved_custom_pattern_that_no_longer_compiles_fails_preview() {
     let temp = tempfile::tempdir().unwrap();
     let conn = refreshed(temp.path());

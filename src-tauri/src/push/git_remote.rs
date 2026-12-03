@@ -26,8 +26,9 @@ fn strip_userinfo(url: &str) -> String {
     let (authority, tail) = rest.split_at(authority_end);
     let authority = decode_percent_at(authority);
     match authority.rsplit_once('@') {
-        Some((_, host)) if !host.is_empty() => format!("{scheme}://{host}{tail}"),
-        _ => url.to_string(),
+        // host 为空也要丢掉 userinfo。`https://TOPSECRET@/team/app.git` 不能把凭据原样留下。
+        Some((_, host)) => format!("{scheme}://{host}{tail}"),
+        None => url.to_string(),
     }
 }
 
@@ -158,6 +159,13 @@ mod tests {
             strip_userinfo("https://user:p%40ss@host/acme/app.git"),
             "https://host/acme/app.git"
         );
+        for url in [
+            "https://TOPSECRET@/team/app.git",
+            "https://user:TOPSECRET%40@/repo.git",
+        ] {
+            let stripped = strip_userinfo(url);
+            assert!(!stripped.contains("TOPSECRET"), "{url} → {stripped}");
+        }
     }
 
     #[test]

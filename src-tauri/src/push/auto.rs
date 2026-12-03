@@ -139,9 +139,8 @@ fn canonical_prefix(raw: &str) -> String {
 }
 
 fn prefix_rejected(prefix: &str) -> bool {
-    prefix.chars().count() < 2
-        || prefix == "/"
-        || (prefix.ends_with(':') && prefix.chars().count() == 2)
+    let count = prefix.chars().count();
+    count < 2 || (prefix.ends_with(':') && count == 2)
 }
 
 pub fn normalize_prefixes(prefixes: &[String]) -> Result<Vec<String>, String> {
