@@ -184,7 +184,7 @@ pub fn assert_rollups_match_overview(
 /// 把 `Source::ALL` 的每个来源各写一份夹具到临时 home。OpenCode / Hermes / Goose / Cherry Studio 写 sqlite，
 /// Cursor Agent 写 token 包装目录下的 jsonl。
 pub fn write_all_source_fixtures(home: &std::path::Path) {
-    let paths: [(&str, &str); 21] = [
+    let paths = [
         (".codex/sessions/one.jsonl", "codex.jsonl"),
         (
             ".claude/projects/-Users-zhangyanhua-AI-TradingAgents-CN/04868551-34c3-4588-b984-6ae9a5d95f8a.jsonl",
@@ -259,6 +259,34 @@ pub fn write_all_source_fixtures(home: &std::path::Path) {
         (
             ".config/Devin/User/acp-events/sess-windsurf-1.ndjson",
             "windsurf-acp.ndjson",
+        ),
+        (
+            ".config/Code/User/globalStorage/saoudrizwan.claude-dev/tasks/1786366800000/ui_messages.json",
+            "cline-ide.ui_messages.json",
+        ),
+        (
+            ".config/Code/User/globalStorage/saoudrizwan.claude-dev/tasks/1786366800000/api_conversation_history.json",
+            "cline-ide.api_conversation_history.json",
+        ),
+        (
+            ".config/Code/User/globalStorage/saoudrizwan.claude-dev/tasks/1786366800000/task_metadata.json",
+            "cline-ide.task_metadata.json",
+        ),
+        (
+            ".continue/sessions/abc00000-1111-4222-8333-444455556666.json",
+            "continue-session.json",
+        ),
+        (
+            ".config/Code/User/workspaceStorage/example/chatSessions/cafe0000-1111-4222-8333-444455556666.jsonl",
+            "copilot-chat-session.jsonl",
+        ),
+        (
+            ".kiro/sessions/example/sess_aaab0000-1111-4222-8333-444455556666/session.json",
+            "kiro-session.json",
+        ),
+        (
+            ".kiro/sessions/example/sess_aaab0000-1111-4222-8333-444455556666/messages.jsonl",
+            "kiro-messages.jsonl",
         ),
     ];
     for (rel, name) in paths {

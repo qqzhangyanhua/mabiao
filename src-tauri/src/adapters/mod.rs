@@ -9,7 +9,9 @@ pub mod cline;
 pub mod codebuddy;
 pub mod codebuddy_ide;
 pub mod codex;
+pub(crate) mod continue_dev;
 pub mod copilot;
+pub(crate) mod copilot_chat;
 pub mod crush;
 pub mod cursor;
 pub mod cursor_account;
@@ -24,10 +26,12 @@ pub mod grok;
 pub mod hermes;
 pub mod kilo;
 pub mod kimi;
+pub(crate) mod kiro;
 pub mod omp;
 pub mod openclaw;
 pub mod opencode;
 pub mod pi;
+pub(crate) mod plain_session;
 pub mod project;
 pub mod qoder;
 pub mod qoder_cn;
@@ -78,6 +82,11 @@ pub(crate) struct UsageAdapter {
 }
 
 impl UsageAdapter {
+    /// VS Code copy operations can move the authoritative snapshot of a session between roots.
+    pub(crate) fn replaces_session_snapshot(&self) -> bool {
+        self.source == Source::CopilotChat
+    }
+
     pub(crate) fn roots_detected(&self, dirs: &[PathBuf]) -> bool {
         self.detected.map_or_else(
             || dirs.iter().any(|root| root.exists()),
@@ -302,6 +311,54 @@ const USAGE_ADAPTERS: &[UsageAdapter] = &[
         append_log: false,
         soft_parse_failure: false,
         coverage: "轮级 Token（input 不含 cache）",
+        detected: None,
+    },
+    UsageAdapter {
+        source: Source::ClineIde,
+        discover: extension_tasks::discover,
+        sidecar_fingerprint: extension_tasks::cline_sidecar_fingerprint,
+        parse: extension_tasks::parse_cline,
+        prepare_dir: None,
+        prepare_file: None,
+        append_log: false,
+        soft_parse_failure: false,
+        coverage: "轮级 Token（按接口拆分缓存）",
+        detected: None,
+    },
+    UsageAdapter {
+        source: Source::ContinueDev,
+        discover: continue_dev::discover_usage,
+        sidecar_fingerprint: empty_sidecar,
+        parse: continue_dev::parse,
+        prepare_dir: None,
+        prepare_file: None,
+        append_log: false,
+        soft_parse_failure: false,
+        coverage: "会话累计 Token / IDE 本地估算（无缓存拆分）",
+        detected: None,
+    },
+    UsageAdapter {
+        source: Source::CopilotChat,
+        discover: copilot_chat::discover,
+        sidecar_fingerprint: copilot_chat::sidecar_fingerprint,
+        parse: copilot_chat::parse,
+        prepare_dir: None,
+        prepare_file: None,
+        append_log: false,
+        soft_parse_failure: false,
+        coverage: "轮级 Token（增量快照按最终状态）",
+        detected: None,
+    },
+    UsageAdapter {
+        source: Source::Kiro,
+        discover: kiro::discover,
+        sidecar_fingerprint: kiro::sidecar_fingerprint,
+        parse: kiro::parse,
+        prepare_dir: None,
+        prepare_file: None,
+        append_log: true,
+        soft_parse_failure: false,
+        coverage: "落盘 Token（仅有积分时无用量）",
         detected: None,
     },
     UsageAdapter {

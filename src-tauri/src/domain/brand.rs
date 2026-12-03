@@ -36,10 +36,12 @@ pub enum Brand {
     Aider,
     Warp,
     Windsurf,
+    ContinueDev,
+    Kiro,
 }
 
 impl Brand {
-    pub const ALL: [Brand; 33] = [
+    pub const ALL: [Brand; 35] = [
         Brand::Claude,
         Brand::Codex,
         Brand::Grok,
@@ -73,6 +75,8 @@ impl Brand {
         Brand::Aider,
         Brand::Warp,
         Brand::Windsurf,
+        Brand::ContinueDev,
+        Brand::Kiro,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -110,6 +114,8 @@ impl Brand {
             Brand::Aider => "aider",
             Brand::Warp => "warp",
             Brand::Windsurf => "windsurf",
+            Brand::ContinueDev => "continue_dev",
+            Brand::Kiro => "kiro",
         }
     }
 }

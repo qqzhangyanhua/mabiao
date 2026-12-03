@@ -109,6 +109,26 @@ pub(crate) fn semantic_event(
     }
 }
 
+pub(crate) fn push_thinking(
+    sequence: usize,
+    timestamp: &str,
+    content: &Value,
+    events: &mut Vec<ConversationEvent>,
+) {
+    let text = content_text(content);
+    if !text.is_empty() {
+        events.push(semantic_event(
+            sequence,
+            EventKind::Plan,
+            timestamp,
+            Some(EventActor::Assistant),
+            None,
+            Some(text),
+            Value::Null,
+        ));
+    }
+}
+
 pub(crate) fn tool_result_event(
     sequence: usize,
     occurred_at: &str,

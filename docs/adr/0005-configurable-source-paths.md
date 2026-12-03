@@ -29,6 +29,10 @@
 | Qoder | `QODER_CONFIG_DIR` | `~/.qoder`（扫 `projects/`） |
 | Qoder CN | `QODERCN_CONFIG_DIR` | `~/.qoder-cn`（扫 `projects/`） |
 | Cline | `CLINE_SESSION_DATA_DIR` | `~/.cline/data/sessions`（扫 `*.messages.json`） |
+| Cline IDE | `CLINE_IDE_TASKS_DIR` | 覆盖时直接扫 `…/tasks`。默认扫 VS Code 系及 vscode-server 的 `User/globalStorage/saoudrizwan.claude-dev/tasks` |
+| Continue | `CONTINUE_GLOBAL_DIR` | `~/.continue`（扫 `sessions/*.json`，排除目录索引 `sessions.json`，另读 `dev_data/*/tokensGenerated.jsonl`） |
+| GitHub Copilot Chat | `COPILOT_CHAT_USER_DIR` | 指向 VS Code 的 `User` 根目录。默认扫 VS Code / Insiders 与 vscode-server 的 `workspaceStorage/*/chatSessions` 及 `globalStorage/emptyWindowChatSessions` |
+| Kiro | `KIRO_SESSIONS_DIR` | 默认扫 `~/.kiro/sessions` 与 Kiro / kiro-server 的 `User/globalStorage/kiro.kiroagent/workspace-sessions`。覆盖时直接扫指定会话目录 |
 | WorkBuddy | `WORKBUDDY_CONFIG_DIR` | `~/.workbuddy` **和** `~/.workbuddy-ai`（都扫 `projects/`；桌面端 `WorkBuddy AI.app` 写在后者） |
 | ZCode | `ZCODE_HOME` | `~/.zcode`（扫 `cli/db/db.sqlite`） |
 | Alma | `ALMA_HOME` | Electron `userData`/`alma`：Linux `~/.config/alma`、macOS `~/Library/Application Support/alma`、Windows `%APPDATA%/alma`（扫 `chat_threads.db`；不是 `~/.local/share/alma`） |
@@ -59,7 +63,7 @@ Windows 在未覆盖默认路径时，额外只读扫描 `\\wsl.localhost` 与 `
 
 ## Consequences
 
-- 全部 35 个 Usage Source 的默认根、覆盖叶子（含 Codex / Trae 的配对归档目录、Goose 的覆盖与默认差异）、动态磁盘发现（Claude Desktop / Cowork、OpenCode 库文件、Hermes profiles、Crush `projects.json`）与展示规则集中在 `scan_paths::SOURCE_PATH_SPECS` 声明式规格表，不再分散在各适配器的闭包里，设置页也不再用哨兵路径或倒推剥离叶子。
+- 全部 Usage Source 的默认根、覆盖叶子（含 Codex / Trae 的配对归档目录、Goose 的覆盖与默认差异）、动态磁盘发现（Claude Desktop / Cowork、OpenCode 库文件、Hermes profiles、Crush `projects.json`）与展示规则集中在 `scan_paths::SOURCE_PATH_SPECS` 声明式规格表，不再分散在各适配器的闭包里，设置页也不再用哨兵路径或倒推剥离叶子。
 - 路径解析统一由不可变快照 `scan_paths::ScanEnv` 驱动：单次捕获主家目录、缓存一次的 WSL 额外家目录、设置页覆盖与环境变量覆盖，向用量摄取、来源诊断、设置页扫描路径面板、对话记录目录与白名单信任根、Cursor 会话摄取与 stale 检测、以及官方额度默认客户端配置根（Claude / Codex / Grok / OpenCode 与 Claude statusline hook）提供一致投影。测试直接构造 `ScanEnv`，不触碰进程级环境变量，避免并行测试互相污染。
 - 环境变量只在应用启动/摄取时读取一次性生效；桌面 App 从 Dock/Finder 打开时，用户 shell 里的 export 经常读不到。设置页把绝对路径写进 `scan_paths.json`，不依赖进程环境。
 - 多目录合并进同一次对账意味着两个目录中的任意一个文件消失都会被检测到并处理（依据 ADR 0004 归档，不物理删除）；目录之间没有优先级或去重语义，如果用户配置了实际指向同一份数据的重复路径，会重复计入统计。

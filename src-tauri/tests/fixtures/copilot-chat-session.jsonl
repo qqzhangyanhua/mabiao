@@ -1,0 +1,10 @@
+{"kind":0,"v":{"version":3,"sessionId":"cafe0000-1111-4222-8333-444455556666","creationDate":1786366800000,"customTitle":"Copilot fixture","requests":[]}}
+{"kind":2,"k":["requests"],"v":[{"requestId":"request-copilot","timestamp":1786366800000,"message":{"text":"Inspect the sample workspace","parts":[]},"agent":{"extensionId":{"value":"GitHub.copilot-chat"}},"modelId":"copilot/gpt-4.1","response":[]}]}
+{"kind":1,"k":["requests",0,"promptTokens"],"v":120}
+{"kind":1,"k":["requests",0,"promptTokens"],"v":500}
+{"kind":1,"k":["requests",0,"completionTokens"],"v":80}
+{"kind":1,"k":["requests",0,"copilotCredits"],"v":0.17}
+{"kind":1,"k":["requests",0,"modelTotals"],"v":[{"model":"gpt-4.1","inputTokens":600,"cachedTokens":200,"outputTokens":80}]}
+{"kind":2,"k":["requests",0,"response"],"v":[{"kind":"thinking","value":["I should inspect the workspace."]},{"kind":"toolInvocationSerialized","toolId":"read_file","toolCallId":"call-copilot","invocationMessage":{"value":"Reading sample.txt"},"pastTenseMessage":{"value":"Read sample.txt"},"isComplete":true,"resultDetails":{"input":"sample.txt","output":[{"type":"text","value":"sample contents"}]}},{"kind":"markdownContent","content":{"value":"Temporary answer"}}]}
+{"kind":2,"k":["requests",0,"response"],"i":2,"v":[{"kind":"markdownContent","content":{"value":"Copilot fixture answer"}}]}
+{"kind":3,"k":["requests",0,"copilotCredits"]}

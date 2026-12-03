@@ -1,27 +1,29 @@
-//! VS Code 扩展任务目录（Roo Code / Kilo Code 共用）。
+//! VS Code 扩展任务目录（Cline / Roo Code / Kilo Code 共用）。
 //!
 //! 每个任务一个文件夹，主文件是 `ui_messages.json`。`say == "api_req_started"`
 //! 的 `text` 是嵌套 JSON，含 `tokensIn` / `tokensOut` / `cacheReads` /
 //! `cacheWrites` / `cost` / `apiProtocol`。
 //!
-//! `tokensIn` 是含 cache 的 `totalInputTokens`（Roo Code PR #8954、Kilo
+//! Roo Code / Kilo Code 的 `tokensIn` 是含 cache 的 `totalInputTokens`（Roo Code PR #8954、Kilo
 //! `src/shared/cost.ts` / `openai-native.ts` / Gemini `uncachedInputTokens =
 //! inputTokens - cacheReadTokens`）：入账时拆出 cache，避免和
 //! `cacheReads`/`cacheWrites` 重复计数。模型名从同目录
 //! `api_conversation_history.json` 的 `<model>` 环境标签按请求顺序配对。
 //! Kilo 另有 `usageMissing`：为 true 时该轮没有用量，跳过。
 
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::adapters::{finish, has_billable_tokens, i64_field, text_field};
+use crate::adapters::{finish, has_billable_tokens, i64_field, plain_session, text_field};
 use crate::domain::{Source, UsageRecord};
 use crate::session_files;
 
 pub(crate) const UI_MESSAGES: &str = "ui_messages.json";
 pub(crate) const API_HISTORY: &str = "api_conversation_history.json";
 pub(crate) const HISTORY_ITEM: &str = "history_item.json";
+const CLINE_METADATA: &str = "task_metadata.json";
 
 pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     crate::adapters::discover_suffix(roots, UI_MESSAGES)
@@ -52,6 +54,34 @@ pub(crate) fn parse(path: &Path, source: Source) -> Result<Vec<UsageRecord>, Str
     Ok(parse_ui_messages(content, path, source))
 }
 
+pub(crate) fn parse_cline(path: &Path, _dir: &Path) -> Result<Vec<UsageRecord>, String> {
+    let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let messages: Vec<Value> = serde_json::from_str(content.trim_start_matches('\u{feff}'))
+        .map_err(|error| error.to_string())?;
+    let history = plain_session::read_sidecar(&path.with_file_name(API_HISTORY))?;
+    if history.as_ref().is_some_and(|value| !value.is_array()) {
+        return Err("无效的 Cline api_conversation_history.json".into());
+    }
+    let item = cline_history_item(path)?;
+    let models = cline_model_usage(path)?;
+    Ok(parse_messages(
+        &messages,
+        path,
+        Source::ClineIde,
+        history.as_ref(),
+        item.as_ref(),
+        &models,
+    ))
+}
+
+pub(crate) fn cline_sidecar_fingerprint(path: &Path, _dirs: &[PathBuf]) -> String {
+    [API_HISTORY, HISTORY_ITEM, CLINE_METADATA]
+        .iter()
+        .map(|name| plain_session::sidecar_fingerprint(&path.with_file_name(name)))
+        .collect::<Vec<_>>()
+        .join("|")
+}
+
 pub(crate) fn parse_ui_messages(content: &str, path: &Path, source: Source) -> Vec<UsageRecord> {
     let value: Value = match serde_json::from_str(content.trim_start_matches('\u{feff}')) {
         Ok(value) => value,
@@ -61,14 +91,30 @@ pub(crate) fn parse_ui_messages(content: &str, path: &Path, source: Source) -> V
         Some(messages) => messages,
         None => return Vec::new(),
     };
+    let history = read_json(&path.with_file_name(API_HISTORY));
+    let history_item = read_json(&path.with_file_name(HISTORY_ITEM));
+    parse_messages(
+        messages,
+        path,
+        source,
+        history.as_ref(),
+        history_item.as_ref(),
+        &[],
+    )
+}
+
+fn parse_messages(
+    messages: &[Value],
+    path: &Path,
+    source: Source,
+    history: Option<&Value>,
+    history_item: Option<&Value>,
+    cline_models: &[Value],
+) -> Vec<UsageRecord> {
     let parent = path.parent();
-    let history = parent.and_then(|dir| read_json(&dir.join(API_HISTORY)));
-    let history_item = parent.and_then(|dir| read_json(&dir.join(HISTORY_ITEM)));
-    let models = history
-        .as_ref()
-        .map(models_from_history)
-        .unwrap_or_default();
-    let project = project_from_sidecars(history_item.as_ref(), history.as_ref());
+    let models = history.map(models_from_history).unwrap_or_default();
+    let cline = source == Source::ClineIde;
+    let project = project_from_sidecars(history_item, history);
     let session_id = parent
         .and_then(Path::file_name)
         .and_then(|name| name.to_str())
@@ -90,21 +136,70 @@ pub(crate) fn parse_ui_messages(content: &str, path: &Path, source: Source) -> V
         let cache_write = i64_field(&info, &["cacheWrites", "cache_writes"]).max(0);
         let raw_input = i64_field(&info, &["tokensIn", "tokens_in"]).max(0);
         let output = i64_field(&info, &["tokensOut", "tokens_out"]).max(0);
-        // tokensIn 是含 cache 的总量；拆出后再入账。
-        let input = (raw_input - cache_read - cache_write).max(0);
         let occurred_at = occurred_at_from_message(message);
         if occurred_at.is_empty() {
             continue;
         }
-        let model = next_model(&models, &mut model_index, &mut last_model);
-        if model.is_empty() {
+        let tagged_model = next_model(&models, &mut model_index, &mut last_model);
+        let (model, provider, input) = if cline {
+            let ts = i64_field(message, &["ts"]);
+            let active = cline_models
+                .iter()
+                .rev()
+                .find(|entry| i64_field(entry, &["ts"]) <= ts)
+                .unwrap_or(&Value::Null);
+            let mut model = text_field(&message["modelInfo"], &["modelId"]);
+            if model.is_empty() {
+                model = text_field(active, &["model_id"]);
+            }
+            let mut provider = text_field(&message["modelInfo"], &["providerId"]);
+            if provider.is_empty() {
+                provider = text_field(active, &["model_provider_id"]);
+            }
+            let protocol = provider_from_info(&info);
+            let interface = if protocol.is_empty() {
+                provider.as_str()
+            } else {
+                protocol.as_str()
+            };
+            // Native Anthropic reports uncached input. These routes emit OpenAI-style inclusive prompt counts.
+            let has_inclusive_cache_reads = matches!(
+                interface,
+                "openai" | "openai-native" | "openrouter" | "azure" | "litellm" | "gemini"
+            );
+            let input = raw_input
+                .saturating_sub(if has_inclusive_cache_reads {
+                    cache_read
+                } else {
+                    0
+                })
+                .max(0);
+            let model = if model.is_empty() {
+                tagged_model
+            } else {
+                model
+            };
+            let provider = if provider.is_empty() {
+                protocol
+            } else {
+                provider
+            };
+            (model, provider, input)
+        } else {
+            (
+                tagged_model,
+                provider_from_info(&info),
+                (raw_input - cache_read - cache_write).max(0),
+            )
+        };
+        if model.is_empty() && !cline {
             continue;
         }
         let record = finish(UsageRecord {
             occurred_at,
             source,
             model,
-            provider: provider_from_info(&info),
+            provider,
             project: project.clone(),
             session_id: session_id.clone(),
             source_file: source_file.clone(),
@@ -124,6 +219,31 @@ pub(crate) fn parse_ui_messages(content: &str, path: &Path, source: Source) -> V
         }
     }
     records
+}
+
+pub(crate) fn cline_history_item(path: &Path) -> Result<Option<Value>, String> {
+    let item = plain_session::read_sidecar(&path.with_file_name(HISTORY_ITEM))?;
+    if item.as_ref().is_some_and(|value| !value.is_object()) {
+        return Err("无效的 Cline history_item.json".into());
+    }
+    Ok(item)
+}
+
+pub(crate) fn cline_model_usage(path: &Path) -> Result<Vec<Value>, String> {
+    let Some(mut metadata) = plain_session::read_sidecar(&path.with_file_name(CLINE_METADATA))?
+    else {
+        return Ok(Vec::new());
+    };
+    if !metadata.is_object() {
+        return Err("无效的 Cline task_metadata.json".into());
+    }
+    let mut usage = match metadata["model_usage"].take() {
+        Value::Array(entries) => entries,
+        Value::Null => Vec::new(),
+        _ => return Err("无效的 Cline model_usage 数组".into()),
+    };
+    usage.sort_by_key(|entry| i64_field(entry, &["ts"]));
+    Ok(usage)
 }
 
 fn api_req_info(message: &Value) -> Option<Value> {

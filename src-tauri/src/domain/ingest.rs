@@ -1,4 +1,4 @@
-use super::usage::Source;
+use super::Source;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

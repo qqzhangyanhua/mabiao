@@ -1,4 +1,4 @@
-//! 35 个 Usage Source 的声明式路径规格（ADR 0005）。
+//! 39 个 Usage Source 的声明式路径规格（ADR 0005）。
 //!
 //! 取代原本分散在各适配器的不透明 `scan_dirs` 闭包、设置页哨兵路径探测与倒推剥离逻辑。
 //! 每个 Source 的默认根、覆盖子路径、配对归档目录、磁盘动态扩展与展示规则都集中声明于此。
@@ -9,6 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::domain::Source;
+
+mod plain_file_sources;
 
 /// 单条相对 `home` 的默认根条目。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,7 +189,7 @@ fn vscode_extension_task_dirs(home: &Path, extension_id: &str) -> Vec<PathBuf> {
     dirs
 }
 
-/// 全部 35 个 Usage Source 的声明式路径规格表。
+/// 全部 39 个 Usage Source 的声明式路径规格表。
 pub const SOURCE_PATH_SPECS: &[SourcePathSpec] = &[
     SourcePathSpec {
         source: Source::Codex,
@@ -342,6 +344,10 @@ pub const SOURCE_PATH_SPECS: &[SourcePathSpec] = &[
         dynamic: DynamicExpansion::None,
         display: DisplayRule::SameAsUsage,
     },
+    plain_file_sources::CLINE_IDE,
+    plain_file_sources::CONTINUE_DEV,
+    plain_file_sources::COPILOT_CHAT,
+    plain_file_sources::KIRO,
     SourcePathSpec {
         source: Source::WorkBuddy,
         path_env: "WORKBUDDY_CONFIG_DIR",

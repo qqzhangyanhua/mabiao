@@ -7,13 +7,14 @@ use serde_json::Value;
 
 use super::normalize::{
     finish_source_conversation, first_text, normalize_tool_call_details,
-    normalize_tool_result_details, optional_text, push_projected_message, semantic_event,
-    tool_result_event, update_time_bounds, CapabilityDegradationPrep, ConversationFinishPrep,
-    NativeEventIdPrep, ParsedConversation,
+    normalize_tool_result_details, optional_text, push_projected_message, push_thinking,
+    semantic_event, tool_result_event, update_time_bounds, CapabilityDegradationPrep,
+    ConversationFinishPrep, NativeEventIdPrep, ParsedConversation,
 };
 use super::{ConversationIndexBatch, ConversationIndexIssue};
 use crate::adapters::extension_tasks::{
-    content_blob, extract_tags, project_from_sidecars, API_HISTORY, HISTORY_ITEM,
+    cline_history_item, cline_model_usage, content_blob, extract_tags, project_from_sidecars,
+    API_HISTORY, HISTORY_ITEM,
 };
 use crate::domain::{
     ConversationEventActor as EventActor, ConversationEventKind as EventKind, Source,
@@ -21,6 +22,24 @@ use crate::domain::{
 
 pub(super) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     crate::adapters::discover_suffix(roots, API_HISTORY)
+}
+
+pub(super) fn index_cline(path: &Path) -> Result<ConversationIndexBatch, ConversationIndexIssue> {
+    index(path, Source::ClineIde)
+}
+
+pub(super) fn detail_cline(
+    path: &Path,
+    session_id: &str,
+    include_deferred_content: bool,
+) -> Result<ParsedConversation, String> {
+    detail(path, session_id, include_deferred_content, Source::ClineIde)
+}
+
+pub(super) fn cline_revision(path: &Path) -> Result<String, String> {
+    let main = super::regular_source_revision(path)?;
+    let sidecars = crate::adapters::extension_tasks::cline_sidecar_fingerprint(path, &[]);
+    Ok(format!("{main}|{sidecars}"))
 }
 
 pub(super) fn index(
@@ -71,10 +90,15 @@ pub(super) fn parse(
             source.application_name()
         )
     })?;
-    let history_item = path
-        .parent()
-        .and_then(|dir| fs::read_to_string(dir.join(HISTORY_ITEM)).ok())
-        .and_then(|text| serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok());
+    let history_item = if source == Source::ClineIde {
+        cline_history_item(path)?
+    } else {
+        path.parent()
+            .and_then(|dir| fs::read_to_string(dir.join(HISTORY_ITEM)).ok())
+            .and_then(|text| {
+                serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok()
+            })
+    };
     let session_id = path
         .parent()
         .and_then(Path::file_name)
@@ -86,7 +110,14 @@ pub(super) fn parse(
         .map(|value| first_text(value, &["task"]))
         .unwrap_or_default();
     let project = project_from_sidecars(history_item.as_ref(), Some(&root));
-    let mut model = String::new();
+    let mut model = if source == Source::ClineIde {
+        cline_model_usage(path)?
+            .last()
+            .map(|entry| first_text(entry, &["model_id"]))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     let mut started_at = String::new();
     let mut ended_at = String::new();
     let mut projected = Vec::new();
@@ -150,6 +181,10 @@ pub(super) fn parse(
                         &normalize_tool_result_details(item),
                         include_deferred_content,
                     )),
+                    "thinking" | "reasoning" if source == Source::ClineIde => {
+                        let thinking = item.get("thinking").unwrap_or(&item["text"]);
+                        push_thinking(index, &timestamp, thinking, &mut events);
+                    }
                     _ => {}
                 }
             }

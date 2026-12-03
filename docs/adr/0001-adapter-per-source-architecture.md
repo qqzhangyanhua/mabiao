@@ -1,8 +1,8 @@
 # 每个采集源一个适配器（Adapter-per-Source）
 
-> **后续说明**：`Source` 枚举的权威名单是 `domain::Source::ALL`（当前 35 个 Usage Source，含 Hermes / Copilot / Antigravity / Qoder / Qoder CN / Cline / WorkBuddy / ZCode / CodeBuddy / CodeBuddy IDE / Trae / Goose / Roo Code / Kilo Code / Amp / Zed / Cherry Studio / OpenClaw / Crush / Aider / Warp / Windsurf 等）。下文举例里的 Cursor **不是** Usage Source 变体：Cursor 走代码量 / 账号用量 / 会话等独立维度。
+> **后续说明**：`Source` 枚举的权威名单是 `domain::Source::ALL`。下文举例里的 Cursor **不是** Usage Source 变体：Cursor 走代码量 / 账号用量 / 会话等独立维度。
 
-本机使用的 AI 编程 CLI 当前有 **35 个 Usage Source**（权威名单：`domain::Source::ALL`）：codex、claude、pi、omp、dsh、opencode、kimi、gemini、grok、qwen、factory、cursor_agent、copilot、hermes、agy、qoder、qoder_cn、cline、workbuddy、zcode、alma、codebuddy、codebuddy_ide、trae、goose、roo、kilo、amp、zed、cherry、openclaw、crush、aider、warp、windsurf。各工具的本地存储格式高度异构：jsonl、zstd 压缩 jsonl、sqlite、每消息一个 json 文件；token 字段的命名与结构也各不相同。
+本机 AI 编程工具通过各自的 Usage Source 登记到 `domain::Source::ALL`。各工具的本地存储格式高度异构：jsonl、zstd 压缩 jsonl、sqlite、每消息一个 json 文件，token 字段的命名与结构也各不相同。
 
 
 
@@ -19,7 +19,7 @@
 2. 给 `Source` 的穷举方法补分支：`application_name`（显示名）、`brand`、`resume_template`（没有公开恢复命令就返回 `None`）。缺一个分支就编译失败。
 3. 重新生成展示身份文件（ADR 0028）。
 4. 把新来源加进额度模块「可单独开关的来源」（`QUOTA_SOURCE_IDS`）。这是手排顺序，常用项靠前；集合必须等于全部来源加上 `cursor`，vitest 会检查。
-5. 只有这个来源引入了新品牌时，才在前端补该品牌的 SVG（`src/components/sourceGlyph.tsx`）和配色 class（`src/lib/sourceIcon.ts`）。少一条时 tsc 报错。已有品牌不用改这两张视觉表。
+5. 引入新品牌时，在 Rust 展示身份生成器的 `brand_mark_spec` 登记品牌图形，再同步生成双端快照。已有品牌可以直接复用。
 
 Cursor 专属的展示规则（对话记录里的 “Cursor / Cursor Agent”、用量筛选 `cursor` 对应 `cursor_agent`、“共 N 条事件”）描述的是 Cursor 维度在某个界面里怎么称呼，不在这张清单里。官方额度开关的文案读展示身份显示名，见 ADR 0028。
 

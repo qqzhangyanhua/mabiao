@@ -53,7 +53,7 @@ pub fn parsed_export(
         }
     };
     Ok(ConversationExportDto {
-        default_name: export_file_name(&session, source, format)?,
+        default_name: export_file_name(&session, source, &paths, format)?,
         content,
     })
 }
@@ -65,8 +65,8 @@ pub fn export_default_name(
     session_id: &str,
     format: ConversationExportFormat,
 ) -> Result<String, String> {
-    let (source, session, _) = prepare_export(conn, home, source, session_id, format)?;
-    export_file_name(&session, source, format)
+    let (source, session, paths) = prepare_export(conn, home, source, session_id, format)?;
+    export_file_name(&session, source, &paths, format)
 }
 
 fn stream_export(
@@ -86,7 +86,7 @@ fn stream_export(
             stream_markdown(conn, home, source, &session, &paths, writer)?;
         }
     }
-    export_file_name(&session, source, format)
+    export_file_name(&session, source, &paths, format)
 }
 
 pub fn write_conversation_export(
@@ -131,7 +131,8 @@ pub(super) fn raw_export_availability(
     source: Source,
     file_count: usize,
 ) -> Result<&'static str, String> {
-    let extension = raw_export_extension(source)?.ok_or("该来源不支持导出单一原始对话文件")?;
+    let extension =
+        raw_export_extension(source, None)?.ok_or("该来源不支持导出单一原始对话文件")?;
     if file_count > 1 {
         return Err("该会话包含多个原始文件，无法导出为单一原始文件".to_string());
     }
@@ -141,15 +142,19 @@ pub(super) fn raw_export_availability(
 fn export_file_name(
     session: &ConversationSessionRow,
     source: Source,
+    paths: &[PathBuf],
     format: ConversationExportFormat,
 ) -> Result<String, String> {
     let base_name = safe_export_name(&session.title, &session.session_id);
     Ok(match format {
         ConversationExportFormat::Markdown => format!("{base_name}.md"),
-        ConversationExportFormat::Json => format!(
-            "{base_name}.{}",
-            raw_export_extension(source)?.unwrap_or("jsonl")
-        ),
+        ConversationExportFormat::Json => {
+            format!(
+                "{base_name}.{}",
+                raw_export_extension(source, paths.first().map(PathBuf::as_path))?
+                    .ok_or("该来源不支持原始导出")?
+            )
+        }
     })
 }
 

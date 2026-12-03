@@ -75,6 +75,40 @@ pub fn delete_records_for_file(conn: &Connection, source_file: &str) -> Result<u
     .map_err(|e| e.to_string())
 }
 
+pub(crate) fn remove_superseded_session_usage(
+    conn: &Connection,
+    source: Source,
+    session_id: &str,
+    current_file: &str,
+) -> Result<BTreeSet<String>, String> {
+    let mut stmt = conn
+        .prepare(
+            "DELETE FROM usage_records WHERE source = ?1 AND session_id = ?2 AND source_file <> ?3
+         RETURNING source_file, substr(occurred_at, 1, 10)",
+        )
+        .map_err(|error| error.to_string())?;
+    let mut files = BTreeSet::new();
+    let mut days = BTreeSet::new();
+    let rows = stmt
+        .query_map(params![source.as_str(), session_id, current_file], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|error| error.to_string())?;
+    for row in rows {
+        let (file, day) = row.map_err(|error| error.to_string())?;
+        files.insert(file);
+        days.insert(day);
+    }
+    for file in files {
+        conn.execute(
+            "DELETE FROM ingested_files WHERE source = ?1 AND path = ?2",
+            params![source.as_str(), file],
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    Ok(days)
+}
+
 pub fn file_unchanged(
     conn: &Connection,
     path: &str,

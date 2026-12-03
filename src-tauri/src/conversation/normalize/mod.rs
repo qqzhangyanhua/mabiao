@@ -25,8 +25,8 @@ use super::attachments::{payload_has_local_media, populate_attachments};
 use events::assign_tool_result_names;
 pub(crate) use events::{
     compression_boundary_text, message_event, normalize_tool_call_details,
-    normalize_tool_result_details, semantic_event, tool_payload_failed, tool_result_event,
-    unadapted_event,
+    normalize_tool_result_details, push_thinking, semantic_event, tool_payload_failed,
+    tool_result_event, unadapted_event,
 };
 
 const TITLE_MAX_CHARS: usize = 80;

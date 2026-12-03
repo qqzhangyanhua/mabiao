@@ -808,6 +808,19 @@ fn ingest_one_prepared(
     // 必须在删除之前问：记录一删，就查不出它们原来落在哪几天了。
     let previous_days = store::days_for_file(conn, &loc)?;
 
+    if let Some(record) = records
+        .first()
+        .filter(|_| usage_adapter(source).replaces_session_snapshot())
+    {
+        report
+            .touched_days
+            .extend(store::remove_superseded_session_usage(
+                conn,
+                source,
+                &record.session_id,
+                &loc,
+            )?);
+    }
     store::delete_records_for_file(conn, &loc)?;
     let written = store::insert_records(conn, &records)?;
     store::mark_file(conn, &loc, mtime_ms, size, source, &cache_fingerprint)?;
@@ -839,14 +852,20 @@ fn ingest_from_adapter(
 ) -> Result<(), String> {
     set_detected(report, adapter.source, adapter.roots_detected(dirs));
     let mut seen = BTreeSet::new();
-    for root in dirs {
+    let group_size = if adapter.replaces_session_snapshot() {
+        dirs.len().max(1)
+    } else {
+        1
+    };
+    for roots in dirs.chunks(group_size) {
+        let root = &roots[0];
         if let Some(prepare_dir) = adapter.prepare_dir {
             if let Err((path, error)) = prepare_dir(root) {
                 record_failure(report, adapter.source, &path.to_string_lossy(), &error);
                 continue;
             }
         }
-        for path in (adapter.discover)(std::slice::from_ref(root))? {
+        for path in (adapter.discover)(roots)? {
             // 同一文件可能被多个扫描根命中（例如 Crush 的 registry + data_dir）。
             if !seen.insert(path.to_string_lossy().to_string()) {
                 continue;

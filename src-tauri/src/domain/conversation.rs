@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::cursor::CursorSessionDetailDto;
-use super::usage::{call_latency_metrics, Source, UsageRecord};
+use super::{call_latency_metrics, Source, UsageRecord};
 
 /// 与 Topbar 共用时间 / 模型 / provider / 项目；来源仍与用量筛选隔离。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

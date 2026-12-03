@@ -1,0 +1,8 @@
+{"id":"kiro-1","timestamp":"2026-08-10T13:00:00.000Z","payload":{"type":"user","content":"Inspect the sample project"}}
+{"id":"kiro-2","timestamp":"2026-08-10T13:00:01.000Z","payload":{"type":"turn_start","executionId":"turn-kiro"}}
+{"id":"kiro-3","timestamp":"2026-08-10T13:00:02.000Z","payload":{"type":"assistant","operationType":"Reasoning","content":"I should read the sample."}}
+{"id":"kiro-4","timestamp":"2026-08-10T13:00:03.000Z","payload":{"type":"tool_call","toolName":"read_file","toolCallId":"call-kiro","args":{"path":"sample.txt"}}}
+{"id":"kiro-5","timestamp":"2026-08-10T13:00:04.000Z","payload":{"type":"tool_result","toolCallId":"call-kiro","success":true,"content":"sample contents"}}
+{"id":"kiro-6","timestamp":"2026-08-10T13:00:05.000Z","payload":{"type":"assistant","content":"Kiro fixture answer"}}
+{"id":"kiro-7","timestamp":"2026-08-10T13:00:05.000Z","payload":{"type":"usage_summary","promptTurnSummaries":[{"unit":"credit","usage":0.1,"usedTools":["read_file"]}]}}
+{"id":"kiro-8","timestamp":"2026-08-10T13:00:05.000Z","payload":{"type":"turn_end","executionId":"turn-kiro"}}

@@ -1,0 +1,6 @@
+[
+  {"role":"user","ts":1786366800000,"content":[{"type":"text","text":"Inspect the sample file"},{"type":"text","text":"<environment_details>\n# Current Workspace Directory (/work/sample) Files\n</environment_details>"}]},
+  {"role":"assistant","ts":1786366801000,"content":[{"type":"thinking","thinking":"Inspect first."},{"type":"tool_use","id":"call-1","name":"read_file","input":{"path":"sample.txt"}}]},
+  {"role":"user","ts":1786366802000,"content":[{"type":"tool_result","tool_use_id":"call-1","content":"sample contents"}]},
+  {"role":"assistant","ts":1786366803000,"content":[{"type":"text","text":"Cline fixture answer"}]}
+]

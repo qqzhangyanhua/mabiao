@@ -1584,7 +1584,7 @@ fn write_all_source_fixtures_covers_every_registered_source() {
     write_all_source_fixtures(home);
     let overrides = ingest::PathOverrides::new();
 
-    assert_eq!(Source::ALL.len(), 35);
+    assert_eq!(Source::ALL.len(), 39);
     let opencode_fixture = fixture("opencode.json");
     assert!(
         !opencode_fixture.contains("zhangyanhua") && !opencode_fixture.contains("/Users/"),
@@ -2225,7 +2225,8 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
         + AIDER_FILES
         + WARP_FILES
         + WINDSURF_FILES
-        + QWEN_CHAT_FILES;
+        + QWEN_CHAT_FILES
+        + 4;
     let records = PREV_RECORDS
         + OPENCODE_RECORDS
         + CURSOR_AGENT_RECORDS
@@ -2252,7 +2253,8 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
         + AIDER_RECORDS
         + WARP_RECORDS
         + WINDSURF_RECORDS
-        + QWEN_CHAT_RECORDS;
+        + QWEN_CHAT_RECORDS
+        + 4;
     let tokens = PREV_TOKENS
         + OPENCODE_TOKENS
         + CURSOR_AGENT_TOKENS
@@ -2279,7 +2281,8 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
         + AIDER_TOKENS
         + WARP_TOKENS
         + WINDSURF_TOKENS
-        + QWEN_CHAT_TOKENS;
+        + QWEN_CHAT_TOKENS
+        + 1700;
     assert_eq!(first.files_parsed, files);
     assert_eq!(first.records_written, records as u64);
     assert_eq!(stored.len(), records);
@@ -2359,14 +2362,14 @@ fn all_source_ingest_report_matches_behavior_baseline() {
     let report = ingest::ingest_all_with_overrides(&conn, home, &overrides).unwrap();
     let stored = store::load_all(&conn).unwrap();
 
-    assert_eq!(report.files_seen, 36);
+    assert_eq!(report.files_seen, 40);
     assert_eq!(report.files_skipped, 0);
-    assert_eq!(report.files_parsed, 36);
+    assert_eq!(report.files_parsed, 40);
     assert_eq!(report.files_failed, 0);
-    assert_eq!(report.records_written, 61);
+    assert_eq!(report.records_written, 65);
     assert_eq!(report.records_archived, 0);
-    assert_eq!(stored.len(), 61);
-    assert_eq!(stored.iter().map(|r| r.total_tokens).sum::<i64>(), 676881);
+    assert_eq!(stored.len(), 65);
+    assert_eq!(stored.iter().map(|r| r.total_tokens).sum::<i64>(), 678581);
     assert!(
         report.issues.is_empty(),
         "全来源夹具首次摄取不应产生诊断问题：{:?}",
@@ -2404,7 +2407,8 @@ fn all_source_ingest_report_matches_behavior_baseline() {
             | Source::Amp
             | Source::Zed
             | Source::Cherry
-            | Source::OpenClaw => (1, 0, 1, 2, 0, 0),
+            | Source::OpenClaw
+            | Source::ClineIde => (1, 0, 1, 2, 0, 0),
             Source::Opencode
             | Source::Gemini
             | Source::Factory
@@ -2413,9 +2417,11 @@ fn all_source_ingest_report_matches_behavior_baseline() {
             | Source::Crush
             | Source::Aider
             | Source::Warp
-            | Source::Windsurf => (1, 0, 1, 1, 0, 0),
+            | Source::Windsurf
+            | Source::ContinueDev
+            | Source::CopilotChat => (1, 0, 1, 1, 0, 0),
             Source::Qwen => (2, 0, 2, 2, 0, 0),
-            Source::Agy => (1, 0, 1, 0, 0, 0),
+            Source::Agy | Source::Kiro => (1, 0, 1, 0, 0, 0),
             Source::Hermes | Source::Copilot => (1, 0, 1, 3, 0, 0),
         };
         let entry = report

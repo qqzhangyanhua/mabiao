@@ -1,0 +1,6 @@
+[
+  {"ts":1786366800000,"type":"say","say":"text","text":"Inspect the sample file"},
+  {"ts":1786366801000,"type":"say","say":"api_req_started","text":"{\"request\":\"sample\",\"tokensIn\":100,\"tokensOut\":20,\"cacheReads\":50,\"cacheWrites\":10,\"cost\":0.01}"},
+  {"ts":1786366802000,"type":"say","say":"api_req_finished","text":"{\"tokensIn\":100,\"tokensOut\":20}"},
+  {"ts":1786366803000,"type":"say","say":"api_req_started","text":"{\"request\":\"sample result\",\"tokensIn\":200,\"tokensOut\":30,\"cacheReads\":150}"}
+]

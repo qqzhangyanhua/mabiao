@@ -28,7 +28,9 @@ mod context_cache;
 mod context_content;
 mod context_first_use;
 mod context_manifest;
+mod continue_dev;
 mod copilot;
+mod copilot_chat;
 mod crush;
 mod cursor;
 mod cursor_bridge;
@@ -48,6 +50,7 @@ mod hydrate;
 mod incremental;
 mod kilo;
 mod kimi;
+mod kiro;
 mod line_direct;
 mod merge;
 mod normalize;
@@ -174,7 +177,7 @@ pub(crate) struct ConversationAdapter {
     index_suffix: Option<ConversationIndexSuffixFn>,
     detail: ConversationDetailFn,
     revision: ConversationRevisionFn,
-    raw_extension: Option<&'static str>,
+    raw_extensions: &'static [&'static str],
     /// 目录阶段整份解析时照常写事件、不标待补建。只给一个源文件装着全部会话、
     /// 详情又只能整份读的来源（OpenCode 整库快照）：标待补建的话，补建要为每个会话
     /// 各读一遍整库。
@@ -191,7 +194,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: Some(codex::index_suffix),
         detail: codex::detail,
         revision: regular_source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -202,7 +205,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: Some(claude::index_suffix),
         detail: detail_claude,
         revision: regular_source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -213,7 +216,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: cursor::detail,
         revision: regular_source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -224,7 +227,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: dsh::detail,
         revision: dsh::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -235,7 +238,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: droid::detail,
         revision: regular_source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -246,7 +249,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: kimi::detail,
         revision: kimi::source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -257,7 +260,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: grok::detail,
         revision: grok::source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -268,7 +271,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: detail_pi,
         revision: regular_source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -279,7 +282,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: detail_omp,
         revision: omp::source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -290,7 +293,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: detail_gemini,
         revision: regular_source_revision,
-        raw_extension: Some("json"),
+        raw_extensions: &["json"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -301,7 +304,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: opencode::detail,
         revision: opencode::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: true,
         has_conversation_body: true,
     },
@@ -312,7 +315,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: qwen::detail,
         revision: regular_source_revision,
-        raw_extension: Some("json"),
+        raw_extensions: &["json"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -323,7 +326,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: copilot::detail,
         revision: regular_source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -334,7 +337,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: Some(qoder::index_suffix),
         detail: qoder::detail,
         revision: regular_source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -345,7 +348,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: Some(qoder::index_suffix_cn),
         detail: qoder::detail_cn,
         revision: regular_source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -356,7 +359,51 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: cline::detail,
         revision: regular_source_revision,
-        raw_extension: Some("json"),
+        raw_extensions: &["json"],
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::ClineIde,
+        discover: extension_tasks::discover,
+        index: extension_tasks::index_cline,
+        index_suffix: None,
+        detail: extension_tasks::detail_cline,
+        revision: extension_tasks::cline_revision,
+        raw_extensions: &["json"],
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::ContinueDev,
+        discover: crate::adapters::continue_dev::discover,
+        index: continue_dev::index,
+        index_suffix: None,
+        detail: continue_dev::detail,
+        revision: regular_source_revision,
+        raw_extensions: &["json"],
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::CopilotChat,
+        discover: crate::adapters::copilot_chat::discover,
+        index: copilot_chat::index,
+        index_suffix: None,
+        detail: copilot_chat::detail,
+        revision: copilot_chat::revision,
+        raw_extensions: &["jsonl", "json"],
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::Kiro,
+        discover: crate::adapters::kiro::discover,
+        index: kiro::index,
+        index_suffix: None,
+        detail: kiro::detail,
+        revision: kiro::revision,
+        raw_extensions: &["jsonl", "json"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -367,7 +414,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: workbuddy::detail,
         revision: regular_source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -378,7 +425,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: zcode::detail,
         revision: zcode::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -389,7 +436,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: alma::detail,
         revision: alma::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -400,7 +447,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: codebuddy::detail,
         revision: regular_source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -411,7 +458,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: codebuddy_ide::detail,
         revision: codebuddy_ide::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -422,7 +469,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: Some(trae::index_suffix),
         detail: trae::detail,
         revision: regular_source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -433,7 +480,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: goose::detail,
         revision: goose::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -444,7 +491,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: amp::detail,
         revision: regular_source_revision,
-        raw_extension: Some("json"),
+        raw_extensions: &["json"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -455,7 +502,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: zed::detail,
         revision: zed::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -466,7 +513,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: warp::detail,
         revision: warp::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: false,
         has_conversation_body: false,
     },
@@ -477,7 +524,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: crush::detail,
         revision: crush::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -488,7 +535,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: cherry::detail,
         revision: cherry::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -499,7 +546,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: openclaw::detail,
         revision: openclaw::source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -510,7 +557,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: aider::detail,
         revision: aider::source_revision,
-        raw_extension: Some("jsonl"),
+        raw_extensions: &["jsonl"],
         catalog_writes_events: false,
         has_conversation_body: false,
     },
@@ -521,7 +568,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: windsurf::detail,
         revision: windsurf::source_revision,
-        raw_extension: Some("ndjson"),
+        raw_extensions: &["ndjson"],
         catalog_writes_events: false,
         has_conversation_body: false,
     },
@@ -532,7 +579,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: hermes::detail,
         revision: hermes::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -543,7 +590,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: agy::detail,
         revision: agy::source_revision,
-        raw_extension: None,
+        raw_extensions: &[],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -554,7 +601,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: roo::detail,
         revision: regular_source_revision,
-        raw_extension: Some("json"),
+        raw_extensions: &["json"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -565,7 +612,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index_suffix: None,
         detail: kilo::detail,
         revision: regular_source_revision,
-        raw_extension: Some("json"),
+        raw_extensions: &["json"],
         catalog_writes_events: false,
         has_conversation_body: true,
     },
@@ -591,8 +638,19 @@ pub(crate) fn conversation_adapter(source: Source) -> Result<&'static Conversati
         .ok_or_else(|| "该来源尚未支持对话详情".to_string())
 }
 
-pub(super) fn raw_export_extension(source: Source) -> Result<Option<&'static str>, String> {
-    Ok(conversation_adapter(source)?.raw_extension)
+pub(super) fn raw_export_extension(
+    source: Source,
+    path: Option<&Path>,
+) -> Result<Option<&'static str>, String> {
+    let allowed = conversation_adapter(source)?.raw_extensions;
+    let native = path
+        .and_then(Path::extension)
+        .and_then(|extension| extension.to_str());
+    Ok(allowed
+        .iter()
+        .copied()
+        .find(|extension| Some(*extension) == native)
+        .or_else(|| allowed.first().copied()))
 }
 
 pub(crate) struct PreparedConversationDetail {

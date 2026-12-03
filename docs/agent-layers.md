@@ -6,7 +6,7 @@
 
 新增或改 Usage Source 的消耗记录解析。步骤与 ADR 0001 一致：属于已有品牌时，前端只改额度模块的手排名单；引入新品牌时才补 SVG 和配色。
 
-1. 在 `domain::Source` 加变体（`src-tauri/src/domain/usage.rs`，`domain.rs` re-export）。
+1. 在 `domain::Source` 加变体（`src-tauri/src/domain/source.rs`，`domain.rs` re-export）。
 2. 给穷举方法补分支，缺一处编译失败：
    - `application_name`：显示名。
    - `brand`：所属品牌。沿用已有品牌即可；新品牌还要在 `Brand` 枚举加成员。

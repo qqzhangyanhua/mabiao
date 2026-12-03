@@ -39,6 +39,10 @@ export const SOURCE_SLUGS = [
   "aider",
   "warp",
   "windsurf",
+  "cline_ide",
+  "continue_dev",
+  "copilot_chat",
+  "kiro",
 ] as const;
 
 /** 官方额度提供方 slug，顺序与 `OfficialQuotaProvider::ALL` 一致。 */
@@ -89,6 +93,8 @@ export const BRAND_IDS = [
   "aider",
   "warp",
   "windsurf",
+  "continue_dev",
+  "kiro",
 ] as const;
 
 /** 本机不存对话正文、目录按设计为空的来源 slug，由 `CONVERSATION_ADAPTERS` 推导。 */
@@ -135,6 +141,10 @@ export const DISPLAY_NAMES = {
   aider: "Aider",
   warp: "Warp",
   windsurf: "Windsurf",
+  cline_ide: "Cline IDE",
+  continue_dev: "Continue",
+  copilot_chat: "GitHub Copilot Chat",
+  kiro: "Kiro",
   cursor: "Cursor",
   droid: "Droid",
   antigravity: "Antigravity",
@@ -178,6 +188,10 @@ export const BRAND_BY_SLUG = {
   aider: "aider",
   warp: "warp",
   windsurf: "windsurf",
+  cline_ide: "cline",
+  continue_dev: "continue_dev",
+  copilot_chat: "copilot",
+  kiro: "kiro",
   cursor: "cursor",
   droid: "factory",
   antigravity: "agy",
@@ -221,6 +235,10 @@ export const RESUME_TEMPLATES = {
   aider: null,
   warp: null,
   windsurf: null,
+  cline_ide: null,
+  continue_dev: null,
+  copilot_chat: null,
+  kiro: null,
 } as const;
 
 /** 按品牌 ID 索引的确定性图表色（`#rrggbb`）。 */
@@ -258,6 +276,8 @@ export const BRAND_CHART_COLORS = {
   aider: "#2563eb",
   warp: "#0d9488",
   windsurf: "#059669",
+  continue_dev: "#0284c7",
+  kiro: "#0891b2",
 } as const;
 
 /** 未知或无品牌 slug 的默认图表色。 */
