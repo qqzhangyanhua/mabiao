@@ -57,6 +57,8 @@ enum Command {
         #[arg(long, value_enum)]
         role: CliRole,
     },
+    /// 请求本机 /healthz。不需要数据库连接串，给容器健康检查用。
+    Health,
 }
 
 #[derive(Clone, clap::ValueEnum)]
@@ -125,9 +127,14 @@ async fn purge_expired_tokens_hourly(pool: sqlx::PgPool) {
 }
 
 async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
-    let database_url = cli
-        .database_url
-        .ok_or("缺少数据库连接串：设置环境变量 DATABASE_URL 或传 --database-url")?;
+    if let Command::Health = &cli.command {
+        let bind = std::env::var("MABIAO_BIND").unwrap_or_else(|_| "0.0.0.0:8080".into());
+        return mabiao_server::health::probe(&bind).map_err(Into::into);
+    }
+    let database_url = mabiao_server::database_url::resolve(
+        cli.database_url.as_deref(),
+        mabiao_server::database_url::parts_from_env().ok(),
+    )?;
     let pool = db::connect(&database_url).await?;
     db::migrate(&pool).await?;
     match cli.command {
@@ -199,6 +206,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 .await?;
             println!("已启用 {}", row.account);
         }
+        Command::Health => {}
         Command::SetAccountRole { account_id, role } => {
             let row = account_lifecycle::change(
                 &pool,
@@ -254,5 +262,11 @@ mod tests {
         .unwrap();
         assert_eq!(cli.database_url.as_deref(), Some("postgres://x"));
         assert!(matches!(cli.command, Command::CreateAdmin { .. }));
+    }
+
+    #[test]
+    fn health_parses_without_a_database_url() {
+        let cli = Cli::try_parse_from(["mabiao-server", "health"]).unwrap();
+        assert!(matches!(cli.command, Command::Health));
     }
 }

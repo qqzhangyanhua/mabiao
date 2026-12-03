@@ -22,6 +22,11 @@ pub use label::{
 const TRAY_ID: &str = "today-cost";
 const REFRESH_INTERVAL: Duration = Duration::from_secs(300);
 
+/// Linux 状态栏经常不把左键点击送进应用。左键改开原生菜单，作为悬浮窗的回退。
+pub fn left_click_shows_menu(os: &str) -> bool {
+    os == "linux"
+}
+
 pub const EVENT_NAVIGATE: &str = "tray-navigate";
 
 #[derive(Default)]
@@ -166,8 +171,7 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
-        // Linux 托盘点按事件本身就不发，关掉左键菜单等于左键没反应。
-        .show_menu_on_left_click(cfg!(target_os = "linux"))
+        .show_menu_on_left_click(left_click_shows_menu(std::env::consts::OS))
         .tooltip("今日花费")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => open_quick_action(app, TrayQuickAction::ShowMain),
@@ -191,10 +195,13 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
             tray_popup::on_tray_event(tray.app_handle(), &event);
         });
 
-    // 彩色 app 图标不是做成 alpha 模板的单色图，`icon_as_template` 会把它按
-    // 系统菜单栏配色抹成纯黑/白轮廓，颜色基本丢光——按用户要求走彩色原图。
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
+    // macOS 菜单栏继续用彩色原图。Windows 通知区用 32×32 图标，不把它当成模板蒙版。
+    if let Some(icon) = platform_tray_icon(app) {
+        builder = builder.icon(icon);
+        #[cfg(target_os = "windows")]
+        {
+            builder = builder.icon_as_template(false);
+        }
     }
 
     builder.build(app).map_err(|e| e.to_string())?;
@@ -292,16 +299,63 @@ fn emit_navigate(app: &AppHandle, target: &TrayNavigationTarget) {
     }
 }
 
+pub fn publish_navigation(app: &AppHandle, target: TrayNavigationTarget) {
+    app.state::<crate::AppState>()
+        .pending_tray_navigation
+        .set(target.clone());
+    emit_navigate(app, &target);
+}
+
 pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        wake(&window);
         return;
     }
     if let Err(error) = create_main_window(app) {
         eprintln!("打开主窗口失败：{error}");
+        return;
     }
+    crate::shell::restore_main(app);
+    if let Some(window) = app.get_webview_window("main") {
+        wake(&window);
+    }
+}
+
+fn wake(window: &tauri::WebviewWindow) {
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    // Windows 任务栏有时不把焦点交给已有窗口。短暂置顶再放下，用来唤醒它。
+    #[cfg(target_os = "windows")]
+    {
+        let _ = window.set_always_on_top(true);
+        let _ = window.set_always_on_top(false);
+    }
+}
+
+fn platform_tray_icon(app: &AppHandle) -> Option<tauri::image::Image<'static>> {
+    #[cfg(target_os = "windows")]
+    if let Some(icon) = windows_tray_icon() {
+        return Some(icon);
+    }
+    let icon = app.default_window_icon()?;
+    Some(tauri::image::Image::new_owned(
+        icon.rgba().to_vec(),
+        icon.width(),
+        icon.height(),
+    ))
+}
+
+#[cfg(target_os = "windows")]
+fn windows_tray_icon() -> Option<tauri::image::Image<'static>> {
+    let image = image::load_from_memory(include_bytes!("../icons/32x32.png")).ok()?;
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Some(tauri::image::Image::new_owned(
+        rgba.into_raw(),
+        width,
+        height,
+    ))
 }
 
 fn create_main_window(app: &AppHandle) -> Result<(), String> {

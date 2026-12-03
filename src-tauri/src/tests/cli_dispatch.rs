@@ -23,6 +23,17 @@ fn no_args_launches_the_gui_and_unknown_commands_do_not() {
     let (outcome, _, stderr) = run(&["--nope"], &scratch.env);
     assert_eq!(code(outcome), 2);
     assert!(stderr.contains("未知参数：--nope"), "{stderr}");
+
+    let (outcome, stdout, stderr) = run(&["--open", "today"], &scratch.env);
+    assert!(matches!(outcome, Outcome::LaunchGui), "{stdout} {stderr}");
+    let (outcome, _, stderr) = run(&["--open", "nope"], &scratch.env);
+    assert_eq!(code(outcome), 2);
+    assert!(stderr.contains("未知打开目标"), "{stderr}");
+    let (outcome, _, _) = run(&["stats"], &scratch.env);
+    assert!(
+        matches!(outcome, Outcome::Exit(_)),
+        "子命令不能被图形启动吞掉"
+    );
 }
 
 #[test]

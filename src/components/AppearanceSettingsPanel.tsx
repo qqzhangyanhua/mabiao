@@ -5,6 +5,7 @@ import type { ThemeMode } from "../hooks/useTheme";
 import { Icon } from "../icons";
 import type { ThemeOption } from "./type";
 import { Select } from "./ui/Select";
+import { ShellSettings } from "./ShellSettings";
 import { t, useI18n, type LocalePreference } from "../i18n";
 
 type TrayLabelPrefsView = {
@@ -141,6 +142,7 @@ export function AppearanceSettingsPanel({
             {menuBarText ? t("已打开") : t("已关闭")}
           </button>
         </div>
+        <ShellSettings />
       </div>
     </section>
   );

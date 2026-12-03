@@ -22,6 +22,7 @@ const ROOT_HELP: &str = "\
 用法: mabiao [子命令]
 
 无参数时启动图形界面。
+mabiao --open main|today|conversation  仍启动图形界面，并打开对应页面。
 
 子命令:
   statusline  接收 Claude Code statusline JSON
@@ -161,6 +162,15 @@ pub fn dispatch(raw: Vec<String>, io: &mut Io, env: &Env) -> Outcome {
     if raw.len() == 1 && matches!(raw[0].as_str(), "-h" | "--help") {
         io.write_stdout_text(ROOT_HELP);
         return Outcome::Exit(0);
+    }
+    if raw.first().map(String::as_str) == Some("--open") {
+        return match crate::shell::parse_gui_open(&raw) {
+            Ok(_) => Outcome::LaunchGui,
+            Err(text) => {
+                io.write_stderr_line(&text);
+                Outcome::Exit(2)
+            }
+        };
     }
     let command = raw[0].as_str();
     let rest = &raw[1..];

@@ -92,6 +92,7 @@ fn execute(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandError> {
             only: Vec::new(),
             include_usage: true,
             force: false,
+            exclude_project_prefixes: Vec::new(),
         },
         &|_| {},
     )

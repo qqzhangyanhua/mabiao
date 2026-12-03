@@ -37,6 +37,7 @@ pub mod rollup_source;
 pub mod rollup_split;
 pub mod scan_paths;
 pub mod session_files;
+pub mod shell;
 pub(crate) mod source_sqlite;
 pub(crate) mod staged;
 pub mod store;
@@ -306,6 +307,14 @@ fn migrate_conversation_cache(conn: &rusqlite::Connection) -> Result<(), String>
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 单实例必须在打开数据库和创建托盘之前生效。第二个图形进程在插件初始化时退出。
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            shell::focus_existing(app, &args);
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = cache_dir();
@@ -335,7 +344,10 @@ pub fn run() {
                 staged: staged::StagedState::default(),
                 pending_tray_navigation: tray::PendingTrayNavigation::default(),
             });
+            shell::apply_startup(app.handle());
             tray::setup(app.handle()).map_err(std::io::Error::other)?;
+            shell::restore_main(app.handle());
+            shell::spawn_update_check(app.handle());
             spawn_rollup_backfill(app.handle());
             staged::spawn_startup_fallback(app.handle());
             commands::spawn_auto_push(app.handle());
@@ -351,6 +363,10 @@ pub fn run() {
                 if window.label() == tray_popup::LABEL {
                     api.prevent_close();
                     let _ = window.hide();
+                    return;
+                }
+                if window.label() == "main" {
+                    shell::remember(window);
                 }
             }
         })
@@ -494,6 +510,9 @@ pub fn run() {
             commands::export_json,
             commands::export_markdown,
             commands::copy_image_to_clipboard,
+            shell::get_shell_prefs,
+            shell::set_shell_prefs,
+            shell::check_for_update,
             commands::export_image,
             commands::backup_data,
             commands::restore_data,

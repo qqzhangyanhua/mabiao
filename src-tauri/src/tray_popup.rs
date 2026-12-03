@@ -58,8 +58,63 @@ pub struct RectF {
     pub h: f64,
 }
 
-/// 托盘在上就往下弹，在下就往上弹；水平居中对准图标，超出工作区就夹紧。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrayEdge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+/// 图标在工作区外时跟它所在的那条边（Windows 任务栏常在工作区外面）。
+/// 否则贴最近的一条边。
+pub fn tray_edge(tray: RectF, work: RectF) -> TrayEdge {
+    let outside = [
+        (work.x - (tray.x + tray.w), TrayEdge::Left),
+        (tray.x - (work.x + work.w), TrayEdge::Right),
+        (work.y - (tray.y + tray.h), TrayEdge::Top),
+        (tray.y - (work.y + work.h), TrayEdge::Bottom),
+    ];
+    if let Some((_, edge)) = outside
+        .iter()
+        .copied()
+        .filter(|(distance, _)| *distance > 0.0)
+        .max_by(|left, right| {
+            left.0
+                .partial_cmp(&right.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+    {
+        return edge;
+    }
+    let cx = tray.x + tray.w / 2.0;
+    let cy = tray.y + tray.h / 2.0;
+    let nearest = [
+        ((cx - work.x).abs(), TrayEdge::Left),
+        ((work.x + work.w - cx).abs(), TrayEdge::Right),
+        ((cy - work.y).abs(), TrayEdge::Top),
+        ((work.y + work.h - cy).abs(), TrayEdge::Bottom),
+    ];
+    nearest
+        .into_iter()
+        .min_by(|left, right| {
+            left.0
+                .partial_cmp(&right.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|(_, edge)| edge)
+        .unwrap_or(TrayEdge::Bottom)
+}
+
+/// 托盘在上就往下弹，在下就往上弹；贴左右任务栏时改到图标旁边。超出工作区就夹紧。
 pub fn place_popup(tray: RectF, popup_w: f64, popup_h: f64, work: RectF, gap: f64) -> (f64, f64) {
+    match tray_edge(tray, work) {
+        TrayEdge::Left | TrayEdge::Right => place_beside(tray, popup_w, popup_h, work, gap),
+        TrayEdge::Top | TrayEdge::Bottom => place_vertical(tray, popup_w, popup_h, work, gap),
+    }
+}
+
+fn place_vertical(tray: RectF, popup_w: f64, popup_h: f64, work: RectF, gap: f64) -> (f64, f64) {
     let min_x = work.x + gap;
     let max_x = (work.x + work.w - popup_w - gap).max(min_x);
     let x = (tray.x + tray.w / 2.0 - popup_w / 2.0).clamp(min_x, max_x);
@@ -74,6 +129,28 @@ pub fn place_popup(tray: RectF, popup_w: f64, popup_h: f64, work: RectF, gap: f6
         (work.y + work.h - popup_h - gap).max(work.y + gap)
     };
     (x, y)
+}
+
+fn place_beside(tray: RectF, popup_w: f64, popup_h: f64, work: RectF, gap: f64) -> (f64, f64) {
+    let min_y = work.y + gap;
+    let max_y = (work.y + work.h - popup_h - gap).max(min_y);
+    let y = (tray.y + tray.h / 2.0 - popup_h / 2.0).clamp(min_y, max_y);
+    let min_x = work.x + gap;
+    let max_x = (work.x + work.w - popup_w - gap).max(min_x);
+    let right = tray.x + tray.w + gap;
+    let left = tray.x - popup_w - gap;
+    let x = if tray_edge(tray, work) == TrayEdge::Left {
+        if right + popup_w <= work.x + work.w - gap {
+            right
+        } else {
+            min_x
+        }
+    } else if left >= min_x {
+        left
+    } else {
+        max_x
+    };
+    (x.clamp(min_x, max_x), y)
 }
 
 pub fn popup_logical_size(row_count: usize, window_count: usize) -> (f64, f64) {

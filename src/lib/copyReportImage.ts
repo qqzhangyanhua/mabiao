@@ -11,5 +11,16 @@ export async function copyReportImage(dataUrl: string): Promise<void> {
   if (!base64) {
     throw new Error(t("截图结果为空"));
   }
-  await invoke("copy_image_to_clipboard", { base64 });
+  try {
+    await invoke("copy_image_to_clipboard", { base64 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("另存 PNG") || /clipboard/i.test(message)) {
+      throw new Error(t("写入剪贴板失败，请改用「另存 PNG」"), { cause: error });
+    }
+    if (error instanceof Error) {
+      throw error;
+    }
+    throw new Error(message, { cause: error });
+  }
 }

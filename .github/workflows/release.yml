@@ -61,15 +61,23 @@ jobs:
           - platform: macos-latest
             args: --target aarch64-apple-darwin
             artifact: macos-aarch64
+            target: aarch64-apple-darwin
+            cli: darwin-aarch64
           - platform: macos-latest
             args: --target x86_64-apple-darwin
             artifact: macos-x86_64
+            target: x86_64-apple-darwin
+            cli: darwin-x86_64
           - platform: ubuntu-22.04
             args: ""
             artifact: linux-x64
+            target: ""
+            cli: linux-x86_64
           - platform: windows-latest
             args: ""
             artifact: windows-x64
+            target: ""
+            cli: windows-x86_64
 
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 60
@@ -152,3 +160,168 @@ jobs:
             src-tauri/target/**/bundle/msi/*.msi
           if-no-files-found: warn
           retention-days: 14
+
+      # 打标签时附上 CLI。图形界面的无参数启动不变；这两个二进制是兼容入口。
+      - name: Upload CLI binaries
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET: ${{ matrix.target }}
+          CLI: ${{ matrix.cli }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v${VERSION}"
+          EXT=""
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            EXT=".exe"
+          fi
+          DIR="src-tauri/target/release"
+          if [ -n "${TARGET}" ]; then
+            DIR="src-tauri/target/${TARGET}/release"
+          fi
+          for name in mabiao mabiao-quota; do
+            src="${DIR}/${name}${EXT}"
+            if [ ! -f "$src" ]; then
+              echo "missing CLI binary: $src" >&2
+              exit 1
+            fi
+            dest="${name}-${CLI}${EXT}"
+            cp "$src" "$dest"
+            gh release upload "$TAG" "$dest" --clobber
+          done
+
+  signing-check:
+    name: Update signing key
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - name: Record whether the signing key is configured
+        id: check
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  update-manifest:
+    name: Sign update manifest
+    needs: [publish-tauri, create-release, signing-check]
+    if: needs.signing-check.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p "${RUNNER_TEMP}/mabiao-assets"
+          gh release download "v${VERSION}" --dir "${RUNNER_TEMP}/mabiao-assets" --pattern "Mabiao_${VERSION}_*"
+
+      - name: Sign assets and write latest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          DIR="${RUNNER_TEMP}/mabiao-assets"
+          args=(--version "$VERSION" --out "${RUNNER_TEMP}/latest.json")
+          add() {
+            platform="$1"
+            file="$2"
+            if [ ! -f "$file" ]; then
+              echo "missing release asset: $file" >&2
+              exit 1
+            fi
+            sum=$(sha256sum "$file" | awk '{print $1}')
+            pnpm exec tauri signer sign "$file"
+            if [ ! -f "${file}.sig" ]; then
+              echo "signer did not write ${file}.sig" >&2
+              exit 1
+            fi
+            sig=$(tr -d '\r\n' < "${file}.sig")
+            if [ -z "$sig" ]; then
+              echo "empty signature for $file" >&2
+              exit 1
+            fi
+            args+=(--checksum "${platform}=${sum}" --signature "${platform}=${sig}")
+          }
+          add darwin-aarch64 "${DIR}/Mabiao_${VERSION}_aarch64.dmg"
+          add darwin-x86_64 "${DIR}/Mabiao_${VERSION}_x64.dmg"
+          add linux-x86_64 "${DIR}/Mabiao_${VERSION}_amd64.AppImage"
+          add windows-x86_64 "${DIR}/Mabiao_${VERSION}_x64-setup.exe"
+          node scripts/release/update-manifest.mjs "${args[@]}"
+          gh release upload "v${VERSION}" "${RUNNER_TEMP}/latest.json" --clobber
+
+  server-image:
+    name: Publish server image
+    needs: test
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Image name
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${OWNER}/mabiao-server" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: server/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.image }}:latest

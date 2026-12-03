@@ -76,6 +76,17 @@ export const ui09Zh = {
   "按系统语言在简体中文和 English 之间选择": "按系统语言在简体中文和 English 之间选择",
   "第 {page} / {total} 页": "第 {page} / {total} 页",
   "第 {elapsed} / {total} 天": "第 {elapsed} / {total} 天",
+  "开机自启": "开机自启",
+  "登录后自动打开码表。再次启动会唤醒已经打开的窗口。": "登录后自动打开码表。再次启动会唤醒已经打开的窗口。",
+  "检查更新": "检查更新",
+  "打开后，启动时查看有没有新版本。也可以现在查一次。": "打开后，启动时查看有没有新版本。也可以现在查一次。",
+  "立即检查": "立即检查",
+  "正在检查…": "正在检查…",
+  "已是最新版本": "已是最新版本",
+  "发现新版本 {v0}": "发现新版本 {v0}",
+  "检查更新失败：{v0}": "检查更新失败：{v0}",
+  "写入剪贴板失败，请改用「另存 PNG」": "写入剪贴板失败，请改用「另存 PNG」",
+  "开机自启设置失败：{v0}": "开机自启设置失败：{v0}",
 } as const;
 
 export const ui09En: { [K in keyof typeof ui09Zh]: string } = {
@@ -155,4 +166,15 @@ export const ui09En: { [K in keyof typeof ui09Zh]: string } = {
   "按系统语言在简体中文和 English 之间选择": "Follow the system language, Simplified Chinese or English",
   "第 {page} / {total} 页": "Page {page} / {total}",
   "第 {elapsed} / {total} 天": "Day {elapsed} / {total}",
+  "开机自启": "Launch at login",
+  "登录后自动打开码表。再次启动会唤醒已经打开的窗口。": "Open Mabiao when you sign in. Starting it again brings the existing window forward.",
+  "检查更新": "Check for updates",
+  "打开后，启动时查看有没有新版本。也可以现在查一次。": "When this is on, Mabiao looks for a new version at launch. You can also check now.",
+  "立即检查": "Check now",
+  "正在检查…": "Checking…",
+  "已是最新版本": "You are on the latest version",
+  "发现新版本 {v0}": "Version {v0} is available",
+  "检查更新失败：{v0}": "Could not check for updates: {v0}",
+  "写入剪贴板失败，请改用「另存 PNG」": "Could not write the clipboard image. Use Save PNG as instead.",
+  "开机自启设置失败：{v0}": "Could not save launch-at-login: {v0}",
 };

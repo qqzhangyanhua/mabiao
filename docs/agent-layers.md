@@ -124,7 +124,7 @@
 
 ## 只读命令行
 
-`src-tauri/src/cli/`。`mabiao` 无参数仍进图形界面。quota、stats、search、export 与 `mabiao mcp` 只走 `store::open_readonly`，不读 `quota_account_secrets.json`、`custom_quota_credentials.json`、`remote_server_token.json`，不监听端口。`mabiao-quota` 保持 `official_quota::run_cli_in`。`push` 复用 `push::preview` / `push::run`。见 ADR 0034。
+`src-tauri/src/cli/`。`mabiao` 无参数仍进图形界面。`mabiao --open main|today|conversation` 也进图形界面；再次启动把参数转给已经打开的窗口，不另起进程、不创建第二个托盘图标。quota、stats、search、export 与 `mabiao mcp` 只走 `store::open_readonly`，不读 `quota_account_secrets.json`、`custom_quota_credentials.json`、`remote_server_token.json`，不监听端口。`mabiao-quota` 保持 `official_quota::run_cli_in`。`push` 复用 `push::preview` / `push::run`。见 ADR 0034。
 
 1. 不改 `ADAPTER_VERSION`、`CONVERSATION_ADAPTER_VERSION`、`PROTOCOL_VERSION`，不改生成的展示身份。
 2. `cargo test cli` 绿。

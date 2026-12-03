@@ -58,3 +58,5 @@ push-protocol = { path = "../crates/push-protocol" }
 pricing = { path = "../crates/pricing" }
 
 tempfile = "3"
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
