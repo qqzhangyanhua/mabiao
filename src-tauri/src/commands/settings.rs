@@ -49,6 +49,22 @@ pub fn save_budget(state: tauri::State<AppState>, config: BudgetConfig) -> Resul
 }
 
 #[tauri::command]
+pub fn get_tray_label_prefs() -> crate::tray::TrayLabelPrefsView {
+    crate::tray::label_prefs_view(&crate::tray::label_prefs_path(), std::env::consts::OS)
+}
+
+#[tauri::command]
+pub fn save_tray_label_prefs(
+    app: tauri::AppHandle,
+    prefs: crate::tray::TrayLabelPrefs,
+) -> Result<crate::tray::TrayLabelPrefsView, String> {
+    let path = crate::tray::label_prefs_path();
+    crate::tray::save_label_prefs(&path, &prefs)?;
+    crate::tray::refresh(&app)?;
+    Ok(crate::tray::label_prefs_view(&path, std::env::consts::OS))
+}
+
+#[tauri::command]
 pub fn get_scan_path_config() -> scan_paths::ScanPathPanelDto {
     scan_paths::panel(&scan_paths::config_path(), &ingest::default_home())
 }

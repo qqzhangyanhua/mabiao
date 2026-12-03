@@ -17,7 +17,9 @@ import {
   officialQuotaResetLabel,
   officialQuotaRowTitle,
   officialQuotaRowTone,
+  officialQuotaSettingsAnchor,
   officialQuotaSettingsRefreshNote,
+  officialQuotaShowsReset,
   officialQuotaStatusLabel,
   officialQuotaUndetectedNote,
 } from "./officialQuotaDisplay";
@@ -70,14 +72,42 @@ describe("officialQuotaFreshnessTitle", () => {
 describe("officialQuotaRefreshHint", () => {
   it("states the refresh interval and stale threshold together", () => {
     expect(officialQuotaRefreshHint(10)).toBe(
-      "每 10 分钟自动刷新 · 超过 10 分钟未更新标为过期（指缓存）",
+      "菜单栏每 5 分钟自动刷新 · 超过 10 分钟未更新标为过期（指缓存）",
     );
+  });
+});
+
+describe("officialQuotaSettingsAnchor", () => {
+  it("sends a missing custom credential to the custom provider settings", () => {
+    expect(officialQuotaSettingsAnchor("custom:abc")).toBe("settings-custom-quota");
+    expect(officialQuotaSettingsAnchor("claude")).toBe("settings-official-quota");
+    expect(officialQuotaSettingsAnchor("acct:claude:ab12")).toBe("settings-official-quota");
+  });
+});
+
+describe("officialQuotaShowsReset", () => {
+  it("hides the unknown-reset line for a pure balance window", () => {
+    expect(
+      officialQuotaShowsReset({
+        kind: "balance",
+        used_percent: null,
+        resets_at: null,
+        remaining_amount: 3,
+      }),
+    ).toBe(false);
+    expect(
+      officialQuotaShowsReset({
+        kind: "session_5h",
+        used_percent: 10,
+        resets_at: null,
+      }),
+    ).toBe(true);
   });
 });
 
 describe("officialQuotaSettingsRefreshNote", () => {
   it("says when the snapshot is taken and what stale means", () => {
-    expect(officialQuotaSettingsRefreshNote(10)).toContain("每 10 分钟自动再刷");
+    expect(officialQuotaSettingsRefreshNote(10)).toContain("菜单栏每 5 分钟自动再刷");
     expect(officialQuotaSettingsRefreshNote(10)).toContain("仍显示上次数字");
   });
 });
@@ -225,9 +255,9 @@ describe("officialQuotaExhaustLabel", () => {
   });
 
   it("labels a past hit as already due", () => {
-    expect(
-      officialQuotaExhaustLabel({ kind: "hits", at: "2026-09-01T12:10:00.000Z" }, now),
-    ).toBe("预计已撞线");
+    expect(officialQuotaExhaustLabel({ kind: "hits", at: "2026-09-01T12:10:00.000Z" }, now)).toBe(
+      "预计已撞线",
+    );
   });
 
   it("keeps the disclaimer off the progress bar copy", () => {
@@ -265,6 +295,17 @@ describe("officialQuotaAmountLabel", () => {
     expect(
       officialQuotaAmountLabel({ used_amount: null, limit_amount: null, currency: "USD" }),
     ).toBeNull();
+  });
+
+  it("shows a remaining balance without turning it into used spend", () => {
+    expect(
+      officialQuotaAmountLabel({
+        used_amount: null,
+        limit_amount: null,
+        currency: "CNY",
+        remaining_amount: 12.5,
+      }),
+    ).toBe("剩余 ¥12.50");
   });
 });
 

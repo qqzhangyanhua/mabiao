@@ -45,6 +45,7 @@ fn disabling_keeps_name_preset_url_and_secret() {
             enabled: None,
             secret: Some("sk-relay-abcdef123456".to_string()),
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -60,6 +61,7 @@ fn disabling_keeps_name_preset_url_and_secret() {
             enabled: Some(false),
             secret: None,
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -86,6 +88,7 @@ fn disabling_keeps_name_preset_url_and_secret() {
             enabled: Some(true),
             secret: None,
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();

@@ -161,7 +161,8 @@ fn refreshable(provider: &str) -> bool {
     matches!(
         OfficialQuotaProvider::parse(provider),
         Some(
-            OfficialQuotaProvider::Codex
+            OfficialQuotaProvider::Claude
+                | OfficialQuotaProvider::Codex
                 | OfficialQuotaProvider::Grok
                 | OfficialQuotaProvider::Antigravity
         )

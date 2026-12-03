@@ -342,6 +342,17 @@ pub(crate) fn load_custom_row(
 ) -> OfficialQuotaRow {
     let mut row = load_row_by_id(conn, &provider.config.id, &provider.config.name, now);
     attach_missing_secret_todo(&mut row, provider.missing_credential_todo());
+    if let Some(threshold) = provider
+        .config
+        .low_balance_threshold
+        .filter(|value| *value > 0.0)
+    {
+        for window in &mut row.windows {
+            if window.kind == "balance" {
+                window.low_balance_threshold = Some(threshold);
+            }
+        }
+    }
     row
 }
 
@@ -470,6 +481,10 @@ pub fn tightest_window(dto: &OfficialQuotaDto) -> Option<TightestQuota> {
             OfficialQuotaFreshness::Unavailable => continue,
         };
         for window in &row.windows {
+            // 纯余额是存量，不和会自己重置的百分比窗抢标题。
+            if window.kind == "balance" {
+                continue;
+            }
             if custom::is_custom_id(&row.provider) && window.resets_at.is_none() {
                 continue;
             }

@@ -242,45 +242,18 @@ fn quoting_implemented_names_stays_natural_for_zero_one_and_many() {
 }
 
 #[test]
-fn unimplemented_presets_say_so_instead_of_panicking() {
-    let implemented: Vec<_> = CustomQuotaPreset::ALL
-        .into_iter()
-        .filter(|preset| preset.implemented())
-        .collect();
-    // 空名单会让「当前只实现了」变成半截句子。
-    assert!(!implemented.is_empty());
-
+fn every_preset_can_build_a_request_url() {
+    assert_eq!(CustomQuotaPreset::ALL.len(), 12);
     for preset in CustomQuotaPreset::ALL {
-        if preset.implemented() {
-            let sample = match preset {
-                CustomQuotaPreset::VolcengineArk => "https://ark.cn-beijing.volces.com/api/coding",
-                _ => "https://relay.example.com",
-            };
-            assert!(
-                custom::request_urls(preset, sample, today()).is_ok(),
-                "{preset:?} 已实现，应该能构造请求地址"
-            );
-            continue;
-        }
-        let error = custom::request_urls(preset, "https://relay.example.com", today()).unwrap_err();
-        assert!(error.contains("暂未支持"), "{preset:?}: {error}");
-        assert!(error.contains(preset.display_name()), "{preset:?}: {error}");
-        assert!(error.contains("当前只实现了"), "{preset:?}: {error}");
-        for done in &implemented {
-            assert!(
-                error.contains(&format!("「{}」", done.display_name())),
-                "{preset:?} 没列出已实现的「{}」: {error}",
-                done.display_name()
-            );
-        }
-        if implemented.len() == 1 {
-            // 只有一档时顿号是多余的。
-            assert!(!error.contains('、'), "{error}");
-        }
-        assert!(!error.contains("「」"), "{error}");
-        assert!(custom::parse_quota(preset, &[SUBSCRIPTION, USAGE])
-            .unwrap_err()
-            .contains("暂未支持"));
+        assert!(preset.implemented(), "{preset:?}");
+        let sample = match preset {
+            CustomQuotaPreset::VolcengineArk => "https://ark.cn-beijing.volces.com/api/coding",
+            _ => "https://relay.example.com",
+        };
+        assert!(
+            custom::request_urls(preset, sample, today()).is_ok(),
+            "{preset:?} 已实现，应该能构造请求地址"
+        );
     }
 }
 

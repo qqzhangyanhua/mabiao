@@ -109,6 +109,7 @@ export const Overview = memo(function Overview({
   budgetStatus = null,
   onOpenBudgetSettings,
   onOpenOfficialQuotaSettings,
+  onOpenSettingsAnchor,
   onboardingDismissed = false,
   onDismissOnboarding,
   optionSources,
@@ -152,6 +153,7 @@ export const Overview = memo(function Overview({
   budgetStatus?: BudgetStatusDto | null;
   onOpenBudgetSettings?: () => void;
   onOpenOfficialQuotaSettings?: () => void;
+  onOpenSettingsAnchor?: (anchor: string) => void;
   onboardingDismissed?: boolean;
   onDismissOnboarding?: () => void;
   optionSources?: string[];
@@ -365,6 +367,7 @@ export const Overview = memo(function Overview({
         theme={theme}
         onOfficialQuota={onOfficialQuota}
         onQuotaError={onQuotaError}
+        onOpenQuotaSettings={onOpenSettingsAnchor}
         onOpenCursor={onOpenCursor}
         onModelClick={onModelClick}
         onGrain={onGrain}

@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::quota::SubBudget;
+
 /// 当前自然月的预算执行情况：仅本地估算，非官方账单，用于阈值提醒与设置页展示。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BudgetStatusDto {
@@ -13,6 +15,29 @@ pub struct BudgetStatusDto {
     pub percent_used: Option<f64>,
     pub percent_projected: Option<f64>,
     pub thresholds: Vec<u32>,
+    /// 下面这些是配置回显。比较和存储仍用美元；`display_*` 只给界面。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_budget: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekly_budget: Option<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sub_budgets: Vec<SubBudget>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alert_percents: Vec<u32>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub warn_month_end_overrun: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_symbol: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_fx: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_month_to_date_cost: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_monthly_budget: Option<f64>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -196,6 +196,7 @@ fn old_single_secret_credential_files_still_load() {
                 preset: CustomQuotaPreset::OpenAiCompatible,
                 base_url: "https://relay.example.com".to_string(),
                 enabled: true,
+                low_balance_threshold: None,
             }],
         },
     )

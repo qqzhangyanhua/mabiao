@@ -7,11 +7,13 @@
 //! 边界见 `docs/adr/0012-custom-quota-providers.md`：只允许内置预设类型、
 //! 只打计费 / 余额接口、不进消耗记录、不进本机 token KPI、凭证不进备份。
 
+pub mod balance;
 pub mod command_code;
 pub mod kimi_code;
 pub mod litellm_proxy;
 pub mod minimax_coding;
 pub mod openai_compatible;
+pub mod openrouter;
 pub mod panel;
 pub mod store;
 pub mod volcengine_ark;
@@ -42,9 +44,8 @@ pub fn is_custom_id(id: &str) -> bool {
     id.starts_with(ID_PREFIX)
 }
 
-/// 预设类型。本版实现「OpenAI 兼容计费」及其别名「NewAPI / OneAPI」、
-/// 「LiteLLM Proxy」，四档 API-key 套餐，以及火山方舟（AccessKey ID +
-/// Secret Access Key）；其余走 `unsupported`。
+/// 预设类型。十二档都有解析器：OpenAI 兼容计费及其别名、OpenRouter、
+/// 三家纯余额、LiteLLM Proxy、四档 API-key 套餐，以及火山方舟。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CustomQuotaPreset {
     #[serde(rename = "openai_compatible")]
@@ -123,15 +124,19 @@ impl CustomQuotaPreset {
         }
     }
 
-    /// 本版是否已有解析器。界面据此把没实现的那几档标灰。
+    /// 是否已有解析器。十二档都已实现，界面不再把某一档标成「暂未支持」。
     ///
     /// NewAPI / OneAPI 是 OpenAI 兼容计费的别名：站点自身实现了同一套
-    /// `/v1/dashboard/billing/*`，不另开解析器。LiteLLM Proxy 打 `/key/info`。
+    /// `/v1/dashboard/billing/*`，不另开解析器。
     pub fn implemented(self) -> bool {
         matches!(
             self,
             Self::OpenAiCompatible
                 | Self::NewApi
+                | Self::OpenRouter
+                | Self::DeepSeek
+                | Self::SiliconFlow
+                | Self::Moonshot
                 | Self::LiteLlmProxy
                 | Self::KimiCode
                 | Self::MiniMaxCoding
@@ -340,13 +345,16 @@ pub fn request_urls(
         CustomQuotaPreset::OpenAiCompatible | CustomQuotaPreset::NewApi => {
             Ok(openai_compatible::urls(&base, today))
         }
+        CustomQuotaPreset::OpenRouter => Ok(openrouter::urls(&base)),
+        CustomQuotaPreset::DeepSeek => Ok(balance::deepseek_urls(&base)),
+        CustomQuotaPreset::SiliconFlow => Ok(balance::siliconflow_urls(&base)),
+        CustomQuotaPreset::Moonshot => Ok(balance::moonshot_urls(&base)),
         CustomQuotaPreset::LiteLlmProxy => Ok(litellm_proxy::urls(&base)),
         CustomQuotaPreset::KimiCode => Ok(kimi_code::urls(&base)),
         CustomQuotaPreset::MiniMaxCoding => Ok(minimax_coding::urls(&base)),
         CustomQuotaPreset::ZhipuCoding => Ok(zhipu_coding::urls(&base)),
         CustomQuotaPreset::CommandCode => Ok(command_code::urls(&base)),
         CustomQuotaPreset::VolcengineArk => volcengine_ark::urls(&base),
-        other => Err(unsupported(other)),
     }
 }
 
@@ -362,13 +370,16 @@ pub fn parse_quota(
         CustomQuotaPreset::OpenAiCompatible | CustomQuotaPreset::NewApi => {
             openai_compatible::parse(bodies)
         }
+        CustomQuotaPreset::OpenRouter => openrouter::parse(bodies),
+        CustomQuotaPreset::DeepSeek => balance::parse_deepseek(bodies),
+        CustomQuotaPreset::SiliconFlow => balance::parse_siliconflow(bodies),
+        CustomQuotaPreset::Moonshot => balance::parse_moonshot(bodies),
         CustomQuotaPreset::LiteLlmProxy => litellm_proxy::parse(bodies),
         CustomQuotaPreset::KimiCode => kimi_code::parse(bodies),
         CustomQuotaPreset::MiniMaxCoding => minimax_coding::parse(bodies),
         CustomQuotaPreset::ZhipuCoding => zhipu_coding::parse(bodies),
         CustomQuotaPreset::CommandCode => command_code::parse(bodies),
         CustomQuotaPreset::VolcengineArk => volcengine_ark::parse(bodies),
-        other => Err(unsupported(other)),
     }
 }
 

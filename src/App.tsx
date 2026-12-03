@@ -124,6 +124,7 @@ export default function App() {
                     onOpenScanPaths={data.openScanPathSettings}
                     onOpenBudgetSettings={data.openBudgetSettings}
                     onOpenOfficialQuotaSettings={data.openOfficialQuotaSettings}
+                    onOpenSettingsAnchor={data.openSettingsAnchor}
                     onOpenCursor={() => data.navigate("cursor")}
                     budgetStatus={data.budgetStatus}
                     onboardingDismissed={onboarding.dismissed}
@@ -282,9 +283,9 @@ export default function App() {
                       void data.reloadAfterRestore().catch(() => undefined);
                     }}
                     onClearCursorAccountUsage={data.clearCursorAccountUsage}
-                    onSaveBudget={(monthlyUsd: number | null) =>
-                      data.saveBudget({ monthly_usd: monthlyUsd }).catch(() => undefined)
-                    }
+                    onSaveBudget={(config) => {
+                      void data.saveBudget(config).catch(() => undefined);
+                    }}
                     officialQuota={data.officialQuota}
                     onOfficialQuota={data.setOfficialQuota}
                     onQuotaError={data.reportError}

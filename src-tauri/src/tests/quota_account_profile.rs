@@ -902,6 +902,60 @@ fn separated_refresh_writes_only_the_app_secret_file() {
 }
 
 #[test]
+fn claude_refresh_writes_only_the_app_secret_file() {
+    let stub = Stub::start();
+    let app = tempfile::tempdir().unwrap();
+    let claude_dir = tempfile::tempdir().unwrap();
+    write_file(
+        claude_dir.path(),
+        ".credentials.json",
+        r#"{"claudeAiOauth":{"accessToken":"claude-OLD-ACCESS","refreshToken":"refresh-CLAUDE-OLD","expiresAt":0}}"#,
+    );
+    let id = accounts::import_local_login(
+        &paths(app.path()),
+        OfficialQuotaProvider::Claude,
+        claude_dir.path(),
+        &backoff(app.path()),
+    )
+    .unwrap()
+    .saved_id;
+    stub.old_access
+        .lock()
+        .unwrap()
+        .push("claude-OLD-ACCESS".to_string());
+    let before = file_bytes(&credential_file(
+        OfficialQuotaProvider::Claude,
+        claude_dir.path(),
+    ));
+    let accounts = accounts::load_resolved(&paths(app.path()));
+    let targets = official_quota::targets_for_fetch(&[], &accounts, &[]);
+    let target = account_target(&targets, &id).clone();
+    assert!(target.live_root.is_none());
+    assert!(
+        target.refresh.is_some(),
+        "已有 refresh token 的 Claude 额度账号该能续期"
+    );
+    let snapshot = accounts::fetch_managed_account(&target, Some(&stub.base))
+        .unwrap_or_else(|error| panic!("claude refresh failed: {error}"));
+    assert!(snapshot
+        .windows
+        .iter()
+        .any(|window| window.used_percent == Some(50.0)));
+    let secret = std::fs::read_to_string(paths(app.path()).secrets).unwrap();
+    assert!(secret.contains(&stub.new_access));
+    assert!(secret.contains(&stub.new_refresh));
+    assert!(!secret.contains("refresh-CLAUDE-OLD"));
+    assert!(!secret.contains("claude-OLD-ACCESS"));
+    assert_eq!(
+        file_bytes(&credential_file(
+            OfficialQuotaProvider::Claude,
+            claude_dir.path()
+        )),
+        before
+    );
+}
+
+#[test]
 fn rejected_refresh_keeps_the_previous_windows_and_records_backoff() {
     let stub = Stub::start();
     stub.fail_token.store(true, Ordering::SeqCst);

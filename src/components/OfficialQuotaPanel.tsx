@@ -1,28 +1,26 @@
 import { invoke } from "@tauri-apps/api/core";
-import { memo, useEffect, useState, type PointerEvent } from "react";
+import { memo, useState, type PointerEvent } from "react";
 import { useTickingNow } from "../hooks/useTickingNow";
 import { useTrayQuotaArrange } from "../hooks/useTrayQuotaArrange";
 import { Icon } from "../icons";
 import {
-  OFFICIAL_QUOTA_EXHAUST_TITLE,
   officialQuotaAgeLabel,
-  officialQuotaAmountLabel,
   officialQuotaEmptyCopy,
-  officialQuotaExhaustLabel,
   officialQuotaFreshnessTitle,
   officialQuotaNotice,
   officialQuotaPlanClass,
   officialQuotaRefreshHint,
-  officialQuotaResetLabel,
   officialQuotaRowTitle,
   officialQuotaRowTone,
+  officialQuotaSettingsAnchor,
   officialQuotaStatusLabel,
   officialQuotaUndetectedNote,
 } from "../lib/officialQuotaDisplay";
 import { officialQuotaAttributionId } from "../lib/overviewLayout";
 import { trayQuotaRowSummary } from "../lib/trayQuotaLayout";
-import type { OfficialQuotaDto, OfficialQuotaRow, OfficialQuotaWindow } from "../types";
+import type { OfficialQuotaDto, OfficialQuotaRow } from "../types";
 import { EmptyState } from "./EmptyState";
+import { OfficialQuotaWindows } from "./OfficialQuotaWindows";
 import { SourceLabel } from "./SourceIcon";
 import type { OfficialQuotaListProps } from "./type";
 import { Button } from "./ui/Button";
@@ -33,36 +31,50 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
   data,
   onQuota,
   onError,
+  onOpenSettings,
 }: {
   data: OfficialQuotaDto | null;
   onQuota: (value: OfficialQuotaDto) => void;
   onError: (error: unknown) => void;
+  onOpenSettings?: (anchor: string) => void;
 }) {
   const rows = data?.rows ?? [];
   const undetectedNote = officialQuotaUndetectedNote(data?.undetected ?? []);
   const staleAfterMinutes = data?.stale_after_minutes ?? DEFAULT_STALE_AFTER_MINUTES;
-  const [busyProvider, setBusyProvider] = useState<string | null>(null);
+  const [busyProviders, setBusyProviders] = useState<ReadonlySet<string>>(() => new Set());
 
-  useEffect(() => {
-    if (staleAfterMinutes <= 0) {
-      return;
-    }
-    const id = window.setInterval(() => {
-      void invoke<OfficialQuotaDto>("refresh_official_quota")
-        .then(onQuota)
-        .catch(() => undefined);
-    }, staleAfterMinutes * 60_000);
-    return () => window.clearInterval(id);
-  }, [onQuota, staleAfterMinutes]);
+  function markBusy(provider: string, busy: boolean) {
+    setBusyProviders((current) => {
+      const next = new Set(current);
+      if (busy) {
+        next.add(provider);
+      } else {
+        next.delete(provider);
+      }
+      return next;
+    });
+  }
 
   async function refreshProvider(provider: string) {
-    setBusyProvider(provider);
+    markBusy(provider, true);
     try {
       onQuota(await invoke<OfficialQuotaDto>("refresh_official_quota_provider", { provider }));
     } catch (error) {
       onError(error);
     } finally {
-      setBusyProvider(null);
+      markBusy(provider, false);
+    }
+  }
+
+  async function refreshAll() {
+    const ids = rows.map((row) => row.provider);
+    setBusyProviders(new Set(ids));
+    try {
+      onQuota(await invoke<OfficialQuotaDto>("refresh_official_quota"));
+    } catch (error) {
+      onError(error);
+    } finally {
+      setBusyProviders(new Set());
     }
   }
 
@@ -78,6 +90,16 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
             </span>
           ) : null}
         </div>
+        {rows.length > 0 ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busyProviders.size > 0}
+            onClick={() => void refreshAll()}
+          >
+            全部刷新
+          </Button>
+        ) : null}
       </div>
       {rows.length === 0 ? (
         <EmptyState compact icon="clock" {...officialQuotaEmptyCopy(data)} />
@@ -86,8 +108,13 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
           <OfficialQuotaList
             rows={rows}
             staleAfterMinutes={staleAfterMinutes}
-            busyProvider={busyProvider}
+            busyProviders={busyProviders}
             onRefresh={(provider) => void refreshProvider(provider)}
+            onOpenSettings={
+              onOpenSettings
+                ? (provider) => onOpenSettings(officialQuotaSettingsAnchor(provider))
+                : undefined
+            }
           />
           {undetectedNote ? <p className="panel-note">{undetectedNote}</p> : null}
         </>
@@ -102,7 +129,9 @@ export function OfficialQuotaList({
   compactReset = false,
   arrangeable = false,
   busyProvider,
+  busyProviders,
   onRefresh,
+  onOpenSettings,
   onArrange,
 }: OfficialQuotaListProps) {
   const nowMs = useTickingNow();
@@ -124,9 +153,10 @@ export function OfficialQuotaList({
           staleAfterMinutes={staleAfterMinutes}
           compactReset={compactReset}
           nowMs={nowMs}
-          busy={busyProvider === row.provider}
-          disabled={busyProvider != null}
+          busy={busyProviders?.has(row.provider) === true || busyProvider === row.provider}
+          disabled={busyProviders?.has(row.provider) === true || busyProvider === row.provider}
           onRefresh={onRefresh ? () => onRefresh(row.provider) : undefined}
+          onOpenSettings={onOpenSettings ? () => onOpenSettings(row.provider) : undefined}
           arrangeable={arrangeable}
           open={!arrangeable || !arrange.isCollapsed(row.provider)}
           dragging={arrange.dragging === row.provider}
@@ -175,6 +205,7 @@ function QuotaRow({
   busy,
   disabled,
   onRefresh,
+  onOpenSettings,
   arrangeable,
   open,
   dragging,
@@ -190,6 +221,7 @@ function QuotaRow({
   busy: boolean;
   disabled: boolean;
   onRefresh?: () => void;
+  onOpenSettings?: () => void;
   arrangeable: boolean;
   open: boolean;
   dragging: boolean;
@@ -266,6 +298,7 @@ function QuotaRow({
           busy={busy}
           disabled={disabled}
           onRefresh={onRefresh}
+          onOpenSettings={onOpenSettings}
           onLayoutChange={onLayoutChange}
         />
       ) : null}
@@ -327,6 +360,7 @@ function QuotaRowBody({
   busy,
   disabled,
   onRefresh,
+  onOpenSettings,
   onLayoutChange,
 }: {
   row: OfficialQuotaRow;
@@ -334,6 +368,7 @@ function QuotaRowBody({
   busy: boolean;
   disabled: boolean;
   onRefresh?: () => void;
+  onOpenSettings?: () => void;
   onLayoutChange?: () => void;
 }) {
   const notice = officialQuotaNotice(row);
@@ -346,6 +381,7 @@ function QuotaRowBody({
         busy={busy}
         disabled={disabled}
         onRefresh={onRefresh}
+        onOpenSettings={onOpenSettings}
         onLayoutChange={onLayoutChange}
       />
     );
@@ -364,6 +400,7 @@ function QuotaRowBody({
           busy={busy}
           disabled={disabled}
           onRefresh={onRefresh}
+          onOpenSettings={onOpenSettings}
           onLayoutChange={onLayoutChange}
         />
       ) : null}
@@ -378,6 +415,7 @@ function QuotaNotice({
   busy,
   disabled,
   onRefresh,
+  onOpenSettings,
   onLayoutChange,
 }: {
   notice: ReturnType<typeof officialQuotaNotice>;
@@ -386,13 +424,23 @@ function QuotaNotice({
   busy: boolean;
   disabled: boolean;
   onRefresh?: () => void;
+  onOpenSettings?: () => void;
   onLayoutChange?: () => void;
 }) {
   if (!notice) {
     return fallback ? <span className="muted">{fallback}</span> : null;
   }
   if (notice.kind === "todo") {
-    return <span className="official-quota-todo">{notice.text}</span>;
+    return (
+      <span className="official-quota-todo">
+        {notice.text}
+        {onOpenSettings ? (
+          <Button variant="ghost" size="sm" onClick={onOpenSettings}>
+            去设置
+          </Button>
+        ) : null}
+      </span>
+    );
   }
   return (
     <div className="official-quota-error-box">
@@ -420,63 +468,6 @@ function QuotaNotice({
         <summary>查看原因</summary>
         <p className="official-quota-error-detail">{notice.detail}</p>
       </details>
-    </div>
-  );
-}
-
-/**
- * 一组额度窗口的画法：有百分比就画进度条、只有金额就报金额。
- *
- * 首页、托盘与设置页「测试连接」的预览共用这一份。测试要让用户确认的是
- * 「读到的数对不对」，那它就必须和之后每天看到的那一行长得一模一样——
- * 另画一套的话，两边哪天分岔，测试确认的就不再是首页会显示的东西。
- */
-export function OfficialQuotaWindows({
-  provider = "",
-  windows,
-  compactReset = false,
-}: {
-  provider?: string;
-  windows: OfficialQuotaWindow[];
-  compactReset?: boolean;
-}) {
-  const nowMs = useTickingNow();
-  return (
-    <div className="official-quota-windows">
-      {windows.map((window) => {
-        const percent = window.used_percent;
-        // 金额与百分比可以并存：有上限时进度条旁边补一行钱，
-        // 只有余额时那一行就是这个窗口的全部内容。
-        const amount = officialQuotaAmountLabel(window);
-        const exhaust = officialQuotaExhaustLabel(window.exhaust, nowMs, compactReset);
-        const reset = officialQuotaResetLabel(provider, window.resets_at, compactReset);
-        return (
-          <div
-            className={exhaust ? "official-quota-window has-exhaust" : "official-quota-window"}
-            key={window.kind}
-          >
-            <span title={window.label}>{window.label}</span>
-            <strong>{percent == null ? (amount ?? "—") : `${percent.toFixed(0)}%`}</strong>
-            {/* 没有百分比就不画条：一根空条读起来是「用了 0%」，而事实是「不知道上限」。 */}
-            {percent == null ? null : (
-              <div className="billing-bar" aria-hidden="true">
-                <i style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
-              </div>
-            )}
-            <span className="muted" title={reset.title}>
-              {reset.text}
-            </span>
-            {percent != null && amount ? (
-              <span className="muted official-quota-amount">{amount}</span>
-            ) : null}
-            {exhaust ? (
-              <span className="muted official-quota-exhaust" title={OFFICIAL_QUOTA_EXHAUST_TITLE}>
-                {exhaust}
-              </span>
-            ) : null}
-          </div>
-        );
-      })}
     </div>
   );
 }

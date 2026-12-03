@@ -77,6 +77,7 @@ fn saving_without_the_enabled_flag_leaves_the_switch_alone() {
             enabled: None,
             secret: Some("sk-relay".to_string()),
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -97,6 +98,7 @@ fn saving_without_the_enabled_flag_leaves_the_switch_alone() {
             enabled: Some(true),
             secret: None,
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -118,6 +120,7 @@ fn panel_saves_edits_and_deletes_without_ever_echoing_the_secret() {
             enabled: None,
             secret: Some("sk-relay-abcdef123456".to_string()),
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -157,6 +160,7 @@ fn panel_saves_edits_and_deletes_without_ever_echoing_the_secret() {
             enabled: None,
             secret: None,
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -183,6 +187,7 @@ fn panel_saves_edits_and_deletes_without_ever_echoing_the_secret() {
             enabled: None,
             secret: None,
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap_err();
@@ -203,6 +208,7 @@ fn panel_saves_edits_and_deletes_without_ever_echoing_the_secret() {
             enabled: None,
             secret: Some("sk-rotated-999999".to_string()),
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -233,6 +239,7 @@ fn panel_blocks_only_the_things_the_user_can_fix_by_typing() {
         enabled: None,
         secret: Some("sk-relay".to_string()),
         access_key_id: None,
+        low_balance_threshold: None,
     };
 
     let blank_name = panel::SaveCustomQuotaProvider {
@@ -258,15 +265,69 @@ fn panel_blocks_only_the_things_the_user_can_fix_by_typing() {
     // 没有一条存进去：挡下的都是填不动的错，不该留下半条记录。
     assert!(store::load_providers(&paths).is_empty());
 
-    // 没实现的预设照存不误——保存不做取数拦截，取数时才给「暂未支持」。
-    let unsupported = panel::SaveCustomQuotaProvider {
+    // 纯余额预设可以存。保存不做取数，这里也不打网。
+    let deepseek = panel::SaveCustomQuotaProvider {
         preset: CustomQuotaPreset::DeepSeek,
+        base_url: "https://api.deepseek.com".to_string(),
         ..base
     };
-    let saved = panel::save(&paths, unsupported).unwrap();
+    let saved = panel::save(&paths, deepseek).unwrap();
     assert_eq!(saved.panel.providers[0].preset, CustomQuotaPreset::DeepSeek);
+    assert!(saved.panel.providers[0].preset.implemented());
     let loaded = store::load_providers(&paths);
-    assert!(custom::fetch(&loaded[0]).unwrap_err().contains("暂未支持"));
+    assert!(custom::precheck(&loaded[0]).is_none());
+}
+
+#[test]
+fn omitting_low_balance_threshold_keeps_it_and_zero_clears_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = store::CustomQuotaPaths::in_dir(dir.path());
+    let created = panel::save(
+        &paths,
+        panel::SaveCustomQuotaProvider {
+            id: None,
+            name: "DeepSeek".to_string(),
+            preset: CustomQuotaPreset::DeepSeek,
+            base_url: "https://api.deepseek.com".to_string(),
+            enabled: None,
+            secret: Some("sk".to_string()),
+            access_key_id: None,
+            low_balance_threshold: Some(12.0),
+        },
+    )
+    .unwrap();
+    assert_eq!(created.panel.providers[0].low_balance_threshold, Some(12.0));
+    let id = created.saved_id;
+    let kept = panel::save(
+        &paths,
+        panel::SaveCustomQuotaProvider {
+            id: Some(id.clone()),
+            name: "DeepSeek".to_string(),
+            preset: CustomQuotaPreset::DeepSeek,
+            base_url: "https://api.deepseek.com".to_string(),
+            enabled: None,
+            secret: None,
+            access_key_id: None,
+            low_balance_threshold: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(kept.panel.providers[0].low_balance_threshold, Some(12.0));
+    let cleared = panel::save(
+        &paths,
+        panel::SaveCustomQuotaProvider {
+            id: Some(id),
+            name: "DeepSeek".to_string(),
+            preset: CustomQuotaPreset::DeepSeek,
+            base_url: "https://api.deepseek.com".to_string(),
+            enabled: None,
+            secret: None,
+            access_key_id: None,
+            low_balance_threshold: Some(0.0),
+        },
+    )
+    .unwrap();
+    assert_eq!(cleared.panel.providers[0].low_balance_threshold, None);
 }
 
 /// 没打网就失败的不进退避：否则恢复备份后刚填完密钥、或刚存下一个未实现的预设，
@@ -278,20 +339,10 @@ fn failures_that_never_touched_the_network_do_not_trigger_a_cooldown() {
         secret: None,
         access_key_id: None,
     };
-    let mut unsupported_preset = provider("custom:b7e204", "另一个中转");
-    unsupported_preset.preset = CustomQuotaPreset::DeepSeek;
-    let unsupported_preset = custom::ResolvedProvider {
-        config: unsupported_preset,
-        secret: Some("sk-relay".to_string()),
-        access_key_id: None,
-    };
-
-    for target in [&missing_secret, &unsupported_preset] {
-        let blocked = custom::precheck(target).expect("这两种都该在打网之前就被拦下");
-        assert!(custom::is_precheck_error(&blocked), "{blocked}");
-        // 走完整条 fetch 也是同一句话，而且不 panic。
-        assert_eq!(custom::fetch(target).unwrap_err(), blocked);
-    }
+    let blocked = custom::precheck(&missing_secret).expect("缺密钥该在打网之前就被拦下");
+    assert!(custom::is_precheck_error(&blocked), "{blocked}");
+    assert_eq!(custom::fetch(&missing_secret).unwrap_err(), blocked);
+    assert!(custom::is_precheck_error("「示例」暂未支持"));
 
     // 真正打过网的失败照旧退避。
     assert!(!custom::is_precheck_error("网络不通，连不上这个地址"));

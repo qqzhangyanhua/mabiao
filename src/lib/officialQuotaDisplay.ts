@@ -65,8 +65,7 @@ export function formatQuotaAmount(value: number, currency: string | null): strin
   return symbol ? `${symbol}${text}` : `${text} ${currency.toUpperCase()}`;
 }
 
-export const OFFICIAL_QUOTA_EXHAUST_TITLE =
-  "按最近两次官方快照估计，不是官方给出的时间";
+export const OFFICIAL_QUOTA_EXHAUST_TITLE = "按最近两次官方快照估计，不是官方给出的时间";
 
 /** Copilot 高级请求按 GitHub 文档每月 1 日 00:00:00 UTC 重置，不是本机时区日切。 */
 export const COPILOT_RESET_TITLE =
@@ -159,7 +158,9 @@ function formatExhaustClock(iso: string, nowMs: number, compact: boolean): strin
  * 两个都没有返回 null，界面就不画这一行。
  */
 export function officialQuotaAmountLabel(
-  window: Pick<OfficialQuotaWindow, "used_amount" | "limit_amount" | "currency">,
+  window: Pick<OfficialQuotaWindow, "used_amount" | "limit_amount" | "currency"> & {
+    remaining_amount?: number | null;
+  },
 ): string | null {
   const used = window.used_amount;
   const limit = window.limit_amount;
@@ -172,6 +173,9 @@ export function officialQuotaAmountLabel(
   }
   if (limit != null) {
     return `共 ${formatQuotaAmount(limit, currency)}`;
+  }
+  if (window.remaining_amount != null) {
+    return `剩余 ${formatQuotaAmount(window.remaining_amount, currency)}`;
   }
   return null;
 }
@@ -214,11 +218,32 @@ export function officialQuotaFreshnessTitle(
 }
 
 export function officialQuotaRefreshHint(staleAfterMinutes: number): string {
-  return `每 ${staleAfterMinutes} 分钟自动刷新 · 超过 ${staleAfterMinutes} 分钟未更新标为过期（指缓存）`;
+  return `菜单栏每 5 分钟自动刷新 · 超过 ${staleAfterMinutes} 分钟未更新标为过期（指缓存）`;
 }
 
 export function officialQuotaSettingsRefreshNote(staleAfterMinutes: number): string {
-  return `打开总览或点「刷新额度」时取数；总览打开期间每 ${staleAfterMinutes} 分钟自动再刷。超过 ${staleAfterMinutes} 分钟未更新标为过期，仍显示上次数字。`;
+  return `打开总览或点「刷新额度」时取数；菜单栏每 5 分钟自动再刷。超过 ${staleAfterMinutes} 分钟未更新标为过期，仍显示上次数字。`;
+}
+
+/** 缺凭证时跳到对应设置锚点。自定义提供商和内置账号不在同一块。 */
+export function officialQuotaSettingsAnchor(provider: string): string {
+  return provider.startsWith("custom:") ? "settings-custom-quota" : "settings-official-quota";
+}
+
+/** 纯余额没有重置时刻。不写「重置时间未知」，免得读成坏数据。 */
+export function officialQuotaShowsReset(window: {
+  kind: string;
+  used_percent: number | null;
+  resets_at: string | null;
+  remaining_amount?: number | null;
+}): boolean {
+  if (window.resets_at) {
+    return true;
+  }
+  if (window.kind === "balance") {
+    return false;
+  }
+  return !(window.remaining_amount != null && window.used_percent == null);
 }
 
 export function officialQuotaUndetectedNote(undetected: string[]): string | null {
