@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io::{Read, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -665,28 +665,13 @@ pub fn version_manager_bin_dirs(home: &Path) -> Vec<PathBuf> {
 
 fn push_nvm_bins(home: &Path, dirs: &mut Vec<PathBuf>) {
     let root = home.join(".nvm/versions/node");
+    // 别名是本机可写文本。只接受单个目录名，避免绝对路径或 `..` 经 Path::join 换根。
     if let Some(name) = read_trimmed(&home.join(".nvm/alias/default")) {
-        if let Some(version) = nvm_alias_version(&name) {
-            push_dir(dirs, root.join(version).join("bin"));
+        if !name.contains(['/', '\\', '\0']) && !name.contains("..") {
+            push_dir(dirs, root.join(name).join("bin"));
         }
     }
     push_sorted_child_bins(dirs, &root, "bin");
-}
-
-/// 别名文件是本机可写文本。只接受单个版本目录名，避免绝对路径或 `..` 经 `Path::join` 换根后被拿去跑 `--version`。
-fn nvm_alias_version(raw: &str) -> Option<&str> {
-    if raw.contains(['/', '\\', '\0']) || raw.contains("..") {
-        return None;
-    }
-    let path = Path::new(raw);
-    if path.is_absolute() {
-        return None;
-    }
-    let mut components = path.components();
-    match components.next() {
-        Some(Component::Normal(_)) if components.next().is_none() => Some(raw),
-        _ => None,
-    }
 }
 
 fn push_fnm_bins(home: &Path, dirs: &mut Vec<PathBuf>) {
