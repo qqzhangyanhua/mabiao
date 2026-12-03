@@ -1,4 +1,5 @@
 mod args;
+mod console;
 mod export_cmd;
 mod format;
 mod mcp;
@@ -83,6 +84,7 @@ pub struct Io {
     stderr: Vec<u8>,
     stdin: Vec<u8>,
     capture: bool,
+    failed: bool,
 }
 
 impl Io {
@@ -92,6 +94,7 @@ impl Io {
             stderr: Vec::new(),
             stdin: Vec::new(),
             capture: true,
+            failed: false,
         }
     }
 
@@ -107,6 +110,7 @@ impl Io {
             stderr: Vec::new(),
             stdin: Vec::new(),
             capture: false,
+            failed: false,
         }
     }
 
@@ -132,8 +136,9 @@ impl Io {
             return;
         }
         let mut out = std::io::stdout().lock();
-        let _ = out.write_all(bytes);
-        let _ = out.flush();
+        if out.write_all(bytes).and_then(|()| out.flush()).is_err() {
+            self.failed = true;
+        }
     }
 
     pub fn write_stdout_text(&mut self, text: &str) {
@@ -150,8 +155,17 @@ impl Io {
             return;
         }
         let mut err = std::io::stderr().lock();
-        let _ = err.write_all(&bytes);
-        let _ = err.flush();
+        if err.write_all(&bytes).and_then(|()| err.flush()).is_err() {
+            self.failed = true;
+        }
+    }
+}
+
+fn exit_outcome(io: &Io, outcome: Outcome) -> Outcome {
+    if io.failed {
+        Outcome::Exit(1)
+    } else {
+        outcome
     }
 }
 
@@ -159,9 +173,12 @@ pub fn dispatch(raw: Vec<String>, io: &mut Io, env: &Env) -> Outcome {
     if raw.is_empty() {
         return Outcome::LaunchGui;
     }
+    if !io.capture {
+        console::attach_for_cli();
+    }
     if raw.len() == 1 && matches!(raw[0].as_str(), "-h" | "--help") {
         io.write_stdout_text(ROOT_HELP);
-        return Outcome::Exit(0);
+        return exit_outcome(io, Outcome::Exit(0));
     }
     if raw.first().map(String::as_str) == Some("--open") {
         return match crate::shell::parse_gui_open(&raw) {
@@ -185,7 +202,7 @@ pub fn dispatch(raw: Vec<String>, io: &mut Io, env: &Env) -> Outcome {
         other if other.starts_with('-') => Err(usage_error(format!("未知参数：{other}"))),
         other => Err(usage_error(format!("未知子命令：{other}"))),
     };
-    match result {
+    let outcome = match result {
         Ok(()) => Outcome::Exit(0),
         Err(CommandError::Usage(text)) => {
             io.write_stderr_line(&text);
@@ -195,7 +212,8 @@ pub fn dispatch(raw: Vec<String>, io: &mut Io, env: &Env) -> Outcome {
             io.write_stderr_line(&text);
             Outcome::Exit(1)
         }
-    }
+    };
+    exit_outcome(io, outcome)
 }
 
 fn statusline(raw: &[String], io: &mut Io) -> Result<(), CommandError> {

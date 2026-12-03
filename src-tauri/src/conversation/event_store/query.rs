@@ -99,6 +99,38 @@ pub(super) fn query_live_indexed_events(
     query_live_indexed_events_by_category(conn, source, session_id, ConversationEventCategory::All)
 }
 
+/// 只取库内事件行，不回源文件。没有已发布代次时返回空数组。
+pub(in crate::conversation) fn indexed_event_rows(
+    conn: &Connection,
+    source: &str,
+    session_id: &str,
+) -> Result<Vec<(ConversationEvent, Option<TextRef>)>, String> {
+    let Some(generation) = session_generation(conn, source, session_id)? else {
+        return Ok(Vec::new());
+    };
+    query_events(
+        conn,
+        EventQuery {
+            source,
+            session_id,
+            generation,
+            category: ConversationEventCategory::All,
+            extra_predicate: "1 = 1",
+            bound: None,
+            order_by: "e.sequence ASC",
+            limit: None,
+        },
+    )
+}
+
+pub(in crate::conversation) fn hydrate_event_rows(
+    source: &str,
+    session_id: &str,
+    rows: Vec<(ConversationEvent, Option<TextRef>)>,
+) -> Option<Vec<ConversationEvent>> {
+    hydrated(source, session_id, rows)
+}
+
 /// 按事件类别读取已发布代次事件并回水 ADR-0025 外置正文；回水失配时返回 `Ok(None)` 触发整份回退解析。
 pub(super) fn query_live_indexed_events_by_category(
     conn: &Connection,

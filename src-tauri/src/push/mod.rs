@@ -14,6 +14,7 @@ pub mod payload;
 pub mod redact;
 mod usage;
 
+use std::fs::{File, OpenOptions};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -170,24 +171,191 @@ enum ReadError {
     Fatal(String),
 }
 
-/// 同一时刻只允许一次推送（含自动推送）：两次并发会重复读整个区间，进度也对不上。预览只读
-/// 本机，不占它。由命令层持有；`preview` / `run` 自己不碰它，测试才能并行。
-pub struct RunGuard;
+/// 同一时刻只允许一次推送（含自动推送）：进程内原子加跨进程文件锁。预览只读本机，不占它。
+/// 由命令层持有；`preview` / `run` 自己不碰它，测试才能并行。
+pub struct RunGuard {
+    lock: FileLock,
+}
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
 impl RunGuard {
-    pub fn acquire() -> Result<Self, String> {
-        RUNNING
+    pub fn acquire(ledger_path: &Path) -> Result<Self, String> {
+        if RUNNING
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .map(|_| Self)
-            .map_err(|_| "正在推送中，请等这一次结束".to_string())
+            .is_err()
+        {
+            return Err("正在推送中，请等这一次结束".to_string());
+        }
+        match FileLock::acquire(&ledger_path.with_extension("lock")) {
+            Ok(lock) => Ok(Self { lock }),
+            Err(error) => {
+                RUNNING.store(false, Ordering::Release);
+                Err(error)
+            }
+        }
     }
 }
 
 impl Drop for RunGuard {
     fn drop(&mut self) {
+        self.lock.unlock();
         RUNNING.store(false, Ordering::Release);
+    }
+}
+
+struct FileLock {
+    file: File,
+}
+
+impl FileLock {
+    fn acquire(path: &Path) -> Result<Self, String> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            }
+        }
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)
+            .map_err(|error| format!("无法锁定推送：{error}"))?;
+        lock_exclusive(&file)?;
+        Ok(Self { file })
+    }
+
+    fn unlock(&self) {
+        let _ = unlock_exclusive(&self.file);
+    }
+}
+
+#[cfg(unix)]
+fn lock_exclusive(file: &File) -> Result<(), String> {
+    use std::os::unix::io::AsRawFd;
+    const LOCK_EX: i32 = 2;
+    const LOCK_NB: i32 = 4;
+    extern "C" {
+        fn flock(fd: i32, op: i32) -> i32;
+    }
+    let rc = unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) };
+    if rc == 0 {
+        return Ok(());
+    }
+    let error = std::io::Error::last_os_error();
+    if error.kind() == std::io::ErrorKind::WouldBlock {
+        Err("正在推送中，请等这一次结束".to_string())
+    } else {
+        Err(format!("无法锁定推送：{error}"))
+    }
+}
+
+#[cfg(unix)]
+fn unlock_exclusive(file: &File) -> Result<(), String> {
+    use std::os::unix::io::AsRawFd;
+    const LOCK_UN: i32 = 8;
+    extern "C" {
+        fn flock(fd: i32, op: i32) -> i32;
+    }
+    if unsafe { flock(file.as_raw_fd(), LOCK_UN) } == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error().to_string())
+    }
+}
+
+#[cfg(windows)]
+fn lock_exclusive(file: &File) -> Result<(), String> {
+    use std::os::windows::io::AsRawHandle;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LockFileEx(
+            file: *mut core::ffi::c_void,
+            flags: u32,
+            reserved: u32,
+            low: u32,
+            high: u32,
+            overlapped: *mut core::ffi::c_void,
+        ) -> i32;
+    }
+    #[repr(C)]
+    struct Overlapped {
+        internal: usize,
+        internal_high: usize,
+        offset: u32,
+        offset_high: u32,
+        event: *mut core::ffi::c_void,
+    }
+    let mut overlapped = Overlapped {
+        internal: 0,
+        internal_high: 0,
+        offset: 0,
+        offset_high: 0,
+        event: std::ptr::null_mut(),
+    };
+    let ok = unsafe {
+        LockFileEx(
+            file.as_raw_handle(),
+            1 | 2,
+            0,
+            1,
+            0,
+            &mut overlapped as *mut Overlapped as *mut core::ffi::c_void,
+        )
+    };
+    if ok != 0 {
+        return Ok(());
+    }
+    let error = std::io::Error::last_os_error();
+    if error.raw_os_error() == Some(33) {
+        Err("正在推送中，请等这一次结束".to_string())
+    } else {
+        Err(format!("无法锁定推送：{error}"))
+    }
+}
+
+#[cfg(windows)]
+fn unlock_exclusive(file: &File) -> Result<(), String> {
+    use std::os::windows::io::AsRawHandle;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn UnlockFileEx(
+            file: *mut core::ffi::c_void,
+            reserved: u32,
+            low: u32,
+            high: u32,
+            overlapped: *mut core::ffi::c_void,
+        ) -> i32;
+    }
+    #[repr(C)]
+    struct Overlapped {
+        internal: usize,
+        internal_high: usize,
+        offset: u32,
+        offset_high: u32,
+        event: *mut core::ffi::c_void,
+    }
+    let mut overlapped = Overlapped {
+        internal: 0,
+        internal_high: 0,
+        offset: 0,
+        offset_high: 0,
+        event: std::ptr::null_mut(),
+    };
+    let ok = unsafe {
+        UnlockFileEx(
+            file.as_raw_handle(),
+            0,
+            1,
+            0,
+            &mut overlapped as *mut Overlapped as *mut core::ffi::c_void,
+        )
+    };
+    if ok != 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error().to_string())
     }
 }
 
@@ -197,11 +365,11 @@ fn read_session(
     device: &DeviceInfo,
     custom: Option<&regex::Regex>,
 ) -> Result<payload::BuiltSession, ReadError> {
-    let source = {
+    let staged = {
         let conn = env.conns.read().map_err(ReadError::Fatal)?;
-        conversation::read_push_session(&conn, env.home, row)
-    }
-    .map_err(ReadError::Skip)?;
+        conversation::stage_push_session(&conn, row).map_err(ReadError::Skip)?
+    };
+    let source = conversation::finish_push_session(env.home, staged).map_err(ReadError::Skip)?;
     let built = payload::build_session(source, device, custom).map_err(ReadError::Fatal)?;
     if built.bytes > MAX_SESSION_BODY_BYTES {
         return Err(ReadError::Skip(format!(
@@ -534,5 +702,26 @@ fn history_entry(
         usage_duplicates: outcome.usage_duplicates,
         usage_failed: outcome.usage_error.is_some(),
         automatic,
+    }
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::RunGuard;
+
+    #[test]
+    fn a_second_acquire_of_the_same_ledger_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = dir.path().join("push_ledger.json");
+        let first = RunGuard::acquire(&ledger).expect("第一次应锁上");
+        assert!(ledger.with_extension("lock").is_file());
+        let busy = match RunGuard::acquire(&ledger) {
+            Ok(_guard) => panic!("第二次不应锁上"),
+            Err(error) => error,
+        };
+        assert!(busy.contains("正在推送中"), "{busy}");
+        drop(first);
+        let third = RunGuard::acquire(&ledger).expect("放开后应能再锁");
+        drop(third);
     }
 }

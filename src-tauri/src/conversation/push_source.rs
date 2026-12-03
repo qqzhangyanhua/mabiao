@@ -11,16 +11,21 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params_from_iter, Connection};
 
 use crate::domain::{
-    ConversationContextManifest, ConversationEvent, ConversationQuery, ConversationSessionRow,
-    Source,
+    ConversationContextManifest, ConversationEvent, ConversationEventContentStatus,
+    ConversationQuery, ConversationSessionRow, Source,
 };
 
 use super::catalog::catalog_filter_sql;
-use super::event_store::{event_index_ready_sql, read_session_events, ReadOptions};
-use super::session_store::row_from_sql;
+use super::event_store::{
+    event_index_ready_sql, events_from_paths, hydrate_event_rows, indexed_event_count,
+    indexed_event_rows, load_stored_revision, revisions_match, session_events_ready, TextRef,
+};
+use super::session_store::{load_session_files, row_from_sql};
+use super::trusted_path::{ensure_trusted_path, trusted_paths_for_session};
 use super::{
-    context_content, context_manifest, cursor, hydrate, load_detail, prepare_detail,
-    CONVERSATION_SOURCES,
+    context_cache, context_content, context_first_use, context_manifest, cursor, hydrate,
+    prepare_detail, scan_roots::conversation_source_roots, PreparedConversationDetail,
+    PreparedDetailRead, CONVERSATION_SOURCES,
 };
 
 /// 一场会话推送时现场读到的全部内容。注入原文只活在这个值里，不落库。
@@ -70,64 +75,211 @@ pub fn list_sessions(
     Ok(rows)
 }
 
+const TEXT_REF_MISMATCH: &str =
+    "外置正文读不回，或与索引对不上（源文件在索引之后变了），请先刷新摄取再推送";
+const DEFERRED_MISSING: &str = "大段正文在源文件里找不到了（源文件在索引之后变了）";
+
+/// 库内快照。文件正文在 [`finish_push_session`] 里读，调用方可以先放开 sqlite 锁。
+pub struct PushStage {
+    source: Source,
+    prepared: PreparedConversationDetail,
+    sql_ready: bool,
+    indexed_rows: Vec<(ConversationEvent, Option<TextRef>)>,
+    stored: super::event_store::StoredRevision,
+    sql_paths: Vec<PathBuf>,
+    context_metrics: Option<context_cache::CachedContextMetrics>,
+    observed: Vec<crate::domain::ConversationContextItem>,
+    first_use: Vec<context_first_use::Candidate>,
+    event_count: u32,
+}
+
 /// 读回一场会话的完整事件与上下文清单。`Err` 的文字就是给用户看的跳过原因。
 pub fn read_session(
     conn: &Connection,
     home: &Path,
     row: &ConversationSessionRow,
 ) -> Result<PushSessionSource, String> {
+    finish_push_session(home, stage_push_session(conn, row)?)
+}
+
+pub fn stage_push_session(
+    conn: &Connection,
+    row: &ConversationSessionRow,
+) -> Result<PushStage, String> {
     let source = Source::parse(&row.source)
         .filter(|source| CONVERSATION_SOURCES.contains(source))
         .ok_or_else(|| "该来源尚未支持对话详情".to_string())?;
     let prepared = prepare_detail(conn, source.as_str(), &row.session_id)?;
-    if !prepared.session.file_available {
+    let sql_ready = session_events_ready(conn, source.as_str(), &row.session_id)?;
+    let indexed_rows = if sql_ready {
+        indexed_event_rows(conn, source.as_str(), &row.session_id)?
+    } else {
+        Vec::new()
+    };
+    let stored = load_stored_revision(conn, source, &row.session_id)?;
+    let sql_paths = load_session_files(conn, source.as_str(), &row.session_id)?;
+    let supported = context_manifest::supported_source(source);
+    let context_metrics = if supported {
+        context_cache::load(conn, source, &row.session_id)?
+    } else {
+        None
+    };
+    let (observed, first_use, event_count) = if supported && sql_ready {
+        (
+            context_manifest::observed_from_index(conn, source, &row.session_id)?,
+            context_first_use::candidates_from_index(conn, source, &row.session_id)?,
+            indexed_event_count(conn, source.as_str(), &row.session_id)?,
+        )
+    } else {
+        (Vec::new(), Vec::new(), 0)
+    };
+    Ok(PushStage {
+        source,
+        prepared,
+        sql_ready,
+        indexed_rows,
+        stored,
+        sql_paths,
+        context_metrics,
+        observed,
+        first_use,
+        event_count,
+    })
+}
+
+pub fn finish_push_session(home: &Path, mut stage: PushStage) -> Result<PushSessionSource, String> {
+    let session = stage.prepared.session.clone();
+    if !session.file_available {
         return Err("原始文件已不存在，正文读不回".to_string());
     }
-    let representative = PathBuf::from(&prepared.session.source_file);
-    if source == Source::CursorAgent
+    let representative = PathBuf::from(&session.source_file);
+    if stage.source == Source::CursorAgent
         && (!cursor::is_native_transcript(&representative) || !representative.is_file())
     {
         return Err("Cursor transcript 不可读取，只剩用量元数据".to_string());
     }
-
-    let events = strip_details(read_session_events(
-        conn,
-        home,
-        source.as_str(),
-        &row.session_id,
-        ReadOptions::full_strict_references(),
-    )?);
-    let context = read_context(conn, home, source, row)?;
+    let matched = files_match(home, &stage)?;
+    let events = strip_details(finish_events(home, &mut stage, &session, matched)?);
+    let context = finish_context(home, stage, matched)?;
     Ok(PushSessionSource {
-        session: row.clone(),
+        session,
         events,
         context,
     })
 }
 
-fn strip_details(mut events: Vec<ConversationEvent>) -> Vec<ConversationEvent> {
-    for event in &mut events {
-        event.details = serde_json::Value::Null;
+fn files_match(home: &Path, stage: &PushStage) -> Result<bool, String> {
+    if !stage.sql_ready {
+        return Ok(false);
     }
-    events
+    let Ok(paths) = trusted_paths_for_session(home, stage.source, &stage.prepared.session) else {
+        return Ok(false);
+    };
+    revisions_match(stage.source, &paths, &stage.stored)
 }
 
-fn read_context(
-    conn: &Connection,
+fn finish_events(
+    home: &Path,
+    stage: &mut PushStage,
+    session: &ConversationSessionRow,
+    matched: bool,
+) -> Result<Vec<ConversationEvent>, String> {
+    if matched {
+        let rows = std::mem::take(&mut stage.indexed_rows);
+        let Some(mut events) = hydrate_event_rows(stage.source.as_str(), &session.session_id, rows)
+        else {
+            return Err(TEXT_REF_MISMATCH.to_string());
+        };
+        if events
+            .iter()
+            .any(|event| event.content_status == ConversationEventContentStatus::Deferred)
+        {
+            let full = parse_full(home, stage, session)?;
+            for event in events
+                .iter_mut()
+                .filter(|event| event.content_status == ConversationEventContentStatus::Deferred)
+            {
+                let Some(found) = full.iter().find(|item| item.event_id == event.event_id) else {
+                    return Err(DEFERRED_MISSING.to_string());
+                };
+                event.text.clone_from(&found.text);
+                event.content_status = ConversationEventContentStatus::Complete;
+            }
+        }
+        return Ok(events);
+    }
+    parse_full(home, stage, session)
+}
+
+fn parse_full(
+    home: &Path,
+    stage: &PushStage,
+    session: &ConversationSessionRow,
+) -> Result<Vec<ConversationEvent>, String> {
+    let paths = parse_paths(home, stage.source, session, &stage.sql_paths)?;
+    events_from_paths(stage.source, session, &paths)
+}
+
+fn parse_paths(
     home: &Path,
     source: Source,
-    row: &ConversationSessionRow,
+    session: &ConversationSessionRow,
+    sql_paths: &[PathBuf],
+) -> Result<Vec<PathBuf>, String> {
+    let roots = conversation_source_roots(home, source);
+    let representative = PathBuf::from(&session.source_file);
+    if !representative.exists() {
+        return Err("原始文件已不存在，无法读取对话详情".to_string());
+    }
+    ensure_trusted_path(&representative, &roots)?;
+    let mut paths = sql_paths.to_vec();
+    if !paths.is_empty() && !paths.iter().any(|path| path == &representative) {
+        return Err("会话索引的代表文件与来源清单不一致".to_string());
+    }
+    if paths.is_empty() {
+        paths.push(representative);
+    }
+    for path in &paths {
+        if !path.exists() {
+            return Err("原始文件已不存在，无法读取对话详情".to_string());
+        }
+        ensure_trusted_path(path, &roots)?;
+    }
+    Ok(paths)
+}
+
+fn finish_context(
+    home: &Path,
+    stage: PushStage,
+    matched: bool,
 ) -> Result<Option<PushContext>, String> {
-    if !context_manifest::supported_source(source) {
+    if !context_manifest::supported_source(stage.source) {
         return Ok(None);
     }
-    let detail = load_detail(conn, home, source.as_str(), &row.session_id)
-        .map_err(|error| format!("上下文清单读取失败：{error}"))?;
+    let source = stage.source;
+    let detail = if matched {
+        super::finish_prepared_detail(
+            home,
+            PreparedDetailRead::Indexed {
+                prepared: stage.prepared,
+                event_count: stage.event_count,
+                observed_context: stage.observed,
+                context_metrics: stage.context_metrics,
+                first_use_events: stage.first_use,
+            },
+        )?
+    } else {
+        super::finish_prepared_detail(
+            home,
+            PreparedDetailRead::Parsed {
+                prepared: stage.prepared,
+                context_metrics: stage.context_metrics,
+            },
+        )?
+    };
     let Some(manifest) = detail.context_manifest else {
         return Ok(None);
     };
-    // 只有会话当时真实的注入快照还在才有原文：来自缓存度量、或 Cursor 按当前磁盘重建的，
-    // 都不是「会话当时的内容」，不能装成注入原文推出去。
     let injected_contents = if manifest.has_injected_snapshot && !manifest.metrics_from_cache {
         context_content::injected_contents(home, source, &detail.session)
     } else {
@@ -137,4 +289,11 @@ fn read_context(
         manifest,
         injected_contents,
     }))
+}
+
+fn strip_details(mut events: Vec<ConversationEvent>) -> Vec<ConversationEvent> {
+    for event in &mut events {
+        event.details = serde_json::Value::Null;
+    }
+    events
 }

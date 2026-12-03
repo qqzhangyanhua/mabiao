@@ -22,6 +22,8 @@ fn missing_db_returns_empty_json_and_creates_nothing() {
     let (_, quota, _) = run(&["quota"], env);
     let quota: serde_json::Value = serde_json::from_str(&quota).unwrap();
     assert_eq!(quota["rows"], serde_json::json!([]));
+    assert_eq!(quota["alerts_enabled"], true);
+    assert_eq!(quota["hidden_providers"], serde_json::json!([]));
     let (_, stats, _) = run(&["stats"], env);
     let stats: serde_json::Value = serde_json::from_str(&stats).unwrap();
     assert_eq!(stats["usage"]["total_tokens"], 0);
@@ -51,6 +53,7 @@ fn quota_filters_by_provider_and_prints_a_compact_line() {
     assert_eq!(dto["rows"].as_array().unwrap().len(), 1);
     assert_eq!(dto["rows"][0]["provider"], "claude");
     assert!(!stdout.contains("codex"));
+    assert_eq!(dto["alerts_enabled"], true);
 
     let (outcome, stdout, stderr) = run(
         &["quota", "--provider", "claude", "--compact"],
@@ -190,4 +193,86 @@ fn readonly_stats_see_the_committed_snapshot_while_a_writer_is_open() {
     assert_eq!(inner["usage"]["total_tokens"], 100, "{text}");
     assert!(!text.contains("1099"));
     conn.execute_batch("ROLLBACK").unwrap();
+}
+
+#[test]
+fn quota_overlays_a_newer_capture_and_reads_the_config() {
+    let scratch = scratch();
+    let conn = open_db(&scratch.env);
+    seed_quota(&conn);
+    conn.execute("DELETE FROM official_quota WHERE provider = 'claude'", [])
+        .unwrap();
+    drop(conn);
+    write_capture(&scratch.env.app_data, 88.0);
+    std::fs::write(
+        scratch.env.app_data.join("official_quota.json"),
+        r#"{"alerts_enabled":false,"hidden_providers":["codex"]}"#,
+    )
+    .unwrap();
+
+    let (outcome, stdout, stderr) = run(&["quota"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let dto: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(dto["alerts_enabled"], false);
+    assert_eq!(dto["hidden_providers"], serde_json::json!(["codex"]));
+    let claude = dto["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["provider"] == "claude")
+        .unwrap();
+    assert_eq!(claude["windows"][0]["used_percent"], 88.0);
+    assert_eq!(claude["windows"][0]["kind"], "session_5h");
+
+    let (outcome, stdout, stderr) = run(&["quota", "--provider", "codex"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let dto: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert!(dto["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|row| row["provider"] != "claude"));
+}
+
+#[test]
+fn search_skips_sessions_that_are_not_top_level() {
+    let scratch = scratch();
+    let conn = open_db(&scratch.env);
+    seed_catalog(&conn);
+    conn.execute(
+        "INSERT INTO conversation_sessions(
+            source, session_id, title, project, model, started_at, ended_at, source_file, is_top_level
+         ) VALUES('codex', 's-child', '子代理标题', '/proj', 'gpt-5.5',
+                   '2026-09-01T00:00:00Z', '2026-09-01T02:00:00Z', '/tmp/child.jsonl', 0)",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+
+    let (outcome, stdout, stderr) = run(&["search"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let page: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(page["total"], 1);
+    assert!(stdout.contains("目录标题甲"), "{stdout}");
+    assert!(!stdout.contains("子代理标题"), "{stdout}");
+    assert!(!stdout.contains(BODY_CANARY), "{stdout}");
+}
+
+fn write_capture(app: &std::path::Path, percent: f64) {
+    use std::time::{Duration, SystemTime};
+
+    let path = app.join("claude_statusline.json");
+    std::fs::write(
+        &path,
+        format!(r#"{{"rate_limits":{{"five_hour":{{"used_percentage":{percent}}}}}}}"#),
+    )
+    .unwrap();
+    let stamp = chrono::DateTime::parse_from_rfc3339("2026-12-04T00:00:00Z").unwrap();
+    let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(stamp.timestamp() as u64);
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
 }

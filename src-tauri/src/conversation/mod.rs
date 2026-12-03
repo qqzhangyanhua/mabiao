@@ -86,6 +86,7 @@ pub use backfill::{
     backfill_event_index, backfill_event_index_step, backfill_event_index_step_prioritized,
     event_index_progress, session_needs_event_backfill,
 };
+pub(crate) use catalog::catalog_filter_sql;
 pub use catalog::{
     catalog_export_rows, catalog_tool_names, latest_openable_session, sessions_page,
     sessions_page_with_prices, usage_records_page, OpenableConversationRef,
@@ -109,7 +110,10 @@ pub(crate) use event_store::{
     prepare_session_search,
 };
 pub use line_direct::{load_event_content, parse_session_events, rebuild_events_from_line};
-pub use push_source::{list_sessions as list_push_sessions, read_session as read_push_session};
+pub use push_source::{
+    finish_push_session, list_sessions as list_push_sessions, read_session as read_push_session,
+    stage_push_session,
+};
 pub use push_source::{PushContext, PushSessionSource};
 pub use read::{detail_state, load_detail, load_parsed_detail};
 pub(crate) use read::{finish_prepared_detail, prepare_detail, prepare_detail_read};
@@ -676,6 +680,45 @@ pub fn load_events(
     limit: u32,
 ) -> Result<crate::domain::ConversationEventPage, String> {
     event_store::load_events(conn, home, source, session_id, anchor, limit)
+}
+
+/// 只给 `mabiao mcp --allow-body`：分页仍走可信路径，延迟正文按整份源文件展开。
+pub fn load_events_full(
+    conn: &Connection,
+    home: &Path,
+    source: &str,
+    session_id: &str,
+    anchor: crate::domain::ConversationEventAnchor,
+    limit: u32,
+) -> Result<crate::domain::ConversationEventPage, String> {
+    use crate::domain::ConversationEventContentStatus;
+    let mut page = load_events(conn, home, source, session_id, anchor, limit)?;
+    if !page
+        .events
+        .iter()
+        .any(|event| event.content_status == ConversationEventContentStatus::Deferred)
+    {
+        return Ok(page);
+    }
+    let (parsed_source, session, paths) =
+        session_store::load_trusted_session_files(conn, home, source, session_id)?;
+    let parsed = parse_conversation_files(parsed_source, &paths, session_id, true)?;
+    session_store::ensure_matching_session(&parsed, &session)?;
+    for event in &mut page.events {
+        if event.content_status != ConversationEventContentStatus::Deferred {
+            continue;
+        }
+        let Some(full) = parsed
+            .events
+            .iter()
+            .find(|item| item.event_id == event.event_id)
+        else {
+            return Err("大段正文在源文件里找不到了（源文件在索引之后变了）".to_string());
+        };
+        event.text.clone_from(&full.text);
+        event.content_status = ConversationEventContentStatus::Complete;
+    }
+    Ok(page)
 }
 
 pub(crate) fn prepare_events_read(

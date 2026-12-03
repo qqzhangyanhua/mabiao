@@ -2,7 +2,7 @@ use std::io::BufRead;
 
 use serde_json::{json, Value};
 
-use crate::conversation::load_events;
+use crate::conversation::load_events_full;
 use crate::domain::ConversationEventAnchor;
 
 use super::readonly::with_readonly;
@@ -191,7 +191,7 @@ fn quota_text(env: &Env, provider: Option<&str>) -> Result<String, String> {
     let providers = provider
         .map(|value| vec![value.to_string()])
         .unwrap_or_default();
-    super::format::write_compact(&super::quota::cached_dto(env, &providers)?)
+    super::format::write_compact(&super::quota::cached(env, &providers)?)
 }
 
 fn session_events(env: &Env, arguments: &Value) -> Result<String, String> {
@@ -210,7 +210,7 @@ fn session_events(env: &Env, arguments: &Value) -> Result<String, String> {
     let page = with_readonly(
         env,
         || None,
-        |conn| load_events(conn, &env.home, source, session_id, anchor, limit).map(Some),
+        |conn| load_events_full(conn, &env.home, source, session_id, anchor, limit).map(Some),
     )?;
     let page = page.ok_or("未找到该对话记录")?;
     super::format::write_compact(&page)

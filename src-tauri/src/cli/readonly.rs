@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 
 use rusqlite::Connection;
 
@@ -48,7 +48,7 @@ impl ReadOnlyConnections {
 
 impl ConnectionSource for ReadOnlyConnections {
     fn read(&self) -> Result<MutexGuard<'_, Connection>, String> {
-        Ok(self.conn.lock().unwrap_or_else(PoisonError::into_inner))
+        self.conn.lock().map_err(|_| "只读连接已损坏".to_string())
     }
 
     fn write(&self) -> Result<MutexGuard<'_, Connection>, String> {
