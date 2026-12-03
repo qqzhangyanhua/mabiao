@@ -1,0 +1,108 @@
+server/src/summary.rs
+  s_c34453fbf798bf::t_58d8a5cd4b8c97 46,48-93,126,128,130-133,151,166-174,197,201,203,207-233
+  s_c34453fbf798bf::t_edde08fba28ed9 234
+server/web/src/Insights.test.tsx
+  s_c34453fbf798bf::t_bc5cbd043af445 115-117
+CONTEXT.md
+  s_c34453fbf798bf::t_32839f318fda97 56
+server/src/behavior.rs
+  s_c34453fbf798bf::t_89412e9b40879f 3,46-48,50,55-57,59-60,62
+server/src/session_http.rs
+  s_c34453fbf798bf::t_8a4fefc81610b4 3
+  s_c34453fbf798bf::t_80bb4fb5657b90 15
+  s_c34453fbf798bf::t_5cd8169eb05c9f 12,53,66,86
+  s_c34453fbf798bf::t_2869f8c37540a9 1-2,4-11,13-14,16-52,54-65,67-85,87-131
+server/src/api.rs
+  s_c34453fbf798bf::t_ca1200ffebef58 216,218,239,241,243,245
+  s_c34453fbf798bf::t_9314fd68dd2d8f 217,240,242,244
+server/web/src/pages/AlertsPage.tsx
+  s_c34453fbf798bf::t_9acfbba9bdee09 19,25-32,36-37,59,70,73
+  s_c34453fbf798bf::t_3e38e7287c28ac 83,91-99,143-156
+  s_c34453fbf798bf::t_2b81244ff5fb6f 38,50
+  s_c34453fbf798bf::t_487f29fa757ccc 1-18,20-24,33-35,39-49,51-58,60-69,71-72,74-82,84-90,100-142,157-159
+server/web/src/lib/route.test.ts
+  s_c34453fbf798bf::t_e630226a41e9e1 18-19,47-48,80,91
+server/web/src/api/types.ts
+  s_c34453fbf798bf::t_85433cf8374a46 59-100
+server/web/src/App.tsx
+  s_c34453fbf798bf::t_c9caf3bdde3fb7 9,16,37-38
+server/web/src/App.test.tsx
+  s_c34453fbf798bf::t_93090c2b689e96 105-107,124-125,191-192,206,208
+  s_c34453fbf798bf::t_a0ece614ec5af4 247-248,250,253-255,257-258,263
+  s_c34453fbf798bf::t_c8e238405153c3 235-246,249,251-252,256,259-262,264-265
+server/tests/search_alerts.rs
+  s_c34453fbf798bf::t_4a89bb6793d151 33,73,96,104-105,109,115-116,219-243
+  s_c34453fbf798bf::t_4622db6c848f56 2-4,9,11,13-32,40-53,60-72,74-95,97-103,106-108,110-114,117-161,170-199,206-218,244
+  s_c34453fbf798bf::t_8d711ab571e6f1 1,5-8,10,12
+  s_c34453fbf798bf::t_d7e5f2948e5094 34-39,54-59,162-169,200-205
+server/web/src/components/SummaryExtras.tsx
+  s_c34453fbf798bf::t_b9d48e95abdf57 1-112
+server/src/session_index.rs
+  s_c34453fbf798bf::t_b1fa1dce446626 42-46
+  s_c34453fbf798bf::t_3eec2abcfc9767 1-41,47-190
+server/src/routes.rs
+  s_c34453fbf798bf::t_d7e5f2948e5094 91-94,101-104,312-314
+  s_c34453fbf798bf::t_0226ba9452795d 25-27,83-88,90,95-100,105,311,342,393-394
+server/src/sessions.rs
+  s_c34453fbf798bf::t_42671cd84bb486 68-69,71,104-107,120,165-167,172-176,182,191-193
+  s_c34453fbf798bf::t_1eb2a57da62a63 112-119,148,183,185
+  s_c34453fbf798bf::t_7b722e122427c1 157
+server/web/src/pages/OverviewPage.tsx
+  s_c34453fbf798bf::t_53014c1a551230 2-3,7,22,24-25,33-34,67-69,83-85
+server/web/src/api/client.ts
+  s_c34453fbf798bf::t_58feef19385e21 23-26,55-62,94-98,105,107-112
+  s_c34453fbf798bf::t_fa2cec597d6638 210-215,245,248-252,254,262,265-287
+server/web/src/ScopePages.test.tsx
+  s_c34453fbf798bf::t_b3bd0a23c2013d 139-141
+  s_c34453fbf798bf::t_e61a3e1017e741 252
+server/src/lib.rs
+  s_c34453fbf798bf::t_d7e5f2948e5094 20-21
+  s_c34453fbf798bf::t_f41337dfa9a5d7 30-31
+server/web/src/components/EventList.tsx
+  s_c34453fbf798bf::t_f1313d31c79cf0 12,101,103-105,136
+server/web/src/lib/safeMarkdown.tsx
+  s_c34453fbf798bf::t_956a7104e90fde 1-60
+server/web/src/lib/safeMarkdown.test.tsx
+  s_c34453fbf798bf::t_7a5f91da09b23f 1-15
+server/tests/search_support/mod.rs
+  s_c34453fbf798bf::t_0f90628ae25cb6 122-123,177-178
+  s_c34453fbf798bf::t_8d711ab571e6f1 1-121,124-176,179-190
+server/src/alerts.rs
+  s_c34453fbf798bf::t_d877152cbcef84 1-20,22-68,70-123,128-231,238-240,245,253-254,256-257,259,268-277,282-297,304-314,316-427
+  s_c34453fbf798bf::t_6856906273acaf 21
+  s_c34453fbf798bf::t_e5814e3bc4067a 232-237,241-244,246-252,255,258,260-267
+  s_c34453fbf798bf::t_d7e5f2948e5094 69,124-127,278-281,298-303,315
+server/web/src/lib/route.ts
+  s_c34453fbf798bf::t_32a655a9e09b99 97,126-129
+  s_c34453fbf798bf::t_c042544d5cfde5 13-15,32-33,63-66,84
+server/migrations/0009_session_search_behavior_alerts.sql
+  s_c34453fbf798bf::t_e146e8bb5b0195 1-101
+server/web/src/pages/SessionsPage.tsx
+  s_c34453fbf798bf::t_79fc9f11ebcc82 23
+  s_c34453fbf798bf::t_9d78cc5707b59b 1-22,24-92
+server/web/src/api/client.test.ts
+  s_c34453fbf798bf::t_1829dee4e2ad92 113-114,116-120
+  s_c34453fbf798bf::t_f83f31eedd2851 115
+server/src/noise.rs
+  s_c34453fbf798bf::t_b13800d2f3fe3b 1-31
+server/web/src/components/Layout.tsx
+  s_c34453fbf798bf::t_d25554ff0f09ab 2,8,73-78,101-106,138-143,315-319
+server/tests/alert_grain.rs
+  s_c34453fbf798bf::t_8d711ab571e6f1 1-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "953d90aabed8d96db9797471ef87c0630b3290d4",
+  "prompts": {},
+  "sessions": {
+    "s_c34453fbf798bf": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b1f-d51a-7d93-ae2a-42aec4b655e2",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
