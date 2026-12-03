@@ -1,0 +1,27 @@
+server/web/src/lib/export.ts
+  s_c49710e2d7be1e::t_5525f2e52f652b 9,12-19,28
+  s_c49710e2d7be1e::t_3676f37c6e93d1 32-36
+server/web/src/lib/export.test.ts
+  s_c49710e2d7be1e::t_051ae8b0fc3640 46-53
+server/web/src/pages/OverviewPage.tsx
+  s_c49710e2d7be1e::t_45a8579dfa6641 48
+  s_c49710e2d7be1e::t_1fb0408d589ded 45
+server/web/src/components/SummaryView.tsx
+  s_c49710e2d7be1e::t_2392bfe2c04278 5,137-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "ab8bb458cb3419ce7be2a7482fa084b40bdaf719",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
