@@ -1,0 +1,4 @@
+{"version":"v1","kind":"Prompt","data":{"content":{"kind":"text","data":"Inspect the Kiro session"},"meta":{"timestamp":1760000001}}}
+{"version":"v1","kind":"AssistantMessage","data":{"content":[{"kind":"thinking","data":"Check the Kiro token metadata"},{"kind":"text","data":"Reading the Kiro sidecar"},{"kind":"toolUse","toolUseId":"tu-1","name":"read_file","input":{"path":"/work/kiro/src.rs","__tool_use_purpose":"internal"}}]}}
+{"version":"v1","kind":"ToolResults","data":{"kind":"toolResult","toolUseId":"tu-1","content":"fn kiro() {}","status":"ok"}}
+{"version":"v1","kind":"AssistantMessage","data":{"content":{"kind":"text","data":"Kiro session is plaintext"}}}

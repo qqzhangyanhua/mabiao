@@ -40,10 +40,14 @@ pub enum Source {
     Aider,
     Warp,
     Windsurf,
+    ClineIde,
+    ContinueDev,
+    CopilotChat,
+    Kiro,
 }
 
 impl Source {
-    pub const ALL: [Source; 35] = [
+    pub const ALL: [Source; 39] = [
         Source::Codex,
         Source::Claude,
         Source::Pi,
@@ -79,6 +83,10 @@ impl Source {
         Source::Aider,
         Source::Warp,
         Source::Windsurf,
+        Source::ClineIde,
+        Source::ContinueDev,
+        Source::CopilotChat,
+        Source::Kiro,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -118,6 +126,10 @@ impl Source {
             Source::Aider => "aider",
             Source::Warp => "warp",
             Source::Windsurf => "windsurf",
+            Source::ClineIde => "cline_ide",
+            Source::ContinueDev => "continue_dev",
+            Source::CopilotChat => "copilot_chat",
+            Source::Kiro => "kiro",
         }
     }
 
@@ -158,6 +170,10 @@ impl Source {
             Source::Aider => "Aider",
             Source::Warp => "Warp",
             Source::Windsurf => "Windsurf",
+            Source::ClineIde => "Cline IDE",
+            Source::ContinueDev => "Continue",
+            Source::CopilotChat => "GitHub Copilot Chat",
+            Source::Kiro => "Kiro",
         }
     }
 
@@ -199,6 +215,10 @@ impl Source {
             Source::Aider => Brand::Aider,
             Source::Warp => Brand::Warp,
             Source::Windsurf => Brand::Windsurf,
+            Source::ClineIde => Brand::Cline,
+            Source::ContinueDev => Brand::Continue,
+            Source::CopilotChat => Brand::Copilot,
+            Source::Kiro => Brand::Kiro,
         }
     }
 
@@ -240,6 +260,10 @@ impl Source {
             Source::Aider => None,
             Source::Warp => None,
             Source::Windsurf => None,
+            Source::ClineIde => None,
+            Source::ContinueDev => None,
+            Source::CopilotChat => None,
+            Source::Kiro => None,
         }
     }
 
@@ -286,6 +310,10 @@ impl Source {
             "aider" => Some(Source::Aider),
             "warp" => Some(Source::Warp),
             "windsurf" => Some(Source::Windsurf),
+            "cline_ide" => Some(Source::ClineIde),
+            "continue_dev" => Some(Source::ContinueDev),
+            "copilot_chat" => Some(Source::CopilotChat),
+            "kiro" => Some(Source::Kiro),
             _ => None,
         }
     }

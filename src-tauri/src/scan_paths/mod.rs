@@ -234,6 +234,18 @@ fn row_note(source: Source) -> String {
         Source::Windsurf => {
             "扫 Windsurf / Devin Desktop 的 User/acp-events/*.ndjson。WINDSURF_ACP_HOME 指向该目录。只读 usage_update 的 cognition.ai token 字段；无模型名跳过。不读加密 Cascade .pb，不读 state.vscdb 额度%。".to_string()
         }
+        Source::ClineIde => {
+            "扫 VS Code / Cursor / Windsurf 等 globalStorage/saoudrizwan.claude-dev/tasks。CLINE_IDE_TASKS_DIR 直接指向 tasks 目录。与 Cline CLI 不是同一来源。".to_string()
+        }
+        Source::ContinueDev => {
+            "扫 ~/.continue/sessions/*.json，跳过 sessions.json 索引。CONTINUE_GLOBAL_DIR 指向 Continue 根目录并拼 sessions。promptTokens 含 cache。没有明文美元费用时走价格表。".to_string()
+        }
+        Source::CopilotChat => {
+            "扫 VS Code 家族 emptyWindowChatSessions，以及已存在的 workspaceStorage/*/chatSessions。COPILOT_CHAT_DIR 替换这组目录。JSONL 只取最后一条全量快照。与 Copilot CLI 不是同一来源。".to_string()
+        }
+        Source::Kiro => {
+            "扫 ~/.kiro/sessions 下带 session_state 的 CLI json。KIRO_HOME 指向 Kiro 根并拼 sessions。credits 不是美元。不读 data.sqlite3，不按字符估算 token。".to_string()
+        }
         _ => String::new(),
     }
 }

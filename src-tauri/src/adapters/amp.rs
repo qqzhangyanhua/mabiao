@@ -215,7 +215,7 @@ pub(crate) fn file_uri_to_path(uri: &str) -> Option<String> {
     }
 }
 
-fn percent_decode(raw: &str) -> String {
+pub(crate) fn percent_decode(raw: &str) -> String {
     let bytes = raw.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -269,6 +269,18 @@ pub(crate) fn parse_occurred_at(raw: &str) -> String {
         return dt.with_timezone(&chrono::Utc).to_rfc3339();
     }
     String::new()
+}
+
+pub(crate) fn rfc3339_from_unix(raw: i64) -> String {
+    if raw <= 0 {
+        return String::new();
+    }
+    let millis = if raw > 1_000_000_000_000 {
+        raw
+    } else {
+        raw.saturating_mul(1000)
+    };
+    millis_to_rfc3339(millis)
 }
 
 pub(crate) fn millis_to_rfc3339(millis: i64) -> String {

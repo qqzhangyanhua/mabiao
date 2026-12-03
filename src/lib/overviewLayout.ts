@@ -36,6 +36,7 @@ export const QUOTA_SOURCE_IDS = [
   "cursor",
   "cursor_agent",
   "copilot",
+  "copilot_chat",
   "factory",
   "pi",
   "omp",
@@ -50,6 +51,7 @@ export const QUOTA_SOURCE_IDS = [
   "qoder",
   "qoder_cn",
   "cline",
+  "cline_ide",
   "roo",
   "kilo",
   "workbuddy",
@@ -67,6 +69,8 @@ export const QUOTA_SOURCE_IDS = [
   "aider",
   "warp",
   "windsurf",
+  "continue_dev",
+  "kiro",
 ] as const;
 
 export type QuotaSourceId = (typeof QUOTA_SOURCE_IDS)[number];

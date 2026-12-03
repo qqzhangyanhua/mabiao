@@ -80,6 +80,82 @@ fn missing_share_with_timeout_returns_empty() {
 }
 
 #[test]
+fn plaintext_sources_project_wsl_homes_unless_overridden() {
+    let temp = tempfile::tempdir().unwrap();
+    let windows_home = temp.path().join("win-home");
+    let wsl_home = temp.path().join("wsl-home");
+    write_dir(&windows_home);
+    write_dir(&wsl_home.join(".continue/sessions"));
+    write_dir(&wsl_home.join(".kiro/sessions"));
+    write_dir(&wsl_home.join(".config/Code/User/globalStorage/saoudrizwan.claude-dev/tasks"));
+    write_dir(&wsl_home.join(".config/Code/User/globalStorage/emptyWindowChatSessions"));
+    let workspace = wsl_home.join(".config/Code/User/workspaceStorage/hash1/chatSessions");
+    write_dir(&workspace);
+
+    wsl::with_extra_scan_homes(vec![wsl_home.clone()], || {
+        let none = ingest::PathOverrides::new();
+        let cline = ingest::source_scan_dirs_with(&none, &windows_home, Source::ClineIde);
+        assert!(cline.contains(
+            &wsl_home.join(".config/Code/User/globalStorage/saoudrizwan.claude-dev/tasks")
+        ));
+        let continue_dirs =
+            ingest::source_scan_dirs_with(&none, &windows_home, Source::ContinueDev);
+        assert!(continue_dirs.contains(&wsl_home.join(".continue/sessions")));
+        let kiro = ingest::source_scan_dirs_with(&none, &windows_home, Source::Kiro);
+        assert!(kiro.contains(&wsl_home.join(".kiro/sessions")));
+        let copilot = ingest::source_scan_dirs_with(&none, &windows_home, Source::CopilotChat);
+        assert!(copilot
+            .contains(&wsl_home.join(".config/Code/User/globalStorage/emptyWindowChatSessions")));
+        assert!(copilot.contains(&workspace));
+
+        let overridden = ingest::PathOverrides::from([
+            (
+                "CLINE_IDE_TASKS_DIR",
+                vec![windows_home.join("custom-cline")],
+            ),
+            (
+                "CONTINUE_GLOBAL_DIR",
+                vec![windows_home.join("custom-continue")],
+            ),
+            (
+                "COPILOT_CHAT_DIR",
+                vec![windows_home.join("custom-copilot")],
+            ),
+            ("KIRO_HOME", vec![windows_home.join("custom-kiro")]),
+        ]);
+        assert_eq!(
+            ingest::source_scan_dirs_with(&overridden, &windows_home, Source::ClineIde),
+            vec![windows_home.join("custom-cline")]
+        );
+        assert_eq!(
+            ingest::source_scan_dirs_with(&overridden, &windows_home, Source::ContinueDev),
+            vec![windows_home.join("custom-continue/sessions")]
+        );
+        assert_eq!(
+            ingest::source_scan_dirs_with(&overridden, &windows_home, Source::CopilotChat),
+            vec![windows_home.join("custom-copilot")]
+        );
+        assert_eq!(
+            ingest::source_scan_dirs_with(&overridden, &windows_home, Source::Kiro),
+            vec![windows_home.join("custom-kiro/sessions")]
+        );
+        for source in [
+            Source::ClineIde,
+            Source::ContinueDev,
+            Source::CopilotChat,
+            Source::Kiro,
+        ] {
+            assert!(
+                ingest::source_scan_dirs_with(&overridden, &windows_home, source)
+                    .iter()
+                    .all(|path| !path.starts_with(&wsl_home)),
+                "{source:?} 覆盖后不应再扫 WSL"
+            );
+        }
+    });
+}
+
+#[test]
 fn extra_scan_homes_are_empty_without_injected_wsl_layout() {
     assert!(wsl::extra_scan_homes().is_empty());
 }

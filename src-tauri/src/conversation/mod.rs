@@ -21,6 +21,7 @@ mod catalog_sort;
 mod cherry;
 mod claude;
 mod cline;
+mod cline_ide;
 mod codebuddy;
 mod codebuddy_ide;
 mod codex;
@@ -28,7 +29,9 @@ mod context_cache;
 mod context_content;
 mod context_first_use;
 mod context_manifest;
+mod continue_dev;
 mod copilot;
+mod copilot_chat;
 mod crush;
 mod cursor;
 mod cursor_bridge;
@@ -48,6 +51,7 @@ mod hydrate;
 mod incremental;
 mod kilo;
 mod kimi;
+mod kiro;
 mod line_direct;
 mod merge;
 mod normalize;
@@ -566,6 +570,50 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         detail: kilo::detail,
         revision: regular_source_revision,
         raw_extension: Some("json"),
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::ClineIde,
+        discover: cline_ide::discover,
+        index: cline_ide::index,
+        index_suffix: None,
+        detail: cline_ide::detail,
+        revision: regular_source_revision,
+        raw_extension: Some("json"),
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::ContinueDev,
+        discover: continue_dev::discover,
+        index: continue_dev::index,
+        index_suffix: None,
+        detail: continue_dev::detail,
+        revision: regular_source_revision,
+        raw_extension: Some("json"),
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::CopilotChat,
+        discover: copilot_chat::discover,
+        index: copilot_chat::index,
+        index_suffix: None,
+        detail: copilot_chat::detail,
+        revision: regular_source_revision,
+        raw_extension: Some("jsonl"),
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::Kiro,
+        discover: kiro::discover,
+        index: kiro::index,
+        index_suffix: None,
+        detail: kiro::detail,
+        revision: kiro::source_revision,
+        raw_extension: Some("jsonl"),
         catalog_writes_events: false,
         has_conversation_body: true,
     },
