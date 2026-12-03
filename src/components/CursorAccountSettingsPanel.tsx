@@ -18,7 +18,7 @@ type CursorCredentialStatus = {
 
 function describeCredential(status: CursorCredentialStatus): string {
   if (status.source === "local") {
-    const who = status.email ? `（${status.email}）` : "";
+    const who = status.email ? t("（{v0}）", { v0: status.email }) : "";
     const until = status.expires_at ? t("，有效期至 {v0}", { v0: formatClock(status.expires_at) }) : "";
     return t("已读取本机 Cursor 客户端登录态{v0}{v1}。", { v0: who, v1: until });
   }

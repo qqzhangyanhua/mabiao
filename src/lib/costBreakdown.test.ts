@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setActiveLocale } from "../i18n/runtime";
 import { formatCostBucketLine, formatCostSourceLine } from "./costBreakdown";
 
 describe("formatCostBucketLine", () => {
@@ -41,6 +42,21 @@ describe("formatCostSourceLine", () => {
         unpriced_records: 3,
       }),
     ).toBe("来源自带 $2.50（25%） · 用户单价 $2.50（25%） · LiteLLM 快照 $5.00（50%） · 未配置 3 条");
+    setActiveLocale("en");
+    try {
+      expect(
+        formatCostSourceLine({
+          native: 2.5,
+          user: 2.5,
+          snapshot: 5,
+          unpriced_records: 3,
+        }),
+      ).toBe(
+        "Provided by the source $2.50 (25%) · Your price $2.50 (25%) · LiteLLM snapshot $5.00 (50%) · 3 not configured",
+      );
+    } finally {
+      setActiveLocale("zh-CN");
+    }
   });
 
   it("omits empty priced sources", () => {

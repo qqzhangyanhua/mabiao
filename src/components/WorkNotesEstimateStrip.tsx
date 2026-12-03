@@ -40,7 +40,7 @@ export function WorkNotesEstimateStrip({ preview }: { preview: WorkNotesPreviewD
             ? t("费用未定价")
             : t("约 {v0}", { v0: formatUsdAmount(preview.estimated_cost) })}{" "}
           <span className="work-notes-estimate-sub">
-            {t("（约")} {formatTokens(preview.estimated_input_tokens)} tok）
+            {t("（约 {v0} tok）", { v0: formatTokens(preview.estimated_input_tokens) })}
           </span>
         </span>
       </div>

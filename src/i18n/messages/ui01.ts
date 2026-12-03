@@ -317,7 +317,7 @@ export const ui01En: { [K in keyof typeof ui01Zh]: string } = {
   "。未就绪会话目前只搜标题。": ".Sessions that are not ready are searched by title only for now.",
   "。目视确认没有空槽位或占位符。": ".Visually confirm there are no empty slots or placeholders.",
   "。请自行把下面的命令接到现有 hook 里。": ".Attach the command below to your existing hook yourself.",
-  "。返回上一级可回到之前的范围": ".Back returns to the previous range",
+  "。返回上一级可回到之前的范围": ". Back returns to the previous range",
   "「还剩很多」上限（已用 %）": "“Plenty left” ceiling (used %)",
   "」暂未支持": "”not supported yet",
   "」（剩余": "” (left",

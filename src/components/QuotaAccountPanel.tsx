@@ -380,8 +380,12 @@ export function QuotaAccountPanel({
                 <div className="quota-recommend-copy">
                   <SourceIcon source={rec.provider} size={14} />
                   <span>
-                    <strong>{rec.providerLabel}</strong>：{currentSummary}{t("，建议切到「")}<strong>{rec.recommendedCard.title}</strong>{t("」（剩余")}{" "}
-                    {rec.recommendedRemaining.toFixed(0)}%）
+                    <strong>{rec.providerLabel}</strong>
+                    {t("：")}
+                    {currentSummary}
+                    {t("，建议切到「")}
+                    <strong>{rec.recommendedCard.title}</strong>
+                    {t("」（剩余 {v0}%）", { v0: rec.recommendedRemaining.toFixed(0) })}
                   </span>
                 </div>
                 {targetId ? (

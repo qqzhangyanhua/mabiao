@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EChartsOption, LineSeriesOption } from "echarts";
+import { setActiveLocale } from "../i18n/runtime";
 import type { SeriesPoint } from "../types";
 import { areaTrendOption } from "./chartTheme";
 import { summarizeTrend } from "./trendStats";
@@ -208,6 +209,19 @@ describe("metricTrendOption", () => {
     const format = yFormatter(option);
     expect(format(230)).toBe("230");
     expect(format(230)).not.toContain("$");
+  });
+
+  it("names the current series from the catalog", () => {
+    setActiveLocale("en");
+    try {
+      expect(lineSeries(metricTrendOption([reportedTotal], "total"))[0]?.name).toBe("Total");
+      expect(lineSeries(metricTrendOption([reportedTotal], "input"))[0]?.name).toBe("Input");
+      expect(lineSeries(metricTrendOption([reportedTotal], "output"))[0]?.name).toBe("Output");
+      expect(lineSeries(metricTrendOption([reportedTotal], "cache"))[0]?.name).toBe("Cache");
+      expect(lineSeries(metricTrendOption(costSeries, "cost"))[0]?.name).toBe("Cost");
+    } finally {
+      setActiveLocale("zh-CN");
+    }
   });
 
   it("breaks the cost line on unknown prices and draws zero on the axis", () => {

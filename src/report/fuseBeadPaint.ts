@@ -138,6 +138,17 @@ function drawDate(ctx: CanvasRenderingContext2D, rangeLabel: string, y: number):
   }
 }
 
+const CHINESE_COST_TAIL = /\s+\S+\s+token。$/;
+const ENGLISH_COST_TAIL = /\s+\S+\s+tokens (?:this week|this month|in this period)\.$/;
+
+/** 费用胶囊只留动作。中文句尾是「token。」，英文是「tokens this week.」一类。 */
+export function fuseBeadCostTitle(comment: string | undefined, fallback: string): string {
+  if (comment == null) {
+    return fallback;
+  }
+  return comment.replace(CHINESE_COST_TAIL, "").replace(ENGLISH_COST_TAIL, "");
+}
+
 function drawHero(
   ctx: CanvasRenderingContext2D,
   data: PosterViewModel,
@@ -157,7 +168,7 @@ function drawHero(
   pill(ctx, right + 16, y + 14, cardW - 32, 28, YELLOW);
   const costTitle =
     data.totalCostLabel != null
-      ? (data.comments[0]?.replace(/\s+\S+\s+token。$/, "") ?? data.totalUnit)
+      ? fuseBeadCostTitle(data.comments[0], data.totalUnit)
       : data.totalUnit;
   fillLabel(ctx, costTitle, right + cardW / 2, y + 28, FONT_HERO_LABEL, INK, "center");
   drawDigitString(

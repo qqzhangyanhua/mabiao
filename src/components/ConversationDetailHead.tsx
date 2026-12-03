@@ -158,7 +158,7 @@ export function ConversationDetailHead({
             <dt>{t("可用能力")}</dt>
             <dd>
               {session.capabilities.length > 0
-                ? session.capabilities.map(capabilityLabel).join("、")
+                ? session.capabilities.map(capabilityLabel).join(t("、"))
                 : t("仅元数据")}
             </dd>
           </div>

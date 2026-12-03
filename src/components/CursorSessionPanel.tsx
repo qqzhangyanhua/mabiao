@@ -249,7 +249,7 @@ export function CursorSessionPanel({
                     {data.by_source
                       .map((row) => `${row.name} ${formatTokens(row.session_count)}`)
                       .join(" · ")}
-                    {sourceTotal > 0 ? `（${formatTokens(sourceTotal)}）` : ""}
+                    {sourceTotal > 0 ? t("（{v0}）", { v0: formatTokens(sourceTotal) }) : ""}
                   </p>
                 ) : null}
                 {data.by_extension.length > 0 ? (

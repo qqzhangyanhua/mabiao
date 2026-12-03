@@ -23,6 +23,8 @@ describe("ticketSerial", () => {
   it("builds a stub number from the period label", () => {
     expect(ticketSerial("2026年8月24日 – 8月30日")).toBe("No. 0824-0830");
     expect(ticketSerial("2026年12月30日 – 2027年1月5日")).toBe("No. 1230-0105");
+    expect(ticketSerial("Aug 10 – Aug 16, 2026")).toBe("No. 0810-0816");
+    expect(ticketSerial("Dec 29, 2025 – Jan 4, 2026")).toBe("No. 1229-0104");
   });
 
   it("returns null when the range has no two calendar days", () => {

@@ -315,7 +315,7 @@ function TestOutcomeNote({ outcome }: { outcome: TestOutcome | null }) {
   }
   return (
     <div className="custom-quota-test-result">
-      <p className="panel-note tone-ok">{t("读到（")}{formatClock(outcome.read.captured_at)}）：</p>
+      <p className="panel-note tone-ok">{t("读到（{v0}）：", { v0: formatClock(outcome.read.captured_at) })}</p>
       <OfficialQuotaWindows windows={outcome.read.windows} />
     </div>
   );

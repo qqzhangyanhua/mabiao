@@ -10,6 +10,7 @@ import {
   TITLE_OFFSET_Y,
   wrapBeadText,
 } from "./fuseBeadLayout";
+import { fuseBeadCostTitle } from "./fuseBeadPaint";
 import type { PosterSourceSlice, PosterViewModel } from "./posterTypes";
 
 function poster(overrides: Partial<PosterViewModel>): PosterViewModel {
@@ -90,6 +91,17 @@ describe("snap", () => {
   it("rounds to the bead pitch", () => {
     expect(snap(0)).toBe(0);
     expect(snap(BEAD + 1)).toBe(BEAD);
+  });
+});
+
+describe("fuseBeadCostTitle", () => {
+  it("strips the token tail in both languages and keeps an unmatched sentence", () => {
+    expect(fuseBeadCostTitle("你这周烧掉了 12.4M token。", "token")).toBe("你这周烧掉了");
+    expect(fuseBeadCostTitle("You used 80 tokens this week.", "tokens")).toBe("You used");
+    expect(fuseBeadCostTitle("You used 2M tokens this month.", "tokens")).toBe("You used");
+    expect(fuseBeadCostTitle("You used 80 tokens in this period.", "tokens")).toBe("You used");
+    expect(fuseBeadCostTitle("still the whole sentence", "tokens")).toBe("still the whole sentence");
+    expect(fuseBeadCostTitle(undefined, "tokens")).toBe("tokens");
   });
 });
 

@@ -75,18 +75,32 @@ function pad2(value: string): string {
   return value.padStart(2, "0");
 }
 
-/** 从周期文案抽出票号，例如 8月24日–8月30日 → No. 0824-0830。不是新数据。 */
+const ENGLISH_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function serialFrom(monthA: string, dayA: string, monthB: string, dayB: string): string {
+  return `No. ${pad2(monthA)}${pad2(dayA)}-${pad2(monthB)}${pad2(dayB)}`;
+}
+
+/** 从周期文案抽出票号。中文 8月24日–8月30日、英文 Aug 10 – Aug 16, 2026 → No. MMDD-MMDD。不是新数据。 */
 export function ticketSerial(rangeLabel: string): string | null {
-  const matches = [...rangeLabel.matchAll(/(\d{1,2})月(\d{1,2})日/g)];
-  if (matches.length < 2) {
+  const zh = [...rangeLabel.matchAll(/(\d{1,2})月(\d{1,2})日/g)];
+  const zhStart = zh[0];
+  const zhEnd = zh[1];
+  if (zhStart?.[1] && zhStart[2] && zhEnd?.[1] && zhEnd[2]) {
+    return serialFrom(zhStart[1], zhStart[2], zhEnd[1], zhEnd[2]);
+  }
+  const en = [...rangeLabel.matchAll(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})\b/g)];
+  const enStart = en[0];
+  const enEnd = en[1];
+  if (!enStart?.[1] || !enStart[2] || !enEnd?.[1] || !enEnd[2]) {
     return null;
   }
-  const start = matches[0];
-  const end = matches[1];
-  if (!start?.[1] || !start[2] || !end?.[1] || !end[2]) {
+  const startMonth = ENGLISH_MONTHS.indexOf(enStart[1]) + 1;
+  const endMonth = ENGLISH_MONTHS.indexOf(enEnd[1]) + 1;
+  if (startMonth < 1 || endMonth < 1) {
     return null;
   }
-  return `No. ${pad2(start[1])}${pad2(start[2])}-${pad2(end[1])}${pad2(end[2])}`;
+  return serialFrom(String(startMonth), enStart[2], String(endMonth), enEnd[2]);
 }
 
 export type TicketStubLayout = {

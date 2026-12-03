@@ -37,7 +37,7 @@ function IssueList({ title, issues }: { title: string; issues: PushSessionIssue[
   return (
     <div className="conversation-push-issues">
       <h4>
-        {title}（{issues.length}）
+        {t("{v0}（{v1}）", { v0: title, v1: issues.length })}
       </h4>
       <ul>
         {issues.map((issue) => (
@@ -366,7 +366,7 @@ export function ConversationPushDialog({
                 </dl>
                 {hasPushedBefore ? (
                   <p className="conversation-summary-hint">
-                    {t("另有")} {preview.unchanged_sessions} {t("场会话、")}{preview.usage_already_pushed} {t("条消耗记录 以前已推送且没有变化，")}{force ? t("已勾选强制重推，会再推一遍") : t("这次不会重复推送")}。
+                    {t("另有")} {preview.unchanged_sessions} {t("场会话、")}{preview.usage_already_pushed} {t("条消耗记录 以前已推送且没有变化，")}{force ? t("已勾选强制重推，会再推一遍") : t("这次不会重复推送")}{t("。")}
                   </p>
                 ) : null}
                 {nothingNew && !force ? (
@@ -425,7 +425,7 @@ export function ConversationPushDialog({
 
         {history.length > 0 && phase !== "running" ? (
           <details className="conversation-push-history">
-            <summary>{t("推送历史（")}{history.length}）</summary>
+            <summary>{t("推送历史（{v0}）", { v0: history.length })}</summary>
             <ul>
               {history.slice(0, 10).map((entry) => (
                 <li key={`${entry.at}-${entry.sessions_succeeded}-${entry.usage_inserted}`}>

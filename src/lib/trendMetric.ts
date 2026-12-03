@@ -156,7 +156,7 @@ export function metricTrendOption(
   previousSeries?: readonly { bucket: string; value: number | null }[],
 ): EChartsOption {
   const palette = chartPalette(theme);
-  const name = METRIC_SERIES_NAME[metric];
+  const name = t(METRIC_SERIES_NAME[metric]);
   const showSymbol = points.length <= 48;
   const hasPrevious = Boolean(previousSeries && previousSeries.length > 0);
   const legendNames = hasPrevious ? [name, t("上一周期")] : [name];
