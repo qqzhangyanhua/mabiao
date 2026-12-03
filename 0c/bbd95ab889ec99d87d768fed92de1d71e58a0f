@@ -1,0 +1,82 @@
+src/lib/workNotesCopy.ts
+  s_c49710e2d7be1e::t_4dd2b5daf60005 35-47
+src/lib/workNotesCopy.test.ts
+  s_c49710e2d7be1e::t_a4faa59a7f3847 93
+  s_c49710e2d7be1e::t_98a0603073ee12 2,7,90-92,94-98,108-127
+  s_c49710e2d7be1e::t_76fe80fcb6cf9c 128-129
+src/components/CustomQuotaProviderForm.tsx
+  s_c49710e2d7be1e::t_cdce449c5889f1 257
+src/components/WorkNotesPanel.tsx
+  s_c49710e2d7be1e::t_961427b8b86392 23,361,370
+src/components/InstructionCheckup.tsx
+  s_c49710e2d7be1e::t_2083610bc13a67 1,33,35-36
+src/components/GlobalInstructionPanel.tsx
+  s_c49710e2d7be1e::t_1026fb952c1e15 331,347
+src/lib/officialQuotaDisplay.ts
+  s_c49710e2d7be1e::t_b18a73c04ece7b 254
+src/components/ScanPathPanel.tsx
+  s_c49710e2d7be1e::t_8347d30d02c50c 176
+src/components/ProviderAnalyticsParts.tsx
+  s_c49710e2d7be1e::t_f75b1b8cdc3962 228,234
+src/components/BreakdownProjectSessions.tsx
+  s_c49710e2d7be1e::t_cc365bd31babfe 184
+src/components/OverviewLayoutBar.tsx
+  s_c49710e2d7be1e::t_4e7e379b9903c5 96,100
+  s_c49710e2d7be1e::t_845f9b16d894df 104
+src/i18n/messages/ui10.ts
+  s_c49710e2d7be1e::t_f82577163e5459 110-221
+  s_c49710e2d7be1e::t_7dadd4200a7cb8 107-109
+  s_c49710e2d7be1e::t_ea5a8c52c30e7c 222
+src/components/CursorSessionTable.tsx
+  s_c49710e2d7be1e::t_7af4b6eb4e2f85 285
+src/components/BreakdownTableParts.tsx
+  s_c49710e2d7be1e::t_39d4570aa2559d 91,99
+src/components/TrendBucketSessions.tsx
+  s_c49710e2d7be1e::t_7719e65dab8276 301
+src/lib/instructionCopy.test.ts
+  s_c49710e2d7be1e::t_224e2eecc4ef1c 1-88
+src/components/SessionTableParts.tsx
+  s_c49710e2d7be1e::t_7895117bbff02a 11
+src/lib/pushRange.ts
+  s_c49710e2d7be1e::t_67a79f95db97f8 90,114
+src/components/LowCacheHitSessions.tsx
+  s_c49710e2d7be1e::t_94bfd283fb88df 198
+src/components/Kpi.tsx
+  s_c49710e2d7be1e::t_49380e224d1cba 83
+src/components/WorkNotesStatus.tsx
+  s_c49710e2d7be1e::t_b9132bafa9b629 16,29
+src/components/QuotaAccountAddDialog.tsx
+  s_c49710e2d7be1e::t_cb3ff1415b97a9 791
+src/components/BreakdownCallTable.tsx
+  s_c49710e2d7be1e::t_e4138928465bdd 228,234
+src/components/BreakdownModelDrawer.tsx
+  s_c49710e2d7be1e::t_253f392adbdb26 256
+src/components/InstructionInsight.tsx
+  s_c49710e2d7be1e::t_59f1a21b7b3a90 2,37
+src/lib/pushRange.test.ts
+  s_c49710e2d7be1e::t_bc38a24d24ca8b 2,104-107,109-112
+  s_c49710e2d7be1e::t_3ff3174c2b03a9 108
+  s_c49710e2d7be1e::t_8926e49eedb70d 113-114
+src/lib/instructionCopy.ts
+  s_c49710e2d7be1e::t_e5d5ebcb99e4fd 1-142
+src/components/ConversationPushDialog.tsx
+  s_c49710e2d7be1e::t_af2fb664fde0d6 331
+src/i18n/messages/index.ts
+  s_c49710e2d7be1e::t_f91a114d691a8b 11,13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "0cbbd95ab889ec99d87d768fed92de1d71e58a0f",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
