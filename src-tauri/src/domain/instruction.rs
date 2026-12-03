@@ -91,6 +91,14 @@ pub struct InstructionCheckupFinding {
     pub consequence: String,
 }
 
+/// 已加载全局指令之间的主题词差异：出现在部分来源、缺席于其余已加载来源。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InstructionCrossDiff {
+    pub theme: String,
+    pub present_in: Vec<String>,
+    pub absent_in: Vec<String>,
+}
+
 /// 关键词共现提示：两侧原文片段交给用户判断，不表示已确认冲突。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InstructionOverlapHint {
@@ -148,6 +156,7 @@ pub struct GlobalInstructionDto {
     pub selected_project: Option<String>,
     pub projects: Vec<String>,
     pub hints: Vec<InstructionOverlapHint>,
+    pub cross_tool: Vec<InstructionCrossDiff>,
     pub investments: Vec<InstructionInvestment>,
     pub imbalances: Vec<InstructionImbalance>,
     /// 旁路只读，不进 sources/files。机器记忆不是手写全局指令。
@@ -165,4 +174,18 @@ pub struct WriteUserFileRequest {
 pub struct WriteUserFileResult {
     pub modified_at: Option<String>,
     pub byte_size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InstructionBackupEntry {
+    pub id: String,
+    pub byte_size: u64,
+    pub created_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RollbackInstructionRequest {
+    pub abs_path: String,
+    pub backup_id: String,
+    pub expected_mtime: Option<String>,
 }

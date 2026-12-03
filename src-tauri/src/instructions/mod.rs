@@ -1,7 +1,10 @@
+mod aider;
 mod checkup;
 pub mod claude;
 mod claude_memory;
+mod cline;
 pub mod codex;
+mod compare;
 mod conflict;
 pub mod copilot;
 pub mod cursor;
@@ -12,14 +15,22 @@ pub mod dsh;
 pub mod factory;
 mod file;
 pub mod gemini;
+mod goose;
 pub mod grok;
 pub(crate) mod grok_disk;
 mod insight;
+pub mod kilo;
 pub mod kimi;
+mod omp;
 pub mod opencode;
 pub mod pi;
 mod project_walk;
 pub mod qwen;
+mod roo;
+mod terms;
+mod trae;
+mod windsurf;
+mod zed;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -45,6 +56,15 @@ pub fn scan(
         factory::scan(home),
         cursor_agent::scan(),
         copilot::scan(home),
+        trae::scan(home),
+        cline::scan(home),
+        roo::scan(home),
+        kilo::scan(home),
+        zed::scan(home),
+        windsurf::scan(home),
+        omp::scan(home),
+        goose::scan(home),
+        aider::scan(),
     ];
     mark_editable(home, &mut sources);
     let mut findings = checkup::collect(&sources);
@@ -55,8 +75,10 @@ pub fn scan(
     if let Some(finding) = claude_memory::finding(&claude_memories) {
         findings.push(finding);
     }
+    findings.extend(claude_memory::limit_findings(&claude_memories));
     checkup::sort(&mut findings);
     let (selected_project, hints) = conflict::collect(&sources, project_root);
+    let cross_tool = compare::collect(&sources);
     let (investments, imbalances) = insight::collect(&sources, usage);
     GlobalInstructionDto {
         sources,
@@ -64,6 +86,7 @@ pub fn scan(
         selected_project,
         projects: Vec::new(),
         hints,
+        cross_tool,
         investments,
         imbalances,
         claude_memories,
@@ -142,6 +165,31 @@ fn is_known_instruction_location(home: &Path, path: &Path) -> bool {
         {
             true
         }
+        [".cline", "rules"] | ["Documents", "Cline", "Rules"] | ["Cline", "Rules"] => true,
+        [".cline", "rules", name]
+        | ["Documents", "Cline", "Rules", name]
+        | ["Cline", "Rules", name]
+            if crate::user_files::is_markdown_instruction_name(name) =>
+        {
+            true
+        }
+        [".roo", "rules"] | [".kilocode", "rules"] | [".trae", "user_rules"] => true,
+        [".roo", name] if crate::user_files::is_roo_mode_rules_dir(name) => true,
+        [".roo", "rules", name] | [".kilocode", "rules", name] | [".trae", "user_rules", name]
+            if crate::user_files::is_markdown_instruction_name(name) =>
+        {
+            true
+        }
+        [".roo", dir, name]
+            if crate::user_files::is_roo_mode_rules_dir(dir)
+                && crate::user_files::is_markdown_instruction_name(name) =>
+        {
+            true
+        }
+        [".trae", "user_rules.md"] | [".config", "zed", "AGENTS.md"] => true,
+        ["AppData", "Roaming", "Zed", "AGENTS.md"] => true,
+        [".codeium", "windsurf", "memories", "global_rules.md"] => true,
+        [".omp", "agent", "AGENTS.md"] | [".config", "goose", ".goosehints"] => true,
         _ => false,
     }
 }

@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
 
-use crate::domain::WriteUserFileResult;
+use crate::domain::{InstructionBackupEntry, WriteUserFileResult};
 
 const BACKUP_KEEP: usize = 5;
 const INSTRUCTION_BACKUP_DIR: &str = "instruction-backups";
@@ -219,8 +219,141 @@ pub fn is_allowed(home: &Path, path: &Path) -> bool {
         [".gemini", "GEMINI.md"] => true,
         [".grok", name] if is_grok_home_instruction(name) => true,
         [".grok", "rules", name] if is_plain_name(name) && name.ends_with(".md") => true,
+        [".pi", "agent", "AGENTS.md"] | [".pi", "agent", "AGENTS.override.md"] => true,
+        [".config", "opencode", "AGENTS.md"] => true,
+        [".dsh", "AGENTS.md"] | [".qwen", "QWEN.md"] | [".factory", "AGENTS.md"] => true,
+        [".copilot", "copilot-instructions.md"] => true,
+        [".copilot", "instructions", name]
+            if is_plain_name(name) && name.ends_with(".instructions.md") =>
+        {
+            true
+        }
+        [".cline", "rules", name]
+        | ["Documents", "Cline", "Rules", name]
+        | ["Cline", "Rules", name]
+        | [".roo", "rules", name]
+        | [".kilocode", "rules", name]
+        | [".trae", "user_rules", name]
+            if is_markdown_instruction_name(name) =>
+        {
+            true
+        }
+        [".roo", dir, name] if is_roo_mode_rules_dir(dir) && is_markdown_instruction_name(name) => {
+            true
+        }
+        [".trae", "user_rules"] | [".trae", "user_rules.md"] => true,
+        [".config", "zed", "AGENTS.md"] | ["AppData", "Roaming", "Zed", "AGENTS.md"] => true,
+        [".codeium", "windsurf", "memories", "global_rules.md"] => true,
+        [".omp", "agent", "AGENTS.md"] | [".config", "goose", ".goosehints"] => true,
         _ => false,
     }
+}
+
+pub(crate) fn is_markdown_instruction_name(name: &str) -> bool {
+    is_plain_name(name)
+        && !name.starts_with('.')
+        && (name.ends_with(".md") || name.ends_with(".markdown"))
+}
+
+pub(crate) fn is_roo_mode_rules_dir(name: &str) -> bool {
+    let Some(slug) = name.strip_prefix("rules-") else {
+        return false;
+    };
+    !slug.is_empty()
+        && slug.len() <= 40
+        && slug
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
+}
+
+pub fn list_instruction_backups(
+    home: &Path,
+    data_dir: &Path,
+    path: &Path,
+) -> Result<Vec<InstructionBackupEntry>, String> {
+    if !is_allowed(home, path) {
+        return Err("该路径不在可写名单中".into());
+    }
+    let dir = backup_dir_for(data_dir, home, path, INSTRUCTION_BACKUP_DIR);
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut files = fs::read_dir(&dir)
+        .map_err(|error| format!("读取备份目录失败：{error}"))?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_str()?.to_string();
+            if !is_backup_id(&name) {
+                return None;
+            }
+            let meta = entry.metadata().ok()?;
+            if !meta.is_file() {
+                return None;
+            }
+            Some(InstructionBackupEntry {
+                id: name,
+                byte_size: meta.len(),
+                created_at: mtime_rfc3339(&meta),
+            })
+        })
+        .collect::<Vec<_>>();
+    files.sort_by(|a, b| b.id.cmp(&a.id));
+    files.truncate(BACKUP_KEEP);
+    Ok(files)
+}
+
+pub fn read_instruction_backup(
+    home: &Path,
+    data_dir: &Path,
+    path: &Path,
+    backup_id: &str,
+) -> Result<String, String> {
+    let file = instruction_backup_file(home, data_dir, path, backup_id)?;
+    let bytes = fs::read(&file).map_err(|error| format!("读取备份失败：{error}"))?;
+    String::from_utf8(bytes).map_err(|_| "备份不是文本".to_string())
+}
+
+pub fn rollback_instruction(
+    home: &Path,
+    data_dir: &Path,
+    path: &Path,
+    backup_id: &str,
+    expected_mtime: Option<&str>,
+) -> Result<WriteUserFileResult, String> {
+    let content = read_instruction_backup(home, data_dir, path, backup_id)?;
+    write(home, data_dir, path, &content, expected_mtime)
+}
+
+fn instruction_backup_file(
+    home: &Path,
+    data_dir: &Path,
+    path: &Path,
+    backup_id: &str,
+) -> Result<PathBuf, String> {
+    if !is_allowed(home, path) {
+        return Err("该路径不在可写名单中".into());
+    }
+    if !is_backup_id(backup_id) {
+        return Err("备份不存在".into());
+    }
+    let dir = backup_dir_for(data_dir, home, path, INSTRUCTION_BACKUP_DIR);
+    let file = dir.join(backup_id);
+    if file.parent() != Some(dir.as_path()) || !file.is_file() {
+        return Err("备份不存在".into());
+    }
+    Ok(file)
+}
+
+fn is_backup_id(id: &str) -> bool {
+    let Some(stem) = id.strip_suffix(".bak") else {
+        return false;
+    };
+    is_plain_name(id)
+        && !stem.is_empty()
+        && stem.len() <= 64
+        && stem
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '.' || ch == '-')
 }
 
 fn is_allowed_export(path: &Path) -> bool {

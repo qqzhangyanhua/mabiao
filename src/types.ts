@@ -256,6 +256,12 @@ export type InstructionOverlapHint = {
   project_snippet: string;
 };
 
+export type InstructionCrossDiff = {
+  theme: string;
+  present_in: string[];
+  absent_in: string[];
+};
+
 export type InstructionInvestment = {
   source: string;
   application: string;
@@ -293,6 +299,7 @@ export type GlobalInstructionDto = {
   selected_project: string | null;
   projects: string[];
   hints: InstructionOverlapHint[];
+  cross_tool: InstructionCrossDiff[];
   investments: InstructionInvestment[];
   imbalances: InstructionImbalance[];
   claude_memories: ClaudeAutoMemoryRepo[];
@@ -307,6 +314,18 @@ export type WriteUserFileRequest = {
 export type WriteUserFileResult = {
   modified_at: string | null;
   byte_size: number;
+};
+
+export type InstructionBackupEntry = {
+  id: string;
+  byte_size: number;
+  created_at: string | null;
+};
+
+export type RollbackInstructionRequest = {
+  abs_path: string;
+  backup_id: string;
+  expected_mtime: string | null;
 };
 
 export type BudgetConfig = {

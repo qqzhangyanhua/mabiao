@@ -70,6 +70,45 @@ fn missing(
     }
 }
 
+pub fn not_created(
+    path: &Path,
+    display_path: &str,
+    evidence: InstructionEvidence,
+    note: Option<String>,
+) -> GlobalInstructionFile {
+    let mut file = missing(
+        path,
+        display_path,
+        InstructionLoadStatus::NotCreated,
+        evidence,
+        note,
+    );
+    if path.is_dir() {
+        file.kind = InstructionEntryKind::Directory;
+    }
+    file
+}
+
+pub fn list_markdown(
+    dir: &Path,
+    display_dir: &str,
+    note: Option<String>,
+) -> Vec<GlobalInstructionFile> {
+    list_files(dir)
+        .into_iter()
+        .filter(|(name, _)| crate::user_files::is_markdown_instruction_name(name))
+        .map(|(name, path)| {
+            read_file(
+                &path,
+                &format!("{display_dir}{name}"),
+                InstructionLoadStatus::Loaded,
+                InstructionEvidence::Verified,
+                note.clone(),
+            )
+        })
+        .collect()
+}
+
 pub fn no_mechanism(note: &str) -> GlobalInstructionFile {
     GlobalInstructionFile {
         kind: InstructionEntryKind::File,

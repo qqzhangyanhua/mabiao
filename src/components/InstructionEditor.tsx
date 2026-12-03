@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { humanStatus } from "../lib/format";
 import type { GlobalInstructionFile, WriteUserFileRequest, WriteUserFileResult } from "../types";
+import { InstructionBackups } from "./InstructionBackups";
 import { Button } from "./ui/Button";
 
 export function InstructionEditor({
@@ -52,6 +53,7 @@ export function InstructionEditor({
         </Button>
         {error ? <p className="instruction-error">{error}</p> : null}
       </div>
+      <InstructionBackups file={file} onRolledBack={onSaved} />
     </div>
   );
 }

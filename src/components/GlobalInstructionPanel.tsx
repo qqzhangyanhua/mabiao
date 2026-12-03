@@ -19,6 +19,7 @@ import {
 } from "../lib/instructionAccess";
 import { InstructionCheckup } from "./InstructionCheckup";
 import { InstructionClaudeMemory } from "./InstructionClaudeMemory";
+import { InstructionCompare } from "./InstructionCompare";
 import { InstructionEditor } from "./InstructionEditor";
 import { InstructionInsight } from "./InstructionInsight";
 import { InstructionOverlap } from "./InstructionOverlap";
@@ -136,6 +137,7 @@ export function GlobalInstructionPanel() {
           onProjectChange={(project) => load(false, project)}
         />
       ) : null}
+      {data ? <InstructionCompare diffs={data.cross_tool} /> : null}
       {!error && !files.length && !busy ? (
         <EmptyState
           title="尚未发现全局指令"
@@ -367,11 +369,34 @@ function InstructionRow({
           {file.evidence === "no_mechanism" ? (
             <p className="muted">该来源没有用户级全局指令机制，不必按路径去创建文件。</p>
           ) : null}
-          {canEditInstruction(file) ? (
-            <InstructionEditor file={file} draft={draft} onDraft={onDraft} onSaved={onSaved} />
-          ) : null}
+          <InstructionBody
+            file={file}
+            draft={draft}
+            onDraft={onDraft}
+            onSaved={onSaved}
+          />
         </div>
       ) : null}
     </li>
   );
+}
+
+function InstructionBody({
+  file,
+  draft,
+  onDraft,
+  onSaved,
+}: {
+  file: GlobalInstructionFile;
+  draft: string;
+  onDraft: (value: string) => void;
+  onSaved: () => void;
+}) {
+  if (canEditInstruction(file)) {
+    return <InstructionEditor file={file} draft={draft} onDraft={onDraft} onSaved={onSaved} />;
+  }
+  if (!file.content) {
+    return null;
+  }
+  return <pre aria-label={`${file.display_path} 只读正文`}>{file.content}</pre>;
 }

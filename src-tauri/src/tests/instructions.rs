@@ -515,6 +515,15 @@ fn scan_covers_every_supported_source() {
             "factory",
             "cursor_agent",
             "copilot",
+            "trae",
+            "cline",
+            "roo",
+            "kilo",
+            "zed",
+            "windsurf",
+            "omp",
+            "goose",
+            "aider",
         ]
     );
     for row in &dto.sources {

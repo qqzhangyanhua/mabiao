@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -8,6 +7,7 @@ use crate::domain::{
 };
 
 use super::project_walk::{existing_file, is_cursor_rule_file, walk_files};
+use super::terms;
 
 const ROOT_NAMES: &[&str] = &[
     "AGENTS.md",
@@ -18,13 +18,6 @@ const ROOT_NAMES: &[&str] = &[
     "QWEN.md",
     "COPILOT.md",
     ".cursorrules",
-];
-
-const STOPWORDS: &[&str] = &[
-    "also", "always", "avoid", "been", "both", "code", "does", "each", "file", "files", "from",
-    "have", "into", "just", "like", "make", "more", "must", "need", "never", "only", "other",
-    "please", "prefer", "same", "should", "such", "text", "than", "that", "them", "then", "this",
-    "used", "using", "very", "when", "will", "with", "your",
 ];
 
 pub fn collect(
@@ -46,12 +39,12 @@ pub fn collect(
             if !is_loaded_text(file) {
                 continue;
             }
-            let global_keys = keywords(&file.content);
+            let global_keys = terms::keywords(&file.content);
             if global_keys.is_empty() {
                 continue;
             }
             for (project_path, project_text) in &project_files {
-                for keyword in global_keys.intersection(&keywords(project_text)) {
+                for keyword in global_keys.intersection(&terms::keywords(project_text)) {
                     hints.push(InstructionOverlapHint {
                         keyword: keyword.clone(),
                         global_application: row.application.clone(),
@@ -124,55 +117,6 @@ fn push_content(out: &mut Vec<(String, String)>, root: &Path, path: &Path) {
         .to_string_lossy()
         .replace('\\', "/");
     out.push((rel, content));
-}
-
-fn keywords(text: &str) -> BTreeSet<String> {
-    let mut keys = BTreeSet::new();
-    let mut current = String::new();
-    for ch in text.chars() {
-        if is_token_char(ch) {
-            current.push(ch);
-        } else {
-            take_keyword(&mut keys, &current);
-            current.clear();
-        }
-    }
-    take_keyword(&mut keys, &current);
-    keys
-}
-
-fn is_token_char(ch: char) -> bool {
-    ch.is_alphanumeric() || matches!(ch, '_' | '-' | '.')
-}
-
-fn is_cjk(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}'
-    )
-}
-
-fn take_keyword(keys: &mut BTreeSet<String>, raw: &str) {
-    let trimmed = raw.trim_matches(|ch: char| matches!(ch, '.' | '-' | '_'));
-    if trimmed.is_empty() || trimmed.chars().all(|ch| ch.is_ascii_digit() || ch == '.') {
-        return;
-    }
-    let char_count = trimmed.chars().count();
-    if trimmed.chars().any(is_cjk) {
-        if char_count < 3 {
-            return;
-        }
-        keys.insert(trimmed.to_string());
-        return;
-    }
-    if char_count < 4 {
-        return;
-    }
-    let key = trimmed.to_ascii_lowercase();
-    if STOPWORDS.contains(&key.as_str()) {
-        return;
-    }
-    keys.insert(key);
 }
 
 fn snippet(text: &str, keyword: &str) -> String {

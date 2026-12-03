@@ -10,6 +10,9 @@ const CODEX_LIMIT: u64 = 32 * 1024;
 const DSH_LIMIT: u64 = 65_536;
 const NEAR_LIMIT_NUMERATOR: u64 = 4;
 const NEAR_LIMIT_DENOMINATOR: u64 = 5;
+/// Claude 建议单份指令不超过 200 行；自动记忆索引在 200 行处截断。
+const CLAUDE_LINE_LIMIT: usize = 200;
+const CLAUDE_LINE_NEAR: usize = 160;
 
 pub fn collect(sources: &[GlobalInstructionSourceRow]) -> Vec<InstructionCheckupFinding> {
     let mut findings = Vec::new();
@@ -18,6 +21,7 @@ pub fn collect(sources: &[GlobalInstructionSourceRow]) -> Vec<InstructionCheckup
         findings.extend(override_shields(row));
         findings.extend(present_unloaded(row));
         findings.extend(size_limit(row));
+        findings.extend(claude_line_limit(row));
     }
     sort(&mut findings);
     findings
@@ -154,6 +158,49 @@ fn size_limit(row: &GlobalInstructionSourceRow) -> Vec<InstructionCheckupFinding
     Vec::new()
 }
 
+fn claude_line_limit(row: &GlobalInstructionSourceRow) -> Vec<InstructionCheckupFinding> {
+    if row.source != "claude" {
+        return Vec::new();
+    }
+    row.files
+        .iter()
+        .filter(|file| {
+            file.kind == InstructionEntryKind::File
+                && file.load_status == InstructionLoadStatus::Loaded
+                && !file.content.is_empty()
+        })
+        .filter_map(|file| line_finding(row, &file.display_path, file.content.lines().count()))
+        .collect()
+}
+
+pub(crate) fn line_finding(
+    row: &GlobalInstructionSourceRow,
+    display_path: &str,
+    lines: usize,
+) -> Option<InstructionCheckupFinding> {
+    if lines > CLAUDE_LINE_LIMIT {
+        return Some(finding(
+            InstructionCheckupKind::OverLimit,
+            InstructionCheckupSeverity::High,
+            row,
+            display_path,
+            format!("{display_path} 有 {lines} 行，已超过 200 行。"),
+            "Claude 建议单份指令控制在 200 行以内，过长会降低遵循度。超过 4 MiB 的文件会被整份跳过。".into(),
+        ));
+    }
+    if lines >= CLAUDE_LINE_NEAR {
+        return Some(finding(
+            InstructionCheckupKind::NearLimit,
+            InstructionCheckupSeverity::Low,
+            row,
+            display_path,
+            format!("{display_path} 有 {lines} 行，已接近 200 行。"),
+            "再增加内容就容易超过建议长度，遵循度会下降。".into(),
+        ));
+    }
+    None
+}
+
 fn kind_rank(kind: InstructionCheckupKind) -> u8 {
     match kind {
         InstructionCheckupKind::OverLimit => 0,
@@ -185,7 +232,7 @@ fn is_base_agents(file: &GlobalInstructionFile) -> bool {
     file.display_path.ends_with("AGENTS.md") && !file.display_path.contains("override")
 }
 
-fn finding(
+pub(crate) fn finding(
     kind: InstructionCheckupKind,
     severity: InstructionCheckupSeverity,
     row: &GlobalInstructionSourceRow,

@@ -113,7 +113,7 @@ _Avoid_: 报告（那个只读消耗记录、规则在 Rust）；周报；洞察
 _Avoid_: 适配器（那指把原始格式解析成消耗记录或对话记录的模块，方向相反）；来源 (Source)；把它当成又一个数据采集通道
 
 **全局指令 (Global Instruction)**：
-某个 Source 会跨项目加载的、由用户手写的自定义指令文本。独立于消耗记录、代码量、Cursor 会话与官方额度，不并入本机 token KPI。判定口径是「该 Source 真正会加载的」，不是磁盘上有哪些 markdown。**已扫描 13 个来源**（`instructions/mod.rs::scan`）：claude、codex、gemini、cursor、pi、opencode、kimi、dsh、grok、qwen、factory、cursor_agent、copilot；**未扫描** hermes、omp、amp、agy、qoder、qoder_cn、cline、workbuddy、zcode、alma、codebuddy、codebuddy_ide、trae、goose、roo、kilo、zed、cherry、openclaw、crush、aider、warp、windsurf。agy 没有跨项目的用户手写指令文件：产品文档里 rules 只有目录级 `GEMINI.md` / `AGENTS.md`；全局根下无 rules 目录或全局规则文件；用户记忆经 language-server RPC 注入系统提示，不落本机 markdown。实时读盘，不写入 sqlite；可编辑文件走 ADR 0010 唯一写入入口。Cursor 遗留 memories、Claude 自动记忆是机器写的残渣，只可作体检项，不进本词条。
+某个 Source 会跨项目加载的、由用户手写的自定义指令文本。独立于消耗记录、代码量、Cursor 会话与官方额度，不并入本机 token KPI。判定口径是「该 Source 真正会加载的」，不是磁盘上有哪些 markdown。**已扫描 22 个来源**（`instructions/mod.rs::scan`）：claude、codex、gemini、cursor、pi、opencode、kimi、dsh、grok、qwen、factory、cursor_agent、copilot、trae、cline、roo、kilo、zed、windsurf、omp、goose、aider；**未扫描** hermes、amp、agy、qoder、qoder_cn、workbuddy、zcode、alma、codebuddy、codebuddy_ide、cherry、openclaw、crush、warp。aider 没有用户级纯 Markdown 加载机制，记为无机制，不读也不写 `.aider.conf.yml`。agy 没有跨项目的用户手写指令文件：产品文档里 rules 只有目录级 `GEMINI.md` / `AGENTS.md`；全局根下无 rules 目录或全局规则文件；用户记忆经 language-server RPC 注入系统提示，不落本机 markdown。实时读盘，不写入 sqlite；可编辑文件走 ADR 0010 唯一写入入口。Cursor 遗留 memories、Claude 自动记忆是机器写的残渣，只可作体检项，不进本词条。
 _Avoid_: 规则、rules（会和本仓库的项目规则撞名）；记忆、memory（会和 Claude 自动记忆、Cursor 残留 memories 撞名）；提示词
 
 ## 采集源现状
