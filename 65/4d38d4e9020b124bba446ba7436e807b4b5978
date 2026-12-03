@@ -1,0 +1,21 @@
+src-tauri/src/cli/search.rs
+  s_c49710e2d7be1e::t_714fbd7aa45733 149
+src-tauri/src/conversation/cursor_bridge.rs
+  s_c49710e2d7be1e::t_07bb73d5c3cbd9 140,151-154,213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "654d38d4e9020b124bba446ba7436e807b4b5978",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
