@@ -1,0 +1,74 @@
+src/i18n/messages/ui09.ts
+  s_c49710e2d7be1e::t_5ac4417772799c 196-207,404-415
+src/components/Trend.tsx
+  s_c49710e2d7be1e::t_c2ee75c69640f4 295
+src/lib/customQuotaDraft.test.ts
+  s_c49710e2d7be1e::t_98ae6e45524408 2,168-180
+  s_c49710e2d7be1e::t_86d404f69dfae7 181
+src/report/ticketStubLayout.ts
+  s_c49710e2d7be1e::t_1c44250eee21fd 78-84,86-95,98-100,103
+src/i18n/messages/ui01.ts
+  s_c49710e2d7be1e::t_39e94c591dcbe4 320
+src/components/SourceDiagnosticsPanel.tsx
+  s_c49710e2d7be1e::t_8597eb0466411a 54
+src/report/ticketStubPaint.test.ts
+  s_c49710e2d7be1e::t_bc02c22baf496a 26-27
+src/lib/trendMetric.test.ts
+  s_c49710e2d7be1e::t_39486c821d4e0d 3
+  s_c49710e2d7be1e::t_4d917ec739a26d 214-226
+src/components/OverviewBudgetStrip.tsx
+  s_c49710e2d7be1e::t_d5db0d142524ac 52,60
+src/components/ConversationChatTurn.tsx
+  s_c49710e2d7be1e::t_09c49a7601f514 22
+src/components/CustomQuotaProviderForm.tsx
+  s_c49710e2d7be1e::t_6a9e62ddc2eac1 318
+src/lib/trendMetric.ts
+  s_c49710e2d7be1e::t_816af60a287060 159
+src/components/ConversationPushDialog.tsx
+  s_c49710e2d7be1e::t_583dc754cd8753 40,369,428
+src/lib/costBreakdown.ts
+  s_c49710e2d7be1e::t_f989dd7bb9f828 48
+src/components/Topbar.tsx
+  s_c49710e2d7be1e::t_0758fa677c1630 53,231
+src/components/PricePresetPanel.tsx
+  s_c49710e2d7be1e::t_537b97f751a179 53
+src/components/CursorSessionDetail.tsx
+  s_c49710e2d7be1e::t_8d4882a7a746c6 46
+src/report/fuseBeadPaint.ts
+  s_c49710e2d7be1e::t_a4fba44616799b 141-151,171
+src/lib/customQuotaDraft.ts
+  s_c49710e2d7be1e::t_f0a32c20e719ac 184-185
+src/components/CursorAccountSettingsPanel.tsx
+  s_c49710e2d7be1e::t_a1a722fd6180d3 21
+src/components/InstructionCompare.tsx
+  s_c49710e2d7be1e::t_ce78c418ad700d 25-27
+src/lib/costBreakdown.test.ts
+  s_c49710e2d7be1e::t_3d9bfd6373af8d 2,45-59
+src/report/fuseBeadPaint.test.ts
+  s_c49710e2d7be1e::t_68711cda6aba85 13,97-104
+  s_c49710e2d7be1e::t_b276693f9c81af 105-107
+src/components/QuotaAccountPanel.tsx
+  s_c49710e2d7be1e::t_196bbf0b86ccf7 383-388
+src/components/WorkNotesEstimateStrip.tsx
+  s_c49710e2d7be1e::t_849ef5aa27fc85 43
+src/components/ConversationDetailHead.tsx
+  s_c49710e2d7be1e::t_50062a6efd3048 161
+src/components/CursorSessionPanel.tsx
+  s_c49710e2d7be1e::t_f03af0db0d3bb1 252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "ab8f7b869b09f6107377d366fc3d18c7e1b03c60",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
