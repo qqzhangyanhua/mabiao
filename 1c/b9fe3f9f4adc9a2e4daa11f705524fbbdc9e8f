@@ -1,0 +1,92 @@
+src/components/SessionCheckupPanel.tsx
+  s_d51fc2ae3520b7::t_702c7308e546b1 1-124
+src/components/SessionCheckupPanel.hook.test.tsx
+  s_d51fc2ae3520b7::t_702c7308e546b1 1-59
+src-tauri/src/instructions/mod.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 6
+src-tauri/src/commands/conversations.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 45-57
+  s_d51fc2ae3520b7::t_0f5ff37609a48d 10,44
+  s_d51fc2ae3520b7::t_a177399b693a60 58-59
+src/components/ConversationDetailView.tsx
+  s_d51fc2ae3520b7::t_702c7308e546b1 56,88,106,119,122-123
+src-tauri/src/conversation/session_checkup_rules.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 1-494
+src/components/ConversationContextManifest.tsx
+  s_d51fc2ae3520b7::t_702c7308e546b1 16,68-70,78,168,213-228
+  s_d51fc2ae3520b7::t_8ebf819c759bfa 229
+src-tauri/src/tests/session_checkup.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 1-491
+src/styles/views/conversation-context.css
+  s_d51fc2ae3520b7::t_702c7308e546b1 145-146,153-154
+src-tauri/src/conversation/catalog_search.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 224-261
+src-tauri/src/domain/session_checkup.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 1-35
+src/styles/views/conversation-checkup.css
+  s_d51fc2ae3520b7::t_702c7308e546b1 1-54
+src-tauri/src/instructions/cli_context_mcp.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 1-144
+src/types.ts
+  s_d51fc2ae3520b7::t_702c7308e546b1 640-662
+src/styles.css
+  s_d51fc2ae3520b7::t_702c7308e546b1 32
+docs/agent-layers.md
+  s_d51fc2ae3520b7::t_702c7308e546b1 85
+src-tauri/src/conversation/mod.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 70,95,121
+src/components/Conversations.tsx
+  s_d51fc2ae3520b7::t_b3cd83b0a76c8a 354-358
+  s_d51fc2ae3520b7::t_702c7308e546b1 26,34-35,76-77,132-144,146-155,157,162,299,328-353,359-382,385-398
+  s_d51fc2ae3520b7::t_33787982a7574a 399
+src-tauri/src/conversation/session_checkup.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 1-498
+src/components/ConversationContextManifest.hook.test.tsx
+  s_d51fc2ae3520b7::t_702c7308e546b1 1-44
+src/lib/conversationContext.ts
+  s_d51fc2ae3520b7::t_702c7308e546b1 35-36,116-119,126-132,148-152,159-161,175-177,191-193
+src-tauri/src/conversation/context_cache.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 59,210-214,227-248,262-283
+src-tauri/src/domain/conversation.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 461
+src-tauri/src/domain.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 12,30
+src-tauri/src/conversation/context_content.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 23-25
+src-tauri/src/instructions/cli_context_disk.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 1-398
+src-tauri/src/tests/conversation_context.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 1203,1206-1208,1212-1213,1219-1238
+src-tauri/src/tests/mod.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 15,111
+src-tauri/src/conversation/context_manifest.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 17-18,40,58-65,75,77-80,213-229,233-251,501,508,596,602,606-646,856-867
+  s_d51fc2ae3520b7::t_075ca1cefef8f2 868
+src-tauri/src/lib.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 467
+src-tauri/src/tests/cli_context_disk.rs
+  s_d51fc2ae3520b7::t_702c7308e546b1 1-301
+src/lib/conversationContext.test.ts
+  s_d51fc2ae3520b7::t_702c7308e546b1 6,25,238-253
+  s_d51fc2ae3520b7::t_b0b98434353736 254-255
+CONTEXT.md
+  s_d51fc2ae3520b7::t_ec85b4307b809b 48
+  s_d51fc2ae3520b7::t_702c7308e546b1 51-53
+  s_d51fc2ae3520b7::t_e67f091230d2e7 54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "1cb9fe3f9f4adc9a2e4daa11f705524fbbdc9e8f",
+  "prompts": {},
+  "sessions": {
+    "s_d51fc2ae3520b7": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b9c-cad9-7713-a799-b2fc09972e02",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
