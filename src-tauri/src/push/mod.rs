@@ -202,7 +202,7 @@ fn read_session(
         conversation::read_push_session(&conn, env.home, row)
     }
     .map_err(ReadError::Skip)?;
-    let built = payload::build_session(source, device, custom);
+    let built = payload::build_session(source, device, custom).map_err(ReadError::Fatal)?;
     if built.bytes > MAX_SESSION_BODY_BYTES {
         return Err(ReadError::Skip(format!(
             "这一场打包后 {} MiB，超过服务端单场 {} MiB 的上限",

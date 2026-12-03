@@ -532,6 +532,12 @@ fn redaction_covers_database_urls_and_token_prefixes_without_touching_identifier
         "gsk_12345678901234567890ab",
         "sbp_12345678901234567890ab",
         "pypi-abcdefghijklmnop",
+        "postgresql+psycopg2://user:secret@host/db",
+        "mysql+pymysql://root:secret@127.0.0.1/db",
+        "postgresql+asyncpg://user:secret@host/db",
+        "postgres:\\/\\/user:secret@localhost/db",
+        "postgres%3A%2F%2Fuser:secret@localhost/db",
+        "jdbc:postgresql://user:secret@localhost/db",
     ] {
         let (once, first) = redact(&format!("token {secret} end"));
         assert!(!once.contains(secret), "{secret} → {once}");
@@ -564,10 +570,10 @@ fn custom_redaction_rejects_invalid_patterns_and_is_idempotent() {
     let rule = compile_custom(r"secret-\d+").unwrap();
     let sample = "secret-42 and decode_ms and secret-7";
     assert_eq!(preview_custom(r"secret-\d+", sample).unwrap(), 2);
-    let (once, first) = redact_with(sample, Some(&rule));
+    let (once, first) = redact_with(sample, Some(&rule)).unwrap();
     assert_eq!(once, "[REDACTED] and decode_ms and [REDACTED]");
     assert_eq!(first, 2);
-    let (twice, second) = redact_with(&once, Some(&rule));
+    let (twice, second) = redact_with(&once, Some(&rule)).unwrap();
     assert_eq!(twice, once);
     assert_eq!(second, 0);
 
@@ -575,9 +581,33 @@ fn custom_redaction_rejects_invalid_patterns_and_is_idempotent() {
     let path = dir.path().join("push_redaction.json");
     write_config(&path, r" secret-\d+ ").unwrap();
     assert!(write_config(&path, "(").is_err());
-    assert_eq!(read_config(&path).pattern, r"secret-\d+");
+    assert_eq!(read_config(&path).unwrap().pattern, r"secret-\d+");
     write_config(&path, "  ").unwrap();
-    assert_eq!(read_config(&path).pattern, "");
+    assert_eq!(read_config(&path).unwrap().pattern, "");
+}
+
+#[test]
+fn custom_redaction_rejects_dense_patterns_and_aborts_when_a_sparse_one_explodes() {
+    assert!(compile_custom(".").unwrap_err().contains("太密"));
+    assert!(compile_custom(r"\w").unwrap_err().contains("太密"));
+    assert!(compile_custom("a").is_ok());
+    let boom = "a".repeat(1_001);
+    let error = redact_with(&boom, Some(&compile_custom("a").unwrap())).unwrap_err();
+    assert!(error.contains("匹配过多"), "{error}");
+    assert!(preview_custom("a", &boom).unwrap_err().contains("匹配过多"));
+}
+
+#[test]
+fn missing_redaction_config_is_empty_and_corrupt_json_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing.json");
+    assert_eq!(read_config(&missing).unwrap().pattern, "");
+    assert!(crate::push::redact::load_rule(&missing).unwrap().is_none());
+    std::fs::write(dir.path().join("bad.json"), "{").unwrap();
+    assert!(read_config(&dir.path().join("bad.json"))
+        .unwrap_err()
+        .contains("JSON"));
+    assert!(read_config(dir.path()).unwrap_err().contains("读取"));
 }
 
 #[test]
@@ -613,7 +643,7 @@ fn built_session_is_redacted_everywhere_but_keeps_paths_and_project() {
     let source =
         crate::conversation::read_push_session(&conn, home, &only_row(&conn, "leaky")).unwrap();
 
-    let built = build_session(source, &device(), None);
+    let built = build_session(source, &device(), None).unwrap();
     // 标题取自首问，所以首问里的那个密钥在标题和事件里各打码一次。
     assert_eq!(built.redactions, 3);
     assert_eq!(built.request.session.redaction_count, 3);
@@ -666,6 +696,7 @@ fn git_remote_comes_from_dot_git_config_only_and_drops_credentials() {
         let source =
             crate::conversation::read_push_session(&conn, home, &only_row(&conn, id)).unwrap();
         build_session(source, &device(), None)
+            .unwrap()
             .request
             .session
             .git_remote_url
@@ -729,7 +760,7 @@ fn grok_request(conn: &rusqlite::Connection, home: &Path, id: &str) -> PushSessi
         .find(|row| row.session_id == id)
         .unwrap();
     let source = crate::conversation::read_push_session(conn, home, &row).unwrap();
-    build_session(source, &device(), None).request
+    build_session(source, &device(), None).unwrap().request
 }
 
 #[test]
@@ -886,6 +917,7 @@ fn context_layers_map_one_to_one_to_the_wire_layers() {
     let source = crate::conversation::read_push_session(&conn, home, &row).unwrap();
     let local = source.context.as_ref().unwrap().manifest.items.clone();
     let wire = build_session(source, &device(), None)
+        .unwrap()
         .request
         .session
         .context_manifest
@@ -909,7 +941,7 @@ fn payload_builders_take_sessions_and_usage_not_quota_accounts() {
         crate::conversation::PushSessionSource,
         &push_protocol::DeviceInfo,
         Option<&regex::Regex>,
-    ) -> crate::push::payload::BuiltSession = build_session;
+    ) -> Result<crate::push::payload::BuiltSession, String> = build_session;
     let usage: fn(&[UsageRecord], &PriceTable) -> crate::push::payload::BuiltUsage = build_usage;
     let session_ty = std::any::type_name_of_val(&session);
     let usage_ty = std::any::type_name_of_val(&usage);
@@ -1013,6 +1045,28 @@ fn usage_payload_sends_decode_ms_and_strips_git_remote_credentials() {
 }
 
 #[test]
+fn usage_payload_strips_percent_encoded_at_from_git_remote() {
+    let prices = diverse_prices();
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("app");
+    std::fs::create_dir_all(project.join(".git")).unwrap();
+    std::fs::write(
+        project.join(".git/config"),
+        "[remote \"origin\"]\n\turl = https://TOPSECRET%40gitlab.example/team/app.git\n",
+    )
+    .unwrap();
+    let mut row = usage_row("2026-09-01T00:00:00Z", "s1", 1000);
+    row.project = project.to_string_lossy().into_owned();
+    let built = build_usage(&[row], &prices);
+    let body = serde_json::to_string(&built.records).unwrap();
+    assert!(!body.contains("TOPSECRET"), "{body}");
+    assert_eq!(
+        built.records[0].git_remote_url.as_deref(),
+        Some("https://gitlab.example/team/app.git")
+    );
+}
+
+#[test]
 fn a_saved_custom_pattern_that_no_longer_compiles_fails_preview() {
     let temp = tempfile::tempdir().unwrap();
     let conn = refreshed(temp.path());
@@ -1021,6 +1075,10 @@ fn a_saved_custom_pattern_that_no_longer_compiles_fails_preview() {
     std::fs::write(&path, r#"{"pattern":"("}"#).unwrap();
     let error = push::preview(&h.env(), &range(None, None)).unwrap_err();
     assert!(error.contains("正则"), "{error}");
+
+    std::fs::write(&path, "{").unwrap();
+    let error = push::preview(&h.env(), &range(None, None)).unwrap_err();
+    assert!(error.contains("JSON"), "{error}");
 }
 
 #[test]

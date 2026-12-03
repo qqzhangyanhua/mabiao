@@ -427,6 +427,17 @@ fn path_prefix_matches_the_directory_and_not_a_longer_name() {
         &["/".into(), "a".into(), "".into()]
     ));
     assert!(auto::set_exclusions(std::path::Path::new("/nope"), &["/".into()]).is_err());
+    assert!(auto::project_excluded(
+        "/Users/me/secret",
+        &["/Users/me/secret/".into()]
+    ));
+    assert!(auto::project_excluded(
+        "/Users/me/secret/child",
+        &["/Users/me/secret/".into()]
+    ));
+    assert!(auto::project_excluded("C:\\work\\app", &["C:/work".into()]));
+    assert!(!auto::project_excluded("C:\\work\\app", &["C:/".into()]));
+    assert!(auto::set_exclusions(std::path::Path::new("/nope"), &["C:/".into()]).is_err());
 }
 
 #[test]

@@ -109,7 +109,7 @@ fn redaction_path() -> std::path::PathBuf {
 }
 
 #[tauri::command]
-pub fn get_push_redaction() -> crate::push::redact::RedactionConfig {
+pub fn get_push_redaction() -> Result<crate::push::redact::RedactionConfig, String> {
     crate::push::redact::read_config(&redaction_path())
 }
 

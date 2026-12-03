@@ -22,12 +22,35 @@ fn strip_userinfo(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
         return url.to_string();
     };
-    let authority_end = rest.find('/').unwrap_or(rest.len());
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (authority, tail) = rest.split_at(authority_end);
+    let authority = decode_percent_at(authority);
     match authority.rsplit_once('@') {
-        Some((_, host)) => format!("{scheme}://{host}{tail}"),
-        None => url.to_string(),
+        Some((_, host)) if !host.is_empty() => format!("{scheme}://{host}{tail}"),
+        _ => url.to_string(),
     }
+}
+
+/// authority 里的 `%40` 才是 `@`。路径和 scp 写法（没有 `://`）不进这里。
+fn decode_percent_at(authority: &str) -> String {
+    let mut out = String::with_capacity(authority.len());
+    let mut rest = authority;
+    while let Some(index) = rest.find('%') {
+        out.push_str(&rest[..index]);
+        let encoded = &rest.as_bytes()[index..];
+        if encoded.len() >= 3
+            && encoded[1].eq_ignore_ascii_case(&b'4')
+            && encoded[2].eq_ignore_ascii_case(&b'0')
+        {
+            out.push('@');
+            rest = &rest[index + 3..];
+        } else {
+            out.push('%');
+            rest = &rest[index + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// 普通仓库 `.git` 是目录；worktree / submodule 的 `.git` 是一个 `gitdir: …` 文件，
@@ -122,6 +145,18 @@ mod tests {
         assert_eq!(
             strip_userinfo("https://github.com/acme/a@b.git"),
             "https://github.com/acme/a@b.git"
+        );
+        assert_eq!(
+            strip_userinfo("https://TOPSECRET%40gitlab.example/team/app.git"),
+            "https://gitlab.example/team/app.git"
+        );
+        assert_eq!(
+            strip_userinfo("https://alice:TOPSECRET%40github.com/acme/app.git"),
+            "https://github.com/acme/app.git"
+        );
+        assert_eq!(
+            strip_userinfo("https://user:p%40ss@host/acme/app.git"),
+            "https://host/acme/app.git"
         );
     }
 

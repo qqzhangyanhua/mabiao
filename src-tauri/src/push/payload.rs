@@ -49,36 +49,37 @@ pub fn build_session(
     source: PushSessionSource,
     device: &DeviceInfo,
     custom: Option<&Regex>,
-) -> BuiltSession {
+) -> Result<BuiltSession, String> {
     let PushSessionSource {
         session,
         events,
         context,
     } = source;
     let mut redactions = 0u32;
-    let mut take = |text: &str| {
-        let (redacted, count) = redact_with(text, custom);
+    let mut take = |text: &str| -> Result<String, String> {
+        let (redacted, count) = redact_with(text, custom)?;
         redactions += count;
-        redacted
+        Ok(redacted)
     };
 
-    let title = take(&session.title);
+    let title = take(&session.title)?;
     let events: Vec<EventPayload> = events
         .into_iter()
         .map(|event| event_payload(event, &mut take))
-        .collect();
-    let context_manifest = context.map(|context| {
-        let manifest = context.manifest;
-        wire::ContextManifestPayload {
-            items: manifest
+        .collect::<Result<_, _>>()?;
+    let context_manifest = match context {
+        Some(context) => {
+            let manifest = context.manifest;
+            let items = manifest
                 .items
                 .into_iter()
                 .map(|item| {
                     let content = (item.layer == DomainLayer::Injected)
                         .then(|| context.injected_contents.get(&item.id))
                         .flatten()
-                        .map(|content| take(content));
-                    wire::ContextItemPayload {
+                        .map(|content| take(content))
+                        .transpose()?;
+                    Ok(wire::ContextItemPayload {
                         layer: layer(item.layer),
                         kind: kind(item.kind),
                         id: item.id,
@@ -90,14 +91,18 @@ pub fn build_session(
                         is_noise: item.is_noise,
                         is_unused_install: item.is_unused_install,
                         content,
-                    }
+                    })
                 })
-                .collect(),
-            has_injected_snapshot: manifest.has_injected_snapshot,
-            from_cache: manifest.metrics_from_cache,
-            volume_is_estimate: manifest.volume_is_estimate,
+                .collect::<Result<Vec<_>, String>>()?;
+            Some(wire::ContextManifestPayload {
+                items,
+                has_injected_snapshot: manifest.has_injected_snapshot,
+                from_cache: manifest.metrics_from_cache,
+                volume_is_estimate: manifest.volume_is_estimate,
+            })
         }
-    });
+        None => None,
+    };
 
     let source_files = if session.source_files.is_empty() {
         vec![session.source_file.clone()]
@@ -125,16 +130,19 @@ pub fn build_session(
         },
     };
     let bytes = serde_json::to_vec(&request).map_or(0, |body| body.len() as u64);
-    BuiltSession {
+    Ok(BuiltSession {
         request,
         event_count,
         redactions,
         bytes,
-    }
+    })
 }
 
-fn event_payload(event: ConversationEvent, take: &mut impl FnMut(&str) -> String) -> EventPayload {
-    EventPayload {
+fn event_payload(
+    event: ConversationEvent,
+    take: &mut impl FnMut(&str) -> Result<String, String>,
+) -> Result<EventPayload, String> {
+    Ok(EventPayload {
         event_id: event.event_id,
         sequence: event.sequence,
         source_file: event.source_file,
@@ -143,10 +151,10 @@ fn event_payload(event: ConversationEvent, take: &mut impl FnMut(&str) -> String
         occurred_at: event.occurred_at,
         actor: event.actor.map(actor),
         name: event.name,
-        text: event.text.map(|text| take(&text)),
+        text: event.text.map(|text| take(&text)).transpose()?,
         // 原始载荷不出本机：推送只带语义事件的正文。
         details: serde_json::Value::Null,
-    }
+    })
 }
 
 fn event_kind(kind: DomainEvent) -> wire::EventKind {

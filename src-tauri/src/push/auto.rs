@@ -131,33 +131,47 @@ pub fn set_exclusions(path: &Path, prefixes: &[String]) -> Result<AutoPushState,
     Ok(state)
 }
 
+fn canonical_prefix(raw: &str) -> String {
+    raw.trim()
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_string()
+}
+
+fn prefix_rejected(prefix: &str) -> bool {
+    prefix.chars().count() < 2
+        || prefix == "/"
+        || (prefix.ends_with(':') && prefix.chars().count() == 2)
+}
+
 pub fn normalize_prefixes(prefixes: &[String]) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for raw in prefixes {
-        let prefix = raw.trim();
-        if prefix.is_empty() {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
             continue;
         }
-        if prefix.chars().count() < 2 || prefix == "/" || prefix == "\\" {
+        let prefix = canonical_prefix(trimmed);
+        if prefix_rejected(&prefix) {
             return Err("排除前缀至少 2 个字符，不能只写 / 或 \\".to_string());
         }
-        if !out.iter().any(|existing: &String| existing == prefix) {
-            out.push(prefix.to_string());
+        if !out.iter().any(|existing: &String| existing == &prefix) {
+            out.push(prefix);
         }
     }
     Ok(out)
 }
 
-/// 路径等于前缀，或以 `前缀/`、`前缀\` 开头。`/w/a` 不匹配 `/w/ab`。空前缀什么都不排除。
+/// 路径等于前缀，或以 `前缀/` 开头。`/` 与 `\` 先看成同一种，末尾分隔符去掉。
+/// `/w/a` 不匹配 `/w/ab`。空前缀、盘符根什么都不排除。
 pub fn project_excluded(project: &str, prefixes: &[String]) -> bool {
+    let project = canonical_prefix(project);
     prefixes.iter().any(|prefix| {
-        let prefix = prefix.trim();
-        if prefix.chars().count() < 2 || prefix == "/" || prefix == "\\" {
+        let prefix = canonical_prefix(prefix);
+        if prefix_rejected(&prefix) {
             return false;
         }
-        project == prefix
-            || project.starts_with(&format!("{prefix}/"))
-            || project.starts_with(&format!("{prefix}\\"))
+        project == prefix || project.starts_with(&format!("{prefix}/"))
     })
 }
 

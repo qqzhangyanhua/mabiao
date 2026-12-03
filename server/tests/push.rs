@@ -701,6 +701,12 @@ async fn credentials_in_a_remote_url_are_never_stored(pool: PgPool) {
     let mut s = session("codex", "s-1", 1);
     s.git_remote_url = Some("https://oauth2:TOPSECRET@gitlab.example/team/app.git".into());
     push_session(&app, &token, &device("d1"), s).await;
+    let mut encoded = session("codex", "s-2", 1);
+    encoded.git_remote_url = Some("https://TOPSECRET%40gitlab.example/team/app.git".into());
+    push_session(&app, &token, &device("d1"), encoded).await;
+    let mut colon = session("codex", "s-3", 1);
+    colon.git_remote_url = Some("https://alice:TOPSECRET%40github.com/acme/app.git".into());
+    push_session(&app, &token, &device("d1"), colon).await;
 
     let dump: String = sqlx::query_scalar(
         "SELECT (SELECT string_agg(p::text, ' ') FROM projects p)
