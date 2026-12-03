@@ -161,7 +161,7 @@ fn copilot_chat_adapter_replays_patches_and_keeps_latest_request_usage() {
     let path = dir.path().join("sess-copilot-chat-1.jsonl");
     std::fs::write(&path, fixture("copilot-chat.jsonl")).unwrap();
     let records = copilot_chat::parse(&path, dir.path()).unwrap();
-    assert_eq!(records.len(), 2);
+    assert_eq!(records.len(), 3);
     assert_eq!(records[0].source, Source::CopilotChat);
     assert_eq!(records[0].session_id, "sess-copilot-chat-1");
     assert_eq!(records[0].model, "gpt-4.1");
@@ -178,10 +178,45 @@ fn copilot_chat_adapter_replays_patches_and_keeps_latest_request_usage() {
     assert_eq!(records[1].input_tokens, 100);
     assert_eq!(records[1].output_tokens, 25);
     assert_eq!(records[1].total_tokens, 125);
+    assert_eq!(records[2].input_tokens, 70);
+    assert_eq!(records[2].output_tokens, 16);
+    assert_eq!(records[2].reasoning_tokens, 4);
+    assert_eq!(records[2].cache_creation_tokens, 10);
+    assert_eq!(records[2].total_tokens, 100);
+    assert_eq!(records[2].native_cost, None);
+    assert!(records[2].ttft_ms.is_none());
+    assert!(records[2].decode_ms.is_none());
     assert_eq!(
         records.iter().map(|row| row.total_tokens).sum::<i64>(),
-        1085
+        1185
     );
+}
+
+#[test]
+fn copilot_chat_bills_model_totals_without_adding_prompt_tokens() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("totals.jsonl");
+    std::fs::write(
+        &path,
+        concat!(
+            r#"{"kind":0,"v":{"version":3,"sessionId":"sess-totals","requests":[]}}"#,
+            "\n",
+            r#"{"kind":2,"k":["requests"],"v":[{"requestId":"req-totals","timestamp":1760000001000,"modelId":"copilot/gpt-4.1","promptTokens":5000,"completionTokens":5000,"latestModelCall":{"reasoningTokens":9,"cacheWriteTokens":9,"timeToFirstTokenMs":40},"copilotCredits":3,"modelTotals":[{"model":"gpt-4.1","inputTokens":40,"cachedTokens":10,"outputTokens":8},{"model":"gpt-4.1-mini","inputTokens":5,"cachedTokens":0,"outputTokens":2}],"result":{"timings":{"firstProgress":1,"totalElapsed":2}}}]}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    let records = copilot_chat::parse(&path, dir.path()).unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].input_tokens, 45);
+    assert_eq!(records[0].cache_read_tokens, 10);
+    assert_eq!(records[0].output_tokens, 10);
+    assert_eq!(records[0].reasoning_tokens, 0);
+    assert_eq!(records[0].cache_creation_tokens, 0);
+    assert_eq!(records[0].total_tokens, 65);
+    assert_eq!(records[0].native_cost, None);
+    assert!(records[0].ttft_ms.is_none());
+    assert!(records[0].decode_ms.is_none());
 }
 
 #[test]

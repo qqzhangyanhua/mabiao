@@ -1728,8 +1728,8 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
     const CONTINUE_RECORDS: usize = 2;
     const CONTINUE_TOKENS: i64 = 1060;
     const COPILOT_CHAT_FILES: u64 = 1;
-    const COPILOT_CHAT_RECORDS: usize = 2;
-    const COPILOT_CHAT_TOKENS: i64 = 1085;
+    const COPILOT_CHAT_RECORDS: usize = 3;
+    const COPILOT_CHAT_TOKENS: i64 = 1185;
     const KIRO_FILES: u64 = 1;
     const KIRO_RECORDS: usize = 2;
     const KIRO_TOKENS: i64 = 735;

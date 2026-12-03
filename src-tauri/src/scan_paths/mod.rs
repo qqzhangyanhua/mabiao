@@ -241,7 +241,7 @@ fn row_note(source: Source) -> String {
             "扫 ~/.continue/sessions/*.json，跳过 sessions.json 索引。CONTINUE_GLOBAL_DIR 指向 Continue 根目录并拼 sessions。promptTokens 含 cache。没有明文美元费用时走价格表。".to_string()
         }
         Source::CopilotChat => {
-            "扫 VS Code 家族 emptyWindowChatSessions，以及已存在的 workspaceStorage/*/chatSessions。COPILOT_CHAT_DIR 替换这组目录。JSONL 只取最后一条全量快照。与 Copilot CLI 不是同一来源。".to_string()
+            "扫 VS Code 家族 emptyWindowChatSessions，以及已存在的 workspaceStorage/*/chatSessions。COPILOT_CHAT_DIR 替换这组目录。JSONL 是对象变更日志：kind 0 替换整场会话，后面的行按路径赋值、截断追加或删除。与 Copilot CLI 不是同一来源。".to_string()
         }
         Source::Kiro => {
             "扫 ~/.kiro/sessions 下带 session_state 的 CLI json。KIRO_HOME 指向 Kiro 根并拼 sessions。credits 不是美元。不读 data.sqlite3，不按字符估算 token。".to_string()
