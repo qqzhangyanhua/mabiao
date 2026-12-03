@@ -1435,6 +1435,8 @@ export type AutoPushDto = {
   last_attempt_at: string | null;
   /** 最近一次没推干净的原因。 */
   last_error: string | null;
+  /** 自动推送跳过的项目路径前缀。手动推送不看。 */
+  excluded_prefixes: string[];
   session_state: RemoteSessionState;
   /** 开着但登录不可用时的提示：自动推送不会运行。 */
   login_notice: string | null;

@@ -98,6 +98,31 @@ pub fn set_auto_push(enabled: bool) -> Result<AutoPushDto, String> {
     Ok(get_auto_push())
 }
 
+#[tauri::command]
+pub fn set_auto_push_exclusions(prefixes: Vec<String>) -> Result<AutoPushDto, String> {
+    auto::set_exclusions(&auto_state_path(), &prefixes)?;
+    Ok(get_auto_push())
+}
+
+fn redaction_path() -> std::path::PathBuf {
+    crate::push::redact::config_beside_history(&history_path())
+}
+
+#[tauri::command]
+pub fn get_push_redaction() -> crate::push::redact::RedactionConfig {
+    crate::push::redact::read_config(&redaction_path())
+}
+
+#[tauri::command]
+pub fn preview_push_redaction(pattern: String, sample: String) -> Result<u32, String> {
+    crate::push::redact::preview_custom(&pattern, &sample)
+}
+
+#[tauri::command]
+pub fn set_push_redaction(pattern: String) -> Result<crate::push::redact::RedactionConfig, String> {
+    crate::push::redact::write_config(&redaction_path(), &pattern)
+}
+
 /// 启动后等一会儿再第一次检查，别和首屏的摄取抢盘。
 const AUTO_PUSH_FIRST_CHECK: Duration = Duration::from_secs(90);
 /// 之后每小时检查一次：跨过午夜、或上次失败后重试，最多晚一小时。

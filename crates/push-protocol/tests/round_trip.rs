@@ -212,6 +212,8 @@ fn push_usage_round_trip() {
         cache_creation_1h_tokens: None,
         ttft_ms: None,
         tokens_per_second: None,
+        decode_ms: None,
+        git_remote_url: None,
     };
     let request = PushUsageRequest {
         protocol_version: PROTOCOL_VERSION,
@@ -220,6 +222,8 @@ fn push_usage_round_trip() {
             UsageRecordPayload {
                 ttft_ms: Some(450),
                 tokens_per_second: Some(100.5),
+                decode_ms: Some(1_200),
+                git_remote_url: Some("https://github.com/acme/app.git".into()),
                 ..record(PricingSource::Native, Some(0.5), Some(0.5))
             },
             record(PricingSource::Exact, Some(0.25), None),
@@ -227,11 +231,47 @@ fn push_usage_round_trip() {
             record(PricingSource::Unpriced, None, None),
         ],
     };
-    round_trip(&request);
+    let back = round_trip(&request);
+    assert_eq!(back.records[0].decode_ms, Some(1_200));
+    assert_eq!(
+        back.records[0].git_remote_url.as_deref(),
+        Some("https://github.com/acme/app.git")
+    );
+    assert_eq!(back.records[1].decode_ms, None);
+    assert_eq!(back.records[1].git_remote_url, None);
     round_trip(&PushUsageResponse {
         inserted: 3,
         duplicates: 1,
     });
+}
+
+#[test]
+fn old_usage_payload_without_decode_or_remote_deserializes() {
+    let wire = json!({
+        "protocol_version": PROTOCOL_VERSION,
+        "device": {"device_id": "d", "device_name": "n"},
+        "records": [{
+            "fingerprint": "abc",
+            "occurred_at": "2026-01-01T00:00:00Z",
+            "source": "codex",
+            "model": "gpt-5",
+            "provider": "",
+            "project": "/p",
+            "session_id": "s",
+            "source_file": "/a",
+            "tokens": {
+                "input": 1, "output": 0, "cache_read": 0,
+                "cache_creation": 0, "reasoning": 0, "total": 1
+            },
+            "native_cost": null,
+            "cost_snapshot": null,
+            "pricing_source": "unpriced"
+        }]
+    });
+    let request: PushUsageRequest = serde_json::from_value(wire).unwrap();
+    assert_eq!(request.records[0].decode_ms, None);
+    assert_eq!(request.records[0].git_remote_url, None);
+    assert_eq!(request.records[0].ttft_ms, None);
 }
 
 #[test]

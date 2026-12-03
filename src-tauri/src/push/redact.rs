@@ -1,11 +1,15 @@
 //! 推送前对正文与注入原文打码常见密钥（ADR 0026「脱敏」）。
 //!
-//! 只认固定格式，首版不开放自定义规则。绝对路径与项目名不打码：复盘需要它们。
-//! 打码是兜底，没被规则命中的密钥仍会离开本机，预览里的那句提示就是告知这件事。
+//! 内置规则覆盖常见密钥、数据库连接串和主流令牌前缀。用户可以再存一条自定义正则。
+//! 绝对路径与项目名不打码：复盘需要它们。打码是兜底，没被规则命中的密钥仍会离开本机。
 
+use std::cell::RefCell;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use regex::{Captures, Regex};
+use serde::{Deserialize, Serialize};
 
 pub const PLACEHOLDER: &str = "[REDACTED]";
 
@@ -33,6 +37,20 @@ fn rules() -> &'static Rules {
             r"\bxox[abprs]-[A-Za-z0-9\-]{10,}",
             r"\bAIza[0-9A-Za-z_\-]{35}\b",
             r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]+",
+            // 带用户信息的数据库连接串。只认 scheme://，不碰 postgres_client 这类标识符。
+            r#"(?i)\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss|amqp|amqps|mssql|sqlserver)://[^\s'"<>]+"#,
+            // 主流平台令牌前缀。长度门槛避开 hf_hub、glpat 这种短标识。
+            r"\bglpat-[A-Za-z0-9_\-]{16,}",
+            r"\bgldt-[A-Za-z0-9_\-]{16,}",
+            r"\bnpm_[A-Za-z0-9]{20,}",
+            r"\bhf_[A-Za-z0-9]{20,}",
+            r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}",
+            r"\bdop_v1_[A-Za-z0-9]{20,}",
+            r"\bshpat_[A-Za-z0-9]{16,}",
+            r"\bSG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}",
+            r"\bgsk_[A-Za-z0-9]{20,}",
+            r"\bsbp_[A-Za-z0-9]{20,}",
+            r"\bpypi-[A-Za-z0-9_\-]{16,}",
         ]
         .into_iter()
         .map(compile)
@@ -50,8 +68,30 @@ fn compile(pattern: &str) -> Regex {
     Regex::new(pattern).expect("内置打码规则必须是合法正则")
 }
 
+thread_local! {
+    static CUSTOM: RefCell<Option<Regex>> = const { RefCell::new(None) };
+}
+
+pub struct CustomGuard;
+
+impl Drop for CustomGuard {
+    fn drop(&mut self) {
+        CUSTOM.with(|slot| *slot.borrow_mut() = None);
+    }
+}
+
+/// 这一次预览或推送使用的自定义规则。离开作用域就清掉，避免串到别的线程任务。
+pub fn install_custom(rule: Option<Regex>) -> CustomGuard {
+    CUSTOM.with(|slot| *slot.borrow_mut() = rule);
+    CustomGuard
+}
+
 /// 返回打码后的文本与打码处数。
 pub fn redact(text: &str) -> (String, u32) {
+    CUSTOM.with(|slot| redact_with(text, slot.borrow().as_ref()))
+}
+
+pub fn redact_with(text: &str, custom: Option<&Regex>) -> (String, u32) {
     let rules = rules();
     let mut count = 0u32;
     let mut current = text.to_string();
@@ -74,7 +114,123 @@ pub fn redact(text: &str) -> (String, u32) {
             .map_or("", |m| m.as_str());
         format!("{}{}{quote}{PLACEHOLDER}{quote}", &caps[1], &caps[2])
     });
+    if let Some(rule) = custom {
+        current = apply_custom(&current, rule, &mut count);
+    }
     (current, count)
+}
+
+/// 已经打成占位符的区间不再匹配，保证二次打码不改文本、也不再计数。
+fn apply_custom(text: &str, rule: &Regex, count: &mut u32) -> String {
+    let mut out = String::new();
+    let mut last = 0;
+    let mut replaced = false;
+    for matched in rule.find_iter(text) {
+        if overlaps_placeholder(text, matched.start(), matched.end()) {
+            continue;
+        }
+        out.push_str(&text[last..matched.start()]);
+        out.push_str(PLACEHOLDER);
+        last = matched.end();
+        *count += 1;
+        replaced = true;
+    }
+    if !replaced {
+        return text.to_string();
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
+fn overlaps_placeholder(text: &str, start: usize, end: usize) -> bool {
+    text.match_indices(PLACEHOLDER).any(|(index, _)| {
+        let stop = index + PLACEHOLDER.len();
+        start < stop && end > index
+    })
+}
+
+const MAX_PATTERN_CHARS: usize = 256;
+
+/// 空串不是一条规则。能匹配空文本的正则会把正文打成占位符，保存前拒绝。
+pub fn compile_custom(pattern: &str) -> Result<Regex, String> {
+    let pattern = pattern.trim();
+    if pattern.is_empty() {
+        return Err("正则不能为空".to_string());
+    }
+    if pattern.chars().count() > MAX_PATTERN_CHARS {
+        return Err(format!("正则最多 {MAX_PATTERN_CHARS} 个字符"));
+    }
+    let rule = Regex::new(pattern).map_err(|error| format!("正则不合法：{error}"))?;
+    if rule.is_match("") {
+        return Err("正则不能匹配空串".to_string());
+    }
+    let probe = format!("custom-secret-42 {PLACEHOLDER}");
+    let (once, _) = redact_with(&probe, Some(&rule));
+    let (twice, second) = redact_with(&once, Some(&rule));
+    if twice != once || second != 0 {
+        return Err("这个正则二次打码还会改文本".to_string());
+    }
+    Ok(rule)
+}
+
+/// 只数这条自定义正则会打掉几处，不含内置规则。
+pub fn preview_custom(pattern: &str, sample: &str) -> Result<u32, String> {
+    let rule = compile_custom(pattern)?;
+    let mut count = 0;
+    apply_custom(sample, &rule, &mut count);
+    Ok(count)
+}
+
+pub const CONFIG_FILE: &str = "push_redaction.json";
+
+pub fn config_beside_history(history: &Path) -> PathBuf {
+    history.with_file_name(CONFIG_FILE)
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedactionConfig {
+    #[serde(default)]
+    pub pattern: String,
+}
+
+pub fn read_config(path: &Path) -> RedactionConfig {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// 空正则表示清掉自定义规则。不合法的正则不会落盘。
+pub fn write_config(path: &Path, pattern: &str) -> Result<RedactionConfig, String> {
+    let pattern = pattern.trim();
+    if !pattern.is_empty() {
+        compile_custom(pattern)?;
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let config = RedactionConfig {
+        pattern: pattern.to_string(),
+    };
+    let temp = path.with_extension("json.tmp");
+    fs::write(
+        &temp,
+        serde_json::to_string_pretty(&config).map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| format!("保存自定义脱敏失败：{error}"))?;
+    fs::rename(&temp, path).map_err(|error| {
+        let _ = fs::remove_file(&temp);
+        format!("保存自定义脱敏失败：{error}")
+    })?;
+    Ok(config)
+}
+
+pub fn load_rule(path: &Path) -> Result<Option<Regex>, String> {
+    let pattern = read_config(path).pattern;
+    if pattern.trim().is_empty() {
+        return Ok(None);
+    }
+    compile_custom(&pattern).map(Some)
 }
 
 fn replace_counted(

@@ -118,6 +118,9 @@ pub struct PushRunInput {
     /// 忽略本机台账，没变化的会话也重推（比如服务端那边删过）。
     #[serde(default)]
     pub force: bool,
+    /// 只在自动推送时生效：项目路径等于前缀，或以 `前缀/`、`前缀\` 开头，则这场会话和消耗记录不离开本机。
+    #[serde(default)]
+    pub exclude_project_prefixes: Vec<String>,
 }
 
 fn default_true() -> bool {
@@ -225,8 +228,14 @@ fn build_usage(env: &PushEnv<'_>, range: &PushRange) -> Result<payload::BuiltUsa
     Ok(payload::build_usage(&records, env.prices))
 }
 
+fn install_saved_redaction(env: &PushEnv<'_>) -> Result<redact::CustomGuard, String> {
+    let rule = redact::load_rule(&redact::config_beside_history(env.history))?;
+    Ok(redact::install_custom(rule))
+}
+
 /// 预览：数出会推什么，不联网。会把每场会话真的读一遍、打一遍码，好让数字与实际发送一致。
 pub fn preview(env: &PushEnv<'_>, range: &PushRange) -> Result<PushPreviewDto, String> {
+    let _redaction = install_saved_redaction(env)?;
     let config = store::load_config(&env.remote.config);
     let device = DeviceInfo {
         device_id: config.device_id,
@@ -283,13 +292,14 @@ pub fn run(
     run_with(env, input, false, progress)
 }
 
-/// `automatic` 只影响历史里的标记：自动推送与手动推送走同一套筛选、打码与整场跳过规则。
+/// `automatic` 为真时才套用项目路径排除；打码、整场跳过和历史与手动推送同一套。
 pub fn run_with(
     env: &PushEnv<'_>,
     input: &PushRunInput,
     automatic: bool,
     progress: &dyn Fn(PushProgress),
 ) -> Result<PushOutcome, String> {
+    let _redaction = install_saved_redaction(env)?;
     let credentials = remote_server::push_credentials(env.remote, env.now)?;
 
     let mut rows = list_sessions(env, &input.range)?;
@@ -300,6 +310,9 @@ pub fn run_with(
                 .iter()
                 .any(|key| key.source == row.source && key.session_id == row.session_id)
         });
+    }
+    if automatic {
+        rows.retain(|row| !auto::project_excluded(&row.project, &input.exclude_project_prefixes));
     }
     let total = rows.len() as u32;
     let mut ledger = open_ledger(env);
@@ -360,7 +373,7 @@ pub fn run_with(
     });
 
     if input.include_usage && !outcome.login_required {
-        push_usage(env, &credentials, input, &mut outcome)?;
+        push_usage(env, &credentials, input, automatic, &mut outcome)?;
     }
 
     // 历史是回看用的，写不进去不该把已经成功的推送报成失败。
@@ -440,9 +453,15 @@ fn push_usage(
     env: &PushEnv<'_>,
     credentials: &PushCredentials,
     input: &PushRunInput,
+    automatic: bool,
     outcome: &mut PushOutcome,
 ) -> Result<(), String> {
-    let usage = build_usage(env, &input.range)?;
+    let mut usage = build_usage(env, &input.range)?;
+    if automatic {
+        usage.records.retain(|record| {
+            !auto::project_excluded(&record.project, &input.exclude_project_prefixes)
+        });
+    }
     outcome.usage_skipped_invalid_time = usage.skipped_invalid_time;
     let mut ledger = open_usage_ledger(env);
     let (fresh, already_pushed) = split_pushed_usage(ledger.as_ref(), usage.records, input.force);

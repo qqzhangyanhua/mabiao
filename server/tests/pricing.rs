@@ -5,6 +5,7 @@ mod common;
 use axum::http::{Method, StatusCode};
 use axum::Router;
 use common::*;
+use pricing::{price_usage, PriceEntry, PriceOrigin, PriceTable, PricedUsage};
 use push_protocol::{
     usage_fingerprint, DeviceInfo, PricingSource, PushUsageRequest, UsageRecordPayload,
     UsageTokens, PROTOCOL_VERSION,
@@ -81,6 +82,8 @@ impl<'a> Spec<'a> {
             cache_creation_1h_tokens: self.one_hour,
             ttft_ms: None,
             tokens_per_second: None,
+            decode_ms: None,
+            git_remote_url: None,
         }
     }
 }
@@ -647,6 +650,11 @@ async fn members_cannot_read_or_change_team_prices(pool: PgPool) {
             "/api/v1/admin/pricing/recompute".to_owned(),
             None,
         ),
+        (
+            Method::POST,
+            "/api/v1/admin/pricing/snapshot/refresh".to_owned(),
+            None,
+        ),
     ];
     for (method, uri, body) in attempts {
         let (status, _) = call(&app, method.clone(), &uri, Some(&alice), body.clone()).await;
@@ -663,6 +671,165 @@ async fn members_cannot_read_or_change_team_prices(pool: PgPool) {
     )
     .await;
     close(&listed["prices"][0]["input"], 1e-6);
+}
+
+fn tier_usage() -> PricedUsage<'static> {
+    PricedUsage {
+        model: "tier-model",
+        provider: "",
+        input_tokens: 200_100,
+        output_tokens: 200_050,
+        cache_read_tokens: 200_010,
+        cache_creation_tokens: 100,
+        cache_creation_1h_tokens: 40,
+        native_cost: None,
+    }
+}
+
+fn tier_entry(one_hour: f64) -> PriceEntry {
+    PriceEntry {
+        model: "tier-model".into(),
+        provider: None,
+        input: 1e-6,
+        output: 3e-6,
+        cache_read: 0.5e-6,
+        cache_creation: 5e-6,
+        cache_creation_1h: one_hour,
+        input_above_200k: 2e-6,
+        output_above_200k: 4e-6,
+        cache_read_above_200k: 0.8e-6,
+        cache_creation_above_200k: 6e-6,
+        cache_creation_1h_above_200k: 8e-6,
+        origin: PriceOrigin::User,
+    }
+}
+
+fn tier_price(one_hour: f64) -> Value {
+    json!({
+        "model": "tier-model",
+        "provider": null,
+        "input": 1e-6,
+        "output": 3e-6,
+        "cache_read": 0.5e-6,
+        "cache_creation": 5e-6,
+        "cache_creation_1h": one_hour,
+        "input_above_200k": 2e-6,
+        "output_above_200k": 4e-6,
+        "cache_read_above_200k": 0.8e-6,
+        "cache_creation_above_200k": 6e-6,
+        "cache_creation_1h_above_200k": 8e-6,
+    })
+}
+
+fn priced_like_crate(one_hour: f64) -> f64 {
+    price_usage(
+        tier_usage(),
+        &PriceTable {
+            prices: vec![tier_entry(one_hour)],
+        },
+        false,
+    )
+    .derived
+    .amount
+    .unwrap()
+}
+
+#[sqlx::test]
+async fn tier_prices_save_edit_recompute_and_snapshot_refresh_are_audited(pool: PgPool) {
+    let (app, admin, alice) = setup(&pool).await;
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM price_snapshot")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(before, 0);
+
+    let (status, created) = set_price(&app, &admin, tier_price(7e-6)).await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    close(&created["price"]["cache_creation_1h"], 7e-6);
+    close(&created["price"]["input_above_200k"], 2e-6);
+    close(&created["price"]["cache_creation_1h_above_200k"], 8e-6);
+
+    let mut record = Spec::new("/tier.jsonl", "tier-model").record();
+    record.tokens = UsageTokens {
+        input: 200_100,
+        output: 200_050,
+        cache_read: 200_010,
+        cache_creation: 100,
+        reasoning: 0,
+        total: 200_100 + 200_050 + 200_010 + 100,
+    };
+    record.cache_creation_1h_tokens = Some(40);
+    record.fingerprint = usage_fingerprint(
+        "codex",
+        "/tier.jsonl",
+        "2026-03-01T10:00:00Z",
+        "tier-model",
+        &record.tokens,
+    );
+    push(&app, &alice, vec![record]).await;
+
+    let saved = priced_like_crate(7e-6);
+    close(&all_records(&app, &alice).await[0]["unified_cost"], saved);
+    assert!((saved - 0.900988).abs() < 1e-12, "{saved}");
+
+    let (status, edited) = set_price(&app, &admin, tier_price(9e-6)).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert!(edited["recomputed"].as_u64().unwrap() >= 1);
+    let edited_cost = priced_like_crate(9e-6);
+    close(
+        &all_records(&app, &alice).await[0]["unified_cost"],
+        edited_cost,
+    );
+    assert!((edited_cost - 0.901068).abs() < 1e-12, "{edited_cost}");
+
+    let (status, refreshed) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/pricing/snapshot/refresh",
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{refreshed}");
+    assert!(refreshed["snapshot"]["count"].as_u64().unwrap() > 0);
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM price_snapshot")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, 1);
+    close(
+        &all_records(&app, &alice).await[0]["unified_cost"],
+        edited_cost,
+    );
+
+    let id = created["price"]["id"].as_i64().unwrap();
+    let (status, deleted) = call(
+        &app,
+        Method::DELETE,
+        &format!("/api/v1/admin/pricing/prices/{id}"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM audit_logs
+         WHERE action IN ('team_price_saved', 'team_price_deleted', 'price_snapshot_refreshed')
+         ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        actions,
+        [
+            "team_price_saved",
+            "team_price_saved",
+            "price_snapshot_refreshed",
+            "team_price_deleted",
+        ]
+    );
 }
 
 // ---------- 查询 ----------

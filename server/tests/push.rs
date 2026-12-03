@@ -106,6 +106,8 @@ fn usage(file: &str, at: &str, input: i64, project: &str) -> UsageRecordPayload 
         cache_creation_1h_tokens: None,
         ttft_ms: None,
         tokens_per_second: None,
+        decode_ms: None,
+        git_remote_url: None,
     }
 }
 
@@ -779,6 +781,88 @@ async fn usage_joins_the_git_project_of_a_session_from_the_same_path(pool: PgPoo
     .await
     .unwrap();
     assert_eq!(key, "git:github.com/qqzhangyanhua/mabiao");
+}
+
+#[sqlx::test]
+async fn usage_remote_merges_projects_and_decode_ms_backfills(pool: PgPool) {
+    seed_member(&pool, "alice").await;
+    let app = app(&pool);
+    let token = token_of(&app, "alice").await;
+    let mut first = usage("/a", "2026-03-02T01:00:00Z", 10, "/Users/alice/work/a");
+    first.git_remote_url = Some("https://user:secret@github.com/Owner/Repo.git".into());
+    let mut second = usage("/b", "2026-03-02T02:00:00Z", 11, "/Users/bob/work/b");
+    second.git_remote_url = Some("git@github.com:owner/repo.git".into());
+    second.decode_ms = Some(1_500);
+    let (status, body) = push_usage(&app, &token, &device("d1"), vec![first.clone()]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = push_usage(&app, &token, &device("d2"), vec![second]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let projects: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT key, git_remote FROM projects")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(projects.len(), 1);
+    assert_eq!(projects[0].0, "git:github.com/owner/repo");
+    assert_eq!(projects[0].1.as_deref(), Some("github.com/owner/repo"));
+    let stored = format!("{projects:?}");
+    assert!(!stored.contains("secret"), "{stored}");
+
+    let decode: Vec<(String, Option<i64>)> =
+        sqlx::query_as("SELECT source_file, decode_ms FROM usage_records ORDER BY source_file")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        decode,
+        vec![("/a".to_string(), None), ("/b".to_string(), Some(1_500))]
+    );
+
+    first.decode_ms = Some(1_800);
+    let (status, body) = push_usage(&app, &token, &device("d1"), vec![first]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["duplicates"], 1);
+    let filled: Option<i64> =
+        sqlx::query_scalar("SELECT decode_ms FROM usage_records WHERE source_file = '/a'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(filled, Some(1_800));
+
+    let mut rejected = usage("/c", "2026-03-02T03:00:00Z", 1, "/tmp/c");
+    rejected.decode_ms = Some(0);
+    let (status, _) = push_usage(&app, &token, &device("d1"), vec![rejected]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let old = json!({
+        "protocol_version": PROTOCOL_VERSION,
+        "device": {"device_id": "d3", "device_name": "old"},
+        "records": [{
+            "fingerprint": "legacy-fingerprint",
+            "occurred_at": "2026-03-02T04:00:00Z",
+            "source": "codex",
+            "model": "gpt-5",
+            "provider": "openai",
+            "project": "/Users/carol/legacy",
+            "session_id": "",
+            "source_file": "/legacy",
+            "tokens": {"input": 1, "output": 0, "cache_read": 0, "cache_creation": 0, "reasoning": 0, "total": 1},
+            "native_cost": null,
+            "cost_snapshot": null,
+            "pricing_source": "unpriced"
+        }]
+    });
+    let (status, body) = call(
+        &app,
+        Method::POST,
+        "/api/v1/push/usage",
+        Some(&token),
+        Some(old),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["inserted"], 1);
 }
 
 #[sqlx::test]

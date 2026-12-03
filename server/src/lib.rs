@@ -18,6 +18,7 @@ pub mod error;
 mod login;
 pub use login::TrustedLoginProxy;
 pub mod password;
+pub mod price_snapshot;
 pub mod project_admin;
 pub mod projects;
 pub mod push;

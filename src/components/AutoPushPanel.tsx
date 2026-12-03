@@ -19,6 +19,7 @@ const OPTIONS = [
  */
 export function AutoPushPanel() {
   const [auto, setAuto] = useState<AutoPushDto | null>(null);
+  const [prefixes, setPrefixes] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,6 +50,23 @@ export function AutoPushPanel() {
   }
 
   const progress = auto ? autoPushProgressLine(auto) : null;
+  const prefixText = prefixes ?? auto?.excluded_prefixes.join("\n") ?? "";
+
+  async function savePrefixes() {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await invoke<AutoPushDto>("set_auto_push_exclusions", {
+        prefixes: prefixText.split(/\r?\n/),
+      });
+      setAuto(next);
+      setPrefixes(null);
+    } catch (cause) {
+      setError(humanStatus(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <section className="panel" id="settings-auto-push">
@@ -57,7 +75,7 @@ export function AutoPushPanel() {
           <h2>每日自动推送</h2>
           <p className="panel-note">
             默认关闭。打开后，应用运行时每天把前一天的对话与消耗推送到远程服务，规则与手动推送相同（同样会打码、读不全的会话整场跳过），不弹预览，结果记在推送历史里。应用没开而漏掉的天，下次启动会补推（最多补近
-            31 天）。管理员可以查看你推送的全部正文。
+            31 天）。下面的路径前缀只跳过自动推送，手动推送不受影响。管理员可以查看你推送的全部正文。
           </p>
         </div>
       </div>
@@ -75,6 +93,20 @@ export function AutoPushPanel() {
             onChange={(value) => void change(value)}
           />
         </div>
+        <label className="stack">
+          <span>不自动推送的项目路径</span>
+          <textarea
+            className="instruction-textarea"
+            rows={4}
+            value={prefixText}
+            spellCheck={false}
+            placeholder={"/Users/me/work/private"}
+            onChange={(event) => setPrefixes(event.target.value)}
+          />
+        </label>
+        <button type="button" className="ghost-btn" disabled={busy || auto === null} onClick={() => void savePrefixes()}>
+          保存排除路径
+        </button>
       </div>
       {auto?.login_notice ? (
         <p className="panel-note tone-warn" role="alert">

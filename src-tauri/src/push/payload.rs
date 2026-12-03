@@ -2,7 +2,7 @@
 //!
 //! 协议类型是传输格式，不是平行数据模型：转换只在这一处，服务端直接反序列化协议类型。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use chrono::DateTime;
 use pricing::{price_usage_cached, PriceCache, PricedUsage, PricingBasis};
@@ -215,6 +215,7 @@ pub fn build_usage(records: &[UsageRecord], prices: &PriceTable) -> BuiltUsage {
     let mut seen = BTreeSet::new();
     let mut skipped_invalid_time = 0u32;
     let mut payloads = Vec::with_capacity(records.len());
+    let mut remotes = HashMap::new();
     for record in records {
         if DateTime::parse_from_rfc3339(&record.occurred_at).is_err() {
             skipped_invalid_time += 1;
@@ -276,12 +277,21 @@ pub fn build_usage(records: &[UsageRecord], prices: &PriceTable) -> BuiltUsage {
             cache_creation_1h_tokens: Some(record.cache_creation_1h_tokens),
             ttft_ms: timing.ttft_ms,
             tokens_per_second: timing.tokens_per_second,
+            decode_ms: record.decode_ms.filter(|ms| *ms > 0),
+            git_remote_url: project_remote(&mut remotes, &record.project),
         });
     }
     BuiltUsage {
         records: payloads,
         skipped_invalid_time,
     }
+}
+
+fn project_remote(cache: &mut HashMap<String, Option<String>>, project: &str) -> Option<String> {
+    cache
+        .entry(project.to_string())
+        .or_insert_with(|| git_remote_url(project).filter(|url| !url.is_empty()))
+        .clone()
 }
 
 fn pricing_source(basis: PricingBasis) -> wire::PricingSource {

@@ -273,6 +273,12 @@ export interface TeamPrice {
   output: number;
   cache_read: number;
   cache_creation: number;
+  cache_creation_1h?: number;
+  input_above_200k?: number;
+  output_above_200k?: number;
+  cache_read_above_200k?: number;
+  cache_creation_above_200k?: number;
+  cache_creation_1h_above_200k?: number;
   updated_at: string;
 }
 

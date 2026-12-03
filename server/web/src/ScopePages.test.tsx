@@ -150,7 +150,21 @@ function stubServer(options: StubOptions = {}) {
         return Promise.resolve(json(200, []));
       }
       if (url === "/api/v1/admin/accounts") return Promise.resolve(json(200, ACCOUNTS));
-      if (url === "/api/v1/admin/projects") return Promise.resolve(json(200, []));
+      if (url === "/api/v1/admin/projects")
+        return Promise.resolve(
+          json(200, [
+            {
+              id: 12,
+              key: "git:github.com/team/idle",
+              name: "idle-repo",
+              git_remote: "github.com/team/idle",
+              created_at: "2026-03-01T00:00:00Z",
+              session_count: 0,
+              usage_record_count: 0,
+              merged_count: 0,
+            },
+          ]),
+        );
       return Promise.resolve(json(404, { code: "not_found", message: "没有这个接口" }));
     }),
   );
@@ -182,6 +196,7 @@ describe("洞察拆解与空闲态", () => {
     signIn();
 
     expect(await screen.findByRole("link", { name: /alpha/ })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /idle-repo/ })).toBeTruthy();
     await waitFor(() =>
       expect(requests.some((r) => r.includes("/api/v1/usage/composition"))).toBe(true),
     );

@@ -13,7 +13,9 @@ use push_protocol::{
 use crate::domain::{ConversationContextLayer, ConversationQuery, ConversationSessionRow};
 use crate::push::history;
 use crate::push::payload::{build_session, build_usage};
-use crate::push::redact::{redact, PLACEHOLDER};
+use crate::push::redact::{
+    compile_custom, preview_custom, read_config, redact, redact_with, write_config, PLACEHOLDER,
+};
 use crate::push::{self, PushEnv, PushRange, PushRunInput, SessionKey, ADMIN_NOTICE};
 use crate::remote_server::store::RemoteServerPaths;
 use crate::remote_server::{self, LoginInput};
@@ -506,6 +508,79 @@ fn redaction_is_idempotent_and_counts_only_new_replacements() {
 }
 
 #[test]
+fn redaction_covers_database_urls_and_token_prefixes_without_touching_identifiers() {
+    for secret in [
+        "postgres://user:secret@localhost:5432/app",
+        "postgresql://localhost/db",
+        "mysql://root:pw@127.0.0.1:3306/db",
+        "mongodb+srv://user:pw@cluster.example/db",
+        "redis://:password@localhost:6379/0",
+        "rediss://localhost:6380",
+        "amqp://user:pw@rabbit:5672/vhost",
+        "amqps://guest:guest@mq.example/v",
+        "mssql://sa:pw@sql.example/app",
+        "sqlserver://sa:pw@sql.example/app",
+        "glpat-abcdefghijklmnopqrst",
+        "gldt-abcdefghijklmnopqrst",
+        "npm_1234567890abcdefghij",
+        "hf_1234567890abcdefghijKLMNOP",
+        "sk_live_abcdefghijklmnop",
+        "rk_test_abcdefghijklmnop",
+        "dop_v1_12345678901234567890",
+        "shpat_abcdefghijklmnop",
+        "SG.abcdefghijklmnop.qrstuvwxyzabcdef",
+        "gsk_12345678901234567890ab",
+        "sbp_12345678901234567890ab",
+        "pypi-abcdefghijklmnop",
+    ] {
+        let (once, first) = redact(&format!("token {secret} end"));
+        assert!(!once.contains(secret), "{secret} → {once}");
+        assert!(first >= 1, "{secret}");
+        let (twice, second) = redact(&once);
+        assert_eq!(twice, once, "{secret}");
+        assert_eq!(second, 0, "{secret}");
+    }
+    for text in [
+        "postgres_client",
+        "mysql_query",
+        "decode_ms",
+        "hf_hub",
+        "glpat",
+        "sk_live",
+        "fn npm_install() {}",
+        "/Users/zhangyanhua/AI/statistics",
+    ] {
+        assert_eq!(redact(text), (text.to_string(), 0), "{text}");
+    }
+}
+
+#[test]
+fn custom_redaction_rejects_invalid_patterns_and_is_idempotent() {
+    assert!(compile_custom("(").unwrap_err().contains("正则不合法"));
+    assert!(compile_custom("a*").unwrap_err().contains("空串"));
+    assert!(compile_custom("").is_err());
+    assert!(compile_custom(&"x".repeat(257)).is_err());
+
+    let rule = compile_custom(r"secret-\d+").unwrap();
+    let sample = "secret-42 and decode_ms and secret-7";
+    assert_eq!(preview_custom(r"secret-\d+", sample).unwrap(), 2);
+    let (once, first) = redact_with(sample, Some(&rule));
+    assert_eq!(once, "[REDACTED] and decode_ms and [REDACTED]");
+    assert_eq!(first, 2);
+    let (twice, second) = redact_with(&once, Some(&rule));
+    assert_eq!(twice, once);
+    assert_eq!(second, 0);
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("push_redaction.json");
+    write_config(&path, r" secret-\d+ ").unwrap();
+    assert!(write_config(&path, "(").is_err());
+    assert_eq!(read_config(&path).pattern, r"secret-\d+");
+    write_config(&path, "  ").unwrap();
+    assert_eq!(read_config(&path).pattern, "");
+}
+
+#[test]
 fn redaction_leaves_paths_project_names_and_plain_prose_alone() {
     for text in [
         "/Users/zhangyanhua/AI/statistics/src-tauri/src/lib.rs",
@@ -901,6 +976,53 @@ fn usage_payload_carries_fingerprint_cost_snapshot_and_pricing_source() {
 }
 
 #[test]
+fn usage_payload_sends_decode_ms_and_strips_git_remote_credentials() {
+    let prices = diverse_prices();
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("app");
+    std::fs::create_dir_all(project.join(".git")).unwrap();
+    std::fs::write(
+        project.join(".git/config"),
+        "[remote \"origin\"]\n\turl = https://user:secret@github.com/acme/app.git\n",
+    )
+    .unwrap();
+
+    let mut timed = usage_row("2026-09-01T00:00:00Z", "s1", 1000);
+    timed.project = project.to_string_lossy().into_owned();
+    timed.decode_ms = Some(1_500);
+    let mut silent = usage_row("2026-09-01T00:01:00Z", "s2", 10);
+    silent.decode_ms = Some(0);
+    silent.project = "/no/such/project".into();
+
+    let built = build_usage(&[timed, silent], &prices);
+    assert_eq!(built.records[0].decode_ms, Some(1_500));
+    assert_eq!(
+        built.records[0].git_remote_url.as_deref(),
+        Some("https://github.com/acme/app.git")
+    );
+    assert!(built.records[0]
+        .git_remote_url
+        .as_deref()
+        .is_none_or(|url| !url.contains("secret")));
+    assert_eq!(built.records[1].decode_ms, None);
+    assert_eq!(built.records[1].git_remote_url, None);
+    let quiet = serde_json::to_value(&built.records[1]).unwrap();
+    assert!(quiet.get("decode_ms").is_none());
+    assert!(quiet.get("git_remote_url").is_none());
+}
+
+#[test]
+fn a_saved_custom_pattern_that_no_longer_compiles_fails_preview() {
+    let temp = tempfile::tempdir().unwrap();
+    let conn = refreshed(temp.path());
+    let h = Harness::new(temp.path(), conn);
+    let path = crate::push::redact::config_beside_history(&h.history);
+    std::fs::write(&path, r#"{"pattern":"("}"#).unwrap();
+    let error = push::preview(&h.env(), &range(None, None)).unwrap_err();
+    assert!(error.contains("正则"), "{error}");
+}
+
+#[test]
 fn usage_payload_sends_one_hour_split_without_putting_it_in_the_fingerprint() {
     let prices = diverse_prices();
     let mut with_split = usage_row("2026-09-01T00:00:00Z", "s1", 1000);
@@ -1139,6 +1261,7 @@ fn run_sends_one_request_per_session_then_usage_and_records_history() {
             only: Vec::new(),
             include_usage: true,
             force: false,
+            exclude_project_prefixes: Vec::new(),
         },
         &|p| progress.lock().unwrap().push(p),
     )
@@ -1211,6 +1334,7 @@ fn failed_session_is_listed_and_retry_sends_only_that_session() {
             only: Vec::new(),
             include_usage: true,
             force: false,
+            exclude_project_prefixes: Vec::new(),
         },
         &no_progress,
     )
@@ -1231,6 +1355,7 @@ fn failed_session_is_listed_and_retry_sends_only_that_session() {
             }],
             include_usage: false,
             force: false,
+            exclude_project_prefixes: Vec::new(),
         },
         &no_progress,
     )
@@ -1273,6 +1398,7 @@ fn unreadable_session_is_skipped_not_sent_and_not_retryable_failure() {
             only: Vec::new(),
             include_usage: true,
             force: false,
+            exclude_project_prefixes: Vec::new(),
         },
         &no_progress,
     )
@@ -1305,6 +1431,7 @@ fn rejected_token_stops_the_run_and_marks_login_required() {
             only: Vec::new(),
             include_usage: true,
             force: false,
+            exclude_project_prefixes: Vec::new(),
         },
         &no_progress,
     )
