@@ -1,0 +1,24 @@
+src-tauri/src/tray.rs
+  s_c49710e2d7be1e::t_10321d12d65e97 303,306
+src-tauri/src/shell/mod.rs
+  s_c49710e2d7be1e::t_42917f5630e2ad 141
+  s_c49710e2d7be1e::t_410dbb2ac051d7 43-47,93,101,103
+src-tauri/src/shell/update.rs
+  s_c49710e2d7be1e::t_d7aedf53379737 16-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "8aa92adfac233125075e62cc79831c7a37f83b76",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
