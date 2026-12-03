@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setActiveLocale, t } from "../i18n";
 import type { OfficialQuotaDto } from "../types";
 import {
   COPILOT_RESET_TITLE,
@@ -181,6 +182,36 @@ describe("officialQuotaStatusLabel", () => {
     expect(
       officialQuotaStatusLabel({ freshness: "official", error: "HTTP 500", windows: [] }),
     ).toBe("失败");
+  });
+
+  it("translates freshness badges, window names, and tooltips", () => {
+    setActiveLocale("en");
+    try {
+      expect(officialQuotaStatusLabel({ freshness: "official", error: null, windows: [] })).toBe(
+        "Official",
+      );
+      expect(officialQuotaStatusLabel({ freshness: "stale", error: null, windows: [] })).toBe(
+        "Expired",
+      );
+      expect(
+        officialQuotaStatusLabel({ freshness: "unavailable", error: null, windows: [] }),
+      ).toBe("None");
+      expect(t("5 小时")).toBe("5 hours");
+      expect(t("7 天")).toBe("7 days");
+      expect(t("预算")).toBe("Budget");
+      expect(t("按需")).toBe("On demand");
+      expect(t("余额")).toBe("Balance");
+      expect(t("日额度")).toBe("Daily quota");
+      expect(t("周额度")).toBe("Weekly quota");
+      expect(t(OFFICIAL_QUOTA_EXHAUST_TITLE)).toBe(
+        "Estimated from the last two official snapshots, not a time the vendor published",
+      );
+      expect(officialQuotaResetLabel("copilot", "2026-06-01T00:00:00Z").title).toBe(
+        "GitHub resets at 00:00:00 UTC on the 1st of each month, not at local midnight",
+      );
+    } finally {
+      setActiveLocale("zh-CN");
+    }
   });
 });
 

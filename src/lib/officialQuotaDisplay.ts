@@ -24,7 +24,7 @@ export function officialQuotaStatusLabel(
   if (row.error) {
     return row.windows.length > 0 ? t("上次成功") : t("失败");
   }
-  return OFFICIAL_QUOTA_FRESHNESS_STATUS[row.freshness];
+  return t(OFFICIAL_QUOTA_FRESHNESS_STATUS[row.freshness]);
 }
 
 /** 行色：有 error 时 freshness=official 也不能走绿。 */
@@ -96,7 +96,7 @@ export function officialQuotaResetLabel(
   if (slug === "copilot") {
     return {
       text: t("重置 {v0}", { v0: formatUtcClock(resetsAt, compact) }),
-      title: COPILOT_RESET_TITLE,
+      title: t(COPILOT_RESET_TITLE),
     };
   }
   return {

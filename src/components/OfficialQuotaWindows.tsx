@@ -53,7 +53,7 @@ export function OfficialQuotaWindows({
               <span className="muted official-quota-amount">{amount}</span>
             ) : null}
             {exhaust ? (
-              <span className="muted official-quota-exhaust" title={OFFICIAL_QUOTA_EXHAUST_TITLE}>
+              <span className="muted official-quota-exhaust" title={t(OFFICIAL_QUOTA_EXHAUST_TITLE)}>
                 {exhaust}
               </span>
             ) : null}

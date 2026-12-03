@@ -182,7 +182,7 @@ export function contextLayerBadge(
   if (layer === "injected" && contextMetricsFromCache(manifest)) {
     return t("缓存");
   }
-  return CONTEXT_LAYER_BADGE[layer];
+  return t(CONTEXT_LAYER_BADGE[layer]);
 }
 
 export function contextLayerHint(
@@ -257,7 +257,7 @@ export function contextItemMetaText(
     parts.push(formatClock(modifiedAt));
   }
   if (meta?.changed_after_session === true) {
-    parts.push(CHANGED_AFTER_SESSION_NOTE);
+    parts.push(t(CHANGED_AFTER_SESSION_NOTE));
   }
   const scope = meta ? readString(meta.config_scope) : null;
   if (scope) {
