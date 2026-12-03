@@ -91,6 +91,9 @@ pub struct PushStage {
     observed: Vec<crate::domain::ConversationContextItem>,
     first_use: Vec<context_first_use::Candidate>,
     event_count: u32,
+    /// 目录行上的时间。Cursor 空钟点已在列表 SQL 里用 `cursor_sessions` 补过。
+    started_at: String,
+    ended_at: String,
 }
 
 /// 读回一场会话的完整事件与上下文清单。`Err` 的文字就是给用户看的跳过原因。
@@ -144,11 +147,15 @@ pub fn stage_push_session(
         observed,
         first_use,
         event_count,
+        started_at: row.started_at.clone(),
+        ended_at: row.ended_at.clone(),
     })
 }
 
 pub fn finish_push_session(home: &Path, mut stage: PushStage) -> Result<PushSessionSource, String> {
-    let session = stage.prepared.session.clone();
+    let mut session = stage.prepared.session.clone();
+    session.started_at.clone_from(&stage.started_at);
+    session.ended_at.clone_from(&stage.ended_at);
     if !session.file_available {
         return Err("原始文件已不存在，正文读不回".to_string());
     }
@@ -296,4 +303,57 @@ fn strip_details(mut events: Vec<ConversationEvent>) -> Vec<ConversationEvent> {
         event.details = serde_json::Value::Null;
     }
     events
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_push_uses_the_listed_clock_when_the_session_row_is_blank() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path();
+        let session_id = "sess-clock";
+        let path = home.join(format!(
+            ".cursor/projects/Users-workspace-project/agent-transcripts/{session_id}/{session_id}.jsonl"
+        ));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            "{\"role\":\"user\",\"timestamp\":\"2026-08-22T00:00:00Z\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}}\n",
+        )
+        .unwrap();
+        let conn = crate::store::open_memory().unwrap();
+        crate::conversation::refresh(&conn, Source::CursorAgent, &[home.join(".cursor/projects")])
+            .unwrap();
+        conn.execute(
+            "UPDATE conversation_sessions SET started_at = '', ended_at = '' WHERE session_id = ?1",
+            [session_id],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO cursor_sessions (
+                source_file, session_id, project, turn_count, success_count, error_count,
+                aborted_count, tool_calls_json, first_seen_at, last_seen_at
+             ) VALUES (?1, ?2, '', 0, 0, 0, 0, '[]', ?3, ?4)",
+            rusqlite::params![
+                path.to_string_lossy().as_ref(),
+                session_id,
+                "2026-08-22T01:00:00Z",
+                "2026-08-22T02:00:00Z"
+            ],
+        )
+        .unwrap();
+
+        let row = list_sessions(&conn, &ConversationQuery::default())
+            .unwrap()
+            .into_iter()
+            .find(|row| row.session_id == session_id)
+            .expect("目录应列出这场会话");
+        assert_eq!(row.started_at, "2026-08-22T01:00:00Z");
+        assert_eq!(row.ended_at, "2026-08-22T02:00:00Z");
+        let source = read_session(&conn, home, &row).unwrap();
+        assert_eq!(source.session.started_at, row.started_at);
+        assert_eq!(source.session.ended_at, row.ended_at);
+    }
 }

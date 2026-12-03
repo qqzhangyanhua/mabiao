@@ -222,140 +222,15 @@ impl FileLock {
             .truncate(false)
             .open(path)
             .map_err(|error| format!("无法锁定推送：{error}"))?;
-        lock_exclusive(&file)?;
+        file.try_lock().map_err(|error| match error {
+            std::fs::TryLockError::WouldBlock => "正在推送中，请等这一次结束".to_string(),
+            std::fs::TryLockError::Error(error) => format!("无法锁定推送：{error}"),
+        })?;
         Ok(Self { file })
     }
 
     fn unlock(&self) {
-        let _ = unlock_exclusive(&self.file);
-    }
-}
-
-#[cfg(unix)]
-fn lock_exclusive(file: &File) -> Result<(), String> {
-    use std::os::unix::io::AsRawFd;
-    const LOCK_EX: i32 = 2;
-    const LOCK_NB: i32 = 4;
-    extern "C" {
-        fn flock(fd: i32, op: i32) -> i32;
-    }
-    let rc = unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) };
-    if rc == 0 {
-        return Ok(());
-    }
-    let error = std::io::Error::last_os_error();
-    if error.kind() == std::io::ErrorKind::WouldBlock {
-        Err("正在推送中，请等这一次结束".to_string())
-    } else {
-        Err(format!("无法锁定推送：{error}"))
-    }
-}
-
-#[cfg(unix)]
-fn unlock_exclusive(file: &File) -> Result<(), String> {
-    use std::os::unix::io::AsRawFd;
-    const LOCK_UN: i32 = 8;
-    extern "C" {
-        fn flock(fd: i32, op: i32) -> i32;
-    }
-    if unsafe { flock(file.as_raw_fd(), LOCK_UN) } == 0 {
-        Ok(())
-    } else {
-        Err(std::io::Error::last_os_error().to_string())
-    }
-}
-
-#[cfg(windows)]
-fn lock_exclusive(file: &File) -> Result<(), String> {
-    use std::os::windows::io::AsRawHandle;
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn LockFileEx(
-            file: *mut core::ffi::c_void,
-            flags: u32,
-            reserved: u32,
-            low: u32,
-            high: u32,
-            overlapped: *mut core::ffi::c_void,
-        ) -> i32;
-    }
-    #[repr(C)]
-    struct Overlapped {
-        internal: usize,
-        internal_high: usize,
-        offset: u32,
-        offset_high: u32,
-        event: *mut core::ffi::c_void,
-    }
-    let mut overlapped = Overlapped {
-        internal: 0,
-        internal_high: 0,
-        offset: 0,
-        offset_high: 0,
-        event: std::ptr::null_mut(),
-    };
-    let ok = unsafe {
-        LockFileEx(
-            file.as_raw_handle(),
-            1 | 2,
-            0,
-            1,
-            0,
-            &mut overlapped as *mut Overlapped as *mut core::ffi::c_void,
-        )
-    };
-    if ok != 0 {
-        return Ok(());
-    }
-    let error = std::io::Error::last_os_error();
-    if error.raw_os_error() == Some(33) {
-        Err("正在推送中，请等这一次结束".to_string())
-    } else {
-        Err(format!("无法锁定推送：{error}"))
-    }
-}
-
-#[cfg(windows)]
-fn unlock_exclusive(file: &File) -> Result<(), String> {
-    use std::os::windows::io::AsRawHandle;
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn UnlockFileEx(
-            file: *mut core::ffi::c_void,
-            reserved: u32,
-            low: u32,
-            high: u32,
-            overlapped: *mut core::ffi::c_void,
-        ) -> i32;
-    }
-    #[repr(C)]
-    struct Overlapped {
-        internal: usize,
-        internal_high: usize,
-        offset: u32,
-        offset_high: u32,
-        event: *mut core::ffi::c_void,
-    }
-    let mut overlapped = Overlapped {
-        internal: 0,
-        internal_high: 0,
-        offset: 0,
-        offset_high: 0,
-        event: std::ptr::null_mut(),
-    };
-    let ok = unsafe {
-        UnlockFileEx(
-            file.as_raw_handle(),
-            0,
-            1,
-            0,
-            &mut overlapped as *mut Overlapped as *mut core::ffi::c_void,
-        )
-    };
-    if ok != 0 {
-        Ok(())
-    } else {
-        Err(std::io::Error::last_os_error().to_string())
+        let _ = self.file.unlock();
     }
 }
 
