@@ -28,6 +28,10 @@ _Avoid_: token 类型
 单条消耗记录上的首字响应时间与输出速度近似值。多数来源由本机会话时间戳推算。agy 直接读来源自记的首字等待与流式时长。Grok 的用量按轮记录，首字取首个模型调用的等待，速度按扣除各次首字等待的模型总耗时估算。缺少对应证据的指标留空。见 ADR 0031。
 _Avoid_: 网络实测延迟、网关 TTFT、把单点整轮总耗时冒充首字响应时间
 
+**只读命令行 (Read-only CLI)**：
+`mabiao` 的 quota、stats、search、export 与 `mabiao mcp`。只读打开本机 sqlite，不监听端口，不读额度密钥或远程登录凭证。MCP 默认不含会话正文。推送仍是唯一把本机数据送出的通道。见 ADR 0034。
+_Avoid_: 本地网关、OTLP、把 MCP 当成出站通道
+
 **代码量 (Code Volume)**：
 Cursor `~/.cursor/ai-tracking/ai-code-tracking.db` 表 `scored_commits` 记录的提交行数：新增/删除/净增、Composer、Tab、人工，以及按天、按分支、提交明细。与 token 无关，是独立维度，**不写 sqlite 缓存**。AI 占比 = Composer 新增 ÷ 新增行，Tab 单独展示、不计入该百分比。面板可附带跨维度 ROI 提示（`total_cost` = 全来源累计费用；`cost_per_thousand_ai_lines` = 该费用 ÷ Composer 行数），**不是** token KPI。
 _Avoid_: 用量、消耗（避免与 token 混淆）；不要把 hash 条数当成行数；不要并进报告的 token 总数；不要把非 Cursor 来源的 Git 提交启发式关联并进本词条（见「会话产出归因」）

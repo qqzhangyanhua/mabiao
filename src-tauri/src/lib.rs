@@ -5,6 +5,7 @@ pub mod backup;
 pub mod billing_window;
 pub mod budget;
 pub(crate) mod ccusage_export;
+pub mod cli;
 pub mod clipboard;
 mod commands;
 pub(crate) mod commit_attribution;
