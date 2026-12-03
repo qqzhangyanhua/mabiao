@@ -1,0 +1,109 @@
+src/lib/overviewLayout.ts
+  s_c34453fbf798bf::t_a514eebafe4390 39,54,72-73
+server/web/src/generated/displayIdentity.ts
+  s_c34453fbf798bf::t_071fba45803c07 42-45,96-97,144-147,191-194,238-241,279-280
+src-tauri/src/adapters/copilot_chat.rs
+  s_c34453fbf798bf::t_41a59a5e541657 37,40-50,105,149,168,172,189,196,203,225,233,254,265,274,286
+  s_c34453fbf798bf::t_44336427c6fe7d 25-28,123-127
+  s_c34453fbf798bf::t_f6172145567707 205
+  s_c34453fbf798bf::t_6c6289aba560f3 64,206-223,230,278,284
+  s_c34453fbf798bf::t_f951f5853fe5cc 1-24,29-36,38-39,51-63,65-104,106-122,128-148,150-167,169-171,173-188,190-195,197-202,204,224,226-229,231-232,234-253,255-264,266-273,275-277,279-283,285
+src-tauri/src/adapters/continue_dev.rs
+  s_c34453fbf798bf::t_5dcd6f1267e0d8 136-143,146,167,169,171-173
+  s_c34453fbf798bf::t_1be7e81fb06073 96-102,123-129
+  s_c34453fbf798bf::t_44336427c6fe7d 1-95,103-122,130-135,144-145,147-166,168,170,174-272
+src-tauri/src/adapters/kiro.rs
+  s_c34453fbf798bf::t_44336427c6fe7d 1-221
+src-tauri/src/domain/brand.rs
+  s_c34453fbf798bf::t_1f30b02a4fbbc0 39-40,44,78-79
+  s_c34453fbf798bf::t_37def4f66a3a04 117-118
+README.md
+  s_c34453fbf798bf::t_f3d45c50b525d5 21
+src-tauri/src/scan_paths/spec.rs
+  s_c34453fbf798bf::t_7f83837b4efd31 1,46-47,63-65
+  s_c34453fbf798bf::t_020bc6f006db25 109,131,179-215,234,596-629
+CONTEXT.md
+  s_c34453fbf798bf::t_cdcd2bccf83c24 12,16,48
+docs/adr/0011-conversation-event-index.md
+  s_c34453fbf798bf::t_979421440a9962 38
+src-tauri/src/tests/display_identity/marks.rs
+  s_c34453fbf798bf::t_70e331a6acb9b2 352-363
+src-tauri/src/scan_paths/mod.rs
+  s_c34453fbf798bf::t_5a1c2e805f5989 237-248
+src/generated/brandMarks.ts
+  s_c34453fbf798bf::t_071fba45803c07 80-81
+src-tauri/src/tests/plaintext_conversation.rs
+  s_c34453fbf798bf::t_44336427c6fe7d 118-119,158-160
+  s_c34453fbf798bf::t_22f53683502027 1-117,120-157,161-170
+src-tauri/src/tests/mod.rs
+  s_c34453fbf798bf::t_44336427c6fe7d 72-73
+src-tauri/src/conversation/kiro.rs
+  s_c34453fbf798bf::t_de475d62e0bcf6 193-195
+  s_c34453fbf798bf::t_44336427c6fe7d 1-192,196-267
+src-tauri/src/tests/wsl.rs
+  s_c34453fbf798bf::t_44336427c6fe7d 90,107-108
+  s_c34453fbf798bf::t_84d03df4cc7bce 83-89,91-106,109-157
+  s_c34453fbf798bf::t_9fb09f1ae79877 82
+src-tauri/src/tests/plaintext_adapters.rs
+  s_c34453fbf798bf::t_efb78e09d4de51 1-8,11-64,68-73,78-147,152-198,205-265
+  s_c34453fbf798bf::t_44336427c6fe7d 9-10,65-67,74-77,148-151,199-204
+docs/adr/0005-configurable-source-paths.md
+  s_c34453fbf798bf::t_6ebdf901279741 62
+server/web/src/generated/brandMarks.ts
+  s_c34453fbf798bf::t_071fba45803c07 80-81
+src-tauri/src/conversation/mod.rs
+  s_c34453fbf798bf::t_44336427c6fe7d 31,53
+  s_c34453fbf798bf::t_7eb74e298719ad 23,33,575-618
+src/generated/displayIdentity.ts
+  s_c34453fbf798bf::t_071fba45803c07 42-45,96-97,144-147,191-194,238-241,279-280
+src-tauri/src/scan_paths/env.rs
+  s_c34453fbf798bf::t_cc1b502c5c99f6 17-19,343-357
+  s_c34453fbf798bf::t_d91d289d05c243 358
+docs/source-coverage-roadmap.md
+  s_c34453fbf798bf::t_12497501d38700 3,22-23
+src-tauri/src/conversation/continue_dev.rs
+  s_c34453fbf798bf::t_44336427c6fe7d 1-273
+docs/adr/0001-adapter-per-source-architecture.md
+  s_c34453fbf798bf::t_929f0744048e22 3,5
+src-tauri/src/tests/adapters.rs
+  s_c34453fbf798bf::t_44336427c6fe7d 1534-1537
+  s_c34453fbf798bf::t_561c14a84d5eb3 1528-1533,1538-1542
+src-tauri/src/domain/usage.rs
+  s_c34453fbf798bf::t_553eac04ad8e66 43-46,50,86-89,129-132,173-176,218-221,263-266,313-316
+src-tauri/src/test_support/helpers.rs
+  s_c34453fbf798bf::t_44336427c6fe7d 331-332,352-353
+  s_c34453fbf798bf::t_3a1ac80db96f63 333-351,354-363
+src-tauri/src/conversation/copilot_chat.rs
+  s_c34453fbf798bf::t_109233b445d3f3 50
+  s_c34453fbf798bf::t_a8bed565331154 109
+  s_c34453fbf798bf::t_48b1918f4bca7a 47-49
+  s_c34453fbf798bf::t_2c9a213279c5dd 51-53,106-108
+  s_c34453fbf798bf::t_6356efb35a7ba0 110-112
+src-tauri/src/conversation/cline_ide.rs
+  s_c34453fbf798bf::t_44336427c6fe7d 1-22
+src-tauri/src/adapters/mod.rs
+  s_c34453fbf798bf::t_44336427c6fe7d 13,30
+  s_c34453fbf798bf::t_87131a01d039fc 9,15,515-562
+src-tauri/src/conversation/extension_tasks.rs
+  s_c34453fbf798bf::t_ebeeae45cda6b1 153-166
+src-tauri/src/tests/ingest.rs
+  s_c34453fbf798bf::t_42a33f5946e49b 2041-2056,2082-2085,2261-2288,2316-2319,2347-2350,2378-2381,2462,2464,2466,2468-2469,2504-2507
+  s_c34453fbf798bf::t_ecb3ff74327981 3276-3312
+  s_c34453fbf798bf::t_6f8738e51dbe3e 1587,1724-1735,1862-1881,1932-1939
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "fc54c993dabca326fb9e728ef95fce6e5c98d3b6",
+  "prompts": {},
+  "sessions": {
+    "s_c34453fbf798bf": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b1f-d51a-7d93-ae2a-42aec4b655e2",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
