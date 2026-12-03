@@ -1,0 +1,172 @@
+server/web/src/ScopePages.test.tsx
+  s_5b41d520b2cf0e::t_81f2a2f006823d 153-167,199
+server/src/lib.rs
+  s_5b41d520b2cf0e::t_e7f2e9b18143db 21
+src/components/Settings.tsx
+  s_5b41d520b2cf0e::t_43f7edfeeb5687 28,221
+server/web/src/api/client.ts
+  s_5b41d520b2cf0e::t_668a403ff1c3bf 113-118,122,268
+src-tauri/src/commands/push.rs
+  s_5b41d520b2cf0e::t_ba6166e6dfc215 101-125
+docs/adr/0026-push-to-remote-server.md
+  s_5b41d520b2cf0e::t_312eeebb183da8 28
+server/web/src/Insights.test.tsx
+  s_5b41d520b2cf0e::t_8bc693f788d300 183-185
+server/tests/pricing.rs
+  s_5b41d520b2cf0e::t_48a137e26cdfe2 8
+  s_5b41d520b2cf0e::t_fb7484bcaa93c2 653-657,676-833
+  s_5b41d520b2cf0e::t_68bafed7797741 85-86
+  s_5b41d520b2cf0e::t_6e048b07144557 834
+server/web/src/api/types.ts
+  s_5b41d520b2cf0e::t_1114c1d78310b2 276-281
+server/web/src/pages/PricingPage.tsx
+  s_5b41d520b2cf0e::t_87e31ed35dc7f6 11,13-55,59,63,65-67,79-81,92,97-117,119-120,133-134,147-162,173,175-182,204,207,211,213-224,255-259,273-287,290-310
+  s_5b41d520b2cf0e::t_c21daf96823c34 62
+  s_5b41d520b2cf0e::t_81d0c575b919b5 73-77
+  s_5b41d520b2cf0e::t_b2f7144325e2c7 78
+src-tauri/src/push/redact.rs
+  s_5b41d520b2cf0e::t_b0232f1755b25c 41
+  s_5b41d520b2cf0e::t_a45a842916f536 117-119,123-234
+  s_5b41d520b2cf0e::t_354a330ce01813 3-4,6-8,12,40,42-53,71-88,91-94
+  s_e030284e62134f::t_1453eb48a66435 235
+server/web/src/lib/idleProjects.test.ts
+  s_5b41d520b2cf0e::t_a33d7ca008d79b 1-36
+CONTEXT.md
+  s_5b41d520b2cf0e::t_4502ba873f348a 52,60
+server/web/src/Detail.test.tsx
+  s_5b41d520b2cf0e::t_3179b0c25ac08a 395-403
+crates/push-protocol/src/usage.rs
+  s_5b41d520b2cf0e::t_da3d6cdaba3154 53-58,316-331
+  s_1a096cd801d223::t_57d16b529866b2 332-343
+server/tests/analytics.rs
+  s_5b41d520b2cf0e::t_e14f528588fd88 58-59
+server/web/src/lib/priceUnits.ts
+  s_5b41d520b2cf0e::t_701a60cad398fb 1-59
+src/components/PushRedactionPanel.tsx
+  s_5b41d520b2cf0e::t_c23ea77280ce09 1-85,87-88,90-102
+  s_5b41d520b2cf0e::t_5c8237f9909f7e 86,89
+docs/agent-layers.md
+  s_5b41d520b2cf0e::t_989fb12116c5b7 130-131,143,175,202-203,211,214,216,219
+server/web/src/lib/priceUnits.test.ts
+  s_5b41d520b2cf0e::t_58cb90e2c27125 1-15
+server/web/src/pages/ProjectsPage.tsx
+  s_5b41d520b2cf0e::t_f512f9ae464ab7 11,25-29,32-37,69,72,75
+src-tauri/src/push/payload.rs
+  s_5b41d520b2cf0e::t_62be67d72683b3 280-281
+  s_5b41d520b2cf0e::t_e5b378d2795c26 5,218,290-294
+  s_5b41d520b2cf0e::t_fa66414c371178 295-296
+server/web/src/components/UsageSection.tsx
+  s_5b41d520b2cf0e::t_c8aaaa0c423936 154
+  s_5b41d520b2cf0e::t_dd0fed236dffcb 153,155-156
+  s_5b41d520b2cf0e::t_e18e9c78cbb240 31-35
+src-tauri/src/push/auto.rs
+  s_5b41d520b2cf0e::t_2331d36684be90 285
+  s_5b41d520b2cf0e::t_1da4cc77138443 39-41,64,125-163,239
+src/lib/pushRange.test.ts
+  s_5b41d520b2cf0e::t_17bc2e1c332591 130
+server/src/routes.rs
+  s_5b41d520b2cf0e::t_6163c22c26a918 162-163,179-186,197,222-230,232-252
+  s_5b41d520b2cf0e::t_48a137e26cdfe2 208,231
+  s_5b41d520b2cf0e::t_0afc6d19b0d368 12-13,30,69-72
+  s_5b41d520b2cf0e::t_397c9dc50ade4e 253
+server/src/usage.rs
+  s_5b41d520b2cf0e::t_96fba4851bbfd3 10,71,97,110-116,124,127-131,133-136,141-150,154-157,160-161,168
+src/types.ts
+  s_5b41d520b2cf0e::t_0a4d30963f8265 1438-1439
+src/components/AutoPushPanel.tsx
+  s_5b41d520b2cf0e::t_121529223854b3 22,53-69,78,96-106,108-109
+  s_5b41d520b2cf0e::t_bf80aefdb555b0 107
+server/migrations/0008_team_price_tiers_and_snapshot.sql
+  s_5b41d520b2cf0e::t_d16acc76aa47a2 1-19
+server/web/src/lib/idleProjects.ts
+  s_5b41d520b2cf0e::t_010a45a7c94d1e 1-20
+server/src/push.rs
+  s_5b41d520b2cf0e::t_48a137e26cdfe2 164
+  s_5b41d520b2cf0e::t_835e1a54d379f5 76-85,89-96,155-156,159-163,165-166
+server/tests/scope.rs
+  s_5b41d520b2cf0e::t_9eba8f7cca7544 157-158
+server/tests/detail.rs
+  s_5b41d520b2cf0e::t_b6836d78086db4 134-135
+server/tests/work_timeline.rs
+  s_5b41d520b2cf0e::t_124f54edbddd5f 119-120
+server/tests/push.rs
+  s_5b41d520b2cf0e::t_634aada685e39c 109-110
+  s_5b41d520b2cf0e::t_9ae9d3cb244eed 787-867
+  s_e030284e62134f::t_2ad8827968e01a 786
+crates/push-protocol/tests/round_trip.rs
+  s_5b41d520b2cf0e::t_fe09cfdcdb3623 215-216,225-226,234-241,248-274
+  s_1a096cd801d223::t_ff9a84f83dc089 275-276
+src-tauri/src/tests/push_ledger.rs
+  s_5b41d520b2cf0e::t_42bce33582ad97 22
+src-tauri/src/push/mod.rs
+  s_5b41d520b2cf0e::t_48a137e26cdfe2 461-463
+  s_5b41d520b2cf0e::t_aa764f70937f32 121-123,231-235,238,295,302,314-316,376,456,459-460,464
+src-tauri/src/lib.rs
+  s_5b41d520b2cf0e::t_68e42c2b1f1729 448-451
+src-tauri/src/tests/push_auto.rs
+  s_5b41d520b2cf0e::t_46afd478a3c857 4,414-418,423-424,430-495,500
+  s_5b41d520b2cf0e::t_86fc9cf7977eb5 429
+  s_5b41d520b2cf0e::t_48a137e26cdfe2 419-422,425-428,496-499
+  s_5b41d520b2cf0e::t_befa2b0b7698cd 8
+server/src/price_snapshot.rs
+  s_5b41d520b2cf0e::t_6d15d00ea5ff52 5
+  s_5b41d520b2cf0e::t_48a137e26cdfe2 12-15,19-20
+  s_5b41d520b2cf0e::t_520a1cb14cc7cf 1-4,6-11,16-18,21-76
+server/src/api.rs
+  s_5b41d520b2cf0e::t_adb1799f960c9b 50,61-73,102-105
+  s_5b41d520b2cf0e::t_95db71aadd5d82 106-107
+server/tests/summary.rs
+  s_5b41d520b2cf0e::t_e9449d6037af81 62-63
+server/src/team_pricing.rs
+  s_5b41d520b2cf0e::t_560df9578eb259 180-185,190-192,203-208,216-221,224-225,232-237,282-287,291-295,541-546
+  s_5b41d520b2cf0e::t_c4eb4785cb3dfa 272
+  s_5b41d520b2cf0e::t_4f37d31a8028d2 34-36,106-111,124-129,154-157,162-165
+  s_5b41d520b2cf0e::t_48a137e26cdfe2 158-161
+server/web/src/App.test.tsx
+  s_5b41d520b2cf0e::t_9ac96fd5deecbd 261-265,267-272
+  s_5b41d520b2cf0e::t_af68e13ba95ffe 266
+src-tauri/src/tests/push.rs
+  s_5b41d520b2cf0e::t_b595b1a44804fd 16-18,510-582,978-1023
+  s_5b41d520b2cf0e::t_29fbcebdf94936 1264,1337,1358,1401,1434
+  s_c49710e2d7be1e::t_c36b6eb71c0e61 1024
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "0e24d12ba47c9a64b5fed1cb870c0803a56745bc",
+  "prompts": {},
+  "sessions": {
+    "s_1a096cd801d223": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b1c-8ad4-7ce2-9919-8d1d8ed6966d",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_5b41d520b2cf0e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b1f-d2ea-7d42-8ded-d0ee7b130605",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_e030284e62134f": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b1f-bd1f-71b1-b01c-d8088ddcef7b",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
