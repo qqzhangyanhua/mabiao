@@ -122,6 +122,13 @@
 6. 引擎清单只列 `which` 探测到的。探测只走设置页手动按钮（`which` + `--version`），启动时不 spawn。加引擎只改 `work_notes::engines` 的 profile 表，不改编排。
 7. 会落盘的引擎必须可识别：能钉 session id 就钉死，否则靠专用工作目录。识别后只从后续纪要输入剔除、在对话记录打「码表生成」标记；不从 token KPI 扣除，不删改用户会话文件。判定规则与落痕表都在 `work_notes/identity.rs`，对话记录只经 `work_notes::decorate_sessions` 取结果，不自己拼规则。
 
+## 只读命令行
+
+`src-tauri/src/cli/`。`mabiao` 无参数仍进图形界面。quota、stats、search、export 与 `mabiao mcp` 只走 `store::open_readonly`，不读 `quota_account_secrets.json`、`custom_quota_credentials.json`、`remote_server_token.json`，不监听端口。`mabiao-quota` 保持 `official_quota::run_cli_in`。`push` 复用 `push::preview` / `push::run`。见 ADR 0034。
+
+1. 不改 `ADAPTER_VERSION`、`CONVERSATION_ADAPTER_VERSION`、`PROTOCOL_VERSION`，不改生成的展示身份。
+2. `cargo test cli` 绿。
+
 ## 推送协议
 
 `crates/push-protocol/`：推送的线上传输格式，桌面端与远程服务共用。它是传输格式，不是平行数据模型（ADR 0026、0017）。

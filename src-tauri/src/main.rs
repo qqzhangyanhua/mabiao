@@ -1,12 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("statusline") {
-        if let Err(error) = mabiao_lib::official_quota::claude::run_statusline() {
-            eprintln!("{error}");
-            std::process::exit(1);
-        }
-        return;
+    let env = mabiao_lib::cli::Env::live();
+    let mut io = mabiao_lib::cli::Io::stdio();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match mabiao_lib::cli::dispatch(args, &mut io, &env) {
+        mabiao_lib::cli::Outcome::LaunchGui => mabiao_lib::run(),
+        mabiao_lib::cli::Outcome::Exit(0) => {}
+        mabiao_lib::cli::Outcome::Exit(code) => std::process::exit(code),
     }
-    mabiao_lib::run()
 }
