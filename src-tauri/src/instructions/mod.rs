@@ -1,6 +1,7 @@
 mod checkup;
 pub mod claude;
 mod claude_memory;
+pub(crate) mod cli_context_disk;
 pub mod codex;
 mod conflict;
 pub mod copilot;

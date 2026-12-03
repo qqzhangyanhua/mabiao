@@ -32,6 +32,8 @@ export const CONTEXT_LAYER_BADGE: Record<ConversationContextLayer, string> = {
 
 export const CHANGED_AFTER_SESSION_NOTE = "会话后已改动，当时内容可能不同";
 
+export const NO_INJECTION_SNAPSHOT_NOTE = "该来源未落盘首轮注入快照";
+
 
 const KIND_LABELS: Record<ConversationContextKind, string> = {
   tool: "工具",
@@ -111,17 +113,23 @@ export function contextLayerNote(
   return manifest.on_disk_note;
 }
 
+export function contextLacksInjectionSnapshot(manifest: ConversationContextManifest): boolean {
+  return (manifest.injected_note ?? "").includes(NO_INJECTION_SNAPSHOT_NOTE);
+}
+
 export function contextManifestSummary(manifest: ConversationContextManifest): string {
   const injected = contextLayerItems(manifest, "injected").length;
   const observed = contextLayerItems(manifest, "observed").length;
   const possible = contextLayerItems(manifest, "on_disk_possible").filter(
     (item) => !isUnusedInstall(item),
   ).length;
-  const injectedLabel = contextMetricsFromCache(manifest)
-    ? `已注入 ${injected}（缓存）`
-    : contextHasInjectedSnapshot(manifest)
-      ? `已注入 ${injected}`
-      : "快照已过期";
+  const injectedLabel = contextLacksInjectionSnapshot(manifest)
+    ? "无注入快照"
+    : contextMetricsFromCache(manifest)
+      ? `已注入 ${injected}（缓存）`
+      : contextHasInjectedSnapshot(manifest)
+        ? `已注入 ${injected}`
+        : "快照已过期";
   return `${injectedLabel} · 已观测 ${observed} · 可能生效 ${possible}`;
 }
 
@@ -137,13 +145,20 @@ export function contextInjectedDegraded(
   layer: ConversationContextLayer,
   manifest: ConversationContextManifest,
 ): boolean {
-  return layer === "injected" && !contextHasInjectedSnapshot(manifest);
+  return (
+    layer === "injected" &&
+    !contextHasInjectedSnapshot(manifest) &&
+    !contextLacksInjectionSnapshot(manifest)
+  );
 }
 
 export function contextLayerTitle(
   layer: ConversationContextLayer,
   manifest: ConversationContextManifest,
 ): string {
+  if (layer === "injected" && contextLacksInjectionSnapshot(manifest)) {
+    return "无注入快照";
+  }
   if (contextInjectedDegraded(layer, manifest)) {
     return "注入快照已过期";
   }
@@ -157,6 +172,9 @@ export function contextLayerBadge(
   layer: ConversationContextLayer,
   manifest: ConversationContextManifest,
 ): string {
+  if (layer === "injected" && contextLacksInjectionSnapshot(manifest)) {
+    return "无快照";
+  }
   if (contextInjectedDegraded(layer, manifest)) {
     return "已过期";
   }
@@ -170,6 +188,9 @@ export function contextLayerHint(
   layer: ConversationContextLayer,
   manifest: ConversationContextManifest,
 ): string {
+  if (layer === "injected" && contextLacksInjectionSnapshot(manifest)) {
+    return "该来源没有把首轮注入清单落盘。下列磁盘条目只表示可能生效。";
+  }
   if (contextInjectedDegraded(layer, manifest)) {
     return "Cursor 只保留约 40 天会话存储。没有首轮注入快照，当前内容为按当前磁盘状态重建。";
   }

@@ -14,6 +14,8 @@
 //!
 //! Grok 复用同一套 `ConversationContextManifest` / `ConversationContextItem`，
 //! 磁盘层扫用户级 `~/.grok` 指令 / skills 与四条 MCP 加载链，不要另造第三套 DTO。
+//! Claude Code、Codex、OpenCode 没有首轮注入快照：`injected` 保持为空，
+//! 说明写「该来源未落盘首轮注入快照」，磁盘扫描只进 `on_disk_possible`。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -35,6 +37,7 @@ const INJECTED_EMPTY: &str = "未发现本轮注入条目。";
 const INJECTED_PRESENT: &str = "下列条目已注入本会话首轮上下文。";
 const INJECTED_DEGRADED: &str = "注入快照已过期（Cursor 只保留约 40 天），以下为按当前磁盘状态重建";
 const INJECTED_FROM_CACHE: &str = "注入快照已清理，下列度量结果来自缓存。";
+pub(crate) const NO_INJECTION_SNAPSHOT: &str = "该来源未落盘首轮注入快照";
 
 const OBSERVED_EMPTY: &str =
     "源文件未留下可观测的工具、系统状态或 skill 引用，无法确认本轮注入了什么。";
@@ -52,7 +55,14 @@ const GROK_ON_DISK_EMPTY: &str =
     "未发现 Grok 会加载的指令、skills 或 MCP 配置。不扫描项目根 AGENTS.md 或 .cursor/rules。";
 
 pub(crate) fn supported_source(source: Source) -> bool {
-    matches!(source, Source::CursorAgent | Source::Grok)
+    matches!(
+        source,
+        Source::CursorAgent | Source::Grok | Source::Claude | Source::Codex | Source::Opencode
+    )
+}
+
+pub(crate) fn lacks_injection_snapshot(source: Source) -> bool {
+    matches!(source, Source::Claude | Source::Codex | Source::Opencode)
 }
 
 pub(crate) fn for_session(
@@ -62,12 +72,12 @@ pub(crate) fn for_session(
     observed: Vec<ConversationContextItem>,
     cached: Option<CachedContextMetrics>,
 ) -> Option<ConversationContextManifest> {
+    let project = Path::new(session.project.as_str());
     let on_disk = match source {
-        Source::CursorAgent => {
-            crate::instructions::cursor_disk::scan(home, Path::new(session.project.as_str()))
-        }
-        Source::Grok => {
-            crate::instructions::grok_disk::scan(home, Path::new(session.project.as_str()))
+        Source::CursorAgent => crate::instructions::cursor_disk::scan(home, project),
+        Source::Grok => crate::instructions::grok_disk::scan(home, project),
+        Source::Claude | Source::Codex | Source::Opencode => {
+            crate::instructions::cli_context_disk::scan(source, home, project)
         }
         _ => return None,
     };
@@ -200,7 +210,43 @@ fn apply_honesty(
             }
         }
     }
+    if lacks_injection_snapshot(source) {
+        manifest
+            .items
+            .retain(|item| item.layer != ConversationContextLayer::Injected);
+        manifest.has_injected_snapshot = false;
+        manifest.metrics_from_cache = false;
+        manifest.volume_is_estimate = false;
+        manifest.injected_note = Some(NO_INJECTION_SNAPSHOT.to_string());
+    }
+    // 没有可对照的注入快照时，磁盘项不是「白装」：白装是快照里没有、磁盘上有。
+    if !snapshot_found && !from_cache {
+        for item in &mut manifest.items {
+            if item.layer == ConversationContextLayer::OnDiskPossible {
+                item.is_unused_install = false;
+            }
+        }
+    }
     mark_changed_after_session(&mut manifest.items, &session.ended_at);
+}
+
+pub(crate) fn unused_installs(
+    home: &Path,
+    source: Source,
+    project: &Path,
+    injected: &[ConversationContextItem],
+) -> Vec<ConversationContextItem> {
+    if lacks_injection_snapshot(source) {
+        return Vec::new();
+    }
+    let mut on_disk = match source {
+        Source::CursorAgent => crate::instructions::cursor_disk::scan(home, project),
+        Source::Grok => crate::instructions::grok_disk::scan(home, project),
+        _ => return Vec::new(),
+    };
+    mark_unused_installs(&mut on_disk, injected);
+    on_disk.retain(|item| item.is_unused_install);
+    on_disk
 }
 
 fn mark_changed_after_session(items: &mut [ConversationContextItem], session_ended_at: &str) {
@@ -452,12 +498,14 @@ pub(crate) fn observed_from_events(events: &[ConversationEvent]) -> Vec<Conversa
             | EventKind::Unadapted => {}
         }
     }
+    let mcp = mcp_items_from_tool_names(tools.keys().map(String::as_str));
     let mut items: Vec<ConversationContextItem> = tools
         .into_iter()
         .map(|(name, call_count)| tool_item(name, call_count))
         .collect();
     items.extend(statuses.into_values());
     items.extend(skills.into_values());
+    items.extend(mcp);
     items
 }
 
@@ -545,12 +593,55 @@ pub(crate) fn observed_from_index(
         extras.extend(skills.into_values());
     }
 
+    let mcp = mcp_items_from_tool_names(tools.keys().map(String::as_str));
     let mut items: Vec<ConversationContextItem> = tools
         .into_iter()
         .map(|(name, call_count)| tool_item(name, call_count))
         .collect();
     items.extend(extras);
+    items.extend(mcp);
     Ok(items)
+}
+
+fn mcp_items_from_tool_names<'a>(
+    names: impl IntoIterator<Item = &'a str>,
+) -> Vec<ConversationContextItem> {
+    let mut servers = BTreeMap::<String, ConversationContextItem>::new();
+    for name in names {
+        let Some(server) = mcp_server_from_tool_name(name) else {
+            continue;
+        };
+        servers
+            .entry(server.clone())
+            .or_insert_with(|| ConversationContextItem {
+                layer: ConversationContextLayer::Observed,
+                kind: ConversationContextKind::McpServer,
+                id: server.clone(),
+                label: server,
+                path: None,
+                load_mode: Some(ConversationContextLoadMode::Observed),
+                injection_status: None,
+                char_count: None,
+                is_noise: false,
+                is_unused_install: false,
+                meta: Some(json!({ "source": "event" })),
+            });
+    }
+    servers.into_values().collect()
+}
+
+/// Claude / Codex 的工具名是 `mcp__<server>__<tool>`；也认 `<server>__<tool>`。
+pub(crate) fn mcp_server_from_tool_name(name: &str) -> Option<String> {
+    let name = name.trim();
+    if let Some(rest) = name.strip_prefix("mcp__") {
+        let server = rest.split("__").next().unwrap_or("");
+        return (!server.is_empty()).then(|| server.to_string());
+    }
+    let (server, tool) = name.split_once("__")?;
+    if server.is_empty() || tool.is_empty() {
+        return None;
+    }
+    Some(server.to_string())
 }
 
 fn on_disk_note(source: Source, project: &str, empty: bool) -> String {
@@ -760,6 +851,19 @@ mod tests {
         assert!(items
             .iter()
             .any(|item| { item.kind == ConversationContextKind::Skill && item.id == "deploy" }));
+    }
+
+    #[test]
+    fn observed_from_events_reads_mcp_server_from_tool_name() {
+        let items = observed_from_events(&[event(
+            ConversationEventKind::ToolCall,
+            Some("mcp__docs__search"),
+            None,
+            json!({}),
+        )]);
+        assert!(items
+            .iter()
+            .any(|item| { item.kind == ConversationContextKind::McpServer && item.id == "docs" }));
     }
 
     #[test]

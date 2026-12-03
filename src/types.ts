@@ -571,6 +571,29 @@ export type ConversationQuery = {
   tool_failed?: boolean;
 };
 
+export type SessionCheckupKind =
+  | "tool_loop"
+  | "cache_drop"
+  | "high_reasoning_zero_edit"
+  | "context_noise"
+  | "unused_install";
+
+export type SessionCheckupFinding = {
+  kind: SessionCheckupKind;
+  source: string;
+  session_id: string;
+  session_title: string;
+  summary: string;
+  event_id?: string | null;
+  event_sequence?: number | null;
+  context_item_key?: string | null;
+  clues?: string[];
+};
+
+export type SessionCheckupReport = {
+  findings: SessionCheckupFinding[];
+};
+
 export type ConversationMatchField = "title" | "body";
 
 export type ConversationSessionRow = ResponseTiming & {
