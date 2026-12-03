@@ -613,7 +613,7 @@ fn built_session_is_redacted_everywhere_but_keeps_paths_and_project() {
     let source =
         crate::conversation::read_push_session(&conn, home, &only_row(&conn, "leaky")).unwrap();
 
-    let built = build_session(source, &device());
+    let built = build_session(source, &device(), None);
     // 标题取自首问，所以首问里的那个密钥在标题和事件里各打码一次。
     assert_eq!(built.redactions, 3);
     assert_eq!(built.request.session.redaction_count, 3);
@@ -665,7 +665,7 @@ fn git_remote_comes_from_dot_git_config_only_and_drops_credentials() {
     let remote_of = |id: &str| {
         let source =
             crate::conversation::read_push_session(&conn, home, &only_row(&conn, id)).unwrap();
-        build_session(source, &device())
+        build_session(source, &device(), None)
             .request
             .session
             .git_remote_url
@@ -729,7 +729,7 @@ fn grok_request(conn: &rusqlite::Connection, home: &Path, id: &str) -> PushSessi
         .find(|row| row.session_id == id)
         .unwrap();
     let source = crate::conversation::read_push_session(conn, home, &row).unwrap();
-    build_session(source, &device()).request
+    build_session(source, &device(), None).request
 }
 
 #[test]
@@ -885,7 +885,7 @@ fn context_layers_map_one_to_one_to_the_wire_layers() {
     let row = only_row(&conn, "grok-layers");
     let source = crate::conversation::read_push_session(&conn, home, &row).unwrap();
     let local = source.context.as_ref().unwrap().manifest.items.clone();
-    let wire = build_session(source, &device())
+    let wire = build_session(source, &device(), None)
         .request
         .session
         .context_manifest
@@ -908,6 +908,7 @@ fn payload_builders_take_sessions_and_usage_not_quota_accounts() {
     let session: fn(
         crate::conversation::PushSessionSource,
         &push_protocol::DeviceInfo,
+        Option<&regex::Regex>,
     ) -> crate::push::payload::BuiltSession = build_session;
     let usage: fn(&[UsageRecord], &PriceTable) -> crate::push::payload::BuiltUsage = build_usage;
     let session_ty = std::any::type_name_of_val(&session);

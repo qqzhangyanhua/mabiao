@@ -3,7 +3,6 @@
 //! 内置规则覆盖常见密钥、数据库连接串和主流令牌前缀。用户可以再存一条自定义正则。
 //! 绝对路径与项目名不打码：复盘需要它们。打码是兜底，没被规则命中的密钥仍会离开本机。
 
-use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -68,27 +67,9 @@ fn compile(pattern: &str) -> Regex {
     Regex::new(pattern).expect("内置打码规则必须是合法正则")
 }
 
-thread_local! {
-    static CUSTOM: RefCell<Option<Regex>> = const { RefCell::new(None) };
-}
-
-pub struct CustomGuard;
-
-impl Drop for CustomGuard {
-    fn drop(&mut self) {
-        CUSTOM.with(|slot| *slot.borrow_mut() = None);
-    }
-}
-
-/// 这一次预览或推送使用的自定义规则。离开作用域就清掉，避免串到别的线程任务。
-pub fn install_custom(rule: Option<Regex>) -> CustomGuard {
-    CUSTOM.with(|slot| *slot.borrow_mut() = rule);
-    CustomGuard
-}
-
-/// 返回打码后的文本与打码处数。
+/// 返回打码后的文本与打码处数。只跑内置规则。
 pub fn redact(text: &str) -> (String, u32) {
-    CUSTOM.with(|slot| redact_with(text, slot.borrow().as_ref()))
+    redact_with(text, None)
 }
 
 pub fn redact_with(text: &str, custom: Option<&Regex>) -> (String, u32) {
@@ -122,24 +103,12 @@ pub fn redact_with(text: &str, custom: Option<&Regex>) -> (String, u32) {
 
 /// 已经打成占位符的区间不再匹配，保证二次打码不改文本、也不再计数。
 fn apply_custom(text: &str, rule: &Regex, count: &mut u32) -> String {
-    let mut out = String::new();
-    let mut last = 0;
-    let mut replaced = false;
-    for matched in rule.find_iter(text) {
-        if overlaps_placeholder(text, matched.start(), matched.end()) {
-            continue;
+    replace_counted(rule, text, count, |caps| match caps.get(0) {
+        Some(matched) if overlaps_placeholder(text, matched.start(), matched.end()) => {
+            matched.as_str().to_string()
         }
-        out.push_str(&text[last..matched.start()]);
-        out.push_str(PLACEHOLDER);
-        last = matched.end();
-        *count += 1;
-        replaced = true;
-    }
-    if !replaced {
-        return text.to_string();
-    }
-    out.push_str(&text[last..]);
-    out
+        _ => PLACEHOLDER.to_string(),
+    })
 }
 
 fn overlaps_placeholder(text: &str, start: usize, end: usize) -> bool {

@@ -13,8 +13,10 @@ use push_protocol::{
 };
 use sha2::{Digest, Sha256};
 
+use regex::Regex;
+
 use super::git_remote::git_remote_url;
-use super::redact::redact;
+use super::redact::redact_with;
 use crate::conversation::PushSessionSource;
 use crate::domain::{
     ConversationContextInjectionStatus as DomainStatus, ConversationContextKind as DomainKind,
@@ -43,7 +45,11 @@ impl BuiltSession {
     }
 }
 
-pub fn build_session(source: PushSessionSource, device: &DeviceInfo) -> BuiltSession {
+pub fn build_session(
+    source: PushSessionSource,
+    device: &DeviceInfo,
+    custom: Option<&Regex>,
+) -> BuiltSession {
     let PushSessionSource {
         session,
         events,
@@ -51,7 +57,7 @@ pub fn build_session(source: PushSessionSource, device: &DeviceInfo) -> BuiltSes
     } = source;
     let mut redactions = 0u32;
     let mut take = |text: &str| {
-        let (redacted, count) = redact(text);
+        let (redacted, count) = redact_with(text, custom);
         redactions += count;
         redacted
     };

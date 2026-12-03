@@ -195,13 +195,14 @@ fn read_session(
     env: &PushEnv<'_>,
     row: &ConversationSessionRow,
     device: &DeviceInfo,
+    custom: Option<&regex::Regex>,
 ) -> Result<payload::BuiltSession, ReadError> {
     let source = {
         let conn = env.conns.read().map_err(ReadError::Fatal)?;
         conversation::read_push_session(&conn, env.home, row)
     }
     .map_err(ReadError::Skip)?;
-    let built = payload::build_session(source, device);
+    let built = payload::build_session(source, device, custom);
     if built.bytes > MAX_SESSION_BODY_BYTES {
         return Err(ReadError::Skip(format!(
             "这一场打包后 {} MiB，超过服务端单场 {} MiB 的上限",
@@ -228,14 +229,13 @@ fn build_usage(env: &PushEnv<'_>, range: &PushRange) -> Result<payload::BuiltUsa
     Ok(payload::build_usage(&records, env.prices))
 }
 
-fn install_saved_redaction(env: &PushEnv<'_>) -> Result<redact::CustomGuard, String> {
-    let rule = redact::load_rule(&redact::config_beside_history(env.history))?;
-    Ok(redact::install_custom(rule))
+fn saved_redaction(env: &PushEnv<'_>) -> Result<Option<regex::Regex>, String> {
+    redact::load_rule(&redact::config_beside_history(env.history))
 }
 
 /// 预览：数出会推什么，不联网。会把每场会话真的读一遍、打一遍码，好让数字与实际发送一致。
 pub fn preview(env: &PushEnv<'_>, range: &PushRange) -> Result<PushPreviewDto, String> {
-    let _redaction = install_saved_redaction(env)?;
+    let custom = saved_redaction(env)?;
     let config = store::load_config(&env.remote.config);
     let device = DeviceInfo {
         device_id: config.device_id,
@@ -255,7 +255,7 @@ pub fn preview(env: &PushEnv<'_>, range: &PushRange) -> Result<PushPreviewDto, S
         notice: ADMIN_NOTICE.to_string(),
     };
     for row in list_sessions(env, range)? {
-        match read_session(env, &row, &device) {
+        match read_session(env, &row, &device, custom.as_ref()) {
             Ok(built)
                 if ledger.as_ref().is_some_and(|ledger| {
                     ledger.is_current(&row.source, &row.session_id, &built.content_fingerprint())
@@ -299,7 +299,7 @@ pub fn run_with(
     automatic: bool,
     progress: &dyn Fn(PushProgress),
 ) -> Result<PushOutcome, String> {
-    let _redaction = install_saved_redaction(env)?;
+    let custom = saved_redaction(env)?;
     let credentials = remote_server::push_credentials(env.remote, env.now)?;
 
     let mut rows = list_sessions(env, &input.range)?;
@@ -341,7 +341,7 @@ pub fn run_with(
                 .push(PushSessionIssue::new(row, client::TOKEN_REJECTED));
             continue;
         }
-        match read_session(env, row, &credentials.device) {
+        match read_session(env, row, &credentials.device, custom.as_ref()) {
             Err(ReadError::Skip(reason)) => {
                 outcome.skipped.push(PushSessionIssue::new(row, reason))
             }
