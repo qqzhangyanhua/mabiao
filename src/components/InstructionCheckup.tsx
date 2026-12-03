@@ -1,3 +1,4 @@
+import { checkupConsequence, checkupProblem } from "../lib/instructionCopy";
 import type { InstructionCheckupFinding, InstructionCheckupSeverity } from "../types";
 import { SourceLabel } from "./SourceIcon";
 import { t } from "../i18n/index";
@@ -29,10 +30,10 @@ export function InstructionCheckup({ findings }: { findings: InstructionCheckupF
                 <strong>
                   <SourceLabel source={finding.source} fallback={finding.application} size={14} />
                 </strong>
-                {finding.display_path ? <span>{finding.display_path}</span> : null}
+                {finding.display_path ? <span>{t(finding.display_path)}</span> : null}
               </div>
-              <p className="instruction-checkup-problem">{finding.problem}</p>
-              <p className="instruction-checkup-consequence">{finding.consequence}</p>
+              <p className="instruction-checkup-problem">{checkupProblem(finding)}</p>
+              <p className="instruction-checkup-consequence">{checkupConsequence(finding)}</p>
             </li>
           ))}
         </ul>

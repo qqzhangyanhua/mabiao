@@ -225,13 +225,13 @@ export function ProviderTableHead({
             <SortArrow active={sortBy === "cache_hit_rate"} dir={sortDir} />
           </button>
         </th>
-        <th scope="col" className="timing-col-head num-col" title={RESPONSE_TIMING_HEADER_HINT}>
+        <th scope="col" className="timing-col-head num-col" title={t(RESPONSE_TIMING_HEADER_HINT)}>
           <button type="button" className="sort-th" onClick={() => onSort("tokens_per_second")}>
             <span>{t("速度")}</span>
             <SortArrow active={sortBy === "tokens_per_second"} dir={sortDir} />
           </button>
         </th>
-        <th scope="col" className="timing-col-head num-col" title={RESPONSE_TIMING_HEADER_HINT}>
+        <th scope="col" className="timing-col-head num-col" title={t(RESPONSE_TIMING_HEADER_HINT)}>
           <button type="button" className="sort-th" onClick={() => onSort("ttft_ms")}>
             <span>{t("首字")}</span>
             <SortArrow active={sortBy === "ttft_ms"} dir={sortDir} />

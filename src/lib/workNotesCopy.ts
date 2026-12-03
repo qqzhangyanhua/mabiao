@@ -32,7 +32,19 @@ export function workNotesUsageCopy(dto: WorkNotesDto): string | null {
   const tokens = t("实际 {v0} 输入 / {v1} 输出 token", { v0: formatTokens(dto.actual_input_tokens), v1: formatTokens(dto.actual_output_tokens) });
   const cost =
     dto.actual_unpriced || dto.actual_cost == null ? t("费用未定价") : formatUsdAmount(dto.actual_cost);
-  return `${tokens}，${cost}`;
+  return `${tokens}${t("，")}${cost}`;
+}
+
+export function workNotesGateText(message: string): string {
+  const rejected = /^会话数 (\d+) 超过 150，请收窄区间或少选一些会话后再试$/.exec(message);
+  if (rejected) {
+    return t("会话数 {v0} 超过 150，请收窄区间或少选一些会话后再试", { v0: rejected[1] ?? "" });
+  }
+  const confirm = /^会话数 (\d+) 超过 60，生成会花较长时间并消耗额度，确认后才会开始$/.exec(message);
+  if (confirm) {
+    return t("会话数 {v0} 超过 60，生成会花较长时间并消耗额度，确认后才会开始", { v0: confirm[1] ?? "" });
+  }
+  return message;
 }
 
 /**

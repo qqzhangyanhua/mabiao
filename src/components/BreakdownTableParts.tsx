@@ -88,7 +88,7 @@ export function BreakdownTableHead({
           <th
             scope="col"
             className="timing-col-head"
-            title={t("{v0}（中位数 / P95 / 均值 · 样本数）", { v0: RESPONSE_TIMING_HEADER_HINT })}
+            title={t("{v0}（中位数 / P95 / 均值 · 样本数）", { v0: t(RESPONSE_TIMING_HEADER_HINT) })}
           >
             {t("首字 (P50 / P95 / 均值)")}</th>
         ) : null}
@@ -96,7 +96,7 @@ export function BreakdownTableHead({
           <th
             scope="col"
             className="timing-col-head"
-            title={t("{v0}（中位数 / P95 / 均值 · 样本数）", { v0: RESPONSE_TIMING_HEADER_HINT })}
+            title={t("{v0}（中位数 / P95 / 均值 · 样本数）", { v0: t(RESPONSE_TIMING_HEADER_HINT) })}
           >
             {t("速度 (P50 / P95 / 均值)")}</th>
         ) : null}

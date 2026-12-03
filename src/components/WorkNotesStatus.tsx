@@ -13,8 +13,7 @@ export function WorkNotesProgress({
       <div className="work-notes-progress-header">
         <span className="work-notes-progress-title-meta">{t("正在总结会话…")}</span>
         <span className="work-notes-progress-count">
-          {t("已完成")} <strong>{status.done}</strong> / {status.total}
-          <span className="work-notes-progress-pct">（{pct}%）</span>
+          {t("已完成")} <strong>{status.done}</strong> / {status.total}<span className="work-notes-progress-pct">{t("（{v0}%）", { v0: pct })}</span>
         </span>
       </div>
       <div className="work-notes-progress-track">
@@ -27,7 +26,7 @@ export function WorkNotesProgress({
         <p className="work-notes-progress-current">
           <span className="work-notes-progress-dot" aria-hidden="true" />
           <span className="work-notes-progress-current-label">{t("当前正在总结：")}</span>
-          <span className="work-notes-progress-current-title">{status.current_title}</span>
+          <span className="work-notes-progress-current-title">{t(status.current_title)}</span>
         </p>
       ) : null}
     </div>

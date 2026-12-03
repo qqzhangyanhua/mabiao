@@ -20,6 +20,7 @@ import {
   workNotesLanguage,
   type WorkNotesPreference,
 } from "../lib/workNotesPreference";
+import { workNotesGateText } from "../lib/workNotesCopy";
 import {
   WORK_NOTES_SCENE_PRESETS,
   applyScenePreset,
@@ -357,7 +358,7 @@ export function WorkNotesPanel() {
             preview.gate === "rejected" ? "work-notes-gate-reject" : "work-notes-gate-confirm"
           }
         >
-          {preview.message}
+          {workNotesGateText(preview.message)}
         </p>
       ) : null}
       {running && progress ? <WorkNotesProgress status={progress} /> : null}
@@ -366,7 +367,7 @@ export function WorkNotesPanel() {
           {t("已停止。已完成的会话摘要还在，再次生成不会重复调用。")}</p>
       ) : null}
       {jobError && !pickerOpen ? (
-        <EmptyState icon="alertTriangle" tone="warn" title={t("生成失败")} hint={jobError} />
+        <EmptyState icon="alertTriangle" tone="warn" title={t("生成失败")} hint={workNotesGateText(jobError)} />
       ) : null}
       {dto && dto.failures.length > 0 ? <WorkNotesFailures dto={dto} /> : null}
       {!previewLoading &&

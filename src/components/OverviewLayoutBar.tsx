@@ -93,15 +93,15 @@ function formatLayoutSummary(
   }
   const parts: string[] = [];
   if (hiddenModules.length > 0) {
-    parts.push(t("已隐藏 {v0}", { v0: hiddenModules.map((id) => OVERVIEW_MODULE_LABELS[id]).join("、") }));
+    parts.push(t("已隐藏 {v0}", { v0: hiddenModules.map((id) => t(OVERVIEW_MODULE_LABELS[id])).join(t("、")) }));
   }
   if (hiddenOfficial.length > 0) {
     parts.push(
-      t("官方额度未显示 {v0}", { v0: hiddenOfficial.map((id) => officialQuotaProviderLabel(id)).join("、") }),
+      t("官方额度未显示 {v0}", { v0: hiddenOfficial.map((id) => officialQuotaProviderLabel(id)).join(t("、")) }),
     );
   }
   if (hiddenPresentSources.length > 0) {
-    parts.push(t("额度未显示 {v0}", { v0: hiddenPresentSources.map((id) => sourceLabel(id)).join("、") }));
+    parts.push(t("额度未显示 {v0}", { v0: hiddenPresentSources.map((id) => sourceLabel(id)).join(t("、")) }));
   }
   return parts.join(" · ");
 }

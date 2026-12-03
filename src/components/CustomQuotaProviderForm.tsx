@@ -254,7 +254,7 @@ export function CustomQuotaProviderForm({
       {hint ? <p className="panel-note tone-warn">{hint}</p> : null}
       {selected && !selected.supported ? (
         <p className="panel-note tone-warn">
-          「{t(selected.label)}{t("」暂未支持")}{implementedLabels ? t("，现在只实现了{v0}", { v0: implementedLabels }) : ""}{t("。 可以先存着，取数时会明确告诉你还没实现。")}</p>
+          {t("「{v0}」暂未支持", { v0: t(selected.label) })}{implementedLabels ? t("，现在只实现了{v0}", { v0: implementedLabels }) : ""}{t("。 可以先存着，取数时会明确告诉你还没实现。")}</p>
       ) : (
         <p className="panel-note">
           {t("base URL 填根地址即可，带")} <code>/v1</code> {t("或结尾斜杠都认。远程地址必须是")}{" "}

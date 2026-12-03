@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { setActiveLocale } from "../i18n/runtime";
 import type { WorkNotesPreviewDto } from "../types";
 import {
   formatEstimatedSecs,
   workNotesEstimateCopy,
+  workNotesGateText,
   workNotesPlainText,
   workNotesUsageCopy,
 } from "./workNotesCopy";
@@ -85,12 +87,43 @@ describe("workNotesUsageCopy", () => {
     expect(workNotesUsageCopy(dto())).toBe("实际 150 输入 / 30 输出 token，$0.12");
   });
 
+  it("joins tokens and cost with the active locale comma", () => {
+    setActiveLocale("en");
+    try {
+      expect(workNotesUsageCopy(dto())).toBe("Actual 150 input / 30 output tokens, $0.12");
+    } finally {
+      setActiveLocale("zh-CN");
+    }
+  });
+
   it("says the engine did not return usage", () => {
     expect(
       workNotesUsageCopy(
         dto({ actual_unpriced: true, actual_input_tokens: 0, actual_output_tokens: 0, actual_cost: null }),
       ),
     ).toBe("本次引擎没有回吐用量");
+  });
+});
+
+describe("workNotesGateText", () => {
+  it("keeps the Chinese gate and translates it in English", () => {
+    const rejected = "会话数 180 超过 150，请收窄区间或少选一些会话后再试";
+    const confirm = "会话数 80 超过 60，生成会花较长时间并消耗额度，确认后才会开始";
+    expect(workNotesGateText(rejected)).toBe(rejected);
+    expect(workNotesGateText(confirm)).toBe(confirm);
+    expect(workNotesGateText("引擎超时")).toBe("引擎超时");
+    setActiveLocale("en");
+    try {
+      expect(workNotesGateText(rejected)).toBe(
+        "Session count 180 is over 150. Narrow the range or select fewer sessions, then try again.",
+      );
+      expect(workNotesGateText(confirm)).toBe(
+        "Session count 80 is over 60. Generation will take a while and spend quota. It starts only after you confirm.",
+      );
+      expect(workNotesGateText("引擎超时")).toBe("引擎超时");
+    } finally {
+      setActiveLocale("zh-CN");
+    }
   });
 });
 

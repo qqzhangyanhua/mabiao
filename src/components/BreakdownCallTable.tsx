@@ -225,13 +225,13 @@ export function BreakdownCallTable({
                   <SortArrow active={sortBy === "cost"} dir={sortDir} />
                 </button>
               </th>
-              <th scope="col" className="timing-col-head" title={RESPONSE_TIMING_HEADER_HINT}>
+              <th scope="col" className="timing-col-head" title={t(RESPONSE_TIMING_HEADER_HINT)}>
                 <button type="button" className="sort-th" onClick={() => toggleSort("speed")}>
                   <span>{t("速度")}</span>
                   <SortArrow active={sortBy === "speed"} dir={sortDir} />
                 </button>
               </th>
-              <th scope="col" className="timing-col-head" title={RESPONSE_TIMING_HEADER_HINT}>
+              <th scope="col" className="timing-col-head" title={t(RESPONSE_TIMING_HEADER_HINT)}>
                 <button type="button" className="sort-th" onClick={() => toggleSort("ttft")}>
                   <span>{t("首字")}</span>
                   <SortArrow active={sortBy === "ttft"} dir={sortDir} />

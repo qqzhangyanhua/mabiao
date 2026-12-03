@@ -251,7 +251,7 @@ export function officialQuotaUndetectedNote(undetected: string[]): string | null
   if (undetected.length === 0) {
     return null;
   }
-  const names = undetected.map((id) => officialQuotaProviderLabel(id)).join("、");
+  const names = undetected.map((id) => officialQuotaProviderLabel(id)).join(t("、"));
   return t("未检测到本机登录态、暂不显示：{v0}。登录对应客户端后会自动出现。", { v0: names });
 }
 

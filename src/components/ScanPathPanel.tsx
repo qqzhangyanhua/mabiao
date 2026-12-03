@@ -173,7 +173,7 @@ export function ScanPathPanel({
               {row.join_leaf
                 ? t("与 {v0} 相同，填根目录；实际扫描会再拼 {v1}。", { v0: row.env_var, v1: row.join_leaf })
                 : t("与 {v0} 相同，填实际扫描目录。", { v0: row.env_var })}
-              {row.note ? ` ${row.note}` : ""}
+              {row.note ? ` ${t(row.note)}` : ""}
               {t(" 当前扫描：{v0}", { v0: joinRoots(row.effective_scan_dirs) || "—" })}
               {row.env_roots.length > 0 ? t(" 环境变量：{v0}", { v0: joinRoots(row.env_roots) }) : ""}
             </p>

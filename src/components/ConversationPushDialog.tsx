@@ -328,7 +328,7 @@ export function ConversationPushDialog({
             </div>
             <p className="conversation-summary-hint">
               {filter.sources.length > 0
-                ? t("只推 {v0}（沿用顶栏来源筛选）。", { v0: filter.sources.join("、") })
+                ? t("只推 {v0}（沿用顶栏来源筛选）。", { v0: filter.sources.join(t("、")) })
                 : t("推全部来源。")}
               {t("与区间有重叠的会话整场推送，不切开。")}</p>
             <label className="conversation-summary-hint">

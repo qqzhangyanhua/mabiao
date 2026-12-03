@@ -328,7 +328,7 @@ function InstructionRow({
       <div className="instruction-row-bar">
         <button type="button" className="instruction-row-head" onClick={onToggle}>
           <div className="instruction-row-title">
-            <strong>{file.display_path}</strong>
+            <strong>{t(file.display_path)}</strong>
             {showsLoadBadge(file) || showsEvidenceBadge(file) ? (
               <span className="instruction-badges">
                 {showsLoadBadge(file) ? (
@@ -344,7 +344,7 @@ function InstructionRow({
             <span>{file.kind === "directory" ? t("目录") : formatBytes(file.byte_size)}</span>
             <span>{formatClock(file.modified_at)}</span>
           </div>
-          {file.note ? <p className="instruction-note">{file.note}</p> : null}
+          {file.note ? <p className="instruction-note">{t(file.note)}</p> : null}
         </button>
         <div className="instruction-row-action">
           {canOpenInstruction(file) ? (

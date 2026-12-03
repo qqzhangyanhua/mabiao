@@ -87,7 +87,7 @@ export function pushOutcomeSummary(outcome: PushOutcome): string {
       parts.push(t("{v0} 条已推过未重复发送", { v0: outcome.usage_unchanged }));
     }
   }
-  return parts.join("，");
+  return parts.join(t("，"));
 }
 
 export function pushHistoryLine(entry: PushHistoryEntry): string {
@@ -111,5 +111,5 @@ export function autoPushProgressLine(auto: AutoPushDto): string | null {
   if (auto.last_attempt_at) {
     parts.push(t("最近一次尝试 {v0}", { v0: new Date(auto.last_attempt_at).toLocaleString() }));
   }
-  return parts.length > 0 ? parts.join("，") : null;
+  return parts.length > 0 ? parts.join(t("，")) : null;
 }

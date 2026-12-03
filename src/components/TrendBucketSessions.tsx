@@ -298,7 +298,7 @@ function TrendSessionRow({
       title={canOpen ? t(SESSION_ENTRY_COPY.openConversationRowTitle) : undefined}
       aria-label={
         canOpen
-          ? `${t(SESSION_ENTRY_COPY.openConversationRow)}：${sourceLabel(row.source)} ${row.session_id}`
+          ? `${t(SESSION_ENTRY_COPY.openConversationRow)}${t("：")}${sourceLabel(row.source)} ${row.session_id}`
           : undefined
       }
       onClick={canOpen ? open : undefined}

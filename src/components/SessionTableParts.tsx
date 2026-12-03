@@ -8,7 +8,7 @@ import { t } from "../i18n/index";
 export function ResponseTimingHeaders({ averaged = false }: { averaged?: boolean }) {
   const hint = averaged
     ? t("会话内有有效估算的调用取平均值，缺少对应数据时显示 —")
-    : RESPONSE_TIMING_HEADER_HINT;
+    : t(RESPONSE_TIMING_HEADER_HINT);
   return (
     <>
       <th scope="col" className="timing-col-head" title={hint}>

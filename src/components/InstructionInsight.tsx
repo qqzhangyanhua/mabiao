@@ -1,4 +1,5 @@
 import { formatBytes, formatClock, formatCompact } from "../lib/format";
+import { instructionImbalanceNote } from "../lib/instructionCopy";
 import type { InstructionImbalance, InstructionInvestment } from "../types";
 import { SourceLabel } from "./SourceIcon";
 import { t } from "../i18n/index";
@@ -33,7 +34,7 @@ export function InstructionInsight({
       {imbalances.length > 0 ? (
         <ul className="instruction-insight-imbalances">
           {imbalances.map((item) => (
-            <li key={item.source}>{t(item.note)}</li>
+            <li key={item.source}>{instructionImbalanceNote(item.note)}</li>
           ))}
         </ul>
       ) : null}
