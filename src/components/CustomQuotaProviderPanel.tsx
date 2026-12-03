@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   BLANK_CUSTOM_QUOTA_DRAFT,
   needsAccessKeyId,
+  submittedLowBalanceThreshold,
   submittedSecret,
   type CustomQuotaDraft,
   type CustomQuotaPreset,
@@ -27,6 +28,7 @@ type CustomQuotaProviderDto = {
   /** 掩码串；没配密钥（多半是恢复备份后）为 null。永远拿不到明文。 */
   secret_mask: string | null;
   access_key_id_mask: string | null;
+  low_balance_threshold?: number | null;
 };
 
 type CustomQuotaPanelDto = {
@@ -43,6 +45,7 @@ type SaveCustomQuotaProvider = {
   enabled: boolean | null;
   secret: string | null;
   access_key_id: string | null;
+  low_balance_threshold?: number;
 };
 
 type SavedCustomQuotaDto = {
@@ -59,6 +62,8 @@ function draftFrom(provider: CustomQuotaProviderDto): CustomQuotaDraft {
     secret: "",
     accessKeyId: "",
     savedBaseUrl: provider.base_url,
+    lowBalanceThreshold:
+      provider.low_balance_threshold != null ? String(provider.low_balance_threshold) : "",
   };
 }
 
@@ -117,9 +122,11 @@ export function CustomQuotaProviderPanel({
       // 表单不带开关：null 表示「别动现在的状态」。启停走列表上那颗开关。
       enabled: null,
       secret: submittedSecret(current.secret),
-      access_key_id: needsAccessKeyId(current.preset)
-        ? submittedSecret(current.accessKeyId)
-        : null,
+      access_key_id: needsAccessKeyId(current.preset) ? submittedSecret(current.accessKeyId) : null,
+      low_balance_threshold: submittedLowBalanceThreshold(
+        current.preset,
+        current.lowBalanceThreshold,
+      ),
     };
     let savedId: string | null = null;
     void run(

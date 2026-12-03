@@ -5,6 +5,7 @@ import {
   credentialHint,
   fetchInputsOf,
   implementedPresetLabels,
+  isBalancePreset,
   needsAccessKeyId,
   requiresSecretReentry,
   secretPlaceholder,
@@ -14,7 +15,7 @@ import {
 } from "../lib/customQuotaDraft";
 import { formatClock, humanStatus } from "../lib/format";
 import type { OfficialQuotaWindow } from "../types";
-import { OfficialQuotaWindows } from "./OfficialQuotaPanel";
+import { OfficialQuotaWindows } from "./OfficialQuotaWindows";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 
@@ -234,6 +235,17 @@ export function CustomQuotaProviderForm({
         value={draft.secret}
         onChange={(event) => onChange({ ...draft, secret: event.target.value })}
       />
+      {isBalancePreset(draft.preset) ? (
+        <Field
+          label="低余额提醒"
+          type="number"
+          min="0"
+          step="any"
+          placeholder="留空表示清除。余额跌破这个数时提醒一次"
+          value={draft.lowBalanceThreshold}
+          onChange={(event) => onChange({ ...draft, lowBalanceThreshold: event.target.value })}
+        />
+      ) : null}
       {hostChanged ? (
         <p className="panel-note tone-warn">
           更换了提供商地址，请重新填写密钥。已存的密钥不会发往新地址。
@@ -242,7 +254,8 @@ export function CustomQuotaProviderForm({
       {hint ? <p className="panel-note tone-warn">{hint}</p> : null}
       {selected && !selected.supported ? (
         <p className="panel-note tone-warn">
-          「{selected.label}」暂未支持{implementedLabels ? `，现在只实现了${implementedLabels}` : ""}。
+          「{selected.label}」暂未支持
+          {implementedLabels ? `，现在只实现了${implementedLabels}` : ""}。
           可以先存着，取数时会明确告诉你还没实现。
         </p>
       ) : (

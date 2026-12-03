@@ -31,6 +31,39 @@ fn local_day_filter_uses_local_midnight_and_end_as_utc_z() {
 }
 
 #[test]
+fn menu_bar_title_is_on_by_default_only_on_macos() {
+    assert!(crate::tray::menu_bar_title_default("macos"));
+    assert!(!crate::tray::menu_bar_title_default("linux"));
+    assert!(!crate::tray::menu_bar_title_default("windows"));
+    assert!(crate::tray::menu_bar_text_enabled(None, "macos"));
+    assert!(!crate::tray::menu_bar_text_enabled(None, "windows"));
+    assert!(!crate::tray::menu_bar_text_enabled(Some(false), "macos"));
+    assert!(crate::tray::menu_bar_text_enabled(Some(true), "linux"));
+}
+
+#[test]
+fn menu_bar_title_text_uses_today_spend_and_skips_when_disabled() {
+    let quota = crate::official_quota::TightestQuota {
+        provider: "Claude".into(),
+        label: "5 小时".into(),
+        used_percent: 80.0,
+        stale: false,
+    };
+    assert_eq!(
+        crate::tray::menu_bar_title_text(true, Some(1.5), false, Some(&quota)).as_deref(),
+        Some("$1.50 · Claude 5 小时 80%")
+    );
+    assert_eq!(
+        crate::tray::menu_bar_title_text(false, Some(1.5), false, Some(&quota)),
+        None
+    );
+    assert_eq!(
+        crate::tray::menu_bar_title_text(true, None, false, None).as_deref(),
+        Some("$0.00")
+    );
+}
+
+#[test]
 fn tray_format_title_marks_unpriced() {
     assert_eq!(crate::tray::format_title(Some(1.23), false), "$1.23");
     assert_eq!(crate::tray::format_title(Some(1.23), true), "$1.23*");

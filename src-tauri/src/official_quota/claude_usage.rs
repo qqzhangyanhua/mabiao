@@ -7,8 +7,9 @@
 //! 凭证在 Claude 配置根下的 `.credentials.json` 的 `claudeAiOauth`：`accessToken` +
 //! `expiresAt`（毫秒）。候选顺序：`CLAUDE_CONFIG_DIR`（设置页 / 环境变量，可逗号多路径）
 //! → `~/.claude` → `~/.config/claude`。只读已有文件，不回写。macOS 上 Claude Code
-//! 以钥匙串为准、文件为镜像——我们不写第三方文件，也不主动刷新（刷新会把新 token
-//! 写回去，见 ADR 0010），过期就提示用户打开一次 Claude Code。
+//! 以钥匙串为准、文件为镜像。零配置这条不写第三方文件，也不主动刷新（见 ADR 0010），
+//! 过期就提示用户打开一次 Claude Code。已导入的额度账号若应用密钥文件里已有
+//! refresh token，续期只更新那份应用自己的文件。
 //!
 //! 接口要求登录态带 `user:profile` scope；`claude setup-token` 生成的纯推理 token
 //! 没有这个 scope，会被拒，所以先在本地筛掉，给一句能照做的提示。

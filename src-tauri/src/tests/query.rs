@@ -1969,6 +1969,7 @@ fn overview_bundle_matches_individual_queries_with_cursor_overlay_and_budget() {
     let prices = diverse_prices();
     let budget_config = BudgetConfig {
         monthly_usd: Some(50.0),
+        ..Default::default()
     };
     let current_filter = Filter {
         from: Some("2026-08-15T00:00:00.000Z".to_string()),
@@ -2117,6 +2118,7 @@ fn overview_bundle_reflects_updated_prices_and_cleared_cursor_cache_on_same_conn
     };
     let budget_config = BudgetConfig {
         monthly_usd: Some(20.0),
+        ..Default::default()
     };
 
     let price_v1 = PriceTable {

@@ -141,6 +141,8 @@ export type OfficialQuotaWindow = {
   limit_amount: number | null;
   /** ISO 4217 代码，例如 USD。取不到时为 null，只显示数字。 */
   currency: string | null;
+  /** 纯余额窗口的剩余金额。百分比窗口可以不带。 */
+  remaining_amount?: number | null;
   /** 按最近两次官方快照估计的撞线。不是官方给出的时间。 */
   exhaust: QuotaExhaustDto | null;
 };
@@ -309,8 +311,25 @@ export type WriteUserFileResult = {
   byte_size: number;
 };
 
+export type BudgetScope = "source" | "project";
+
+export type SubBudget = {
+  scope: BudgetScope;
+  key: string;
+  daily_usd?: number | null;
+  weekly_usd?: number | null;
+  monthly_usd?: number | null;
+};
+
 export type BudgetConfig = {
   monthly_usd: number | null;
+  daily_usd?: number | null;
+  weekly_usd?: number | null;
+  sub_budgets?: SubBudget[];
+  alert_percents?: number[];
+  warn_month_end_overrun?: boolean;
+  display_symbol?: string | null;
+  display_fx?: number | null;
 };
 
 export type BudgetStatusDto = {
@@ -324,6 +343,15 @@ export type BudgetStatusDto = {
   percent_used: number | null;
   percent_projected: number | null;
   thresholds: number[];
+  daily_budget?: number | null;
+  weekly_budget?: number | null;
+  sub_budgets?: SubBudget[];
+  alert_percents?: number[];
+  warn_month_end_overrun?: boolean;
+  display_symbol?: string | null;
+  display_fx?: number | null;
+  display_month_to_date_cost?: number | null;
+  display_monthly_budget?: number | null;
 };
 
 export type Grain = "hour" | "day" | "week" | "month";
@@ -742,26 +770,13 @@ export type ConversationEventPage = {
 export type ConversationContextLayer = "injected" | "observed" | "on_disk_possible";
 
 export type ConversationContextLoadMode =
-  | "always"
-  | "on_match"
-  | "on_demand"
-  | "manual"
-  | "observed";
+  "always" | "on_match" | "on_demand" | "manual" | "observed";
 
 export type ConversationContextInjectionStatus =
-  | "connected"
-  | "failed"
-  | "auth_required"
-  | "disabled";
+  "connected" | "failed" | "auth_required" | "disabled";
 
 export type ConversationContextKind =
-  | "tool"
-  | "system_status"
-  | "error"
-  | "skill"
-  | "instruction"
-  | "rule"
-  | "mcp_server";
+  "tool" | "system_status" | "error" | "skill" | "instruction" | "rule" | "mcp_server";
 
 export type ConversationContextItem = {
   layer: ConversationContextLayer;

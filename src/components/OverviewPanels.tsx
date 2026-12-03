@@ -44,6 +44,7 @@ export function OverviewPanels({
   theme,
   onOfficialQuota,
   onQuotaError,
+  onOpenQuotaSettings,
   onOpenCursor,
   onModelClick,
   onGrain,
@@ -79,6 +80,7 @@ export function OverviewPanels({
   theme: ResolvedTheme;
   onOfficialQuota: (value: OfficialQuotaDto) => void;
   onQuotaError: (error: unknown) => void;
+  onOpenQuotaSettings?: (anchor: string) => void;
   onOpenCursor: () => void;
   onModelClick?: (model: string) => void;
   onGrain: (grain: Grain) => void;
@@ -92,7 +94,12 @@ export function OverviewPanels({
   return (
     <>
       {showOfficial ? (
-        <OfficialQuotaPanel data={officialQuota} onQuota={onOfficialQuota} onError={onQuotaError} />
+        <OfficialQuotaPanel
+          data={officialQuota}
+          onQuota={onOfficialQuota}
+          onError={onQuotaError}
+          onOpenSettings={onOpenQuotaSettings}
+        />
       ) : null}
       {showCursorAccount ? (
         <CursorOverviewPanel
@@ -108,7 +115,8 @@ export function OverviewPanels({
           className="panel billing-panel"
           extra={
             <span className="muted">
-              按本机消耗记录时间戳估计，与官方额度不是同一口径 · 始终展示最近窗口，不受时间范围筛选影响
+              按本机消耗记录时间戳估计，与官方额度不是同一口径 ·
+              始终展示最近窗口，不受时间范围筛选影响
             </span>
           }
           collapsedSummary={
@@ -125,8 +133,8 @@ export function OverviewPanels({
           className="panel weekly-panel"
           extra={
             <span className="muted">
-              本机滚动 {weeklyDays}×24h，不是厂商周重置；Cursor 来自账号用量，费用按价目 /
-              LiteLLM 估算，与官方额度不是同一口径
+              本机滚动 {weeklyDays}×24h，不是厂商周重置；Cursor 来自账号用量，费用按价目 / LiteLLM
+              估算，与官方额度不是同一口径
             </span>
           }
           collapsedSummary={`${weeklyCount} 个 ${weeklyDays} 天窗口`}

@@ -22,6 +22,9 @@ pub struct CustomQuotaProviderDto {
     /// 火山方舟的 AccessKey ID 掩码；单密钥预设为 null。
     #[serde(default)]
     pub access_key_id_mask: Option<String>,
+    /// 纯余额提醒线。没有则不提醒。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_balance_threshold: Option<f64>,
 }
 
 /// 预设类型选项。从枚举生成而不是前端写死，避免两边各列一份、补齐时漏改一处。
@@ -67,6 +70,9 @@ pub struct SaveCustomQuotaProvider {
     /// 留空 = 沿用已存的 AccessKey ID。只火山方舟用。
     #[serde(default)]
     pub access_key_id: Option<String>,
+    /// 缺字段 = 别动已存的阈值。传 0 或负数清空。
+    #[serde(default)]
+    pub low_balance_threshold: Option<f64>,
 }
 
 /// base URL 输入框下方那行回显：**取数时真正会请求的**那几条地址。
@@ -228,6 +234,7 @@ pub fn list(paths: &CustomQuotaPaths) -> CustomQuotaPanelDto {
                 enabled: provider.config.enabled,
                 secret_mask: store::mask_secret(provider.secret.as_deref()),
                 access_key_id_mask: store::mask_secret(provider.access_key_id.as_deref()),
+                low_balance_threshold: provider.config.low_balance_threshold,
             })
             .collect(),
         presets: presets(),
@@ -276,6 +283,11 @@ pub fn save(
             entry.preset = request.preset;
             entry.base_url = base_url;
             entry.enabled = request.enabled.unwrap_or(entry.enabled);
+            // 缺字段 = 别动。启停开关不带这个数，不能把已设的阈值清掉。
+            // 表单要清空时传 0。
+            if let Some(value) = request.low_balance_threshold {
+                entry.low_balance_threshold = (value > 0.0).then_some(value);
+            }
             id.to_string()
         }
         None => {
@@ -297,6 +309,7 @@ pub fn save(
                 preset: request.preset,
                 base_url,
                 enabled: request.enabled.unwrap_or(true),
+                low_balance_threshold: request.low_balance_threshold.filter(|value| *value > 0.0),
             });
             id
         }

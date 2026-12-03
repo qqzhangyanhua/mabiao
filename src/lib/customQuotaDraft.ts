@@ -31,6 +31,8 @@ export type CustomQuotaDraft = {
   accessKeyId: string;
   /** 打开编辑时磁盘上的地址；新建为 null。用来判断换 host 后必须重填密钥。 */
   savedBaseUrl: string | null;
+  /** 纯余额低余额线。空串表示编辑时不改；余额预设里清空会提交 0。 */
+  lowBalanceThreshold: string;
 };
 
 export const BLANK_CUSTOM_QUOTA_DRAFT: CustomQuotaDraft = {
@@ -41,6 +43,7 @@ export const BLANK_CUSTOM_QUOTA_DRAFT: CustomQuotaDraft = {
   secret: "",
   accessKeyId: "",
   savedBaseUrl: null,
+  lowBalanceThreshold: "",
 };
 
 /**
@@ -66,6 +69,32 @@ export function fetchInputsOf(draft: CustomQuotaDraft): string {
 /** 火山方舟要两把钥匙；其余预设只要一把。 */
 export function needsAccessKeyId(preset: CustomQuotaPreset): boolean {
   return preset === "volcengine_ark";
+}
+
+export function isBalancePreset(preset: CustomQuotaPreset): boolean {
+  return preset === "deepseek" || preset === "siliconflow" || preset === "moonshot";
+}
+
+/**
+ * 余额预设才提交这个数。空串提交 0，后端把它当成清空。
+ * 其它预设返回 undefined，请求里不带这个字段，已存的阈值留着。
+ */
+export function submittedLowBalanceThreshold(
+  preset: CustomQuotaPreset,
+  typed: string,
+): number | undefined {
+  if (!isBalancePreset(preset)) {
+    return undefined;
+  }
+  const trimmed = typed.trim();
+  if (trimmed === "") {
+    return 0;
+  }
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < 0) {
+    return undefined;
+  }
+  return value;
 }
 
 /**

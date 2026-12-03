@@ -93,17 +93,19 @@ fn a_half_typed_address_echoes_a_hint_instead_of_a_fake_address() {
     }
 }
 
-/// 没实现的预设根本拼不出地址。回显要说的是这件事，而不是空着让用户以为
-/// 自己地址填错了。
+/// DeepSeek 回显的是余额接口，不把用户填的 `/v1` 再拼进路径。
 #[test]
-fn an_unimplemented_preset_says_so_in_the_echo_too() {
+fn deepseek_echoes_the_balance_url() {
     let preview = panel::preview_requests(
         CustomQuotaPreset::DeepSeek,
-        "https://relay.example.com",
+        "https://api.deepseek.com/v1",
         today(),
     );
-    assert!(preview.requests.is_empty());
-    assert!(preview.error.unwrap().contains("暂未支持"));
+    assert!(preview.error.is_none());
+    assert_eq!(
+        preview.requests[0].url,
+        "https://api.deepseek.com/user/balance"
+    );
 }
 
 // -------------------------------------------------- 接缝二：测试连接
@@ -158,7 +160,7 @@ fn a_blank_secret_falls_back_to_the_stored_one_when_editing() {
             &panel::TestCustomQuotaProvider {
                 id: Some("custom:a3f9c1".to_string()),
                 ..draft("https://relay.example.com/v1/", None)
-            },
+            }
         )
         .unwrap(),
         "sk-stored-123456"
@@ -222,7 +224,7 @@ fn testing_a_brand_new_provider_without_a_secret_says_so() {
     );
 }
 
-/// 填不动的错在打网之前就该认出来，报的是「地址不成形」「这个类型没实现」，
+/// 填不动的错在打网之前就该认出来，报的是「地址不成形」或「没填密钥」，
 /// 而不是等对方回一个读不懂的 HTTP 码。
 ///
 /// 顺带钉住取数入口的形状：草稿没有标识、没有名称、也还没保存，`fetch_quota`
@@ -236,17 +238,6 @@ fn testing_a_shape_that_can_never_work_fails_before_touching_the_network() {
         None,
     );
     assert!(malformed.unwrap_err().contains("http:// 或 https://"));
-
-    let error = custom::fetch_quota(
-        CustomQuotaPreset::Moonshot,
-        "https://relay.example.com",
-        Some("sk-relay"),
-        None,
-    )
-    .unwrap_err();
-    assert!(error.contains("暂未支持"), "{error}");
-    // 这两种都没碰到对方，因此也不该被记进退避。
-    assert!(custom::is_precheck_error(&error));
 
     // 密钥缺席同样在打网之前就拦下。
     assert!(custom::is_precheck_error(

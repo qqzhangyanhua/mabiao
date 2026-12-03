@@ -386,6 +386,8 @@ pub fn run() {
             commands::save_price_table,
             commands::get_budget_status,
             commands::save_budget,
+            commands::get_tray_label_prefs,
+            commands::save_tray_label_prefs,
             commands::get_global_instructions,
             commands::write_global_instruction,
             commands::open_global_instruction,

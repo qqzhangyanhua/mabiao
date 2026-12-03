@@ -1,6 +1,7 @@
-//! 已分离的 Codex / Grok / Antigravity 在内存里续期。
+//! 已分离的 Claude / Codex / Grok / Antigravity 在内存里续期。
 //!
 //! 新令牌只交给调用方。这里不写客户端目录，也不写钥匙串。
+//! Claude 只续期应用密钥文件里已经有 refresh token 的额度账号。
 
 use std::time::Duration;
 
@@ -34,13 +35,14 @@ pub(crate) fn refresh_separated_in(
     env: &QuotaEnv,
     request: &RefreshRequest<'_>,
 ) -> Result<Refreshed, RefreshFail> {
-    refresh_separated_via(env.transport.as_ref(), request)
+    refresh_separated_via(env, request)
 }
 
 fn refresh_separated_via(
-    transport: &dyn QuotaTransport,
+    env: &QuotaEnv,
     request: &RefreshRequest<'_>,
 ) -> Result<Refreshed, RefreshFail> {
+    let transport = env.transport.as_ref();
     let refresh_token = request
         .secret
         .refresh_token
@@ -49,6 +51,7 @@ fn refresh_separated_via(
         .filter(|token| !token.is_empty())
         .ok_or_else(|| RefreshFail::Other("没有可续期的 refresh token".to_string()))?;
     match request.provider {
+        OfficialQuotaProvider::Claude => refresh_claude(env, refresh_token),
         OfficialQuotaProvider::Codex => refresh_codex(transport, refresh_token, request.secret),
         OfficialQuotaProvider::Grok => refresh_grok(transport, refresh_token, request.secret),
         OfficialQuotaProvider::Antigravity => {
@@ -57,6 +60,41 @@ fn refresh_separated_via(
         _ => Err(RefreshFail::Other(
             "这个提供方的隔离额度账号不能在这里续期".to_string(),
         )),
+    }
+}
+
+/// Claude Code 公开客户端。续期地址会按 `quota_base` 改写，测试桩才能接到。
+const CLAUDE_TOKEN_URL: &str = "https://platform.claude.com/v1/oauth/token";
+const CLAUDE_OAUTH_CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
+
+fn refresh_claude(env: &QuotaEnv, refresh_token: &str) -> Result<Refreshed, RefreshFail> {
+    let url = env.rebase_url(CLAUDE_TOKEN_URL);
+    let body = serde_json::json!({
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+        "client_id": CLAUDE_OAUTH_CLIENT_ID,
+    })
+    .to_string();
+    let request = HttpRequest::post_text(url, body, TIMEOUT)
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json");
+    let response = env.transport.http(&request).map_err(|_| {
+        RefreshFail::Other("无法连接 Claude 登录服务，请检查网络后重试".to_string())
+    })?;
+    match response.status {
+        200..=299 => response
+            .body_string()
+            .map_err(|error| RefreshFail::Other(format!("读取刷新响应失败：{error}")))
+            .and_then(|body| parse_token_body(&body)),
+        400 | 401 | 403 => Err(RefreshFail::Rejected),
+        code => {
+            let body = response.body_string_lossy();
+            if body.contains("invalid_grant") {
+                Err(RefreshFail::Rejected)
+            } else {
+                Err(RefreshFail::Other(format!("刷新登录失败：HTTP {code}")))
+            }
+        }
     }
 }
 

@@ -1,8 +1,15 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
 import { AUTO_REFRESH_OPTIONS } from "../hooks/usage/constants";
 import type { ThemeMode } from "../hooks/useTheme";
 import { Icon } from "../icons";
 import type { ThemeOption } from "./type";
 import { Select } from "./ui/Select";
+
+type TrayLabelPrefsView = {
+  menu_bar_text: boolean | null;
+  effective: boolean;
+};
 
 const THEME_OPTIONS: ThemeOption[] = [
   { value: "system", label: "跟随系统", icon: "monitor", note: "自动匹配系统外观" },
@@ -21,6 +28,24 @@ export function AppearanceSettingsPanel({
   onThemeModeChange: (mode: ThemeMode) => void;
   onAutoRefreshChange: (value: string) => void;
 }) {
+  const [menuBarText, setMenuBarText] = useState<boolean | null>(null);
+  useEffect(() => {
+    void invoke<TrayLabelPrefsView>("get_tray_label_prefs")
+      .then((view) => setMenuBarText(view.effective))
+      .catch(() => undefined);
+  }, []);
+
+  async function saveMenuBarText(next: boolean) {
+    try {
+      const view = await invoke<TrayLabelPrefsView>("save_tray_label_prefs", {
+        prefs: { menu_bar_text: next },
+      });
+      setMenuBarText(view.effective);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
   return (
     <section className="panel" id="settings-appearance">
       <div className="panel-head">
@@ -66,6 +91,23 @@ export function AppearanceSettingsPanel({
             options={AUTO_REFRESH_OPTIONS}
             onChange={onAutoRefreshChange}
           />
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-copy">
+            <h3>菜单栏文字</h3>
+            <p>在菜单栏写出今日花费和最紧的一条额度。macOS 默认打开，其它系统默认关闭。</p>
+          </div>
+          <button
+            type="button"
+            className={["custom-quota-switch", menuBarText ? "is-on" : "is-off"].join(" ")}
+            role="switch"
+            aria-checked={menuBarText === true}
+            aria-label="菜单栏文字"
+            disabled={menuBarText == null}
+            onClick={() => void saveMenuBarText(menuBarText !== true)}
+          >
+            {menuBarText ? "已打开" : "已关闭"}
+          </button>
         </div>
       </div>
     </section>

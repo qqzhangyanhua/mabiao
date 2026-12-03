@@ -12,6 +12,13 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder};
 use crate::domain::{Filter, OfficialQuotaDto, OverviewDto, TrayNavigationTarget, TrayQuickAction};
 use crate::{ingest, official_quota, query, staged, tray_popup, AppState};
 
+mod label;
+pub use label::{
+    format_title, format_title_with_quota, label_prefs_path, label_prefs_view, load_label_prefs,
+    menu_bar_text_enabled, menu_bar_title_default, menu_bar_title_text, save_label_prefs,
+    TrayLabelPrefs, TrayLabelPrefsView, LABEL_PREFS_NAME,
+};
+
 const TRAY_ID: &str = "today-cost";
 const REFRESH_INTERVAL: Duration = Duration::from_secs(300);
 
@@ -116,33 +123,6 @@ fn local_or_now(naive: chrono::NaiveDateTime, now: DateTime<Local>) -> DateTime<
 fn to_utc_z(dt: DateTime<Local>) -> String {
     dt.with_timezone(&Utc)
         .to_rfc3339_opts(SecondsFormat::Millis, true)
-}
-
-pub fn format_title(cost: Option<f64>, unpriced: bool) -> String {
-    format_title_with_quota(cost, unpriced, None)
-}
-
-pub fn format_title_with_quota(
-    cost: Option<f64>,
-    unpriced: bool,
-    quota: Option<&official_quota::TightestQuota>,
-) -> String {
-    let cost = match (cost, unpriced) {
-        (None, true) => "—".to_string(),
-        (None, false) => "$0.00".to_string(),
-        (Some(amount), true) => format!("${amount:.2}*"),
-        (Some(amount), false) => format!("${amount:.2}"),
-    };
-    match quota {
-        Some(item) => {
-            let mark = if item.stale { "*" } else { "" };
-            format!(
-                "{cost} · {} {} {:.0}%{mark}",
-                item.provider, item.label, item.used_percent
-            )
-        }
-        None => cost,
-    }
 }
 
 pub fn setup(app: &AppHandle) -> Result<(), String> {
@@ -442,8 +422,14 @@ pub fn load_quota_dto(app: &AppHandle) -> Result<OfficialQuotaDto, String> {
 fn apply_labels_now(app: &AppHandle, overview: &OverviewDto, quota: Option<&OfficialQuotaDto>) {
     let tightest = quota.and_then(official_quota::tightest_window);
     let title = format_title_with_quota(overview.cost, overview.unpriced, tightest.as_ref());
+    let enabled = menu_bar_text_enabled(
+        load_label_prefs(&label_prefs_path()).menu_bar_text,
+        std::env::consts::OS,
+    );
+    let menu_title =
+        menu_bar_title_text(enabled, overview.cost, overview.unpriced, tightest.as_ref());
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let _ = tray.set_title(None::<&str>);
+        let _ = tray.set_title(menu_title.as_deref());
         let _ = tray.set_tooltip(Some(format!("今日花费 {title}")));
     }
     if let Some(quota) = quota {
