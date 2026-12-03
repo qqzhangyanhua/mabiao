@@ -1,0 +1,19 @@
+src-tauri/src/cli/quota.rs
+  s_c49710e2d7be1e::t_a585929189c288 110-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "fbbd394a55c327e45b616a95b9d08348fb12c5bc",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
