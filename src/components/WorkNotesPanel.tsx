@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { humanStatus } from "../lib/format";
 import { useWorkNotesProgress } from "../lib/useWorkNotesProgress";
 import {
@@ -16,8 +16,14 @@ import {
   loadWorkNotesPreference,
   resolveWorkNotesEngine,
   saveWorkNotesPreference,
+  workNotesLanguage,
   type WorkNotesPreference,
 } from "../lib/workNotesPreference";
+import {
+  WORK_NOTES_SCENE_PRESETS,
+  applyScenePreset,
+  scenePresetBody,
+} from "../lib/workNotesSessions";
 import type { WorkNotesPreviewDto, WorkNotesRangeKind, WorkNotesSessionRef } from "../types";
 import { EmptyState } from "./EmptyState";
 import { WorkNotesEstimateStrip } from "./WorkNotesEstimateStrip";
@@ -47,7 +53,10 @@ export function WorkNotesPanel() {
   const [startError, setStartError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [extraInstructions, setExtraInstructions] = useState("");
+  const [debouncedExtra, setDebouncedExtra] = useState("");
   const [preference, setPreference] = useState(loadWorkNotesPreference);
+  const extraSyncRef = useRef("");
+  const previewScopeRef = useRef("");
   const [pollRev, setPollRev] = useState(0);
   const progress = useWorkNotesProgress(pollRev);
   const running = progress?.status === "running";
@@ -63,6 +72,7 @@ export function WorkNotesPanel() {
     [preference.detected],
   );
   const engineId = resolveWorkNotesEngine(preference.engineId, installed);
+  const language = preference.language;
   const model = engineId ? (preference.models[engineId] ?? "") : "";
   const selectedEngine = installed.find((engine) => engine.id === engineId) ?? null;
   const listed = preview?.sessions ?? [];
@@ -78,7 +88,8 @@ export function WorkNotesPanel() {
     rawDto &&
     preview &&
     rawDto.start_date === preview.start_date &&
-    rawDto.end_date === preview.end_date
+    rawDto.end_date === preview.end_date &&
+    workNotesLanguage(rawDto.language) === language
       ? rawDto
       : null;
   const dto = progressDto ?? preview?.cached ?? null;
@@ -89,19 +100,36 @@ export function WorkNotesPanel() {
   }
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedExtra(extraInstructions), 200);
+    return () => window.clearTimeout(timer);
+  }, [extraInstructions]);
+
+  const extraSyncKey = `${range.kind}:${range.from ?? ""}:${range.to ?? ""}:${engineId ?? ""}:${language}`;
+
+  useEffect(() => {
+    const scope = `${extraSyncKey}\0${model}`;
+    const scopeChanged = previewScopeRef.current !== scope;
+    previewScopeRef.current = scope;
+    if (scopeChanged) {
+      setPreviewLoading(true);
+      setPreviewError(null);
+      setPickerOpen(false);
+    }
     let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 切区间时先置 loading，避免沿用上一档会话数
-    setPreviewLoading(true);
-    setPreviewError(null);
-    setPickerOpen(false);
     void invoke<WorkNotesPreviewDto>("preview_work_notes", {
       range,
       engineId,
       model: model.trim() === "" ? null : model.trim(),
+      extraInstructions: debouncedExtra,
+      language,
     })
       .then((next) => {
-        if (!cancelled) {
-          setPreview(next);
+        if (cancelled) {
+          return;
+        }
+        setPreview(next);
+        if (extraSyncRef.current !== extraSyncKey) {
+          extraSyncRef.current = extraSyncKey;
           if (next.cached) {
             setExtraInstructions(next.cached.extra_instructions);
           }
@@ -121,7 +149,7 @@ export function WorkNotesPanel() {
     return () => {
       cancelled = true;
     };
-  }, [engineId, model, range]);
+  }, [debouncedExtra, engineId, extraSyncKey, language, model, range]);
 
   function resetGenerated() {
     setPickerOpen(false);
@@ -142,6 +170,7 @@ export function WorkNotesPanel() {
       extraInstructions,
       confirmed,
       sessions,
+      language,
     })
       .then(() => {
         setPickerOpen(false);
@@ -239,6 +268,19 @@ export function WorkNotesPanel() {
                 resetGenerated();
               }}
             />
+            <Select
+              ariaLabel="输出语言"
+              value={language}
+              options={[
+                { value: "zh-CN", label: "中文" },
+                { value: "en", label: "English" },
+              ]}
+              disabled={running}
+              align="left"
+              onChange={(next) => {
+                persist({ ...preference, language: workNotesLanguage(next) });
+              }}
+            />
             <label className="work-notes-model">
               <span>模型</span>
               <input
@@ -286,6 +328,22 @@ export function WorkNotesPanel() {
           disabled={running}
           aria-label="补充指令"
         />
+        <div className="work-notes-presets">
+          {WORK_NOTES_SCENE_PRESETS.map((preset) => (
+            <Button
+              key={preset.id}
+              variant="text"
+              disabled={running}
+              onClick={() =>
+                setExtraInstructions((current) =>
+                  applyScenePreset(current, scenePresetBody(preset, language)),
+                )
+              }
+            >
+              {preset.label}
+            </Button>
+          ))}
+        </div>
       </label>
       {previewError ? (
         <EmptyState icon="alertTriangle" tone="warn" title="无法读取区间" hint={previewError} />
@@ -331,7 +389,7 @@ export function WorkNotesPanel() {
         <EmptyState
           icon="notes"
           title="本机没有可用的纪要引擎"
-          hint="设置里已经检测过，但没有找到 Codex、Claude、Grok 或 Cursor Agent。装好后再点「检测」。"
+          hint="没有找到已安装的纪要引擎。装好后再点「检测」。"
         />
       ) : null}
       {!previewLoading &&
@@ -363,6 +421,7 @@ export function WorkNotesPanel() {
           engineId={engineId}
           model={model}
           extraInstructions={extraInstructions}
+          language={language}
           initialPreview={preview}
           startError={startError}
           onClose={() => {

@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use crate::domain::{WorkNotesDto, WorkNotesJobStatus, WorkNotesProgressDto, WorkNotesRange};
+use crate::domain::{
+    work_notes_language, WorkNotesDto, WorkNotesJobStatus, WorkNotesProgressDto, WorkNotesRange,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SessionKey {
@@ -10,6 +12,7 @@ pub struct SessionKey {
     pub session_id: String,
     pub engine: String,
     pub model: String,
+    pub language: String,
 }
 
 struct JobState {
@@ -17,6 +20,7 @@ struct JobState {
     range: Option<WorkNotesRange>,
     engine_id: Option<String>,
     model: Option<String>,
+    language: Option<String>,
     done: u32,
     total: u32,
     current_title: String,
@@ -32,6 +36,7 @@ impl Default for JobState {
             range: None,
             engine_id: None,
             model: None,
+            language: None,
             done: 0,
             total: 0,
             current_title: String::new(),
@@ -87,6 +92,7 @@ impl WorkNotesJob {
         range: &WorkNotesRange,
         engine_id: &str,
         model: Option<&str>,
+        language: &str,
     ) -> Result<(), String> {
         let mut state = self.lock()?;
         if state.status == WorkNotesJobStatus::Running {
@@ -96,18 +102,21 @@ impl WorkNotesJob {
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(ToString::to_string);
+        let language = work_notes_language(language).to_string();
         let reuse = matches!(
             state.status,
             WorkNotesJobStatus::Cancelled | WorkNotesJobStatus::Error
         ) && state.range.as_ref() == Some(range)
             && state.engine_id.as_deref() == Some(engine_id)
-            && state.model == model;
+            && state.model == model
+            && state.language.as_deref() == Some(language.as_str());
         if !reuse {
             state.completed.clear();
         }
         state.range = Some(range.clone());
         state.engine_id = Some(engine_id.to_string());
         state.model = model;
+        state.language = Some(language);
         state.status = WorkNotesJobStatus::Running;
         state.error.clear();
         state.result = None;

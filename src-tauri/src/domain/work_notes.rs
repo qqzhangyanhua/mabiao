@@ -1,6 +1,21 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// 纪要输出语言。简体中文与英文各用一份主提示词，并进入两张缓存的复合键。
+pub const WORK_NOTES_LANG_ZH: &str = "zh-CN";
+pub const WORK_NOTES_LANG_EN: &str = "en";
+
+pub fn work_notes_language(raw: &str) -> &'static str {
+    match raw.trim() {
+        "en" | "en-US" | "en-GB" => WORK_NOTES_LANG_EN,
+        _ => WORK_NOTES_LANG_ZH,
+    }
+}
+
+fn default_work_notes_language() -> String {
+    WORK_NOTES_LANG_ZH.to_string()
+}
+
 /// 工作纪要要取的区间。语义一律「至今」，与报告的已结束自然周期相反。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkNotesRange {
@@ -105,7 +120,7 @@ pub struct WorkNotesSessionRef {
     pub session_id: String,
 }
 
-/// `preview` / `generate` 共用的请求参数。引擎、模型与补充指令计入缓存键。
+/// `preview` / `generate` 共用的请求参数。引擎、模型、补充指令与输出语言计入缓存键。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkNotesParams {
     pub range: WorkNotesRange,
@@ -120,6 +135,9 @@ pub struct WorkNotesParams {
     /// 空表示区间内全部合格会话；非空则只处理这些。
     #[serde(default)]
     pub sessions: Vec<WorkNotesSessionRef>,
+    /// `zh-CN` 或 `en`。空值与未知值都按简体中文。
+    #[serde(default = "default_work_notes_language")]
+    pub language: String,
 }
 
 impl WorkNotesParams {
@@ -139,6 +157,10 @@ impl WorkNotesParams {
     pub fn extra(&self) -> &str {
         self.extra_instructions.trim()
     }
+
+    pub fn language_id(&self) -> &'static str {
+        work_notes_language(&self.language)
+    }
 }
 
 /// `summarize_session` 的请求参数：哪条对话记录、用哪个引擎。引擎与模型同样计入缓存键。
@@ -149,6 +171,7 @@ pub struct WorkNotesSessionParams {
     pub session_id: String,
     pub engine: String,
     pub model: String,
+    pub language: String,
 }
 
 impl WorkNotesSessionParams {
@@ -163,6 +186,10 @@ impl WorkNotesSessionParams {
 
     pub fn model_id(&self) -> &str {
         self.model.trim()
+    }
+
+    pub fn language_id(&self) -> &'static str {
+        work_notes_language(&self.language)
     }
 }
 
@@ -266,6 +293,9 @@ pub struct WorkNotesDto {
     pub actual_output_tokens: i64,
     pub actual_cost: Option<f64>,
     pub actual_unpriced: bool,
+    /// 产出这份纪要时用的输出语言。海报正文跟这份提示词走。
+    #[serde(default = "default_work_notes_language")]
+    pub language: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

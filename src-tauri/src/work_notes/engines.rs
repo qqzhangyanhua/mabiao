@@ -102,6 +102,36 @@ const ENGINES: &[EngineSpec] = &[
         provider: "official",
         build: cursor_agent_command,
     },
+    EngineSpec {
+        id: "gemini",
+        program: "gemini",
+        writes_session_dir: true,
+        concurrency: 3,
+        secs_per_call: 20,
+        model: "gemini-2.5-pro",
+        provider: "official",
+        build: gemini_command,
+    },
+    EngineSpec {
+        id: "opencode",
+        program: "opencode",
+        writes_session_dir: true,
+        concurrency: 3,
+        secs_per_call: 20,
+        model: "",
+        provider: "official",
+        build: opencode_command,
+    },
+    EngineSpec {
+        id: "qwen",
+        program: "qwen",
+        writes_session_dir: false,
+        concurrency: 3,
+        secs_per_call: 20,
+        model: "qwen3-coder",
+        provider: "official",
+        build: qwen_command,
+    },
 ];
 
 pub fn writes_session_dir(engine_id: &str) -> bool {
@@ -256,10 +286,11 @@ impl ScriptedRunner {
             .iter()
             .any(|arg| arg.ends_with("reduce.schema.json"))
             || command.stdin.contains("下面是一段时间内各会话的一句话摘要")
-            || command
-                .args
-                .iter()
-                .any(|arg| arg.contains("下面是一段时间内各会话的一句话摘要"))
+            || command.stdin.contains("Below are one-sentence summaries")
+            || command.args.iter().any(|arg| {
+                arg.contains("下面是一段时间内各会话的一句话摘要")
+                    || arg.contains("Below are one-sentence summaries")
+            })
     }
 }
 
@@ -402,6 +433,91 @@ pub fn cursor_agent_command(
     })
 }
 
+/// Gemini CLI 没有不落盘开关，也没有 JSON Schema。`--approval-mode plan` 是只读，
+/// 会话仍会写进 `~/.gemini/tmp`，靠专用工作目录识别。
+pub fn gemini_command(
+    work_dir: &Path,
+    _schema: SchemaKind,
+    stdin: String,
+    model: Option<&str>,
+) -> Result<EngineCommand, String> {
+    let mut args = vec![
+        "--skip-trust".to_string(),
+        "--approval-mode".to_string(),
+        "plan".to_string(),
+    ];
+    push_model(&mut args, model);
+    args.push("-p".to_string());
+    args.push(stdin);
+    Ok(EngineCommand {
+        program: "gemini".to_string(),
+        args,
+        stdin: String::new(),
+        cwd: work_dir.to_path_buf(),
+        session_id: None,
+    })
+}
+
+/// OpenCode `run` 会把会话写进自己的库，项目键是工作目录。`plan` 代理不改文件，
+/// 非交互时未显式放行的工具会被拒绝。没有 JSON Schema，输出是事件流。
+pub fn opencode_command(
+    work_dir: &Path,
+    _schema: SchemaKind,
+    stdin: String,
+    model: Option<&str>,
+) -> Result<EngineCommand, String> {
+    let dir = work_dir
+        .to_str()
+        .ok_or_else(|| "纪要工作目录路径不是合法 UTF-8".to_string())?
+        .to_string();
+    let mut args = vec![
+        "run".to_string(),
+        "--format".to_string(),
+        "json".to_string(),
+        "--agent".to_string(),
+        "plan".to_string(),
+        "--dir".to_string(),
+        dir,
+    ];
+    push_model(&mut args, model);
+    args.push(stdin);
+    Ok(EngineCommand {
+        program: "opencode".to_string(),
+        args,
+        stdin: String::new(),
+        cwd: work_dir.to_path_buf(),
+        session_id: None,
+    })
+}
+
+/// Qwen Code 1.x：`-p` 是打印模式，空 `--tools` 禁用全部工具，`--no-session-persistence`
+/// 不写会话目录，所以不必登记落盘身份。`--json-schema` 约束结构。
+pub fn qwen_command(
+    work_dir: &Path,
+    schema: SchemaKind,
+    stdin: String,
+    model: Option<&str>,
+) -> Result<EngineCommand, String> {
+    let mut args = vec![
+        "-p".to_string(),
+        "--tools".to_string(),
+        String::new(),
+        "--no-session-persistence".to_string(),
+        "--json-schema".to_string(),
+        schema_json(schema).to_string(),
+    ];
+    push_model(&mut args, model);
+    args.push("--".to_string());
+    args.push(stdin);
+    Ok(EngineCommand {
+        program: "qwen".to_string(),
+        args,
+        stdin: String::new(),
+        cwd: work_dir.to_path_buf(),
+        session_id: None,
+    })
+}
+
 pub fn codex_command(
     work_dir: &Path,
     schema: SchemaKind,
@@ -501,6 +617,7 @@ pub fn extra_bin_dirs() -> Vec<PathBuf> {
         ] {
             dirs.push(home.join(rel));
         }
+        dirs.extend(version_manager_bin_dirs(&home));
     }
     if cfg!(target_os = "macos") {
         dirs.push(PathBuf::from("/opt/homebrew/bin"));
@@ -511,6 +628,101 @@ pub fn extra_bin_dirs() -> Vec<PathBuf> {
         dirs.push(PathBuf::from("/home/linuxbrew/.linuxbrew/bin"));
     }
     dirs
+}
+
+/// nvm、fnm、mise、asdf 的可执行文件不在 PATH 里时，设置页检测仍要能找到。
+/// 只返回已经存在的目录。nvm / fnm 的版本目录是扫出来的，默认别名排在前面。
+pub fn version_manager_bin_dirs(home: &Path) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    push_nvm_bins(home, &mut dirs);
+    push_fnm_bins(home, &mut dirs);
+    for rel in [
+        ".local/share/mise/shims",
+        ".mise/shims",
+        "Library/Application Support/mise/shims",
+        "AppData/Local/mise/shims",
+        "AppData/Roaming/mise/shims",
+    ] {
+        push_dir(&mut dirs, home.join(rel));
+    }
+    push_dir(&mut dirs, home.join(".asdf/shims"));
+    // nvm-windows 的 node.exe 直接放在版本目录里，没有 bin/。
+    push_sorted_child_bins(&mut dirs, &home.join("AppData/Roaming/nvm"), "");
+    for rel in [
+        "AppData/Roaming/fnm/aliases/default",
+        "AppData/Local/fnm/aliases/default",
+    ] {
+        push_dir(&mut dirs, home.join(rel));
+    }
+    for root in [
+        home.join("AppData/Roaming/fnm/node-versions"),
+        home.join("AppData/Local/fnm/node-versions"),
+    ] {
+        push_sorted_child_bins(&mut dirs, &root, "installation");
+    }
+    dirs
+}
+
+fn push_nvm_bins(home: &Path, dirs: &mut Vec<PathBuf>) {
+    let root = home.join(".nvm/versions/node");
+    if let Some(name) = read_trimmed(&home.join(".nvm/alias/default")) {
+        push_dir(dirs, root.join(name).join("bin"));
+    }
+    push_sorted_child_bins(dirs, &root, "bin");
+}
+
+fn push_fnm_bins(home: &Path, dirs: &mut Vec<PathBuf>) {
+    for rel in [
+        ".fnm/aliases/default/bin",
+        ".local/share/fnm/aliases/default/bin",
+        "Library/Application Support/fnm/aliases/default/bin",
+    ] {
+        push_dir(dirs, home.join(rel));
+    }
+    for root in [
+        home.join(".fnm/node-versions"),
+        home.join(".local/share/fnm/node-versions"),
+        home.join("Library/Application Support/fnm/node-versions"),
+    ] {
+        push_sorted_child_bins(dirs, &root, "installation/bin");
+    }
+}
+
+fn push_sorted_child_bins(dirs: &mut Vec<PathBuf>, root: &Path, rel: &str) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    let mut children: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    children.sort();
+    children.reverse();
+    for child in children {
+        let dir = if rel.is_empty() {
+            child
+        } else {
+            child.join(rel)
+        };
+        push_dir(dirs, dir);
+    }
+}
+
+fn push_dir(dirs: &mut Vec<PathBuf>, dir: PathBuf) {
+    if dir.is_dir() && !dirs.contains(&dir) {
+        dirs.push(dir);
+    }
+}
+
+fn read_trimmed(path: &Path) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
 }
 
 pub fn merge_search_dirs(

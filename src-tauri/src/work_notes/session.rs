@@ -23,6 +23,7 @@ pub(super) struct PreparedSessionSummary {
     fingerprint: String,
     engine: String,
     model: String,
+    language: String,
     events: Vec<ConversationEvent>,
     session: ConversationSessionRow,
 }
@@ -66,6 +67,7 @@ pub(super) fn prepare(
         fingerprint,
         engine: params.engine_id().to_string(),
         model: params.model_id().to_string(),
+        language: params.language_id().to_string(),
         events,
         session,
     })
@@ -95,6 +97,7 @@ pub(super) fn run(
             &work_dir,
             &prepared.engine,
             model,
+            &prepared.language,
             job,
         )?;
         let trimmed = summary.trim();
@@ -125,6 +128,7 @@ pub(super) fn persist(
             fingerprint: &prepared.fingerprint,
             engine: &prepared.engine,
             model: &prepared.model,
+            language: &prepared.language,
         },
         &summary,
         &now.to_rfc3339(),

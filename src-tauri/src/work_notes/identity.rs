@@ -9,6 +9,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 use rusqlite::{params, params_from_iter, Connection};
+use sha2::{Digest, Sha256};
 
 use crate::domain::{ConversationSessionRow, WorkNotesSessionSummary, WORK_NOTES_ENGINE_DIR};
 
@@ -159,11 +160,11 @@ fn engine_source(engine: &str) -> &str {
     }
 }
 
-fn project_matches_work_dir(work_dir: &str, project: &str) -> bool {
+pub(crate) fn project_matches_work_dir(work_dir: &str, project: &str) -> bool {
     if work_dir.is_empty() || project.is_empty() {
         return false;
     }
-    if project == work_dir {
+    if project == work_dir || project == gemini_project_hash(work_dir) {
         return true;
     }
     let work = Path::new(work_dir);
@@ -173,4 +174,13 @@ fn project_matches_work_dir(work_dir: &str, project: &str) -> bool {
         (Some(left), Some(right))
             if left == right && left == OsStr::new(WORK_NOTES_ENGINE_DIR)
     )
+}
+
+/// Gemini CLI 写进会话的 `projectHash`：`sha256(工作目录绝对路径)` 的十六进制。
+/// jsonl 会话解析会丢掉这个字段、改用 tmp 子目录名；旧版 `.json` 会把它当成项目。
+pub(crate) fn gemini_project_hash(work_dir: &str) -> String {
+    Sha256::digest(work_dir.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }

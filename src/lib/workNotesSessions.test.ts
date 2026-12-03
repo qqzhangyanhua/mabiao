@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { WorkNotesSessionChoice } from "../types";
 import {
+  WORK_NOTES_SCENE_PRESETS,
+  addSessionKeys,
   allSessionKeys,
+  applyScenePreset,
+  removeSessionKeys,
+  scenePresetBody,
   selectedSessionRefs,
+  visibleWorkNotesSessions,
+  workNotesProjectOptions,
   workNotesSessionKey,
+  workNotesSourceOptions,
 } from "./workNotesSessions";
 
 function choice(
@@ -49,5 +57,50 @@ describe("allSessionKeys", () => {
   it("covers every listed session", () => {
     const sessions = [choice({ session_id: "a" }), choice({ session_id: "b" })];
     expect(allSessionKeys(sessions).size).toBe(2);
+  });
+});
+
+describe("visibleWorkNotesSessions", () => {
+  const sessions = [
+    choice({ session_id: "a", source: "codex", project: "statistics" }),
+    choice({ session_id: "b", source: "claude", project: "statistics" }),
+    choice({ session_id: "c", source: "codex", project: "other" }),
+  ];
+
+  it("filters by source and project together", () => {
+    expect(visibleWorkNotesSessions(sessions, "codex", "statistics").map((item) => item.session_id)).toEqual([
+      "a",
+    ]);
+    expect(workNotesSourceOptions(sessions)).toEqual(["claude", "codex"]);
+    expect(workNotesProjectOptions(sessions)).toEqual(["other", "statistics"]);
+  });
+
+  it("selects and clears only the visible rows", () => {
+    const visible = visibleWorkNotesSessions(sessions, "codex", "");
+    const selected = addSessionKeys(new Set(), visible);
+    const cleared = removeSessionKeys(addSessionKeys(new Set(), sessions), visible);
+    expect([...selected].sort()).toEqual([
+      workNotesSessionKey(sessions[0]),
+      workNotesSessionKey(sessions[2]),
+    ]);
+    expect([...cleared]).toEqual([workNotesSessionKey(sessions[1])]);
+    expect(selectedSessionRefs(visible, selected)).toEqual([
+      { source: "codex", session_id: "a" },
+      { source: "codex", session_id: "c" },
+    ]);
+  });
+});
+
+describe("scene presets", () => {
+  it("fills an empty box, appends once, and follows the output language", () => {
+    const weekly = WORK_NOTES_SCENE_PRESETS[0];
+    expect(applyScenePreset("", scenePresetBody(weekly, "zh-CN"))).toBe(weekly.zh);
+    expect(applyScenePreset("已有", scenePresetBody(weekly, "en"))).toBe(`已有\n${weekly.en}`);
+    expect(applyScenePreset(`已有\n${weekly.en}`, weekly.en)).toBe(`已有\n${weekly.en}`);
+    expect(WORK_NOTES_SCENE_PRESETS.map((preset) => preset.label)).toEqual([
+      "周报",
+      "每日站会",
+      "技术复盘",
+    ]);
   });
 });

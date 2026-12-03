@@ -35,10 +35,13 @@ use crate::domain::{
 #[cfg(test)]
 pub use engines::{
     claude_command, codex_command, codex_profile, cursor_agent_command, detect_with,
-    ensure_work_dir, extra_bin_dirs, grok_command, merge_search_dirs, which_in_dirs, write_schemas,
+    ensure_work_dir, extra_bin_dirs, gemini_command, grok_command, merge_search_dirs,
+    opencode_command, qwen_command, version_manager_bin_dirs, which_in_dirs, write_schemas,
     SchemaKind, ScriptedRunner,
 };
 pub use engines::{detect_engines, EngineRunner, ProcessRunner};
+#[cfg(test)]
+pub(crate) use identity::{gemini_project_hash, project_matches_work_dir};
 pub use job::WorkNotesJob;
 
 pub use crate::store::ConnectionSource;
@@ -73,7 +76,13 @@ pub fn preview(
             unpriced: false,
         }
     } else {
-        estimate::for_remaining(&prepared.eligible, params.extra(), &profile, prices)
+        estimate::for_remaining(
+            &prepared.eligible,
+            params.extra(),
+            params.language_id(),
+            &profile,
+            prices,
+        )
     };
     let (gate, message) = scale::assess(prepared.eligible.len() as i64);
     Ok(WorkNotesPreviewDto {
