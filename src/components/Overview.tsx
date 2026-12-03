@@ -46,6 +46,7 @@ import type {
   SourceDiagnostic,
   SourceIngestReport,
 } from "../types";
+import { useI18n, t } from "../i18n/index";
 
 const emptyOverview: OverviewDto = {
   total_tokens: 0,
@@ -160,7 +161,7 @@ export const Overview = memo(function Overview({
   ingestSources?: SourceIngestReport[];
   diagnostics?: SourceDiagnostic[];
   presenceRevision?: number;
-}) {
+}) { useI18n();
   const data = overview ?? emptyOverview;
   const palette = chartPalette(theme);
   const {
@@ -253,7 +254,7 @@ export const Overview = memo(function Overview({
   if (!overview) {
     return (
       <div className="dash">
-        <EmptyState icon="tokens" title="正在加载总览数据…" />
+        <EmptyState icon="tokens" title={t("正在加载总览数据…")} />
       </div>
     );
   }
@@ -283,8 +284,7 @@ export const Overview = memo(function Overview({
         <div className="overview-report-entry">
           <Button variant="text" className="overview-share-btn" onClick={() => setReportOpen(true)}>
             <Icon name="share" size={13} />
-            分享
-          </Button>
+            {t("分享")}</Button>
         </div>
       </div>
       {reportOpen ? <ReportDialog onClose={() => setReportOpen(false)} /> : null}
@@ -305,8 +305,8 @@ export const Overview = memo(function Overview({
       {!hasVisibleModule ? (
         <EmptyState
           icon="overview"
-          title="所有概览模块已隐藏"
-          hint="点上方「配置显示」重新打开指标、额度或其它区块"
+          title={t("所有概览模块已隐藏")}
+          hint={t("点上方「配置显示」重新打开指标、额度或其它区块")}
         />
       ) : null}
       {showKpi ? (
@@ -327,7 +327,7 @@ export const Overview = memo(function Overview({
             cacheHitValue={cacheHitKpiValue}
             cacheHitHint={cacheHitHint}
             cacheSavingsDetail={
-              cacheSavingsLabel ? <p>缓存省钱估算 {cacheSavingsLabel}</p> : undefined
+              cacheSavingsLabel ? <p>{t("缓存省钱估算")} {cacheSavingsLabel}</p> : undefined
             }
             spark={spark}
             costSpark={trend.map((point) => point.cost ?? 0)}

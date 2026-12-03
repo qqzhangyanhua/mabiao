@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Icon } from "../icons";
 import { readSectionOpen, writeSectionOpen } from "../lib/sectionCollapse";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function CollapsibleSection({
   sectionId,
@@ -52,8 +53,8 @@ export function CollapsibleSection({
             className="collapsible-toggle"
             aria-expanded={open}
             aria-controls={bodyId}
-            aria-label={open ? "收起" : "展开"}
-            title={open ? "收起" : "展开"}
+            aria-label={open ? t("收起") : t("展开")}
+            title={open ? t("收起") : t("展开")}
             onClick={toggle}
           >
             <Icon name="chevron" size={13} className="caret" />

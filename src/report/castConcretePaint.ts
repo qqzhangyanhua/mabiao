@@ -10,6 +10,7 @@ import {
   type CastConcreteLayout,
   type TextMeasure,
 } from "./castConcreteLayout";
+import { t } from "../i18n/index";
 
 export {
   layoutCastConcretePoster,
@@ -266,7 +267,7 @@ function drawBars(
   y: number,
   barH: number,
 ): void {
-  carveText(ctx, scratch, "按天节奏", PAD_X, y, concreteFont(600, 16));
+  carveText(ctx, scratch, t("按天节奏"), PAD_X, y, concreteFont(600, 16));
   const max = Math.max(1, ...data.days.map((day) => day.tokens));
   const n = data.days.length;
   const slot = CONTENT_W / n;
@@ -276,8 +277,8 @@ function drawBars(
   for (const [index, day] of data.days.entries()) {
     const cx = PAD_X + index * slot + slot / 2;
     ctx.font = concreteFont(600, 16);
-    const lw = ctx.measureText(day.label).width;
-    carveText(ctx, scratch, day.label, cx - lw / 2, top, concreteFont(600, 16));
+    const lw = ctx.measureText(t(day.label)).width;
+    carveText(ctx, scratch, t(day.label), cx - lw / 2, top, concreteFont(600, 16));
     const h = Math.max(14, (day.tokens / max) * plotH);
     carveRect(ctx, cx - barW / 2, top + 24 + (plotH - h), barW, h);
   }
@@ -289,7 +290,7 @@ function drawContent(
   data: PosterViewModel,
   layout: CastConcreteLayout,
 ): void {
-  carveText(ctx, scratch, data.kicker, PAD_X, layout.y.title, concreteFont(800, 70));
+  carveText(ctx, scratch, t(data.kicker), PAD_X, layout.y.title, concreteFont(800, 70));
   carveText(ctx, scratch, data.rangeLabel, PAD_X, layout.y.date, concreteFont(500, 18));
   carveRect(ctx, PAD_X, layout.y.rule, 176, 3);
   carveText(ctx, scratch, `Cast-in ${data.totalTokensLabel}`, PAD_X, layout.y.cast, concreteFont(700, 30));
@@ -306,14 +307,14 @@ function drawContent(
     drawBars(ctx, scratch, data, layout.y.bars, layout.barH);
   }
   if (layout.sourceLine && layout.y.sources != null) {
-    carveText(ctx, scratch, "来源占比", PAD_X, layout.y.sources, concreteFont(600, 16));
+    carveText(ctx, scratch, t("来源占比"), PAD_X, layout.y.sources, concreteFont(600, 16));
     carveRect(ctx, PAD_X, layout.y.sources + 22, 72, 2);
     carveText(ctx, scratch, layout.sourceLine, PAD_X, layout.y.sources + 30, concreteFont(500, 16));
   }
   if (data.stats.length > 0 && layout.y.stats != null) {
     for (const [index, stat] of data.stats.entries()) {
       const sy = layout.y.stats + index * 28;
-      carveText(ctx, scratch, stat.label, PAD_X, sy, concreteFont(500, 16));
+      carveText(ctx, scratch, t(stat.label), PAD_X, sy, concreteFont(500, 16));
       carveText(ctx, scratch, stat.value, PAD_X + 148, sy, concreteFont(500, 16));
     }
   }

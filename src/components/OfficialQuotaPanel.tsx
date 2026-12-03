@@ -24,6 +24,7 @@ import { OfficialQuotaWindows } from "./OfficialQuotaWindows";
 import { SourceLabel } from "./SourceIcon";
 import type { OfficialQuotaListProps } from "./type";
 import { Button } from "./ui/Button";
+import { useI18n, t } from "../i18n/index";
 
 const DEFAULT_STALE_AFTER_MINUTES = 10;
 
@@ -37,7 +38,7 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
   onQuota: (value: OfficialQuotaDto) => void;
   onError: (error: unknown) => void;
   onOpenSettings?: (anchor: string) => void;
-}) {
+}) { useI18n();
   const rows = data?.rows ?? [];
   const undetectedNote = officialQuotaUndetectedNote(data?.undetected ?? []);
   const staleAfterMinutes = data?.stale_after_minutes ?? DEFAULT_STALE_AFTER_MINUTES;
@@ -82,8 +83,8 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
     <article className="panel official-quota-panel">
       <div className="panel-head">
         <div className="official-quota-heading">
-          <h2>官方额度</h2>
-          <span className="muted">账号级订阅限额，与本机估算窗口不是同一口径</span>
+          <h2>{t("官方额度")}</h2>
+          <span className="muted">{t("账号级订阅限额，与本机估算窗口不是同一口径")}</span>
           {data ? (
             <span className="muted official-quota-refresh-hint">
               {officialQuotaRefreshHint(staleAfterMinutes)}
@@ -97,8 +98,7 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
             disabled={busyProviders.size > 0}
             onClick={() => void refreshAll()}
           >
-            全部刷新
-          </Button>
+            {t("全部刷新")}</Button>
         ) : null}
       </div>
       {rows.length === 0 ? (
@@ -257,7 +257,7 @@ function QuotaRow({
         }
       >
         {arrangeable ? (
-          <span className="official-quota-grip" title="拖动排序" aria-hidden="true" />
+          <span className="official-quota-grip" title={t("拖动排序")} aria-hidden="true" />
         ) : null}
         {arrangeable ? (
           // 折叠开关本来整行是一个 <button>，但这一行现在还塞了刷新小图标——
@@ -344,8 +344,8 @@ function QuotaRowTitle({
             event.stopPropagation();
             onRefresh();
           }}
-          title={busy ? `${row.application} 刷新中` : `刷新 ${row.application} 额度`}
-          aria-label={busy ? `${row.application} 刷新中` : `刷新 ${row.application} 额度`}
+          title={busy ? t("{v0} 刷新中", { v0: row.application }) : t("刷新 {v0} 额度", { v0: row.application })}
+          aria-label={busy ? t("{v0} 刷新中", { v0: row.application }) : t("刷新 {v0} 额度", { v0: row.application })}
         >
           <Icon name="refresh" size={13} />
         </Button>
@@ -376,7 +376,7 @@ function QuotaRowBody({
     return (
       <QuotaNotice
         notice={notice}
-        fallback="尚未捕获官方额度"
+        fallback={t("尚未捕获官方额度")}
         application={row.application}
         busy={busy}
         disabled={disabled}
@@ -436,8 +436,7 @@ function QuotaNotice({
         {notice.text}
         {onOpenSettings ? (
           <Button variant="ghost" size="sm" onClick={onOpenSettings}>
-            去设置
-          </Button>
+            {t("去设置")}</Button>
         ) : null}
       </span>
     );
@@ -453,11 +452,11 @@ function QuotaNotice({
             className={busy ? "official-quota-retry-btn is-busy" : "official-quota-retry-btn"}
             disabled={disabled}
             aria-busy={busy || undefined}
-            title={busy ? `${application} 刷新中` : `重试刷新 ${application} 额度`}
+            title={busy ? t("{v0} 刷新中", { v0: application }) : t("重试刷新 {v0} 额度", { v0: application })}
             onClick={onRefresh}
           >
             <Icon name="refresh" size={12} />
-            <span>重试</span>
+            <span>{t("重试")}</span>
           </Button>
         ) : null}
       </div>
@@ -465,7 +464,7 @@ function QuotaNotice({
         className="official-quota-error-details"
         onToggle={onLayoutChange ? () => onLayoutChange() : undefined}
       >
-        <summary>查看原因</summary>
+        <summary>{t("查看原因")}</summary>
         <p className="official-quota-error-detail">{notice.detail}</p>
       </details>
     </div>

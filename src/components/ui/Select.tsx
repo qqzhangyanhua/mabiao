@@ -1,6 +1,7 @@
 import { Icon, type IconName } from "../../icons";
 import { useAnchoredPanel } from "../../hooks/useAnchoredPanel";
 import { useDismissible } from "../../hooks/useDismissible";
+import { t } from "../../i18n";
 
 export type SelectOption = {
   value: string;
@@ -31,7 +32,7 @@ export function Select({
   const { open, setOpen, rootRef } = useDismissible();
   const panelStyle = useAnchoredPanel(open, rootRef, align);
   const selected = options.find((option) => option.value === value);
-  const summary = displayLabel ?? selected?.label ?? value;
+  const summary = t(displayLabel ?? selected?.label ?? value);
 
   return (
     <div className={`select ${variant === "plain" ? "select-plain" : ""}`} ref={rootRef}>
@@ -42,7 +43,7 @@ export function Select({
         onClick={() => setOpen((current) => !current)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`${ariaLabel}：${summary}`}
+        aria-label={t("{label}：{value}", { label: t(ariaLabel), value: summary })}
       >
         {icon ? <Icon name={icon} size={14} /> : null}
         <span className={variant === "plain" ? "select-plain-label" : "chip-range"}>{summary}</span>
@@ -64,7 +65,7 @@ export function Select({
                   setOpen(false);
                 }}
               >
-                <span>{option.label}</span>
+                <span>{t(option.label)}</span>
                 {active ? <Icon name="check" size={13} /> : null}
               </button>
             );

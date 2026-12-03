@@ -1,4 +1,5 @@
 import type { GlobalInstructionFile, GlobalInstructionSourceRow } from "../types";
+import { t } from "../i18n/index";
 
 export function canEditInstruction(file: GlobalInstructionFile): boolean {
   return file.editable;
@@ -25,7 +26,7 @@ export function isIdleSource(row: GlobalInstructionSourceRow): boolean {
 }
 
 export function idleSourceLabel(row: GlobalInstructionSourceRow): string {
-  return row.files.some((file) => file.evidence === "no_mechanism") ? "无机制" : "未创建";
+  return row.files.some((file) => file.evidence === "no_mechanism") ? t("无机制") : t("未创建");
 }
 
 function isIdleFile(file: GlobalInstructionFile): boolean {

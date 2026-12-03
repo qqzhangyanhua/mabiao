@@ -14,6 +14,7 @@ import { brandToneClass, resolveSourceIconId } from "../lib/sourceIcon";
 import type { HighlightState, ProjectedSegment } from "../lib/workTimeline";
 import type { WorkSegment } from "../types";
 import { SourceIcon, SourceLabel } from "./SourceIcon";
+import { t } from "../i18n/index";
 
 const TOOLTIP_GAP = 8;
 
@@ -76,7 +77,7 @@ export function WorkTimelineSegment({
       onKeyDown={(event) => {
         if (event.key === "Escape") onPreview(null);
       }}
-      aria-label={`${label}，点击${SESSION_ENTRY_COPY.openConversationRow}`}
+      aria-label={t("{v0}，点击{v1}", { v0: label, v1: t(SESSION_ENTRY_COPY.openConversationRow) })}
       aria-describedby={tooltipId}
     >
       <SourceIcon source={segment.source} size={14} />
@@ -133,14 +134,14 @@ export function WorkTimelineTooltip({ id, segment, anchor }: TimelinePreview & {
         </div>
       </div>
       <dl className="worktime-tooltip-grid">
-        <dt>开始</dt>
+        <dt>{t("开始")}</dt>
         <dd>{formatClock(segment.start)}</dd>
-        <dt>结束</dt>
+        <dt>{t("结束")}</dt>
         <dd>{formatClock(segment.end)}</dd>
       </dl>
       <dl className="worktime-tooltip-metrics">
         <div>
-          <dt>时长</dt>
+          <dt>{t("时长")}</dt>
           <dd>{formatDuration(segment.start, segment.end) ?? "—"}</dd>
         </div>
         <div>
@@ -148,15 +149,15 @@ export function WorkTimelineTooltip({ id, segment, anchor }: TimelinePreview & {
           <dd>{formatTokens(segment.total_tokens)}</dd>
         </div>
         <div>
-          <dt>{segment.cost != null && segment.unpriced ? "费用（部分）" : "费用"}</dt>
+          <dt>{segment.cost != null && segment.unpriced ? t("费用（部分）") : t("费用")}</dt>
           <dd>{segment.cost != null ? formatUsdAmount(segment.cost) : "—"}</dd>
         </div>
         <div>
-          <dt>平均首字</dt>
+          <dt>{t("平均首字")}</dt>
           <dd>{formatTtft(segment.ttft_ms)}</dd>
         </div>
         <div>
-          <dt>平均速度</dt>
+          <dt>{t("平均速度")}</dt>
           <dd>{formatTokensPerSecond(segment.tokens_per_second)}</dd>
         </div>
       </dl>

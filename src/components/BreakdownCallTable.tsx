@@ -22,6 +22,7 @@ import { SourceLabel } from "./SourceIcon";
 import { DatePicker } from "./ui/DatePicker";
 import { Segmented } from "./ui/Segmented";
 import { ModelLabel } from "./VendorIcon";
+import { t } from "../i18n/index";
 
 const PAGE_SIZE = 20;
 
@@ -47,13 +48,13 @@ function seedCustomRange(): { from: string; to: string } {
 function cacheBreakdownTitle(row: UsageCallRow): string | undefined {
   const parts: string[] = [];
   if (row.cache_read_tokens > 0) {
-    parts.push(`缓存读 ${formatTokens(row.cache_read_tokens)}`);
+    parts.push(t("缓存读 {v0}", { v0: formatTokens(row.cache_read_tokens) }));
   }
   if (row.cache_creation_tokens > 0) {
-    parts.push(`缓存写 ${formatTokens(row.cache_creation_tokens)}`);
+    parts.push(t("缓存写 {v0}", { v0: formatTokens(row.cache_creation_tokens) }));
   }
   if (row.reasoning_tokens > 0) {
-    parts.push(`推理 ${formatTokens(row.reasoning_tokens)}`);
+    parts.push(t("推理 {v0}", { v0: formatTokens(row.reasoning_tokens) }));
   }
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
@@ -155,31 +156,30 @@ export function BreakdownCallTable({
     <>
       <div className={embedded ? "provider-drawer-calls-head" : "panel-head"}>
         <div>
-          {embedded ? <h3>明细调用</h3> : <h2>明细调用</h2>}
+          {embedded ? <h3>{t("明细调用")}</h3> : <h2>{t("明细调用")}</h2>}
           <p className="panel-note">
-            默认跟随顶部时间范围，也可在此临时切短区间。有会话 ID 的行可点开对应会话。
-          </p>
+            {t("默认跟随顶部时间范围，也可在此临时切短区间。有会话 ID 的行可点开对应会话。")}</p>
         </div>
-        <span className="muted">共 {formatTokens(data.total)} 条</span>
+        <span className="muted">{t("共")} {formatTokens(data.total)} {t("条")}</span>
       </div>
       <div className="usage-call-range">
         <Segmented
           value={rangePreset}
           options={CALL_RANGE_OPTIONS}
-          ariaLabel="明细调用日期"
+          ariaLabel={t("明细调用日期")}
           onChange={selectRange}
         />
         {rangePreset === "custom" ? (
           <div className="custom-range">
             <DatePicker
-              ariaLabel="开始日期"
+              ariaLabel={t("开始日期")}
               value={customFrom}
               max={customTo || undefined}
               onChange={setCustomFrom}
             />
-            <span>至</span>
+            <span>{t("至")}</span>
             <DatePicker
-              ariaLabel="结束日期"
+              ariaLabel={t("结束日期")}
               value={customTo}
               min={customFrom || undefined}
               onChange={setCustomTo}
@@ -202,38 +202,38 @@ export function BreakdownCallTable({
             <tr>
               <th>
                 <button type="button" className="sort-th" onClick={() => toggleSort("time")}>
-                  <span>时间</span>
+                  <span>{t("时间")}</span>
                   <SortArrow active={sortBy === "time"} dir={sortDir} />
                 </button>
               </th>
-              {showProviderColumn ? <th>接口</th> : null}
-              <th>来源</th>
-              <th>模型</th>
-              <th>项目</th>
-              <th>输入</th>
-              <th>输出</th>
-              <th title="缓存读 + 缓存写 Token，悬停数值查看明细">缓存</th>
+              {showProviderColumn ? <th>{t("接口")}</th> : null}
+              <th>{t("来源")}</th>
+              <th>{t("模型")}</th>
+              <th>{t("项目")}</th>
+              <th>{t("输入")}</th>
+              <th>{t("输出")}</th>
+              <th title={t("缓存读 + 缓存写 Token，悬停数值查看明细")}>{t("缓存")}</th>
               <th>
                 <button type="button" className="sort-th" onClick={() => toggleSort("tokens")}>
-                  <span>总量</span>
+                  <span>{t("总量")}</span>
                   <SortArrow active={sortBy === "tokens"} dir={sortDir} />
                 </button>
               </th>
               <th>
                 <button type="button" className="sort-th" onClick={() => toggleSort("cost")}>
-                  <span>费用</span>
+                  <span>{t("费用")}</span>
                   <SortArrow active={sortBy === "cost"} dir={sortDir} />
                 </button>
               </th>
               <th scope="col" className="timing-col-head" title={RESPONSE_TIMING_HEADER_HINT}>
                 <button type="button" className="sort-th" onClick={() => toggleSort("speed")}>
-                  <span>速度</span>
+                  <span>{t("速度")}</span>
                   <SortArrow active={sortBy === "speed"} dir={sortDir} />
                 </button>
               </th>
               <th scope="col" className="timing-col-head" title={RESPONSE_TIMING_HEADER_HINT}>
                 <button type="button" className="sort-th" onClick={() => toggleSort("ttft")}>
-                  <span>首字</span>
+                  <span>{t("首字")}</span>
                   <SortArrow active={sortBy === "ttft"} dir={sortDir} />
                 </button>
               </th>
@@ -252,12 +252,12 @@ export function BreakdownCallTable({
               <tr>
                 <td colSpan={columnCount} className="analytics-empty">
                   {loading ? (
-                    <EmptyState compact={embedded} icon="provider" title="正在读取明细调用…" />
+                    <EmptyState compact={embedded} icon="provider" title={t("正在读取明细调用…")} />
                   ) : (
                     <EmptyState
                       compact={embedded}
                       icon="provider"
-                      title="当前筛选条件下暂无明细调用"
+                      title={t("当前筛选条件下暂无明细调用")}
                     />
                   )}
                 </td>
@@ -303,7 +303,7 @@ function UsageCallRowView({
 
   const cacheTotal = row.cache_read_tokens + row.cache_creation_tokens;
   const cacheTitle = cacheBreakdownTitle(row);
-  const providerDisplay = row.provider || "（未标注）";
+  const providerDisplay = row.provider || t("（未标注）");
   const channelKind = providerChannelKind(row.provider);
 
   return (
@@ -312,7 +312,7 @@ function UsageCallRowView({
       tabIndex={canOpen ? 0 : undefined}
       onClick={canOpen ? open : undefined}
       onKeyDown={canOpen ? onKeyDown : undefined}
-      title={canOpen ? "打开对应会话" : undefined}
+      title={canOpen ? t("打开对应会话") : undefined}
     >
       <td>{formatClock(row.occurred_at)}</td>
       {showProviderColumn ? (
@@ -340,7 +340,7 @@ function UsageCallRowView({
       </td>
       <td>
         {formatUsd(row.cost, row.unpriced)}
-        {row.unpriced ? " · 单价未配置" : ""}
+        {row.unpriced ? t(" · 单价未配置") : ""}
       </td>
       <ResponseTimingCells timing={row} />
     </tr>

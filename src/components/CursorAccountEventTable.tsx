@@ -9,6 +9,7 @@ import { LoadingOverlay } from "./LoadingOverlay";
 import { Pagination } from "./Pagination";
 import { SortArrow } from "./SessionTableParts";
 import { Spinner } from "./Spinner";
+import { t } from "../i18n/index";
 
 const PAGE_SIZE = 20;
 const EXPORT_ROW_LIMIT = 20_000;
@@ -74,18 +75,16 @@ export function CursorAccountEventTable({
   return (
     <section className="panel partition">
       <div className="panel-head">
-        <h2>账号事件</h2>
+        <h2>{t("账号事件")}</h2>
         <span className="muted">
-          共 {formatTokens(total)} 条，每页 {PAGE_SIZE} 条 · 云端账号事件，对不上本机会话
-          {loading ? (
+          {t("共")} {formatTokens(total)} {t("条，每页")} {PAGE_SIZE} {t("条 · 云端账号事件，对不上本机会话")}{loading ? (
             <span className="inline-loading">
               <Spinner size={12} />
-              加载中…
-            </span>
+              {t("加载中…")}</span>
           ) : null}
         </span>
         <ExportButton
-          filename="Cursor账号事件"
+          filename={t("Cursor账号事件")}
           headers={cursorAccountEventTable([]).headers}
           getRows={fetchAllRows}
         />
@@ -104,17 +103,16 @@ export function CursorAccountEventTable({
                   className="sort-th"
                   onClick={() => setSortDir((dir) => (dir === "desc" ? "asc" : "desc"))}
                 >
-                  时间
-                  <SortArrow active dir={sortDir} />
+                  {t("时间")}<SortArrow active dir={sortDir} />
                 </button>
               </th>
-              <th>模型</th>
-              <th>输入</th>
-              <th>输出</th>
-              <th>缓存读</th>
-              <th>缓存写</th>
-              <th>总量</th>
-              <th>类型</th>
+              <th>{t("模型")}</th>
+              <th>{t("输入")}</th>
+              <th>{t("输出")}</th>
+              <th>{t("缓存读")}</th>
+              <th>{t("缓存写")}</th>
+              <th>{t("总量")}</th>
+              <th>{t("类型")}</th>
             </tr>
           </thead>
           <tbody>
@@ -125,9 +123,9 @@ export function CursorAccountEventTable({
               <tr>
                 <td colSpan={8} className="analytics-empty">
                   {loading ? (
-                    <EmptyState icon="cursor" title="正在加载事件…" />
+                    <EmptyState icon="cursor" title={t("正在加载事件…")} />
                   ) : (
-                    <EmptyState icon="cursor" title="暂无账号事件" hint="刷新账号用量后再看这里。" />
+                    <EmptyState icon="cursor" title={t("暂无账号事件")} hint={t("刷新账号用量后再看这里。")} />
                   )}
                 </td>
               </tr>
@@ -149,7 +147,7 @@ function EventRow({ row }: { row: CursorAccountEventRow }) {
       <td>{formatTokens(row.cache_read_tokens)}</td>
       <td>{formatTokens(row.cache_creation_tokens)}</td>
       <td>{formatTokens(row.total_tokens)}</td>
-      <td>{row.is_headless ? "后台" : "交互"}</td>
+      <td>{row.is_headless ? t("后台") : t("交互")}</td>
     </tr>
   );
 }

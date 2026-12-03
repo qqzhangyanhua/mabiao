@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "../icons";
+import { t } from "../i18n/index";
 
 export type KpiTone = "purple" | "cyan" | "orange" | "blue";
 
@@ -53,8 +54,7 @@ export function KpiCard({
         <span className="kpi-label">{label}</span>
         {live ? (
           <span className="live-tag">
-            <i /> 实时
-          </span>
+            <i /> {t("实时")}</span>
         ) : null}
       </div>
       <div className="kpi-value">{value}</div>

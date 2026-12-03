@@ -26,6 +26,7 @@ import { QuotaAccountAddDialog } from "./QuotaAccountAddDialog";
 import { QuotaAccountCard, type QuotaCardEditDraft } from "./QuotaAccountCard";
 import { SourceIcon } from "./SourceIcon";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 type SaveQuotaAccount = {
   id: string;
@@ -258,7 +259,7 @@ export function QuotaAccountPanel({
     setError(null);
     try {
       const picked = await invoke<string | null>("pick_directory", {
-        title: `选择 ${officialQuotaProviderLabel(provider)} 配置目录`,
+        title: t("选择 {v0} 配置目录", { v0: officialQuotaProviderLabel(provider) }),
       });
       if (picked) {
         setDraft((current) =>
@@ -279,21 +280,21 @@ export function QuotaAccountPanel({
           <Icon name="search" size={14} />
           <input
             value={query}
-            aria-label="搜索额度账号"
-            placeholder="搜索账号、邮箱或平台…"
+            aria-label={t("搜索额度账号")}
+            placeholder={t("搜索账号、邮箱或平台…")}
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
         <select
           className="quota-board-sort"
-          aria-label="排序方式"
+          aria-label={t("排序方式")}
           value={sortBy}
           onChange={(event) => setSortBy(event.target.value as QuotaCardSortMode)}
         >
-          <option value="default">默认排序</option>
-          <option value="headroom_desc">剩余额度最充裕</option>
-          <option value="used_desc">已用比例最高</option>
-          <option value="reset_asc">最快重置优先</option>
+          <option value="default">{t("默认排序")}</option>
+          <option value="headroom_desc">{t("剩余额度最充裕")}</option>
+          <option value="used_desc">{t("已用比例最高")}</option>
+          <option value="reset_asc">{t("最快重置优先")}</option>
         </select>
         <div className="quota-board-actions">
           <Button
@@ -301,11 +302,10 @@ export function QuotaAccountPanel({
             disabled={busy}
             onClick={() => setAddingProvider(defaultAddProvider)}
           >
-            + 添加账号
-          </Button>
+            {t("+ 添加账号")}</Button>
           {onRefreshAll ? (
             <Button disabled={busy || refreshingAll} onClick={onRefreshAll}>
-              {refreshingAll ? "刷新中…" : "刷新全部"}
+              {refreshingAll ? t("刷新中…") : t("刷新全部")}
             </Button>
           ) : null}
           {onToggleSettingsDrawer ? (
@@ -313,13 +313,13 @@ export function QuotaAccountPanel({
               aria-expanded={settingsDrawerOpen}
               onClick={onToggleSettingsDrawer}
             >
-              {alertsEnabled ? "告警与 Hook（已开）" : "告警与 Hook"}
+              {alertsEnabled ? t("告警与 Hook（已开）") : t("告警与 Hook")}
             </Button>
           ) : null}
         </div>
       </div>
 
-      <div className="quota-board-facets" role="tablist" aria-label="按平台筛选账号">
+      <div className="quota-board-facets" role="tablist" aria-label={t("按平台筛选账号")}>
         <button
           type="button"
           role="tab"
@@ -327,7 +327,7 @@ export function QuotaAccountPanel({
           className={activePlatform === "all" ? "quota-facet-pill is-active" : "quota-facet-pill"}
           onClick={() => setPlatformFilter("all")}
         >
-          <span>全部</span>
+          <span>{t("全部")}</span>
           <span className="quota-facet-count">{cards.length}</span>
         </button>
         {facets.map((facet) => {
@@ -342,7 +342,7 @@ export function QuotaAccountPanel({
               onClick={() => setPlatformFilter(facet.provider)}
             >
               <SourceIcon source={facet.provider} size={13} />
-              <span>{facet.label}</span>
+              <span>{t(facet.label)}</span>
               <span className="quota-facet-count">{facet.count}</span>
             </button>
           );
@@ -352,13 +352,13 @@ export function QuotaAccountPanel({
           className="quota-facet-pill"
           aria-label={
             activePlatform === "all"
-              ? "添加新平台账号"
-              : `添加 ${officialQuotaProviderLabel(activePlatform)} 账号`
+              ? t("添加新平台账号")
+              : t("添加 {v0} 账号", { v0: officialQuotaProviderLabel(activePlatform) })
           }
           title={
             activePlatform === "all"
-              ? "添加新账号"
-              : `添加 ${officialQuotaProviderLabel(activePlatform)} 账号`
+              ? t("添加新账号")
+              : t("添加 {v0} 账号", { v0: officialQuotaProviderLabel(activePlatform) })
           }
           disabled={busy}
           onClick={() => setAddingProvider(defaultAddProvider)}
@@ -368,20 +368,19 @@ export function QuotaAccountPanel({
       </div>
 
       {visibleRecommendations.length > 0 ? (
-        <div className="quota-recommend-list" role="region" aria-label="推荐切换账号">
+        <div className="quota-recommend-list" role="region" aria-label={t("推荐切换账号")}>
           {visibleRecommendations.map((rec) => {
             const targetId = rec.recommendedCard.account?.id;
             const currentSummary =
               rec.currentRemaining != null
-                ? `当前「${rec.currentCard.title}」剩余 ${rec.currentRemaining.toFixed(0)}%`
-                : `当前「${rec.currentCard.title}」取数异常`;
+                ? t("当前「{v0}」剩余 {v1}%", { v0: rec.currentCard.title, v1: rec.currentRemaining.toFixed(0) })
+                : t("当前「{v0}」取数异常", { v0: rec.currentCard.title });
             return (
               <div className="quota-recommend-banner" key={rec.provider}>
                 <div className="quota-recommend-copy">
                   <SourceIcon source={rec.provider} size={14} />
                   <span>
-                    <strong>{rec.providerLabel}</strong>：{currentSummary}，建议切到「
-                    <strong>{rec.recommendedCard.title}</strong>」（剩余{" "}
+                    <strong>{rec.providerLabel}</strong>：{currentSummary}{t("，建议切到「")}<strong>{rec.recommendedCard.title}</strong>{t("」（剩余")}{" "}
                     {rec.recommendedRemaining.toFixed(0)}%）
                   </span>
                 </div>
@@ -399,10 +398,10 @@ export function QuotaAccountPanel({
                     }}
                   >
                     {switchingId === targetId
-                      ? "切换中…"
+                      ? t("切换中…")
                       : rec.actionKind === "switch"
                         ? switchActionLabel(rec.provider)
-                        : "启动隔离实例"}
+                        : t("启动隔离实例")}
                   </Button>
                 ) : null}
               </div>
@@ -413,7 +412,7 @@ export function QuotaAccountPanel({
 
       {switchBanner ? (
         <div className="quota-switch-banner" role="status">
-          <span>{switchBanner.note}</span>
+          <span>{t(switchBanner.note)}</span>
           <div className="row-actions">
             {switchBanner.previous_account_id ? (
               <Button
@@ -425,12 +424,10 @@ export function QuotaAccountPanel({
                   }
                 }}
               >
-                切回上一个
-              </Button>
+                {t("切回上一个")}</Button>
             ) : null}
             <Button size="sm" onClick={() => setSwitchBanner(null)}>
-              知道了
-            </Button>
+              {t("知道了")}</Button>
           </div>
         </div>
       ) : null}
@@ -439,8 +436,7 @@ export function QuotaAccountPanel({
         <div className="quota-switch-banner" role="status">
           <span>{launchNotice}</span>
           <Button size="sm" onClick={() => setLaunchNotice(null)}>
-            关闭
-          </Button>
+            {t("关闭")}</Button>
         </div>
       ) : null}
 
@@ -448,11 +444,10 @@ export function QuotaAccountPanel({
 
       {cards.length === 0 ? (
         <div className="quota-card-empty">
-          还没有检测到本机或已添加的额度账号，点击「+ 添加账号」通过浏览器授权、文件或 JSON 快速添加。
-        </div>
+          {t("还没有检测到本机或已添加的额度账号，点击「+ 添加账号」通过浏览器授权、文件或 JSON 快速添加。")}</div>
       ) : visibleCards.length === 0 ? (
         <div className="quota-card-empty">
-          <span>没有匹配当前筛选条件的账号。</span>
+          <span>{t("没有匹配当前筛选条件的账号。")}</span>
           <Button
             size="sm"
             onClick={() => {
@@ -460,8 +455,7 @@ export function QuotaAccountPanel({
               setPlatformFilter("all");
             }}
           >
-            清除筛选
-          </Button>
+            {t("清除筛选")}</Button>
         </div>
       ) : (
         <div className="quota-card-grid">
@@ -542,8 +536,8 @@ export function QuotaAccountPanel({
           >
             <span>
               {activePlatform === "all"
-                ? "+ 添加账号"
-                : `+ 添加 ${officialQuotaProviderLabel(activePlatform)} 账号`}
+                ? t("+ 添加账号")
+                : t("+ 添加 {v0} 账号", { v0: officialQuotaProviderLabel(activePlatform) })}
             </span>
           </button>
         </div>

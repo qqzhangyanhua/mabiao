@@ -8,6 +8,7 @@ import { consumeEscape } from "../lib/escapeShortcut";
 import type { ConversationEventCategory } from "../types";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
+import { t } from "../i18n/index";
 
 export function ConversationEventToolbar({
   category,
@@ -68,11 +69,11 @@ export function ConversationEventToolbar({
   }
 
   return (
-    <div className="conversation-events-toolbar" role="toolbar" aria-label="事件筛选与搜索">
+    <div className="conversation-events-toolbar" role="toolbar" aria-label={t("事件筛选与搜索")}>
       <Segmented
         value={category}
         options={CONVERSATION_EVENT_CATEGORY_OPTIONS}
-        ariaLabel="事件类别"
+        ariaLabel={t("事件类别")}
         onChange={onCategoryChange}
       />
       <div className="conversation-events-search">
@@ -82,9 +83,9 @@ export function ConversationEventToolbar({
           type="search"
           className="conversation-events-search-input"
           value={query}
-          placeholder="搜索本场事件"
-          title="搜索本场事件 (⌘F / Ctrl+F)"
-          aria-label="搜索本场事件"
+          placeholder={t("搜索本场事件")}
+          title={t("搜索本场事件 (⌘F / Ctrl+F)")}
+          aria-label={t("搜索本场事件")}
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={handleKeyDown}
         />
@@ -92,8 +93,7 @@ export function ConversationEventToolbar({
           <div className="conversation-events-search-nav">
             {error ? (
               <span className="conversation-events-search-error" role="alert" title={error}>
-                搜索失败
-              </span>
+                {t("搜索失败")}</span>
             ) : (
               <span className="conversation-events-search-count" aria-live="polite">
                 {searching ? "…" : formatSearchHitPosition(activeIndex, totalHits)}
@@ -102,8 +102,8 @@ export function ConversationEventToolbar({
             <Button
               variant="icon"
               size="sm"
-              aria-label="上一处"
-              title="上一处 (Shift+Enter)"
+              aria-label={t("上一处")}
+              title={t("上一处 (Shift+Enter)")}
               disabled={searching || totalHits === 0}
               onClick={onPrev}
             >
@@ -112,8 +112,8 @@ export function ConversationEventToolbar({
             <Button
               variant="icon"
               size="sm"
-              aria-label="下一处"
-              title="下一处 (Enter)"
+              aria-label={t("下一处")}
+              title={t("下一处 (Enter)")}
               disabled={searching || totalHits === 0}
               onClick={onNext}
             >
@@ -122,8 +122,8 @@ export function ConversationEventToolbar({
             <Button
               variant="icon"
               size="sm"
-              aria-label="清空搜索"
-              title="清空搜索 (Esc)"
+              aria-label={t("清空搜索")}
+              title={t("清空搜索 (Esc)")}
               onClick={onClear}
             >
               <Icon name="close" size={12} />

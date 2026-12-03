@@ -1,4 +1,5 @@
 import type { PosterDayBar } from "./posterTypes";
+import { t } from "../i18n/index";
 
 const CHART_HEIGHT = 140;
 
@@ -14,13 +15,13 @@ export function DailyBarChart({ days }: { days: PosterDayBar[] }) {
       className="rp-bars"
       viewBox={`0 0 ${width} ${CHART_HEIGHT + 28}`}
       role="img"
-      aria-label="按天消耗"
+      aria-label={t("按天消耗")}
     >
       {days.map((day, index) => {
         const height = (day.tokens / max) * CHART_HEIGHT;
         const x = index * (barWidth + gap);
         return (
-          <g key={`${day.label}-${index}`}>
+          <g key={`${t(day.label)}-${index}`}>
             <rect
               x={x}
               y={CHART_HEIGHT - height}
@@ -37,7 +38,7 @@ export function DailyBarChart({ days }: { days: PosterDayBar[] }) {
               fontSize={fontSize}
               fontWeight="650"
             >
-              {day.label}
+              {t(day.label)}
             </text>
           </g>
         );

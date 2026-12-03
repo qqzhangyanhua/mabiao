@@ -1,5 +1,6 @@
 import { parseDateValue, toDateValue } from "./calendar";
 import type { WorkSegment, WorkTimelineDto } from "../types";
+import { t } from "../i18n/index";
 
 export type TimelineSpan = "day" | "week";
 
@@ -50,7 +51,7 @@ export function timelineExportRows(
       segment.end,
       segment.total_tokens,
       segment.cost ?? "",
-      segment.unpriced ? "是" : "否",
+      segment.unpriced ? t("是") : t("否"),
     ]),
   );
 }

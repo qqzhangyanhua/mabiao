@@ -11,6 +11,7 @@ import {
   toDateValue,
   weekdayLabels,
 } from "../../lib/calendar";
+import { t } from "../../i18n/index";
 
 export function DatePicker({
   value,
@@ -63,7 +64,7 @@ export function DatePicker({
               type="button"
               className="date-nav-btn"
               onClick={() => setCursor((current) => shiftMonth(current.year, current.month, -1))}
-              aria-label="上个月"
+              aria-label={t("上个月")}
             >
               <Icon name="chevron" size={13} />
             </button>
@@ -72,7 +73,7 @@ export function DatePicker({
               type="button"
               className="date-nav-btn"
               onClick={() => setCursor((current) => shiftMonth(current.year, current.month, 1))}
-              aria-label="下个月"
+              aria-label={t("下个月")}
             >
               <Icon name="chevron" size={13} className="flip" />
             </button>

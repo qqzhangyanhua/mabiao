@@ -131,8 +131,9 @@ describe("workNotesDtoForLanguage", () => {
     expect(workNotesDtoForLanguage(chinese, "en")).toBeNull();
     expect(workNotesDtoForLanguage(english, "zh-CN")).toBeNull();
     expect(workNotesDtoForLanguage(english, "en")).toBe(english);
-    expect(workNotesDtoForLanguage({ headline: "旧缓存" }, "zh-CN")?.headline).toBe("旧缓存");
-    expect(workNotesDtoForLanguage({ headline: "旧缓存" }, "en")).toBeNull();
+    const legacy: { headline: string; language?: string } = { headline: "旧缓存" };
+    expect(workNotesDtoForLanguage(legacy, "zh-CN")?.headline).toBe("旧缓存");
+    expect(workNotesDtoForLanguage(legacy, "en")).toBeNull();
     expect(workNotesDtoForLanguage(null, "zh-CN")).toBeNull();
   });
 });

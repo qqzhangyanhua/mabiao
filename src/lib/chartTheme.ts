@@ -13,6 +13,7 @@ import type {
 import { chartClickDataIndex } from "./chartClick";
 import { formatCompact, formatUsd, formatUsdAmount } from "./format";
 import type { ResolvedTheme } from "../hooks/useTheme";
+import { t } from "../i18n/index";
 
 export type ChartTheme = ResolvedTheme;
 
@@ -109,14 +110,14 @@ function seriesPointTooltip(points: SeriesPoint[]) {
     }
     const lines = [
       formatBucket(point.bucket),
-      `总量 ${formatCompact(point.total_tokens)}`,
-      `输入 ${formatCompact(point.input_tokens)}`,
-      `输出 ${formatCompact(point.output_tokens)}`,
-      `缓存 ${formatCompact(point.cache_read_tokens + point.cache_creation_tokens)}`,
-      `推理 ${formatCompact(point.reasoning_tokens)}`,
+      t("总量 {v0}", { v0: formatCompact(point.total_tokens) }),
+      t("输入 {v0}", { v0: formatCompact(point.input_tokens) }),
+      t("输出 {v0}", { v0: formatCompact(point.output_tokens) }),
+      t("缓存 {v0}", { v0: formatCompact(point.cache_read_tokens + point.cache_creation_tokens) }),
+      t("推理 {v0}", { v0: formatCompact(point.reasoning_tokens) }),
     ];
     if (point.cost != null) {
-      lines.push(`费用 ${formatUsd(point.cost, false)}`);
+      lines.push(t("费用 {v0}", { v0: formatUsd(point.cost, false) }));
     }
     return lines.join("<br/>");
   };
@@ -132,7 +133,7 @@ export function areaTrendOption(points: SeriesPoint[], theme: ChartTheme = "dark
       formatter: seriesPointTooltip(points),
     },
     legend: {
-      data: ["输入 Token", "输出 Token"],
+      data: [t("输入 Token"), t("输出 Token")],
       top: 0,
       right: 32,
       itemWidth: 10,
@@ -161,7 +162,7 @@ export function areaTrendOption(points: SeriesPoint[], theme: ChartTheme = "dark
     },
     series: [
       {
-        name: "输入 Token",
+        name: t("输入 Token"),
         type: "line",
         smooth: 0.35,
         symbol: "circle",
@@ -186,7 +187,7 @@ export function areaTrendOption(points: SeriesPoint[], theme: ChartTheme = "dark
         },
       },
       {
-        name: "输出 Token",
+        name: t("输出 Token"),
         type: "line",
         smooth: 0.35,
         symbol: "circle",
@@ -225,7 +226,7 @@ export function cursorSessionDailyOption(
       trigger: "axis",
     },
     legend: {
-      data: ["会话数", "轮次数"],
+      data: [t("会话数"), t("轮次数")],
       top: 0,
       right: 32,
       itemWidth: 10,
@@ -254,7 +255,7 @@ export function cursorSessionDailyOption(
     },
     series: [
       {
-        name: "会话数",
+        name: t("会话数"),
         type: "line",
         smooth: 0.35,
         symbol: "circle",
@@ -265,7 +266,7 @@ export function cursorSessionDailyOption(
         itemStyle: { color: p.input },
       },
       {
-        name: "轮次数",
+        name: t("轮次数"),
         type: "line",
         smooth: 0.35,
         symbol: "circle",
@@ -290,7 +291,7 @@ export function codeVolumeDailyOption(
       trigger: "axis",
     },
     legend: {
-      data: ["新增行", "删除行", "AI 生成行"],
+      data: [t("新增行"), t("删除行"), t("AI 生成行")],
       top: 0,
       right: 32,
       itemWidth: 10,
@@ -319,7 +320,7 @@ export function codeVolumeDailyOption(
     },
     series: [
       {
-        name: "新增行",
+        name: t("新增行"),
         type: "line",
         smooth: 0.35,
         symbol: "circle",
@@ -330,7 +331,7 @@ export function codeVolumeDailyOption(
         itemStyle: { color: p.input },
       },
       {
-        name: "删除行",
+        name: t("删除行"),
         type: "line",
         smooth: 0.35,
         symbol: "circle",
@@ -341,7 +342,7 @@ export function codeVolumeDailyOption(
         itemStyle: { color: p.output },
       },
       {
-        name: "AI 生成行",
+        name: t("AI 生成行"),
         type: "line",
         smooth: 0.35,
         symbol: "circle",
@@ -485,7 +486,7 @@ export function providerTrendSeries(providers: ProviderRow[]): ProviderTrendSeri
   if (providers.length > MAX_PROVIDER_TREND_SERIES) {
     items.push({
       key: "__other__",
-      label: `其他 ${providers.length - MAX_PROVIDER_TREND_SERIES} 个接口`,
+      label: t("其他 {v0} 个接口", { v0: providers.length - MAX_PROVIDER_TREND_SERIES }),
       color: PROVIDER_OTHER_COLOR,
       isOther: true,
     });
@@ -537,8 +538,8 @@ export function providerStackedTrendOption(
         }
         const totalLine =
           metric === "cost"
-            ? `合计 ${point.total_cost == null ? "—" : formatUsdAmount(point.total_cost)}`
-            : `合计 ${formatCompact(point.total_tokens)}`;
+            ? t("合计 {v0}", { v0: point.total_cost == null ? "—" : formatUsdAmount(point.total_cost) })
+            : t("合计 {v0}", { v0: formatCompact(point.total_tokens) });
         const lines = [formatBucket(point.bucket), totalLine];
         for (const item of seriesItems) {
           const val = providerPointValue(point, item, topKeys, metric);
@@ -546,7 +547,7 @@ export function providerStackedTrendOption(
             continue;
           }
           const dot = `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:${item.color}"></span>`;
-          lines.push(`${dot}${item.label}: ${formatVal(val)}`);
+          lines.push(`${dot}${t(item.label)}: ${formatVal(val)}`);
         }
         return lines.join("<br/>");
       },
@@ -562,7 +563,7 @@ export function providerStackedTrendOption(
     },
     yAxis: {
       type: "value",
-      name: metric === "cost" ? "费用 (USD)" : "Token",
+      name: metric === "cost" ? t("费用 (USD)") : "Token",
       nameTextStyle: { color: p.text, fontSize: 11 },
       splitLine: { lineStyle: { color: p.split } },
       axisLabel: {
@@ -573,7 +574,7 @@ export function providerStackedTrendOption(
       },
     },
     series: seriesItems.map((item, index) => ({
-      name: item.label,
+      name: t(item.label),
       type: "bar",
       stack: "providers",
       barMaxWidth: 38,
@@ -688,7 +689,8 @@ function donutItemTooltip(raw: unknown): string {
   if (typeof name !== "string" || typeof value !== "number") {
     return "";
   }
-  return `${name}<br/>${formatCompact(value)} (${percent.toFixed(1)}%)`;
+  const shown = name === "其他" || name === "暂无" ? t(name) : name;
+  return `${shown}<br/>${formatCompact(value)} (${percent.toFixed(1)}%)`;
 }
 
 export function donutOption(
@@ -699,7 +701,7 @@ export function donutOption(
   const hasData = items.some((item) => item.value > 0);
   const slices = hasData
     ? items.filter((item) => item.value > 0)
-    : [{ name: "暂无", value: 1, color: p.emptySlice }];
+    : [{ name: t("暂无"), value: 1, color: p.emptySlice }];
   return {
     tooltip: hasData
       ? {

@@ -13,6 +13,7 @@ import {
 import type { OfficialQuotaConfig, OfficialQuotaDto, OfficialQuotaHookDto } from "../types";
 import { QuotaAccountPanel } from "./QuotaAccountPanel";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function OfficialQuotaSettingsPanel({
   quota,
@@ -102,10 +103,9 @@ export function OfficialQuotaSettingsPanel({
     <section className="panel" id="settings-official-quota">
       <div className="panel-head">
         <div>
-          <h2>官方额度与多账号</h2>
+          <h2>{t("官方额度与多账号")}</h2>
           <p className="panel-note">
-            按账号卡片管理并查看各平台订阅限额，客户端文件保持只读。
-            {quota ? ` ${officialQuotaSettingsRefreshNote(quota.stale_after_minutes)}` : ""}
+            {t("按账号卡片管理并查看各平台订阅限额，客户端文件保持只读。")}{quota ? ` ${officialQuotaSettingsRefreshNote(quota.stale_after_minutes)}` : ""}
           </p>
         </div>
       </div>
@@ -125,23 +125,23 @@ export function OfficialQuotaSettingsPanel({
       {drawerOpen ? (
         <div className="quota-settings-drawer">
           <div className="quota-settings-drawer-head">
-            <strong>额度告警与 Claude StatusLine Hook</strong>
+            <strong>{t("额度告警与 Claude StatusLine Hook")}</strong>
             <Button variant="accent" size="sm" disabled={busy !== "idle"} onClick={() => void toggleAlerts()}>
-              {alertsEnabled ? "关闭额度告警" : "开启额度告警"}
+              {alertsEnabled ? t("关闭额度告警") : t("开启额度告警")}
             </Button>
           </div>
           <div className="official-quota-alert-fields">
             <label className="official-quota-alert-field">
-              <span>告警档位（%）</span>
+              <span>{t("告警档位（%）")}</span>
               <input
                 value={thresholdInput}
                 onChange={(event) => setThresholdInput(event.target.value)}
                 placeholder="80, 100"
               />
-              <em>默认 80、100。逗号分隔，1–100。旧配置缺字段时仍用这两档。</em>
+              <em>{t("默认 80、100。逗号分隔，1–100。旧配置缺字段时仍用这两档。")}</em>
             </label>
             <label className="official-quota-alert-field">
-              <span>重置前提醒（小时）</span>
+              <span>{t("重置前提醒（小时）")}</span>
               <input
                 type="number"
                 min={0}
@@ -154,10 +154,10 @@ export function OfficialQuotaSettingsPanel({
                   }))
                 }
               />
-              <em>距重置不足此时长、且已用低于下方比例时提醒一次。0 表示关闭。5 小时窗不提醒。</em>
+              <em>{t("距重置不足此时长、且已用低于下方比例时提醒一次。0 表示关闭。5 小时窗不提醒。")}</em>
             </label>
             <label className="official-quota-alert-field">
-              <span>「还剩很多」上限（已用 %）</span>
+              <span>{t("「还剩很多」上限（已用 %）")}</span>
               <input
                 type="number"
                 min={0}
@@ -170,24 +170,23 @@ export function OfficialQuotaSettingsPanel({
                   }))
                 }
               />
-              <em>已用低于此值才提醒。默认 50。每个重置周期只弹一次。</em>
+              <em>{t("已用低于此值才提醒。默认 50。每个重置周期只弹一次。")}</em>
             </label>
             <Button disabled={busy !== "idle"} onClick={() => void saveAlertSettings()}>
-              {busy === "save" ? "保存中…" : "保存告警设置"}
+              {busy === "save" ? t("保存中…") : t("保存告警设置")}
             </Button>
           </div>
           {hook ? (
             <div className="official-quota-hook">
               <p className="panel-note">
-                Claude 设置：<code>{hook.settings_path}</code>
-                {hook.already_configured ? " · 已写入本应用 hook" : null}
-                {hook.conflict ? " · 已有自定义 statusLine，未覆盖" : null}
+                {t("Claude 设置：")}<code>{hook.settings_path}</code>
+                {hook.already_configured ? t(" · 已写入本应用 hook") : null}
+                {hook.conflict ? t(" · 已有自定义 statusLine，未覆盖") : null}
               </p>
               {hook.conflict ? (
                 <p className="panel-note">
-                  当前 command：<code>{hook.conflict_command}</code>
-                  。请自行把下面的命令接到现有 hook 里。
-                </p>
+                  {t("当前 command：")}<code>{hook.conflict_command}</code>
+                  {t("。请自行把下面的命令接到现有 hook 里。")}</p>
               ) : null}
               <pre className="official-quota-snippet">{hook.snippet}</pre>
               <Button
@@ -196,10 +195,10 @@ export function OfficialQuotaSettingsPanel({
                 onClick={() => void applyHook()}
               >
                 {hook.already_configured
-                  ? "已配置"
+                  ? t("已配置")
                   : hook.conflict
-                    ? "已有 hook，未写入"
-                    : "预览确认后写入"}
+                    ? t("已有 hook，未写入")
+                    : t("预览确认后写入")}
               </Button>
             </div>
           ) : null}

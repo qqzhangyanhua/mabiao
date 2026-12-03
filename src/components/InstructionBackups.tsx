@@ -10,6 +10,7 @@ import type {
 } from "../types";
 import { Button } from "./ui/Button";
 import { Select } from "./ui/Select";
+import { t } from "../i18n/index";
 
 export function InstructionBackups({
   file,
@@ -87,9 +88,9 @@ export function InstructionBackups({
 
   return (
     <div className="instruction-backups">
-      <p className="instruction-note">最近 5 份写前备份。回滚仍会校验修改时间，并再备份当前正文。</p>
+      <p className="instruction-note">{t("最近 5 份写前备份。回滚仍会校验修改时间，并再备份当前正文。")}</p>
       {entries.length === 0 ? (
-        <p className="muted">还没有备份。</p>
+        <p className="muted">{t("还没有备份。")}</p>
       ) : (
         <Select
           value={selected ?? ""}
@@ -97,18 +98,18 @@ export function InstructionBackups({
             value: entry.id,
             label: `${formatClock(entry.created_at)} · ${formatBytes(entry.byte_size)}`,
           }))}
-          ariaLabel="选择备份"
+          ariaLabel={t("选择备份")}
           displayLabel={
             selectedEntry
               ? `${formatClock(selectedEntry.created_at)} · ${formatBytes(selectedEntry.byte_size)}`
-              : "选择备份"
+              : t("选择备份")
           }
           align="left"
           onChange={(id) => void choose(id)}
         />
       )}
       {backupText !== null ? (
-        <pre className="instruction-diff" aria-label="备份与当前正文的差异">
+        <pre className="instruction-diff" aria-label={t("备份与当前正文的差异")}>
           {instructionLineDiff(backupText, file.content).map((line, index) => (
             <span key={`${line.kind}:${index}`} className={`instruction-diff-${line.kind}`}>
               {diffMark(line.kind)}
@@ -125,8 +126,7 @@ export function InstructionBackups({
           disabled={busy || !selected || backupText === null}
           onClick={() => void rollback()}
         >
-          回滚
-        </Button>
+          {t("回滚")}</Button>
         {error ? <p className="instruction-error">{error}</p> : null}
       </div>
     </div>

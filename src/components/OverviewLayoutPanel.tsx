@@ -1,6 +1,7 @@
 import { defaultOverviewLayout, type OverviewLayout } from "../lib/overviewLayout";
 import { OverviewLayoutControls } from "./OverviewLayoutControls";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function OverviewLayoutPanel({
   layout,
@@ -28,12 +29,11 @@ export function OverviewLayoutPanel({
     <section className="panel" id="settings-overview">
       <div className="panel-head">
         <div>
-          <h2>概览显示</h2>
+          <h2>{t("概览显示")}</h2>
           <p className="panel-note">
-            配置首页展示哪些模块、官方额度账号，以及计费窗里显示哪些来源。偏好保存在本机，不影响统计缓存。
-          </p>
+            {t("配置首页展示哪些模块、官方额度账号，以及计费窗里显示哪些来源。偏好保存在本机，不影响统计缓存。")}</p>
         </div>
-        <Button onClick={resetAll}>恢复默认</Button>
+        <Button onClick={resetAll}>{t("恢复默认")}</Button>
       </div>
       <OverviewLayoutControls
         layout={layout}

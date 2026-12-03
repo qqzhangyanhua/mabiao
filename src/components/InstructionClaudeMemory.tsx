@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { formatBytes, formatClock, projectLabel } from "../lib/format";
 import type { ClaudeAutoMemoryRepo } from "../types";
+import { t } from "../i18n/index";
 
 export function InstructionClaudeMemory({ repos }: { repos: ClaudeAutoMemoryRepo[] }) {
   const [openRepo, setOpenRepo] = useState<string | null>(null);
@@ -11,10 +12,9 @@ export function InstructionClaudeMemory({ repos }: { repos: ClaudeAutoMemoryRepo
     <section className="panel instruction-memory">
       <div className="panel-head">
         <div>
-          <h2>Claude 自动记忆</h2>
+          <h2>{t("Claude 自动记忆")}</h2>
           <p className="panel-note">
-            会话开始时会把各仓库 MEMORY.md 的开头注入上下文。这里只读，不能改也不能删。
-          </p>
+            {t("会话开始时会把各仓库 MEMORY.md 的开头注入上下文。这里只读，不能改也不能删。")}</p>
         </div>
       </div>
       <ul className="instruction-memory-list">
@@ -49,9 +49,9 @@ export function InstructionClaudeMemory({ repos }: { repos: ClaudeAutoMemoryRepo
                         <strong>{file.name}</strong>
                         <span>{formatBytes(file.byte_size)}</span>
                         {file.name === "MEMORY.md" ? (
-                          <em>会话开始时注入开头</em>
+                          <em>{t("会话开始时注入开头")}</em>
                         ) : (
-                          <em>按需加载</em>
+                          <em>{t("按需加载")}</em>
                         )}
                       </header>
                       <pre>{file.content}</pre>

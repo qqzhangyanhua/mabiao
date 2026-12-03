@@ -1,5 +1,6 @@
 import type { OverviewCostBreakdown, OverviewCostSources } from "../types";
 import { formatUsdAmount } from "./format";
+import { t } from "../i18n/index";
 
 const ZERO = 5e-5;
 
@@ -14,13 +15,13 @@ export function formatCostBucketLine(
 ): string | null {
   const parts: string[] = [];
   if (skipAmount(native)) {
-    parts.push(`来源自带 ${formatUsdAmount(native)}，按口径拆不开`);
+    parts.push(t("来源自带 {v0}，按口径拆不开", { v0: formatUsdAmount(native) }));
   }
   const buckets: [string, number | null][] = [
-    ["输入", breakdown.input],
-    ["输出", breakdown.output],
-    ["缓存读", breakdown.cache_read],
-    ["缓存写", breakdown.cache_creation],
+    [t("输入"), breakdown.input],
+    [t("输出"), breakdown.output],
+    [t("缓存读"), breakdown.cache_read],
+    [t("缓存写"), breakdown.cache_creation],
   ];
   for (const [label, amount] of buckets) {
     if (!skipAmount(amount)) {
@@ -34,9 +35,9 @@ export function formatCostBucketLine(
 /** 费用旁一句话：已计价三档按金额占比，未配置按记录数。 */
 export function formatCostSourceLine(sources: OverviewCostSources): string | null {
   const priced: [string, number | null][] = [
-    ["来源自带", sources.native],
-    ["用户单价", sources.user],
-    ["LiteLLM 快照", sources.snapshot],
+    [t("来源自带"), sources.native],
+    [t("用户单价"), sources.user],
+    [t("LiteLLM 快照"), sources.snapshot],
   ];
   const total = priced.reduce((sum, [, amount]) => sum + (amount ?? 0), 0);
   const parts: string[] = [];
@@ -48,7 +49,7 @@ export function formatCostSourceLine(sources: OverviewCostSources): string | nul
     parts.push(`${label} ${formatUsdAmount(amount)}${pct}`);
   }
   if (sources.unpriced_records > 0) {
-    parts.push(`未配置 ${sources.unpriced_records.toLocaleString("zh-CN")} 条`);
+    parts.push(t("未配置 {v0} 条", { v0: sources.unpriced_records.toLocaleString("zh-CN") }));
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }

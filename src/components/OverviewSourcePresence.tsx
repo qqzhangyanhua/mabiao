@@ -6,6 +6,7 @@ import {
   type SourcePresenceDto,
   type SourcePresenceRow,
 } from "../lib/sourcePresence";
+import { t } from "../i18n/index";
 
 export function OverviewSourcePresence({
   data,
@@ -19,24 +20,23 @@ export function OverviewSourcePresence({
     <article className="panel overview-presence-panel">
       <EmptyState
         icon="overview"
-        title="本机还没有消耗记录"
-        hint="下面是各来源的默认扫描目录在不在。只读探测，不会改任何文件。路径不对时去设置页填写绝对路径。"
+        title={t("本机还没有消耗记录")}
+        hint={t("下面是各来源的默认扫描目录在不在。只读探测，不会改任何文件。路径不对时去设置页填写绝对路径。")}
         action={
           <Button variant="accent" onClick={onOpenScanPaths}>
-            打开扫描路径
-          </Button>
+            {t("打开扫描路径")}</Button>
         }
       />
       <div className="overview-presence-cols">
         <PresenceGroup
-          title={`已找到默认目录（${found.length}）`}
-          empty="还没有来源的默认目录存在。若 CLI 装在非默认位置，请到扫描路径里填写。"
+          title={t("已找到默认目录（{v0}）", { v0: found.length })}
+          empty={t("还没有来源的默认目录存在。若 CLI 装在非默认位置，请到扫描路径里填写。")}
           rows={found}
           present
         />
         <PresenceGroup
-          title={`未找到默认目录（${missing.length}）`}
-          empty="所有来源的默认目录都在。"
+          title={t("未找到默认目录（{v0}）", { v0: missing.length })}
+          empty={t("所有来源的默认目录都在。")}
           rows={missing}
           present={false}
         />

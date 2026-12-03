@@ -9,6 +9,7 @@ import { projectLabel, shortId, sourceLabel } from "./format";
 import { NAV_GROUPS, shortcutKeyForView } from "./nav";
 import { SETTINGS_TABS } from "./settingsTabs";
 import { navLabel, viewTitle } from "./viewTitle";
+import { t } from "../i18n/index";
 
 export const RECENT_CONVERSATION_LIMIT = 5;
 export const RECENT_CONVERSATION_FETCH_SIZE = 20;
@@ -182,11 +183,11 @@ function buildNavigationItems(isMac: boolean): CommandPaletteItem[] {
         id: `view:${item.id}`,
         category: "navigation" as const,
         label: title,
-        subtitle: `${group.label} · ${subtitle}`,
-        badge: "视图",
+        subtitle: `${t(group.label)} · ${subtitle}`,
+        badge: t("视图"),
         shortcut: item.id === "settings" ? settingsShortcut : (digit ?? undefined),
         icon: item.icon,
-        keywords: [title, shortName, item.id, group.label, subtitle],
+        keywords: [title, shortName, item.id, t(group.label), subtitle],
         action: { kind: "view", view: item.id },
       };
     }),
@@ -195,15 +196,15 @@ function buildNavigationItems(isMac: boolean): CommandPaletteItem[] {
   const anchorItems: CommandPaletteItem[] = SETTINGS_TABS.flatMap((tab) =>
     tab.anchors.map((anchor) => {
       const meta = SETTINGS_ANCHOR_META[anchor];
-      const label = meta?.label ?? anchor;
+      const label = meta ? t(meta.label) : anchor;
       return {
         id: `settings:${anchor}`,
         category: "navigation" as const,
         label,
-        subtitle: `设置 · ${tab.label}`,
-        badge: "设置",
+        subtitle: t("设置 · {v0}", { v0: t(tab.label) }),
+        badge: t("设置"),
         icon: meta?.icon ?? "settings",
-        keywords: [label, "设置", tab.label, tab.id, anchor, ...(meta?.keywords ?? [])],
+        keywords: [label, t("设置"), t(tab.label), tab.id, anchor, ...(meta?.keywords ?? [])],
         action: { kind: "settings-anchor", anchor },
       };
     }),
@@ -230,7 +231,7 @@ function buildConversationItems(
       category: "conversations" as const,
       label: title,
       subtitle: conversationDetailSummary(row),
-      badge: "对话",
+      badge: t("对话"),
       sourceSlug: row.source,
       snippet: mode === "search" ? (row.match_snippet ?? null) : null,
       keywords: [title, row.session_id, row.project, projectLabel(row.project), row.source, sourceLabel(row.source)],
@@ -282,8 +283,8 @@ function scoreFieldMatch(rawField: string, term: string, weight: number): number
 function scoreItemMatch(item: CommandPaletteItem, terms: readonly string[]): number {
   let total = 0;
   for (const term of terms) {
-    let best = scoreFieldMatch(item.label, term, 40);
-    best = Math.max(best, scoreFieldMatch(item.subtitle, term, 10));
+    let best = scoreFieldMatch(t(item.label), term, 40);
+    best = Math.max(best, scoreFieldMatch(t(item.subtitle), term, 10));
     if (item.badge) {
       best = Math.max(best, scoreFieldMatch(item.badge, term, 5));
     }
@@ -324,11 +325,11 @@ export function buildCommandPaletteModel(
   const groups: CommandPaletteGroup[] = [];
 
   if (!trimmed) {
-    groups.push({ id: "navigation", label: "导航", items: navItems });
-    groups.push({ id: "actions", label: "操作与筛选预设", items: actionItems });
+    groups.push({ id: "navigation", label: t("导航"), items: navItems });
+    groups.push({ id: "actions", label: t("操作与筛选预设"), items: actionItems });
     const recentConversations = buildConversationItems(input.conversations, "recent");
     if (recentConversations.length > 0) {
-      groups.push({ id: "conversations", label: "最近对话记录", items: recentConversations });
+      groups.push({ id: "conversations", label: t("最近对话记录"), items: recentConversations });
     }
   } else {
     const terms = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
@@ -338,16 +339,16 @@ export function buildCommandPaletteModel(
     const matchedConversations = buildConversationItems(input.conversations, "search");
 
     if (matchedNav.length > 0) {
-      groups.push({ id: "navigation", label: "导航", items: matchedNav });
+      groups.push({ id: "navigation", label: t("导航"), items: matchedNav });
     }
     if (matchedActions.length > 0) {
-      groups.push({ id: "actions", label: "操作与筛选预设", items: matchedActions });
+      groups.push({ id: "actions", label: t("操作与筛选预设"), items: matchedActions });
     }
     if (matchedDimensions.length > 0) {
-      groups.push({ id: "dimensions", label: "维度快筛", items: matchedDimensions });
+      groups.push({ id: "dimensions", label: t("维度快筛"), items: matchedDimensions });
     }
     if (matchedConversations.length > 0) {
-      groups.push({ id: "conversations", label: "对话记录", items: matchedConversations });
+      groups.push({ id: "conversations", label: t("对话记录"), items: matchedConversations });
     }
   }
 

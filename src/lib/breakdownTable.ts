@@ -5,6 +5,7 @@ import {
   projectLabel,
 } from "./format";
 import type { ModelLatencyBenchmark, NamedAmount, SortDir } from "../types";
+import { t } from "../i18n/index";
 
 export { formatSpeedQuantilesSummary, formatTtftQuantilesSummary, formatTokens };
 
@@ -18,17 +19,17 @@ export function buildBreakdownExport(
 ): { headers: string[]; rows: (string | number)[][] } {
   const headers = isModelView
     ? [
-        "名称",
-        "占比",
+        t("名称"),
+        t("占比"),
         "Token",
-        "费用",
-        "缓存省钱",
-        "首字耗时(P50/P95/均值)",
-        "首字样本数",
-        "出字速度(P50/P95/均值)",
-        "速度样本数",
+        t("费用"),
+        t("缓存省钱"),
+        t("首字耗时(P50/P95/均值)"),
+        t("首字样本数"),
+        t("出字速度(P50/P95/均值)"),
+        t("速度样本数"),
       ]
-    : ["名称", "占比", "Token", "费用"];
+    : [t("名称"), t("占比"), "Token", t("费用")];
 
   const rows = visibleRows.map((row) => {
     const base: (string | number)[] = [

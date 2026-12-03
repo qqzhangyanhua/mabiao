@@ -33,6 +33,7 @@ import { ConversationSummaryDialog } from "./ConversationSummaryDialog";
 import { ConversationSummaryViewDialog } from "./ConversationSummaryViewDialog";
 import { SessionCheckupPanel } from "./SessionCheckupPanel";
 import { Segmented } from "./ui/Segmented";
+import { t } from "../i18n/index";
 
 export function Conversations({
   filter,
@@ -328,11 +329,11 @@ export function Conversations({
     <div className="conversation-records">
       <div className="conversation-records-switch">
         <Segmented
-          ariaLabel="对话记录视图"
+          ariaLabel={t("对话记录视图")}
           value={recordsView}
           options={[
-            { value: "catalog", label: "目录" },
-            { value: "checkup", label: "会话体检" },
+            { value: "catalog", label: t("目录") },
+            { value: "checkup", label: t("会话体检") },
           ]}
           onChange={setRecordsView}
         />

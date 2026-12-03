@@ -1,14 +1,15 @@
 import type { ConversationCatalogProgressDto, IngestReport } from "../types";
+import { t } from "../i18n/index";
 
 export function usageStageStatus(label: string, report: IngestReport): string {
-  const issue = report.files_failed > 0 ? `，失败 ${report.files_failed}` : "";
-  const removed = report.records_removed > 0 ? `，清理 ${report.records_removed}` : "";
-  const archived = report.records_archived > 0 ? `，归档 ${report.records_archived}` : "";
-  return `${label}${report.partial_success ? "部分完成" : "完成"}：解析 ${report.files_parsed}，跳过 ${report.files_skipped}，写入 ${report.records_written}${archived}${removed}${issue}`;
+  const issue = report.files_failed > 0 ? t("，失败 {v0}", { v0: report.files_failed }) : "";
+  const removed = report.records_removed > 0 ? t("，清理 {v0}", { v0: report.records_removed }) : "";
+  const archived = report.records_archived > 0 ? t("，归档 {v0}", { v0: report.records_archived }) : "";
+  return t("{v0}{v1}：解析 {v2}，跳过 {v3}，写入 {v4}{v5}{v6}{v7}", { v0: label, v1: report.partial_success ? t("部分完成") : t("完成"), v2: report.files_parsed, v3: report.files_skipped, v4: report.records_written, v5: archived, v6: removed, v7: issue });
 }
 
 export function ingestFailureStatus(label: string, reason: string): string {
-  return `${label}失败：${reason}`;
+  return t("{v0}失败：{v1}", { v0: label, v1: reason });
 }
 
 export function isCatalogSyncing(progress: ConversationCatalogProgressDto | null): boolean {
@@ -26,7 +27,7 @@ export function catalogFinishedStatus(baseStatus: string, issueCount: number): s
   if (issueCount <= 0) {
     return baseStatus;
   }
-  const suffix = `${CATALOG_ISSUES_PREFIX} ${issueCount} 项问题`;
+  const suffix = t("{v0} {v1} 项问题", { v0: CATALOG_ISSUES_PREFIX, v1: issueCount });
   return baseStatus ? `${baseStatus}，${suffix}` : suffix;
 }
 

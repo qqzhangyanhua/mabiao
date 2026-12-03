@@ -8,6 +8,7 @@ import {
 import type { PriceTable } from "../types";
 import { VendorIcon } from "./VendorIcon";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function PricePresetPanel({
   prices,
@@ -44,13 +45,12 @@ export function PricePresetPanel({
     <section className="panel" id="settings-presets">
       <div className="panel-head">
         <div>
-          <h2>从预设导入单价</h2>
+          <h2>{t("从预设导入单价")}</h2>
           <p className="panel-note">
-            价格来自各官网公开信息，仅作配置起点，请以官方最新价目为准；能匹配到本地已出现的模型名时会自动带入。
-          </p>
+            {t("价格来自各官网公开信息，仅作配置起点，请以官方最新价目为准；能匹配到本地已出现的模型名时会自动带入。")}</p>
         </div>
         <Button variant="accent" disabled={selectedCount === 0} onClick={importSelected}>
-          导入所选（{selectedCount}）
+          {t("导入所选（")}{selectedCount}）
         </Button>
       </div>
       {message ? <p className="panel-note preset-message">{message}</p> : null}
@@ -73,14 +73,13 @@ export function PricePresetPanel({
                     />
                     <span className="preset-name">{preset.displayName}</span>
                     <span className="preset-price">
-                      ${preset.inputPerM} / ${preset.outputPerM} 每百万 Token（输入/输出）
-                    </span>
+                      ${preset.inputPerM} / ${preset.outputPerM} {t("每百万 Token（输入/输出）")}</span>
                     {matched ? (
                       <span className="preset-detected" title={matched}>
-                        已检测到：{matched}
+                        {t("已检测到：")}{matched}
                       </span>
                     ) : (
-                      <span className="preset-missing">未检测到，将按 {preset.model} 添加</span>
+                      <span className="preset-missing">{t("未检测到，将按")} {preset.model} {t("添加")}</span>
                     )}
                   </label>
                 );

@@ -33,6 +33,7 @@ import type {
 import { TimelineRowView, TimelineVirtualRow } from "./ConversationTimelineRow";
 import { EmptyState } from "./EmptyState";
 import { Spinner } from "./Spinner";
+import { t } from "../i18n/index";
 
 export type ConversationTimelineHandle = {
   jumpToStart: () => Promise<void>;
@@ -430,7 +431,7 @@ export function ConversationTimeline({
   return (
     <div
       className="conversation-timeline"
-      aria-label="完整事件列表"
+      aria-label={t("完整事件列表")}
       ref={setTimelineNode}
       onScroll={handleScroll}
     >
@@ -440,9 +441,9 @@ export function ConversationTimeline({
             <Spinner size={16} />
           </div>
         ) : viewKind === "error" ? (
-          <EmptyState icon="alertTriangle" tone="warn" title="无法读取事件页" hint={error ?? undefined} />
+          <EmptyState icon="alertTriangle" tone="warn" title={t("无法读取事件页")} hint={error ?? undefined} />
         ) : viewKind === "empty" ? (
-          <EmptyState icon="chat" title={emptyCopy.title} hint={emptyCopy.hint} />
+          <EmptyState icon="chat" title={emptyCopy.title} hint={t(emptyCopy.hint)} />
         ) : (
           <>
             {range.paddingTop > 0 ? (

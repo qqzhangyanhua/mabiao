@@ -5,6 +5,7 @@ import {
   type ModelFamilyPattern,
   type ModelFamilyProvider,
 } from "../generated/modelFamily";
+import { t } from "../i18n/index";
 
 export type ModelVendor = ModelFamilyProvider | "unknown";
 
@@ -76,5 +77,5 @@ export function resolveModelVendor(name: string, provider?: string | null): Mode
 }
 
 export function vendorLabel(vendor: ModelVendor): string {
-  return VENDOR_LABELS[vendor];
+  return t(VENDOR_LABELS[vendor]);
 }

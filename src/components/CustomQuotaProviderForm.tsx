@@ -18,6 +18,7 @@ import type { OfficialQuotaWindow } from "../types";
 import { OfficialQuotaWindows } from "./OfficialQuotaWindows";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n/index";
 
 /**
  * 新增 / 编辑一条自定义提供商的表单，连同只有它用得到的两条命令：回显请求地址、
@@ -172,13 +173,13 @@ export function CustomQuotaProviderForm({
   return (
     <div className="custom-quota-form">
       <Field
-        label="名称"
-        placeholder="例如：公司的中转"
+        label={t("名称")}
+        placeholder={t("例如：公司的中转")}
         value={draft.name}
         onChange={(event) => onChange({ ...draft, name: event.target.value })}
       />
       <label className="field">
-        <span className="field-label">预设类型</span>
+        <span className="field-label">{t("预设类型")}</span>
         <select
           value={draft.preset}
           onChange={(event) =>
@@ -187,7 +188,7 @@ export function CustomQuotaProviderForm({
         >
           {presets.map((preset) => (
             <option key={preset.value} value={preset.value}>
-              {preset.supported ? preset.label : `${preset.label}（暂未支持）`}
+              {preset.supported ? t(preset.label) : t("{v0}（暂未支持）", { v0: t(preset.label) })}
             </option>
           ))}
         </select>
@@ -204,8 +205,8 @@ export function CustomQuotaProviderForm({
           label={
             editing
               ? hostChanged
-                ? "AccessKey ID（更换地址后必填）"
-                : "AccessKey ID（留空则不改）"
+                ? t("AccessKey ID（更换地址后必填）")
+                : t("AccessKey ID（留空则不改）")
               : "AccessKey ID"
           }
           type="password"
@@ -220,14 +221,14 @@ export function CustomQuotaProviderForm({
           editing
             ? hostChanged
               ? needsAccessKeyId(draft.preset)
-                ? "Secret Access Key（更换地址后必填）"
-                : "密钥（更换地址后必填）"
+                ? t("Secret Access Key（更换地址后必填）")
+                : t("密钥（更换地址后必填）")
               : needsAccessKeyId(draft.preset)
-                ? "Secret Access Key（留空则不改）"
-                : "密钥（留空则不改）"
+                ? t("Secret Access Key（留空则不改）")
+                : t("密钥（留空则不改）")
             : needsAccessKeyId(draft.preset)
               ? "Secret Access Key"
-              : "密钥"
+              : t("密钥")
         }
         type="password"
         autoComplete="off"
@@ -237,45 +238,39 @@ export function CustomQuotaProviderForm({
       />
       {isBalancePreset(draft.preset) ? (
         <Field
-          label="低余额提醒"
+          label={t("低余额提醒")}
           type="number"
           min="0"
           step="any"
-          placeholder="留空表示清除。余额跌破这个数时提醒一次"
+          placeholder={t("留空表示清除。余额跌破这个数时提醒一次")}
           value={draft.lowBalanceThreshold}
           onChange={(event) => onChange({ ...draft, lowBalanceThreshold: event.target.value })}
         />
       ) : null}
       {hostChanged ? (
         <p className="panel-note tone-warn">
-          更换了提供商地址，请重新填写密钥。已存的密钥不会发往新地址。
-        </p>
+          {t("更换了提供商地址，请重新填写密钥。已存的密钥不会发往新地址。")}</p>
       ) : null}
       {hint ? <p className="panel-note tone-warn">{hint}</p> : null}
       {selected && !selected.supported ? (
         <p className="panel-note tone-warn">
-          「{selected.label}」暂未支持
-          {implementedLabels ? `，现在只实现了${implementedLabels}` : ""}。
-          可以先存着，取数时会明确告诉你还没实现。
-        </p>
+          「{t(selected.label)}{t("」暂未支持")}{implementedLabels ? t("，现在只实现了{v0}", { v0: implementedLabels }) : ""}{t("。 可以先存着，取数时会明确告诉你还没实现。")}</p>
       ) : (
         <p className="panel-note">
-          base URL 填根地址即可，带 <code>/v1</code> 或结尾斜杠都认。远程地址必须是{" "}
-          <code>https://</code>；<code>http://</code> 只允许本机（localhost / 127.0.0.1 / ::1）。
-        </p>
+          {t("base URL 填根地址即可，带")} <code>/v1</code> {t("或结尾斜杠都认。远程地址必须是")}{" "}
+          <code>https://</code>；<code>http://</code> {t("只允许本机（localhost / 127.0.0.1 / ::1）。")}</p>
       )}
       <TestOutcomeNote outcome={current} />
       <div className="row-actions">
         <Button variant="accent" disabled={busy} onClick={onSubmit}>
-          {busy ? "保存中…" : "保存"}
+          {busy ? t("保存中…") : t("保存")}
         </Button>
         {/* 测试与保存互不相干：测不通照样能存，没测过也照样能存。 */}
         <Button disabled={busy || testing} onClick={() => void test()}>
-          {testing ? "测试中…" : "测试连接"}
+          {testing ? t("测试中…") : t("测试连接")}
         </Button>
         <Button disabled={busy} onClick={onCancel}>
-          取消
-        </Button>
+          {t("取消")}</Button>
       </div>
     </div>
   );
@@ -291,15 +286,14 @@ function RequestEcho({ preview }: { preview: CustomQuotaRequestPreviewDto | null
   }
   return (
     <div className="custom-quota-echo">
-      <span className="field-label">将请求</span>
+      <span className="field-label">{t("将请求")}</span>
       <ul>
         {preview.requests.map((request) => (
           <li key={request.url}>
             <code>{request.url}</code>
             {request.required ? null : (
-              <span className="muted" title="这条拿不到就只显示金额，不算取数失败">
-                可选
-              </span>
+              <span className="muted" title={t("这条拿不到就只显示金额，不算取数失败")}>
+                {t("可选")}</span>
             )}
           </li>
         ))}
@@ -317,11 +311,11 @@ function TestOutcomeNote({ outcome }: { outcome: TestOutcome | null }) {
     return null;
   }
   if (outcome.error !== undefined) {
-    return <p className="panel-note tone-danger">测试失败：{outcome.error}（不影响保存）</p>;
+    return <p className="panel-note tone-danger">{t("测试失败：")}{outcome.error}{t("（不影响保存）")}</p>;
   }
   return (
     <div className="custom-quota-test-result">
-      <p className="panel-note tone-ok">读到（{formatClock(outcome.read.captured_at)}）：</p>
+      <p className="panel-note tone-ok">{t("读到（")}{formatClock(outcome.read.captured_at)}）：</p>
       <OfficialQuotaWindows windows={outcome.read.windows} />
     </div>
   );

@@ -3,19 +3,18 @@ import { Icon } from "../icons";
 import { formatTokensPerSecond, formatTtft, RESPONSE_TIMING_HEADER_HINT } from "../lib/format";
 import type { ResponseTiming, SortDir } from "../types";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function ResponseTimingHeaders({ averaged = false }: { averaged?: boolean }) {
   const hint = averaged
-    ? "会话内有有效估算的调用取平均值，缺少对应数据时显示 —"
+    ? t("会话内有有效估算的调用取平均值，缺少对应数据时显示 —")
     : RESPONSE_TIMING_HEADER_HINT;
   return (
     <>
       <th scope="col" className="timing-col-head" title={hint}>
-        速度
-      </th>
+        {t("速度")}</th>
       <th scope="col" className="timing-col-head" title={hint}>
-        首字
-      </th>
+        {t("首字")}</th>
     </>
   );
 }
@@ -51,7 +50,7 @@ export function SortButton({
   onClick: () => void;
 }) {
   return (
-    <button type="button" className="sort-th" onClick={onClick} aria-label="排序">
+    <button type="button" className="sort-th" onClick={onClick} aria-label={t("排序")}>
       <SortArrow active={active} dir={dir} />
     </button>
   );
@@ -80,8 +79,8 @@ export function SessionIdCell({ sessionId }: { sessionId: string }) {
         variant="icon"
         className={copied ? "table-icon-btn is-copied" : "table-icon-btn"}
         onClick={copyId}
-        title={copied ? "已复制" : "复制会话 ID"}
-        aria-label={copied ? "已复制会话 ID" : "复制会话 ID"}
+        title={copied ? t("已复制") : t("复制会话 ID")}
+        aria-label={copied ? t("已复制会话 ID") : t("复制会话 ID")}
       >
         <Icon name={copied ? "check" : "copy"} size={12} />
       </Button>

@@ -17,6 +17,7 @@ import { BreakdownProjectSessions } from "./BreakdownProjectSessions";
 import { SortArrow } from "./SessionTableParts";
 import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
 import { ModelLabel } from "./VendorIcon";
+import { t } from "../i18n/index";
 
 export type BreakdownMode = "model" | "project";
 
@@ -41,11 +42,11 @@ function breakdownRowTitle(
   }
   if (mode === "project") {
     if (!canExpandProjectSessions(name)) {
-      return "账号用量无项目路径，点此查看说明";
+      return t("账号用量无项目路径，点此查看说明");
     }
-    return selected ? "会话明细已在抽屉中打开" : "在右侧抽屉查看该项目会话";
+    return selected ? t("会话明细已在抽屉中打开") : t("在右侧抽屉查看该项目会话");
   }
-  return selected ? "模型详情已在抽屉中打开" : "在右侧抽屉查看该模型的会话与调用明细";
+  return selected ? t("模型详情已在抽屉中打开") : t("在右侧抽屉查看该模型的会话与调用明细");
 }
 
 export function BreakdownTableHead({
@@ -63,10 +64,10 @@ export function BreakdownTableHead({
   return (
     <thead>
       <tr>
-        <th>名称</th>
+        <th>{t("名称")}</th>
         <th>
           <button type="button" className="sort-th" onClick={() => onSort("share")}>
-            <span>占比</span>
+            <span>{t("占比")}</span>
             <SortArrow active={sortBy === "share"} dir={sortDir} />
           </button>
         </th>
@@ -78,28 +79,26 @@ export function BreakdownTableHead({
         </th>
         <th>
           <button type="button" className="sort-th" onClick={() => onSort("cost")}>
-            <span>费用</span>
+            <span>{t("费用")}</span>
             <SortArrow active={sortBy === "cost"} dir={sortDir} />
           </button>
         </th>
-        {isModelView ? <th>缓存省钱</th> : null}
+        {isModelView ? <th>{t("缓存省钱")}</th> : null}
         {isModelView ? (
           <th
             scope="col"
             className="timing-col-head"
-            title={`${RESPONSE_TIMING_HEADER_HINT}（中位数 / P95 / 均值 · 样本数）`}
+            title={t("{v0}（中位数 / P95 / 均值 · 样本数）", { v0: RESPONSE_TIMING_HEADER_HINT })}
           >
-            首字 (P50 / P95 / 均值)
-          </th>
+            {t("首字 (P50 / P95 / 均值)")}</th>
         ) : null}
         {isModelView ? (
           <th
             scope="col"
             className="timing-col-head"
-            title={`${RESPONSE_TIMING_HEADER_HINT}（中位数 / P95 / 均值 · 样本数）`}
+            title={t("{v0}（中位数 / P95 / 均值 · 样本数）", { v0: RESPONSE_TIMING_HEADER_HINT })}
           >
-            速度 (P50 / P95 / 均值)
-          </th>
+            {t("速度 (P50 / P95 / 均值)")}</th>
         ) : null}
       </tr>
     </thead>
@@ -169,7 +168,7 @@ export function BreakdownListRow({
       <td>{formatTokens(row.total_tokens)}</td>
       <td>
         {formatCost(row.cost, row.unpriced)}
-        {row.unpriced ? " · 单价未配置" : ""}
+        {row.unpriced ? t(" · 单价未配置") : ""}
       </td>
       {isModelView ? (
         <td className={row.cache_savings_usd == null ? "muted" : undefined}>
@@ -179,19 +178,19 @@ export function BreakdownListRow({
       {isModelView ? (
         <td
           className="timing-col"
-          title={ttftCount > 0 ? `有效样本 ${formatTokens(ttftCount)} 次` : undefined}
+          title={ttftCount > 0 ? t("有效样本 {v0} 次", { v0: formatTokens(ttftCount) }) : undefined}
         >
           <span>{formatTtftQuantilesSummary(latency?.ttft_ms)}</span>
-          {ttftCount > 0 ? <small className="muted"> ({formatTokens(ttftCount)}次)</small> : null}
+          {ttftCount > 0 ? <small className="muted"> ({formatTokens(ttftCount)}{t("次)")}</small> : null}
         </td>
       ) : null}
       {isModelView ? (
         <td
           className="timing-col"
-          title={speedCount > 0 ? `有效样本 ${formatTokens(speedCount)} 次` : undefined}
+          title={speedCount > 0 ? t("有效样本 {v0} 次", { v0: formatTokens(speedCount) }) : undefined}
         >
           <span>{formatSpeedQuantilesSummary(latency?.tokens_per_second)}</span>
-          {speedCount > 0 ? <small className="muted"> ({formatTokens(speedCount)}次)</small> : null}
+          {speedCount > 0 ? <small className="muted"> ({formatTokens(speedCount)}{t("次)")}</small> : null}
         </td>
       ) : null}
     </tr>
@@ -216,7 +215,7 @@ export function BreakdownTopRankPanel({
     <div className="panel">
       <div className="panel-head">
         <h2>Top {top.length}</h2>
-        <span className="muted">按 Token 用量排序</span>
+        <span className="muted">{t("按 Token 用量排序")}</span>
       </div>
       <ol className="rank-list">
         {top.map((row, index) => (
@@ -284,9 +283,9 @@ export function BreakdownDrawers({
               nav={
                 visibleCount > 1
                   ? {
-                      groupLabel: "切换项目",
-                      prevLabel: "上一项目",
-                      nextLabel: "下一项目",
+                      groupLabel: t("切换项目"),
+                      prevLabel: t("上一项目"),
+                      nextLabel: t("下一项目"),
                       canPrev: prevItem != null,
                       canNext: nextItem != null,
                       onPrev: () => {
@@ -298,7 +297,7 @@ export function BreakdownDrawers({
                     }
                   : undefined
               }
-              closeLabel="关闭项目会话"
+              closeLabel={t("关闭项目会话")}
               onClose={onClose}
             />
           }
@@ -328,9 +327,9 @@ export function BreakdownDrawers({
             nav={
               visibleCount > 1
                 ? {
-                    groupLabel: "切换模型",
-                    prevLabel: "上一模型",
-                    nextLabel: "下一模型",
+                    groupLabel: t("切换模型"),
+                    prevLabel: t("上一模型"),
+                    nextLabel: t("下一模型"),
                     canPrev: prevItem != null,
                     canNext: nextItem != null,
                     onPrev: () => {
@@ -342,7 +341,7 @@ export function BreakdownDrawers({
                   }
                 : undefined
             }
-            closeLabel="关闭模型详情"
+            closeLabel={t("关闭模型详情")}
             onClose={onClose}
           />
         }

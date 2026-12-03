@@ -25,6 +25,7 @@ import { ToolNameFilter } from "./ToolNameFilter";
 import { Button } from "./ui/Button";
 import { SearchField } from "./ui/Field";
 import { Segmented } from "./ui/Segmented";
+import { t } from "../i18n/index";
 
 const SORT_COLUMNS: { column: CatalogSortKey; label: string; ariaLabel: string; className?: string }[] = [
   { column: "tokens", label: "token", ariaLabel: "按 Token 排序" },
@@ -143,19 +144,19 @@ export function ConversationCatalog({
     <section className="panel conversation-catalog">
       <div className="panel-head conversation-catalog-head">
         <div>
-          <h2>本地会话目录</h2>
-          <p className="panel-note">{SESSION_ENTRY_COPY.conversationCatalogNote}</p>
+          <h2>{t("本地会话目录")}</h2>
+          <p className="panel-note">{t(SESSION_ENTRY_COPY.conversationCatalogNote)}</p>
         </div>
         <div className="conversation-catalog-filters">
           <SearchField
             value={searchInput}
             onChange={onSearchInput}
-            placeholder="搜索标题、正文、来源、项目、模型、ID 或时间"
-            ariaLabel="搜索对话记录"
+            placeholder={t("搜索标题、正文、来源、项目、模型、ID 或时间")}
+            ariaLabel={t("搜索对话记录")}
           />
           <ToolNameFilter options={toolNameOptions} selected={toolNames} onChange={onToolNames} />
           <Segmented
-            ariaLabel="工具失败"
+            ariaLabel={t("工具失败")}
             value={toolFailed ? "failed" : "all"}
             options={FAILURE_OPTIONS}
             onChange={(value) => onToolFailed(value === "failed")}
@@ -163,35 +164,32 @@ export function ConversationCatalog({
         </div>
         <div className="conversation-catalog-actions">
           <ExportButton
-            label="导出目录"
-            filename="对话目录"
-            headers={[...CATALOG_EXPORT_HEADERS]}
+            label={t("导出目录")}
+            filename={t("对话目录")}
+            headers={CATALOG_EXPORT_HEADERS.map((header) => t(header))}
             getRows={loadExportRows}
           />
           <Button size="sm" onClick={onPush}>
-            推送
-          </Button>
+            {t("推送")}</Button>
           <span className="muted conversation-total">
-            共 {total} 条
-            {loading ? (
+            {t("共")} {total} {t("条")}{loading ? (
               <span className="inline-loading">
                 <Spinner size={12} />
-                加载中…
-              </span>
+                {t("加载中…")}</span>
             ) : null}
           </span>
         </div>
       </div>
       {indexProgress && indexIncomplete ? (
         <p className="conversation-index-progress" role="status">
-          正文索引补建中 {indexProgress.indexed} / {indexProgress.total}
-          {searching ? "。未就绪会话只搜标题，结果可能不全。" : "。未就绪会话目前只搜标题。"}
+          {t("正文索引补建中")} {indexProgress.indexed} / {indexProgress.total}
+          {searching ? t("。未就绪会话只搜标题，结果可能不全。") : t("。未就绪会话目前只搜标题。")}
         </p>
       ) : null}
 
       {error && rows.length === 0 ? (
         <div role="alert">
-          <EmptyState icon="alertTriangle" tone="warn" title="无法加载对话目录" hint={error} />
+          <EmptyState icon="alertTriangle" tone="warn" title={t("无法加载对话目录")} hint={error} />
         </div>
       ) : (
         <LoadingOverlay
@@ -201,10 +199,10 @@ export function ConversationCatalog({
           <table className="conversation-table">
             <thead>
               <tr>
-                <th>标题</th>
-                <th>来源</th>
-                <th>项目</th>
-                <th>模型</th>
+                <th>{t("标题")}</th>
+                <th>{t("来源")}</th>
+                <th>{t("项目")}</th>
+                <th>{t("模型")}</th>
                 {SORT_COLUMNS.map((column) => (
                   <SortableHead
                     key={column.column}
@@ -216,23 +214,23 @@ export function ConversationCatalog({
                   />
                 ))}
                 <SortableHead
-                  label="起止"
+                  label={t("起止")}
                   column="ended_at"
                   sortBy={sortBy}
                   sortDir={sortDir}
                   sortExplicit={sortExplicit}
-                  ariaLabel="按结束时间排序"
+                  ariaLabel={t("按结束时间排序")}
                   onSort={onSort}
                 />
-                <th>能力</th>
-                <th>状态</th>
+                <th>{t("能力")}</th>
+                <th>{t("状态")}</th>
               </tr>
             </thead>
             <tbody>
               {catalogItems.map((item) =>
                 item.type === "heading" ? (
                   <tr key={`heading-${item.field}`} className="conversation-catalog-group-row">
-                    <td colSpan={11}>{item.field === "title" ? "标题命中" : "正文命中"}</td>
+                    <td colSpan={11}>{item.field === "title" ? t("标题命中") : t("正文命中")}</td>
                   </tr>
                 ) : (
                   <ConversationCatalogRow
@@ -251,9 +249,9 @@ export function ConversationCatalog({
                 <tr>
                   <td colSpan={11} className="analytics-empty">
                     {loading ? (
-                      <EmptyState icon="chat" title="正在加载对话目录…" />
+                      <EmptyState icon="chat" title={t("正在加载对话目录…")} />
                     ) : (
-                      <EmptyState icon="chat" title={emptyCopy.title} hint={emptyCopy.hint} />
+                      <EmptyState icon="chat" title={emptyCopy.title} hint={t(emptyCopy.hint)} />
                     )}
                   </td>
                 </tr>

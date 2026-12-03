@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Icon } from "../icons";
 import { KpiCard, Spark } from "./Kpi";
+import { t } from "../i18n/index";
 
 type Delta = { text: string; tone: "up" | "down" | "flat" } | null;
 
@@ -48,7 +49,7 @@ export function OverviewKpiSection({
       <KpiCard
         icon="tokens"
         tone="purple"
-        label="总 Token 使用量"
+        label={t("总 Token 使用量")}
         value={tokenValue}
         delta={tokenDelta}
         spark={spark}
@@ -56,7 +57,7 @@ export function OverviewKpiSection({
       <KpiCard
         icon="chat"
         tone="cyan"
-        label="总会话数"
+        label={t("总会话数")}
         value={sessionValue}
         delta={sessionDelta}
         spark={spark}
@@ -64,7 +65,7 @@ export function OverviewKpiSection({
       <KpiCard
         icon="cost"
         tone="orange"
-        label="总费用估算"
+        label={t("总费用估算")}
         value={costValue}
         delta={costDelta}
         spark={costSpark}
@@ -76,7 +77,7 @@ export function OverviewKpiSection({
       <KpiCard
         icon="daily"
         tone="blue"
-        label="日均 Token 使用量"
+        label={t("日均 Token 使用量")}
         value={dailyValue}
         delta={dailyDelta}
         spark={spark}
@@ -86,7 +87,7 @@ export function OverviewKpiSection({
       <KpiCard
         icon="tokens"
         tone="cyan"
-        label="缓存命中率"
+        label={t("缓存命中率")}
         value={cacheHitValue}
         detail={cacheSavingsDetail}
         hint={cacheHitHint}
@@ -126,22 +127,21 @@ export function OverviewStatusBar({
   return (
     <footer className="status-bar">
       <div className="stat-block">
-        <span className="muted">费用（估算）</span>
+        <span className="muted">{t("费用（估算）")}</span>
         <strong>{costValue}</strong>
-        <em>{costSourceLine ?? (unpriced ? "部分模型单价未配置" : "已按单价核算")}</em>
+        <em>{costSourceLine ?? (unpriced ? t("部分模型单价未配置") : t("已按单价核算"))}</em>
       </div>
       <div className="stat-block">
-        <span className="muted">缓存 / 推理</span>
+        <span className="muted">{t("缓存 / 推理")}</span>
         <strong>
           {cacheRead} / {cacheCreation} / {reasoning}
         </strong>
         <em>
-          读 / 写 / 推理 · 命中率 {cacheHitRateLabel}（近似口径）
-          {cacheSavingsLabel ? ` · 省钱 ${cacheSavingsLabel}` : ""}
+          {t("读 / 写 / 推理 · 命中率")} {cacheHitRateLabel}{t("（近似口径）")}{cacheSavingsLabel ? t(" · 省钱 {v0}", { v0: cacheSavingsLabel }) : ""}
         </em>
       </div>
       <div className="stat-block">
-        <span className="muted">Token 速率（估算）</span>
+        <span className="muted">{t("Token 速率（估算）")}</span>
         <strong>
           {rate} <small>/min</small>
         </strong>
@@ -149,8 +149,7 @@ export function OverviewStatusBar({
       </div>
       <div className="stat-block last">
         <span className="muted">
-          <Icon name="clock" size={13} /> 数据更新时间
-        </span>
+          <Icon name="clock" size={13} /> {t("数据更新时间")}</span>
         <strong className="clock">{updatedAt}</strong>
       </div>
     </footer>

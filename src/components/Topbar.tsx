@@ -37,6 +37,7 @@ import { DatePicker } from "./ui/DatePicker";
 import { Select } from "./ui/Select";
 import { SourceIcon } from "./SourceIcon";
 import { VendorIcon } from "./VendorIcon";
+import { t } from "../i18n/index";
 
 const RANGE_OPTIONS = [...RANGE_PRESET_OPTIONS];
 
@@ -48,7 +49,7 @@ function chipLabel(chip: FilterChip): string {
     return sourceLabel(chip.value);
   }
   if (chip.kind === "provider") {
-    const name = chip.value || "（未标注）";
+    const name = chip.value || t("（未标注）");
     return `${name}（${providerChannel(chip.value)}）`;
   }
   return chip.value;
@@ -155,25 +156,25 @@ export function Topbar({
             />
             <Select
               icon="calendar"
-              ariaLabel="时间范围"
+              ariaLabel={t("时间范围")}
               disabled={disabled}
               value={customOpen ? "custom" : preset}
-              displayLabel={customOpen ? "自定义区间" : formatRangeLabel(filter, preset)}
+              displayLabel={customOpen ? t("自定义区间") : formatRangeLabel(filter, preset)}
               options={RANGE_OPTIONS}
               onChange={selectPreset}
             />
             {customOpen ? (
               <div className="custom-range">
                 <DatePicker
-                  ariaLabel="开始日期"
+                  ariaLabel={t("开始日期")}
                   disabled={disabled}
                   value={customFrom}
                   max={customTo || undefined}
                   onChange={(from) => setDraft({ key: rangeKey, from, to: customTo })}
                 />
-                <span>至</span>
+                <span>{t("至")}</span>
                 <DatePicker
-                  ariaLabel="结束日期"
+                  ariaLabel={t("结束日期")}
                   disabled={disabled}
                   value={customTo}
                   min={customFrom || undefined}
@@ -184,21 +185,20 @@ export function Topbar({
                   disabled={disabled || !customFrom || !customTo}
                   onClick={applyCustomRange}
                 >
-                  应用
-                </Button>
+                  {t("应用")}</Button>
               </div>
             ) : null}
             <Button
               variant="icon"
               disabled={disabled || refreshDisabled}
               onClick={onRefresh}
-              title="刷新（R）"
-              aria-label="刷新数据"
+              title={t("刷新（R）")}
+              aria-label={t("刷新数据")}
             >
               <Icon name="refresh" size={15} />
             </Button>
             <MultiSelect
-              label="全部项目"
+              label={t("全部项目")}
               options={options.projects}
               selected={filter.projects}
               renderLabel={projectLabel}
@@ -206,7 +206,7 @@ export function Topbar({
               onChange={(projects) => onChange({ ...filter, projects })}
             />
             <MultiSelect
-              label="全部来源"
+              label={t("全部来源")}
               icon="filter"
               options={sourceOptions}
               selected={filter.sources}
@@ -216,7 +216,7 @@ export function Topbar({
               onChange={(sources) => onChange({ ...filter, sources })}
             />
             <MultiSelect
-              label="全部模型"
+              label={t("全部模型")}
               options={options.models}
               selected={filter.models}
               disabled={disabled}
@@ -224,7 +224,7 @@ export function Topbar({
               onChange={(models) => onChange({ ...filter, models })}
             />
             <MultiSelect
-              label="全部接口"
+              label={t("全部接口")}
               options={options.providers}
               selected={filter.providers}
               disabled={disabled}
@@ -235,14 +235,14 @@ export function Topbar({
         ) : null}
       </div>
       {showSharedDimensionFilters && chips.length > 0 ? (
-        <div className="filter-chips" aria-label="已选筛选">
+        <div className="filter-chips" aria-label={t("已选筛选")}>
           {chips.map((chip) => (
             <button
               key={chip.id}
               type="button"
               className="filter-chip"
               disabled={disabled}
-              title={`移除 ${chipLabel(chip)}`}
+              title={t("移除 {v0}", { v0: chipLabel(chip) })}
               onClick={() => onChange(removeFilterChip(filter, chip))}
             >
               {chip.kind === "source" ? <SourceIcon source={chip.value} size={14} /> : null}
@@ -255,8 +255,7 @@ export function Topbar({
             disabled={disabled}
             onClick={() => onChange(clearDimensionFilters(filter))}
           >
-            清空筛选
-          </Button>
+            {t("清空筛选")}</Button>
         </div>
       ) : null}
     </header>
@@ -306,7 +305,7 @@ function MultiSelect({
         ? renderLabel
           ? renderLabel(selected[0] ?? "")
           : (selected[0] ?? label)
-        : `已选 ${selected.length} 项`;
+        : t("已选 {v0} 项", { v0: selected.length });
 
   return (
     <div className="multi-select" ref={rootRef}>
@@ -329,18 +328,16 @@ function MultiSelect({
           <input
             className="multi-select-search"
             type="search"
-            placeholder="搜索…"
+            placeholder={t("搜索…")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            aria-label={`${label}搜索`}
+            aria-label={t("{v0}搜索", { v0: label })}
           />
           <div className="multi-select-actions">
             <Button variant="text" onClick={() => onChange([])}>
-              清空
-            </Button>
+              {t("清空")}</Button>
             <Button variant="text" onClick={() => onChange(options)}>
-              全选
-            </Button>
+              {t("全选")}</Button>
           </div>
           <div className="multi-select-list">
             {visible.map((option) => (
@@ -354,7 +351,7 @@ function MultiSelect({
                 <span>{renderLabel ? renderLabel(option) : option}</span>
               </label>
             ))}
-            {visible.length === 0 ? <div className="multi-select-empty">无匹配项</div> : null}
+            {visible.length === 0 ? <div className="multi-select-empty">{t("无匹配项")}</div> : null}
           </div>
         </div>
       ) : null}

@@ -28,6 +28,7 @@ import { LowCacheHitSessions } from "./LowCacheHitSessions";
 import { SourceLabel } from "./SourceIcon";
 import { GrainSwitch } from "./ui/GrainSwitch";
 import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
+import { useI18n, t } from "../i18n/index";
 
 const LOW_CACHE_DRAWER_TITLE_ID = "low-cache-hit-drawer-title";
 
@@ -67,7 +68,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
   revision: string;
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
-}) {
+}) { const { locale } = useI18n();
   const data = analytics ?? emptyAnalytics;
   const [selectedSource, setSelectedSource] = useState<string | null>(null);
   const drawerBodyRef = useRef<HTMLDivElement>(null);
@@ -111,8 +112,8 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
     () => applicationStackedTrendOption(data.trend, data.by_application, theme),
     [data.trend, data.by_application, theme],
   );
-  const efficiencyExport = useMemo(() => applicationEfficiencyTable(data), [data]);
-  const matrixExport = useMemo(() => applicationProjectMatrixTable(data), [data]);
+  const efficiencyExport = useMemo(() => applicationEfficiencyTable(data), [data, locale]);
+  const matrixExport = useMemo(() => applicationProjectMatrixTable(data), [data, locale]);
 
   return (
     <div className="stack application-analytics">
@@ -120,45 +121,40 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
       <section className="efficiency-cards">
         <article className="efficiency-card tone-purple">
           <span className="efficiency-label">
-            <Icon name="tokens" size={14} /> 缓存命中率
-          </span>
+            <Icon name="tokens" size={14} /> {t("缓存命中率")}</span>
           <strong>{formatCacheHitRate(data.summary.cache_hit_rate)}</strong>
-          <small>缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算</small>
+          <small>{t("缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算")}</small>
         </article>
         <article className="efficiency-card tone-cyan">
           <span className="efficiency-label">
-            <Icon name="share" size={14} /> 缓存省钱估算
-          </span>
+            <Icon name="share" size={14} /> {t("缓存省钱估算")}</span>
           <strong>
             {data.summary.cache_savings_usd != null
               ? formatUsdCompact(data.summary.cache_savings_usd, false)
               : "—"}
           </strong>
-          <small>按已定价记录的输入与缓存读单价差估算</small>
+          <small>{t("按已定价记录的输入与缓存读单价差估算")}</small>
         </article>
         <article className="efficiency-card tone-cyan">
           <span className="efficiency-label">
-            <Icon name="sessions" size={14} /> 平均会话 Token
-          </span>
+            <Icon name="sessions" size={14} /> {t("平均会话 Token")}</span>
           <strong>{formatAverage(data.summary.average_session_tokens)}</strong>
-          <small>{formatTokens(data.summary.session_count)} 个去重会话</small>
+          <small>{formatTokens(data.summary.session_count)} {t("个去重会话")}</small>
         </article>
         <article className="efficiency-card tone-orange">
           <span className="efficiency-label">
-            <Icon name="trend" size={14} /> 推理占比
-          </span>
+            <Icon name="trend" size={14} /> {t("推理占比")}</span>
           <strong>{formatPercent(data.summary.reasoning_share)}</strong>
-          <small>推理 Token ÷ 总 Token</small>
+          <small>{t("推理 Token ÷ 总 Token")}</small>
         </article>
       </section>
 
       <section className="panel">
         <div className="panel-head">
           <div>
-            <h2>来源趋势堆叠图</h2>
+            <h2>{t("来源趋势堆叠图")}</h2>
             <p className="panel-note">
-              查看各来源在总 Token 中的时间分布。Cursor 为账号用量，不计入上方本机效率卡片。
-            </p>
+              {t("查看各来源在总 Token 中的时间分布。Cursor 为账号用量，不计入上方本机效率卡片。")}</p>
           </div>
           <GrainSwitch value={grain} onChange={setGrain} />
         </div>
@@ -184,11 +180,11 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
                 </span>
               ))}
             </div>
-            <ExportableChart option={option} style={{ height: 360 }} filename="来源趋势图" />
+            <ExportableChart option={option} style={{ height: 360 }} filename={t("来源趋势图")} />
           </>
         ) : (
           <div className="analytics-empty">
-            <EmptyState icon="trend" title="当前筛选条件下暂无趋势数据" />
+            <EmptyState icon="trend" title={t("当前筛选条件下暂无趋势数据")} />
           </div>
         )}
       </section>
@@ -196,14 +192,12 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
       <section className="panel">
         <div className="panel-head">
           <div>
-            <h2>来源效率明细</h2>
+            <h2>{t("来源效率明细")}</h2>
             <p className="panel-note">
-              按来源比较缓存复用、单会话规模与推理开销。Cursor
-              会话数按账号事件计，不能下钻到对话记录。
-            </p>
+              {t("按来源比较缓存复用、单会话规模与推理开销。Cursor 会话数按账号事件计，不能下钻到对话记录。")}</p>
           </div>
           <ExportButton
-            filename="来源效率"
+            filename={t("来源效率")}
             headers={efficiencyExport.headers}
             rows={efficiencyExport.rows}
           />
@@ -211,20 +205,19 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
         {data.by_application.length > 0 ? (
           <p className="session-below-bridge" role="note">
             <Icon name="chevron" size={14} className="flip" />
-            点下面一行，在右侧抽屉查看该来源命中率最低的会话
-          </p>
+            {t("点下面一行，在右侧抽屉查看该来源命中率最低的会话")}</p>
         ) : null}
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th>来源</th>
-                <th>总 Token</th>
-                <th>会话数</th>
-                <th>平均会话 Token</th>
-                <th>缓存命中率</th>
-                <th>缓存省钱</th>
-                <th>推理占比</th>
+                <th>{t("来源")}</th>
+                <th>{t("总 Token")}</th>
+                <th>{t("会话数")}</th>
+                <th>{t("平均会话 Token")}</th>
+                <th>{t("缓存命中率")}</th>
+                <th>{t("缓存省钱")}</th>
+                <th>{t("推理占比")}</th>
               </tr>
             </thead>
             <tbody>
@@ -253,7 +246,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
               {data.by_application.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="analytics-empty">
-                    <EmptyState icon="source" title="暂无来源数据" />
+                    <EmptyState icon="source" title={t("暂无来源数据")} />
                   </td>
                 </tr>
               ) : null}
@@ -278,9 +271,9 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
                 nav={
                   data.by_application.length > 1
                     ? {
-                        groupLabel: "切换来源",
-                        prevLabel: "上一来源",
-                        nextLabel: "下一来源",
+                        groupLabel: t("切换来源"),
+                        prevLabel: t("上一来源"),
+                        nextLabel: t("下一来源"),
                         canPrev: prevSource != null,
                         canNext: nextSource != null,
                         onPrev: () => {
@@ -296,7 +289,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
                       }
                     : undefined
                 }
-                closeLabel="关闭低命中会话"
+                closeLabel={t("关闭低命中会话")}
                 onClose={closeSourceDrawer}
               />
             }
@@ -351,7 +344,7 @@ function EfficiencyRow({
       tabIndex={0}
       aria-selected={selected}
       aria-expanded={selected}
-      title={selected ? "低命中会话已在抽屉中打开" : "在右侧抽屉查看该来源命中率最低的会话"}
+      title={selected ? t("低命中会话已在抽屉中打开") : t("在右侧抽屉查看该来源命中率最低的会话")}
       onClick={onSelect}
       onKeyDown={onKeyDown}
     >

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { paintCastConcretePoster } from "./castConcretePaint";
 import type { ReportPosterRenderProps } from "./posterStyleRegistry";
 import "./castConcretePoster.css";
+import { t } from "../i18n/index";
 
 /** `cast-concrete`：canvas 绘清水混凝土。只消费共享 PosterViewModel。 */
 export function CastConcretePoster({
@@ -35,7 +36,7 @@ export function CastConcretePoster({
         ref={canvasRef}
         data-poster-canvas=""
         role="img"
-        aria-label={`${data.kicker} ${data.rangeLabel} ${data.totalTokensLabel}`}
+        aria-label={`${t(data.kicker)} ${data.rangeLabel} ${data.totalTokensLabel}`}
       />
     </article>
   );

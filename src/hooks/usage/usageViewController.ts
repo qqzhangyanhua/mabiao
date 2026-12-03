@@ -58,6 +58,7 @@ import {
   type ViewFreshnessMap,
   type ViewScope,
 } from "./viewFreshness";
+import { t } from "../../i18n/index";
 
 export {
   emptyViewScope,
@@ -251,7 +252,7 @@ export class UsageViewController {
       busy: false,
       rebuilding: null,
       purging: null,
-      status: "正在连接…",
+      status: t("正在连接…"),
       connected: false,
       canGoBack: false,
     };
@@ -442,7 +443,7 @@ export class UsageViewController {
   connectAndStart = async (): Promise<void> => {
     try {
       await this.backend.ping();
-      this.patch({ connected: true, status: "正在加载缓存…" });
+      this.patch({ connected: true, status: t("正在加载缓存…") });
       try {
         const pending = await this.backend.takePendingTrayNavigation();
         if (pending) {
@@ -457,7 +458,7 @@ export class UsageViewController {
         this.reportError(error);
         this.patch({ loading: false });
       }
-      await this.runIngest("启动摄取");
+      await this.runIngest(t("启动摄取"));
     } catch (error: unknown) {
       this.patch({
         connected: false,
@@ -567,7 +568,7 @@ export class UsageViewController {
     this.onClearSessionDetailCache();
     this.ingestOperationInFlight = true;
     this.requestGeneration += 1;
-    this.patch({ busy: true, status: `${label}中…` });
+    this.patch({ busy: true, status: t("{v0}中…", { v0: label }) });
     this.onBeginUsageStage();
     try {
       const report = await this.backend.ingest();
@@ -605,17 +606,17 @@ export class UsageViewController {
     this.patch({
       rebuilding: target,
       busy: true,
-      status: `${source ? `${source} ` : "全部"}缓存重建中…`,
+      status: t("{v0}缓存重建中…", { v0: source ? `${source} ` : t("全部") }),
     });
     try {
       const report = await this.backend.rebuildCache(source);
       this.revisions = { ...this.revisions, data: this.revisions.data + 1 };
-      const archived = report.records_archived > 0 ? `，归档 ${report.records_archived}` : "";
+      const archived = report.records_archived > 0 ? t("，归档 {v0}", { v0: report.records_archived }) : "";
       this.patch({
         sessionsRevision: this.state.sessionsRevision + 1,
         lastIngestReport: report,
         conversationIssues: report.conversation_issues,
-        status: `缓存重建${report.partial_success ? "部分完成" : "完成"}：写入 ${report.records_written}${archived}，清理 ${report.records_removed}，失败 ${report.files_failed}`,
+        status: t("缓存重建{v0}：写入 {v1}{v2}，清理 {v3}，失败 {v4}", { v0: report.partial_success ? t("部分完成") : t("完成"), v1: report.records_written, v2: archived, v3: report.records_removed, v4: report.files_failed }),
       });
       await this.refreshActiveView();
       try {
@@ -625,7 +626,7 @@ export class UsageViewController {
       }
     } catch (error) {
       this.patch({
-        status: `缓存重建失败：${humanStatus(error)}`,
+        status: t("缓存重建失败：{v0}", { v0: humanStatus(error) }),
         loading: false,
       });
     } finally {
@@ -643,18 +644,18 @@ export class UsageViewController {
     this.patch({
       purging: target,
       busy: true,
-      status: `正在清理${source ? `${source} ` : "全部"}已归档记录…`,
+      status: t("正在清理{v0}已归档记录…", { v0: source ? `${source} ` : t("全部") }),
     });
     try {
       const removed = await this.backend.purgeArchivedRecords(source);
       this.revisions = { ...this.revisions, data: this.revisions.data + 1 };
       this.patch({
         sessionsRevision: this.state.sessionsRevision + 1,
-        status: `已永久删除 ${removed} 条归档记录`,
+        status: t("已永久删除 {v0} 条归档记录", { v0: removed }),
       });
       await this.refreshActiveView();
     } catch (error) {
-      this.patch({ status: `清理归档记录失败：${humanStatus(error)}` });
+      this.patch({ status: t("清理归档记录失败：{v0}", { v0: humanStatus(error) }) });
     } finally {
       this.ingestOperationInFlight = false;
       this.patch({ purging: null, busy: false });
@@ -783,7 +784,7 @@ export class UsageViewController {
     const nextPrices = prices ?? this.state.prices;
     try {
       await this.backend.savePriceTable(nextPrices);
-      this.patch({ prices: nextPrices, status: "单价已保存" });
+      this.patch({ prices: nextPrices, status: t("单价已保存") });
       this.bumpPricingRevision();
       await this.refreshPricingActiveView();
     } catch (error) {
@@ -803,9 +804,9 @@ export class UsageViewController {
       await this.backend.saveBudget(config);
       this.bumpPricingRevision();
       await this.refreshPricingActiveView();
-      this.patch({ status: "预算设置已保存" });
+      this.patch({ status: t("预算设置已保存") });
     } catch (error) {
-      this.patch({ status: `预算设置保存失败：${humanStatus(error)}` });
+      this.patch({ status: t("预算设置保存失败：{v0}", { v0: humanStatus(error) }) });
       throw error;
     } finally {
       this.patch({ savingBudget: false });
@@ -854,7 +855,7 @@ export class UsageViewController {
       sessions: [],
       codeVolume: null,
       cursorSessionSummary: null,
-      status: "正在加载恢复的备份…",
+      status: t("正在加载恢复的备份…"),
     });
 
     try {
@@ -887,7 +888,7 @@ export class UsageViewController {
         officialQuota,
         conversationIssues,
         cursorAccountUsage,
-        status: "已恢复备份",
+        status: t("已恢复备份"),
         updatedAt: new Date().toISOString(),
       });
       if (activeView === "settings") {

@@ -1,16 +1,17 @@
 import { formatTokens, formatUsdAmount } from "./format";
 import { projectLabel } from "./format";
 import type { WorkNotesDto, WorkNotesPreviewDto } from "../types";
+import { t } from "../i18n/index";
 
 export function formatEstimatedSecs(secs: number): string {
   if (secs <= 0) {
-    return "约 0 秒";
+    return t("约 0 秒");
   }
   if (secs < 60) {
-    return `约 ${secs} 秒`;
+    return t("约 {v0} 秒", { v0: secs });
   }
   const minutes = Math.max(1, Math.round(secs / 60));
-  return `约 ${minutes} 分钟`;
+  return t("约 {v0} 分钟", { v0: minutes });
 }
 
 export function workNotesEstimateCopy(preview: WorkNotesPreviewDto): string | null {
@@ -19,18 +20,18 @@ export function workNotesEstimateCopy(preview: WorkNotesPreviewDto): string | nu
   }
   const cost =
     preview.estimated_unpriced || preview.estimated_cost == null
-      ? "费用未定价"
-      : `约 ${formatUsdAmount(preview.estimated_cost)}`;
-  return `预计 ${preview.estimated_calls} 次调用、${formatEstimatedSecs(preview.estimated_secs)}、${cost}（约 ${formatTokens(preview.estimated_input_tokens)} token）`;
+      ? t("费用未定价")
+      : t("约 {v0}", { v0: formatUsdAmount(preview.estimated_cost) });
+  return t("预计 {v0} 次调用、{v1}、{v2}（约 {v3} token）", { v0: preview.estimated_calls, v1: formatEstimatedSecs(preview.estimated_secs), v2: cost, v3: formatTokens(preview.estimated_input_tokens) });
 }
 
 export function workNotesUsageCopy(dto: WorkNotesDto): string | null {
   if (dto.actual_unpriced && dto.actual_input_tokens === 0 && dto.actual_output_tokens === 0) {
-    return "本次引擎没有回吐用量";
+    return t("本次引擎没有回吐用量");
   }
-  const tokens = `实际 ${formatTokens(dto.actual_input_tokens)} 输入 / ${formatTokens(dto.actual_output_tokens)} 输出 token`;
+  const tokens = t("实际 {v0} 输入 / {v1} 输出 token", { v0: formatTokens(dto.actual_input_tokens), v1: formatTokens(dto.actual_output_tokens) });
   const cost =
-    dto.actual_unpriced || dto.actual_cost == null ? "费用未定价" : formatUsdAmount(dto.actual_cost);
+    dto.actual_unpriced || dto.actual_cost == null ? t("费用未定价") : formatUsdAmount(dto.actual_cost);
   return `${tokens}，${cost}`;
 }
 
@@ -44,7 +45,7 @@ export function workNotesPlainText(dto: WorkNotesDto): string {
   if (dto.headline) {
     lines.push(dto.headline);
   }
-  lines.push(`${dto.start_date} 至 ${dto.end_date}`);
+  lines.push(t("{v0} 至 {v1}", { v0: dto.start_date, v1: dto.end_date }));
   lines.push("");
 
   dto.entries.forEach((entry, index) => {
@@ -69,20 +70,20 @@ export function workNotesPlainText(dto: WorkNotesDto): string {
   }
 
   if (dto.skipped_sparse > 0) {
-    lines.push(`（已略过 ${dto.skipped_sparse} 个零星会话）`);
+    lines.push(t("（已略过 {v0} 个零星会话）", { v0: dto.skipped_sparse }));
   }
 
   return lines.join("\n").trimEnd();
 }
 
 export function workNotesMarkdown(dto: WorkNotesDto): string {
-  const lines = [`# ${dto.headline || "工作纪要"}`, `${dto.start_date} 至 ${dto.end_date}`];
+  const lines = [`# ${dto.headline || t("工作纪要")}`, t("{v0} 至 {v1}", { v0: dto.start_date, v1: dto.end_date })];
   for (const entry of dto.entries) {
     lines.push(`## ${entry.title}`);
     if (entry.detail) lines.push(entry.detail);
-    if (entry.project?.trim()) lines.push(`项目：${projectLabel(entry.project)}`);
+    if (entry.project?.trim()) lines.push(t("项目：{v0}", { v0: projectLabel(entry.project) }));
   }
   if (dto.closing) lines.push(dto.closing);
-  if (dto.skipped_sparse > 0) lines.push(`（已略过 ${dto.skipped_sparse} 个零星会话）`);
+  if (dto.skipped_sparse > 0) lines.push(t("（已略过 {v0} 个零星会话）", { v0: dto.skipped_sparse }));
   return `${lines.join("\n\n")}\n`;
 }

@@ -32,6 +32,7 @@ import { providerChannelKind } from "../../lib/format";
 import { DEFAULT_OFFICIAL_QUOTA_CONFIG } from "../../lib/officialQuotaConfig";
 import { sanitizeHiddenOfficialProviders } from "../../lib/overviewLayout";
 import type { BreakdownDimension, UsageBackend } from "./usageBackend";
+import { t } from "../../i18n/index";
 
 export type FakeUsageRecord = {
   occurred_at: string;
@@ -447,7 +448,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
             entry.unpriced = true;
           }
         }
-        groups.set("Cursor（账号用量）", entry);
+        groups.set(t("Cursor（账号用量）"), entry);
       }
     }
     const grand = [...groups.values()].reduce((sum, item) => sum + item.tokens, 0);
@@ -719,7 +720,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
     const byProvider: ProviderRow[] = [...groups.entries()]
       .map(([provider, item]) => ({
         provider,
-        display_name: provider || "（未标注）",
+        display_name: provider || t("（未标注）"),
         channel: providerChannelKind(provider),
         call_count: item.calls,
         session_count: item.sessions.size,
@@ -740,7 +741,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         tokens_per_second: null,
         top_models: [...item.models.entries()]
           .map(([name, m]) => ({
-            name: name || "（未标注）",
+            name: name || t("（未标注）"),
             total_tokens: m.tokens,
             share: item.tokens === 0 ? 0 : m.tokens / item.tokens,
             cost: m.hasCost ? m.cost : null,

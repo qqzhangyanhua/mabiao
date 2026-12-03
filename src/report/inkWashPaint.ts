@@ -11,6 +11,7 @@ import {
   type InkWashLayout,
   type TextMeasure,
 } from "./inkWashLayout";
+import { t } from "../i18n/index";
 
 export {
   layoutInkWashPoster,
@@ -227,7 +228,7 @@ function drawContent(
 ): void {
   ctx.textBaseline = "top";
   drawSplash(ctx);
-  centerText(ctx, data.kicker, layout.y.kicker, inkKai(600, 22), INK);
+  centerText(ctx, t(data.kicker), layout.y.kicker, inkKai(600, 22), INK);
   centerText(ctx, data.rangeLabel, layout.y.date, inkKai(500, 15), "rgba(40,36,32,0.72)");
   drawBrushNumber(ctx, data.totalTokensLabel, layout.y.number, layout.numberSize);
 
@@ -267,7 +268,7 @@ function drawContent(
       ctx.textAlign = "center";
       ctx.fillStyle = INK;
       ctx.font = inkKai(500, 14);
-      ctx.fillText(day.label, cx, layout.y.barLabels);
+      ctx.fillText(t(day.label), cx, layout.y.barLabels);
     }
   }
 

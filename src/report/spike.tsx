@@ -9,6 +9,7 @@ import {
   type ReportPosterStyleId,
 } from "./posterStyleRegistry";
 import "./spike.css";
+import { t } from "../i18n/index";
 
 function setSpikeFlag(
   name: "__SPIKE_PNG__" | "__SPIKE_READY__" | "__SPIKE_ERROR__",
@@ -20,7 +21,7 @@ function setSpikeFlag(
 function posterNode(): HTMLElement {
   const node = document.getElementById("report-poster");
   if (!(node instanceof HTMLElement)) {
-    throw new Error("找不到海报节点");
+    throw new Error(t("找不到海报节点"));
   }
   return node;
 }
@@ -56,7 +57,7 @@ function SpikeStyleSwitch({
   onSelect: (styleId: ReportPosterStyleId) => void;
 }) {
   return (
-    <div className="spike-styles" role="radiogroup" aria-label="周报风格">
+    <div className="spike-styles" role="radiogroup" aria-label={t("周报风格")}>
       {REPORT_POSTER_STYLES.map((style) => {
         const active = style.id === selected;
         return (
@@ -76,7 +77,7 @@ function SpikeStyleSwitch({
                 boxShadow: `inset 0 0 0 2px ${style.swatch.accent}`,
               }}
             />
-            {style.label}
+            {t(style.label)}
           </button>
         );
       })}
@@ -130,13 +131,12 @@ function SpikeApp() {
     return (
       <div className="spike spike-focus">
         <p className="spike-focus-note">
-          {extreme.label} · 下列为全部已注册风格。打包后的 Tauri WKWebView 里请按风格各复制一次。
-        </p>
+          {t(extreme.label)} {t("· 下列为全部已注册风格。打包后的 Tauri WKWebView 里请按风格各复制一次。")}</p>
         <div className="spike-style-gallery">
           {REPORT_POSTER_STYLES.map((style) => (
             <div key={style.id} className="spike-col">
               <h3>
-                {style.label} <code>{style.id}</code>
+                {t(style.label)} <code>{style.id}</code>
               </h3>
               <ReportPoster
                 data={extreme.data}
@@ -153,48 +153,44 @@ function SpikeApp() {
   return (
     <div className="spike">
       <header className="spike-head">
-        <h1>报告海报 spike</h1>
+        <h1>{t("报告海报 spike")}</h1>
         <p>
-          验证 modern-screenshot 的 foreignObject 路线。此页不进入产品导航，也不改分享对话框。新增周报风格后会自动出现在下方对照里。
-        </p>
+          {t("验证 modern-screenshot 的 foreignObject 路线。此页不进入产品导航，也不改分享对话框。新增周报风格后会自动出现在下方对照里。")}</p>
         <p>
-          目视：浏览器里并排看各风格的屏上渲染；每种风格点一次截图，对照右侧 PNG。打包后的 Tauri
-          WKWebView 里按风格各复制一次，粘贴核对玻璃模糊、霓虹发光、中文、透明圆角、按天柱与来源条。CI
-          不做像素快照。
-        </p>
+          {t("目视：浏览器里并排看各风格的屏上渲染；每种风格点一次截图，对照右侧 PNG。打包后的 Tauri WKWebView 里按风格各复制一次，粘贴核对玻璃模糊、霓虹发光、中文、透明圆角、按天柱与来源条。CI 不做像素快照。")}</p>
         <SpikeStyleSwitch selected={styleId} onSelect={chooseStyle} />
         <div className="spike-status">
           <button type="button" data-spike="capture-btn" onClick={() => void runCapture()} disabled={busy}>
-            {busy ? "截图中" : png ? "重新截图" : "截图"}
+            {busy ? t("截图中") : png ? t("重新截图") : t("截图")}
           </button>
           <span className={`spike-msg${error ? " is-error" : ""}`}>
             {error ??
               (png
-                ? "已截出 PNG，左侧屏上 / 右侧 foreignObject"
-                : "点截图，对比当前风格的屏上渲染和 foreignObject PNG")}
+                ? t("已截出 PNG，左侧屏上 / 右侧 foreignObject")
+                : t("点截图，对比当前风格的屏上渲染和 foreignObject PNG"))}
           </span>
         </div>
       </header>
       <div className="spike-grid">
         <section className="spike-col">
-          <h2>屏上渲染 · {styleId}</h2>
+          <h2>{t("屏上渲染 ·")} {styleId}</h2>
           <ReportPoster data={FAKE_POSTER} styleId={styleId} />
         </section>
         <section className="spike-col">
           <h2>foreignObject PNG</h2>
           {png ? (
-            <img className="spike-capture" data-spike="capture" alt="foreignObject 截图" src={png} />
+            <img className="spike-capture" data-spike="capture" alt={t("foreignObject 截图")} src={png} />
           ) : null}
         </section>
       </div>
       <section className="spike-gallery">
-        <h2>全部已注册风格</h2>
-        <p>同一份假数据。切换风格只改视觉，不改七个槽位的数字。</p>
+        <h2>{t("全部已注册风格")}</h2>
+        <p>{t("同一份假数据。切换风格只改视觉，不改七个槽位的数字。")}</p>
         <div className="spike-style-gallery">
           {REPORT_POSTER_STYLES.map((style) => (
             <div key={style.id} className="spike-col">
               <h3>
-                {style.label} <code>{style.id}</code>
+                {t(style.label)} <code>{style.id}</code>
               </h3>
               <ReportPoster data={FAKE_POSTER} styleId={style.id} posterId={`report-poster-all-${style.id}`} />
             </div>
@@ -202,12 +198,12 @@ function SpikeApp() {
         </div>
       </section>
       <section className="spike-extremes">
-        <h2>极端数据整图</h2>
-        <p>稀疏与数值极端的组合，当前风格 {styleId}。目视确认没有空槽位或占位符。</p>
+        <h2>{t("极端数据整图")}</h2>
+        <p>{t("稀疏与数值极端的组合，当前风格")} {styleId}{t("。目视确认没有空槽位或占位符。")}</p>
         <div className="spike-extreme-list">
           {EXTREME_POSTERS.map((item) => (
             <div key={item.id} className="spike-col">
-              <h3>{item.label}</h3>
+              <h3>{t(item.label)}</h3>
               <ReportPoster
                 data={item.data}
                 styleId={styleId}

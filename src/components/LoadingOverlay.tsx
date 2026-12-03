@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Spinner } from "./Spinner";
+import { t } from "../i18n/index";
 
 /**
  * 在保留旧数据可见的前提下，为局部区域叠加一层加载态遮罩。
@@ -7,7 +8,7 @@ import { Spinner } from "./Spinner";
  */
 export function LoadingOverlay({
   active,
-  label = "加载中…",
+  label = t("加载中…"),
   children,
   className,
 }: {

@@ -15,6 +15,7 @@ import { BreakdownCallTable } from "./BreakdownCallTable";
 import { SourceLabel } from "./SourceIcon";
 import { Button } from "./ui/Button";
 import { ModelLabel, VendorIcon } from "./VendorIcon";
+import { t } from "../i18n/index";
 
 export function ProviderDetailDrawer({
   row,
@@ -61,65 +62,64 @@ export function ProviderDetailDrawer({
         </div>
         <div className="side-drawer-head-meta">
           <p className="panel-note">
-            覆盖 {formatTokens(row.model_count)} 个模型 · {formatTokens(row.source_count)} 个来源 ·{" "}
-            {formatTokens(row.session_count)} 个会话
-          </p>
+            {t("覆盖")} {formatTokens(row.model_count)} {t("个模型 ·")} {formatTokens(row.source_count)} {t("个来源 ·")}{" "}
+            {formatTokens(row.session_count)} {t("个会话")}</p>
           {onApplyGlobalProvider ? (
             <Button
               variant="ghost"
               size="sm"
               disabled={alreadyScoped}
               onClick={() => onApplyGlobalProvider(row.provider)}
-              title="将该接口写入顶部全局筛选，便于跨页面联动查看"
+              title={t("将该接口写入顶部全局筛选，便于跨页面联动查看")}
             >
               <Icon name="filter" size={12} />
-              {alreadyScoped ? "已全局筛选" : "设为全局筛选"}
+              {alreadyScoped ? t("已全局筛选") : t("设为全局筛选")}
             </Button>
           ) : null}
         </div>
       </header>
 
       <div ref={bodyRef} className="side-drawer-body provider-drawer-body">
-        <section className="provider-drawer-metrics" aria-label="接口指标摘要">
+        <section className="provider-drawer-metrics" aria-label={t("接口指标摘要")}>
           <div className="provider-drawer-metric">
-            <span>总 Token</span>
+            <span>{t("总 Token")}</span>
             <strong title={formatTokens(row.total_tokens)}>{formatCompact(row.total_tokens)}</strong>
-            <small>占比 {(row.share * 100).toFixed(1)}%</small>
+            <small>{t("占比")} {(row.share * 100).toFixed(1)}%</small>
           </div>
           <div className="provider-drawer-metric">
-            <span>费用</span>
+            <span>{t("费用")}</span>
             <strong>{formatUsd(row.cost, row.unpriced)}</strong>
-            <small>{row.unpriced ? "含未配置单价" : "已全部计价"}</small>
+            <small>{row.unpriced ? t("含未配置单价") : t("已全部计价")}</small>
           </div>
           <div className="provider-drawer-metric">
-            <span>调用 / 会话</span>
+            <span>{t("调用 / 会话")}</span>
             <strong>{formatTokens(row.call_count)}</strong>
-            <small>{formatTokens(row.session_count)} 个会话</small>
+            <small>{formatTokens(row.session_count)} {t("个会话")}</small>
           </div>
           <div className="provider-drawer-metric">
-            <span>缓存命中率</span>
+            <span>{t("缓存命中率")}</span>
             <strong>{formatCacheHitRate(row.cache_hit_rate)}</strong>
-            <small>缓存读 {formatCompact(row.cache_read_tokens)}</small>
+            <small>{t("缓存读")} {formatCompact(row.cache_read_tokens)}</small>
           </div>
           <div className="provider-drawer-metric">
-            <span>缓存省钱估算</span>
+            <span>{t("缓存省钱估算")}</span>
             <strong>
               {row.cache_savings_usd != null ? formatUsdAmount(row.cache_savings_usd) : "—"}
             </strong>
-            <small>输入与缓存读差价</small>
+            <small>{t("输入与缓存读差价")}</small>
           </div>
           <div className="provider-drawer-metric">
-            <span>平均速度 / 首字</span>
+            <span>{t("平均速度 / 首字")}</span>
             <strong>{formatTokensPerSecond(row.tokens_per_second)}</strong>
-            <small>首字 {formatTtft(row.ttft_ms)}</small>
+            <small>{t("首字")} {formatTtft(row.ttft_ms)}</small>
           </div>
         </section>
 
         {row.sources.length > 0 ? (
           <section className="provider-drawer-section">
             <div className="provider-drawer-section-head">
-              <h3>调用来源</h3>
-              <span className="muted">按 Token 降序</span>
+              <h3>{t("调用来源")}</h3>
+              <span className="muted">{t("按 Token 降序")}</span>
             </div>
             <div className="provider-source-pills">
               {row.sources.map((source) => (
@@ -134,11 +134,11 @@ export function ProviderDetailDrawer({
         {row.top_models.length > 0 ? (
           <section className="provider-drawer-section">
             <div className="provider-drawer-section-head">
-              <h3>模型构成</h3>
+              <h3>{t("模型构成")}</h3>
               <span className="muted">
                 {row.model_count > row.top_models.length
-                  ? `共 ${row.model_count} 个模型，展示 Top ${row.top_models.length}`
-                  : `共 ${row.top_models.length} 个模型`}
+                  ? t("共 {v0} 个模型，展示 Top {v1}", { v0: row.model_count, v1: row.top_models.length })
+                  : t("共 {v0} 个模型", { v0: row.top_models.length })}
               </span>
             </div>
             <ul className="provider-model-list">

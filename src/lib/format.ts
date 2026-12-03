@@ -1,31 +1,39 @@
 import { DISPLAY_NAMES } from "../generated/displayIdentity";
+import { activeLocale, t } from "../i18n/runtime";
 import type { Filter, Grain, LatencyQuantiles } from "../types";
 import { bucketToDateRange, parseDateValue } from "./calendar";
 
 export function humanStatus(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   if (/ipc|webview|transformCallback|not allowed|unavailable|Cannot read/i.test(text)) {
-    return "IPC 未连通";
+    return t("IPC 未连通");
   }
-  return text;
+  return t(text);
+}
+
+const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+function numberLocale(): string {
+  return activeLocale() === "en" ? "en-US" : "zh-CN";
 }
 
 export function formatTokens(n: number): string {
-  return n.toLocaleString("zh-CN");
+  return n.toLocaleString(numberLocale());
 }
 
 export function formatCompact(n: number): string {
   const abs = Math.abs(n);
+  const thousand = activeLocale() === "en" ? 1_000 : 10_000;
   if (abs >= 1_000_000_000) {
     return `${trimNum(n / 1_000_000_000)}B`;
   }
   if (abs >= 1_000_000) {
     return `${trimNum(n / 1_000_000)}M`;
   }
-  if (abs >= 10_000) {
+  if (abs >= thousand) {
     return `${trimNum(n / 1_000)}K`;
   }
-  return n.toLocaleString("zh-CN");
+  return n.toLocaleString(numberLocale());
 }
 
 function trimNum(n: number): string {
@@ -139,17 +147,18 @@ export function deltaPct(current: number, previous: number | null): number | nul
 
 export function formatDelta(
   pct: number | null,
-  vsLabel = "上期",
+  vsLabel = t("上期"),
 ): { text: string; tone: "up" | "down" | "flat" } | null {
   if (pct == null) {
     return null;
   }
+  const vs = t(vsLabel);
   if (Math.abs(pct) < 0.05) {
-    return { text: `持平 vs ${vsLabel}`, tone: "flat" };
+    return { text: t("持平 vs {vs}", { vs }), tone: "flat" };
   }
   const arrow = pct > 0 ? "↑" : "↓";
   return {
-    text: `${arrow} ${Math.abs(pct).toFixed(1)}% vs ${vsLabel}`,
+    text: t("{arrow} {pct}% vs {vs}", { arrow, pct: Math.abs(pct).toFixed(1), vs }),
     tone: pct > 0 ? "up" : "down",
   };
 }
@@ -160,9 +169,9 @@ function isDisplaySlug(source: string): source is keyof typeof DISPLAY_NAMES {
 
 export function weeklyCountLabel(source: string, count: number): string {
   if (source === "cursor") {
-    return `共 ${count} 条事件`;
+    return t("共 {count} 条事件", { count });
   }
-  return `共 ${count} 个会话`;
+  return t("共 {count} 个会话", { count });
 }
 
 export function sourceLabel(source: string): string {
@@ -177,7 +186,7 @@ export function sourceFilterOptions(usageSources: string[]): string[] {
 
 export function projectLabel(path: string): string {
   if (!path) {
-    return "未标注";
+    return t("未标注");
   }
   const parts = path.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] ?? path;
@@ -188,22 +197,23 @@ export function shortId(id: string): string {
 }
 
 export function relativeTime(iso: string, now = Date.now()): string {
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) {
+  const parsed = Date.parse(iso);
+  if (Number.isNaN(parsed)) {
     return iso;
   }
-  const mins = Math.max(0, Math.floor((now - t) / 60000));
+  const mins = Math.max(0, Math.floor((now - parsed) / 60000));
   if (mins < 1) {
-    return "刚刚";
+    return t("刚刚");
   }
   if (mins < 60) {
-    return `${mins} 分钟前`;
+    return mins === 1 ? t("1 分钟前") : t("{count} 分钟前", { count: mins });
   }
   const hours = Math.floor(mins / 60);
   if (hours < 24) {
-    return `${hours} 小时前`;
+    return hours === 1 ? t("1 小时前") : t("{count} 小时前", { count: hours });
   }
-  return `${Math.floor(hours / 24)} 天前`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? t("1 天前") : t("{count} 天前", { count: days });
 }
 
 export function formatWindowClock(iso: string): string {
@@ -212,7 +222,11 @@ export function formatWindowClock(iso: string): string {
     return iso;
   }
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (activeLocale() === "en") {
+    return `${EN_MONTHS[d.getMonth()]} ${d.getDate()}, ${clock}`;
+  }
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${clock}`;
 }
 
 export function formatHoursMinutes(totalMinutes: number): string {
@@ -279,13 +293,13 @@ export function formatPercent(value: number | null): string {
 /** 来源页命中率：没有缓存口径时显示「无法计算」，不要 0%。 */
 export function formatCacheHitRate(value: number | null): string {
   if (value == null || Number.isNaN(value)) {
-    return "无法计算";
+    return t("无法计算");
   }
   return `${(value * 100).toFixed(1)}%`;
 }
 
 export function formatBytes(n: number): string {
-  return `${n.toLocaleString("zh-CN")} B`;
+  return `${n.toLocaleString(numberLocale())} B`;
 }
 
 export function formatClock(iso: string | null): string {
@@ -297,7 +311,11 @@ export function formatClock(iso: string | null): string {
     return iso;
   }
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  if (activeLocale() === "en") {
+    return `${EN_MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${clock}`;
+  }
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${clock}`;
 }
 
 /** 按 UTC 钟面格式化，用于官方按 UTC 重置的额度窗。 */
@@ -346,10 +364,10 @@ const DIRECT_RANGE_LABELS: ReadonlyMap<string, string> = new Map(
 export function formatRangeLabel(filter: Filter, preset: string): string {
   const direct = DIRECT_RANGE_LABELS.get(preset);
   if (direct) {
-    return direct;
+    return t(direct);
   }
   if (!filter.from || !filter.to) {
-    return DIRECT_RANGE_LABELS.get("all") ?? "全部历史";
+    return t(DIRECT_RANGE_LABELS.get("all") ?? "全部历史");
   }
   return `${filter.from.slice(0, 10)} ~ ${filter.to.slice(0, 10)}`;
 }
@@ -385,9 +403,9 @@ export function providerChannelKind(name: string): "official" | "relay" | "unlab
 }
 
 export function providerChannelLabel(channel: "official" | "relay" | "unlabeled"): string {
-  if (channel === "official") return "官方";
-  if (channel === "relay") return "中转";
-  return "未标注";
+  if (channel === "official") return t("官方");
+  if (channel === "relay") return t("中转");
+  return t("未标注");
 }
 
 export function providerChannel(name: string): string {

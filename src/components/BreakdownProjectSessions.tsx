@@ -23,6 +23,7 @@ import { Pagination } from "./Pagination";
 import { ResponseTimingCells, ResponseTimingHeaders } from "./SessionTableParts";
 import { SourceLabel } from "./SourceIcon";
 import { ModelLabel } from "./VendorIcon";
+import { t } from "../i18n/index";
 
 const emptyPage: ConversationPage = { rows: [], total: 0 };
 
@@ -70,22 +71,21 @@ export function BreakdownProjectSessions({
 
   const pageCount = Math.max(1, Math.ceil(data.total / CATALOG_PAGE_SIZE));
   const note = expandable
-    ? "当前筛选范围内的项目对话记录，与对话记录同一目录，按最近活动排序。点行打开对话记录。"
-    : "Cursor 账号用量无项目路径，不能下钻到本机对话记录。";
+    ? t("当前筛选范围内的项目对话记录，与对话记录同一目录，按最近活动排序。点行打开对话记录。")
+    : t("Cursor 账号用量无项目路径，不能下钻到本机对话记录。");
 
   return (
     <section className="side-drawer-content" aria-busy={loading}>
       <header className="side-drawer-head">
         <div className="side-drawer-head-top">
           <h2 id={titleId} title={project}>
-            {projectLabel(project)} 的会话
-          </h2>
+            {projectLabel(project)} {t("的会话")}</h2>
           {headerActions}
         </div>
         <div className="side-drawer-head-meta">
           <p className="panel-note">{note}</p>
           {expandable && !loading ? (
-            <span className="side-drawer-summary muted">共 {formatTokens(data.total)} 个会话</span>
+            <span className="side-drawer-summary muted">{t("共")} {formatTokens(data.total)} {t("个会话")}</span>
           ) : null}
         </div>
       </header>
@@ -94,8 +94,8 @@ export function BreakdownProjectSessions({
           <EmptyState
             compact
             icon="cursor"
-            title="该行没有本机会话"
-            hint="账号用量事件对不上本机 cwd，请到 Cursor 账号用量查看。"
+            title={t("该行没有本机会话")}
+            hint={t("账号用量事件对不上本机 cwd，请到 Cursor 账号用量查看。")}
           />
         ) : (
           <>
@@ -106,13 +106,13 @@ export function BreakdownProjectSessions({
               <table>
                 <thead>
                   <tr>
-                    <th>会话</th>
-                    <th>来源</th>
-                    <th>模型</th>
+                    <th>{t("会话")}</th>
+                    <th>{t("来源")}</th>
+                    <th>{t("模型")}</th>
                     <th>Token</th>
-                    <th>费用</th>
+                    <th>{t("费用")}</th>
                     <ResponseTimingHeaders averaged />
-                    <th className="session-metric-range">时间</th>
+                    <th className="session-metric-range">{t("时间")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -129,7 +129,7 @@ export function BreakdownProjectSessions({
                         <EmptyState
                           compact
                           icon="sessions"
-                          title={loading ? "正在读取项目会话…" : "该项目在当前筛选下没有对话记录"}
+                          title={loading ? t("正在读取项目会话…") : t("该项目在当前筛选下没有对话记录")}
                         />
                       </td>
                     </tr>
@@ -180,8 +180,8 @@ function ProjectSessionRow({
     <tr
       className={canOpen ? "clickable" : undefined}
       tabIndex={canOpen ? 0 : undefined}
-      title={canOpen ? SESSION_ENTRY_COPY.openConversationRowTitle : undefined}
-      aria-label={canOpen ? `${SESSION_ENTRY_COPY.openConversationRow}：${row.title}` : undefined}
+      title={canOpen ? t(SESSION_ENTRY_COPY.openConversationRowTitle) : undefined}
+      aria-label={canOpen ? `${t(SESSION_ENTRY_COPY.openConversationRow)}：${row.title}` : undefined}
       onClick={canOpen ? open : undefined}
       onKeyDown={canOpen ? onKeyDown : undefined}
     >
@@ -198,7 +198,7 @@ function ProjectSessionRow({
         {row.model ? (
           <ModelLabel name={row.model} size={14} />
         ) : (
-          <span className="muted">未标注</span>
+          <span className="muted">{t("未标注")}</span>
         )}
       </td>
       <td>

@@ -3,6 +3,7 @@ import { formatUsd } from "../lib/format";
 import type { BudgetConfig, BudgetScope, BudgetStatusDto, SubBudget } from "../types";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n/index";
 
 function progressTone(percent: number | null): "ok" | "warn" | "danger" {
   if (percent == null) {
@@ -161,18 +162,17 @@ export function BudgetPanel({
     <section className="panel" id="settings-budget">
       <div className="panel-head">
         <div>
-          <h2>预算与提醒</h2>
+          <h2>{t("预算与提醒")}</h2>
           <p className="panel-note">
-            日 / 周 / 月各自到档提醒一次。存储和比较始终是美元。展示币种只改界面上的数字。
-          </p>
+            {t("日 / 周 / 月各自到档提醒一次。存储和比较始终是美元。展示币种只改界面上的数字。")}</p>
         </div>
         <Button variant="accent" disabled={saving} onClick={submit}>
-          {saving ? "保存中…" : "保存"}
+          {saving ? t("保存中…") : t("保存")}
         </Button>
       </div>
       <div className="settings-rows">
         <Field
-          label="今日上限（美元）"
+          label={t("今日上限（美元）")}
           type="number"
           min="0"
           step="any"
@@ -180,7 +180,7 @@ export function BudgetPanel({
           onChange={(event) => setDaily(event.target.value)}
         />
         <Field
-          label="本周上限（美元）"
+          label={t("本周上限（美元）")}
           type="number"
           min="0"
           step="any"
@@ -188,28 +188,28 @@ export function BudgetPanel({
           onChange={(event) => setWeekly(event.target.value)}
         />
         <Field
-          label="月度预算（美元）"
+          label={t("月度预算（美元）")}
           type="number"
           min="0"
           step="any"
-          placeholder="不设置则不提醒"
+          placeholder={t("不设置则不提醒")}
           value={monthly}
           onChange={(event) => setMonthly(event.target.value)}
         />
         <Field
-          label="提醒百分比"
-          placeholder="留空则 50, 80, 100"
+          label={t("提醒百分比")}
+          placeholder={t("留空则 50, 80, 100")}
           value={percents}
           onChange={(event) => setPercents(event.target.value)}
         />
         <Field
-          label="展示符号"
-          placeholder="例如 ¥"
+          label={t("展示符号")}
+          placeholder={t("例如 ¥")}
           value={symbol}
           onChange={(event) => setSymbol(event.target.value)}
         />
         <Field
-          label="展示汇率（乘在美元上）"
+          label={t("展示汇率（乘在美元上）")}
           type="number"
           min="0"
           step="any"
@@ -221,17 +221,17 @@ export function BudgetPanel({
           className={["custom-quota-switch", overrun ? "is-on" : "is-off"].join(" ")}
           role="switch"
           aria-checked={overrun}
-          aria-label="月末超支预警"
+          aria-label={t("月末超支预警")}
           onClick={() => setOverrun((current) => !current)}
         >
-          {overrun ? "月末超支预警已开" : "月末超支预警已关"}
+          {overrun ? t("月末超支预警已开") : t("月末超支预警已关")}
         </button>
       </div>
       <div className="settings-rows">
         {subs.map((sub, index) => (
           <div className="settings-row" key={`${sub.scope}-${index}`}>
             <select
-              aria-label="子预算范围"
+              aria-label={t("子预算范围")}
               value={sub.scope}
               onChange={(event) => {
                 const scope = event.target.value === "project" ? "project" : "source";
@@ -242,11 +242,11 @@ export function BudgetPanel({
                 );
               }}
             >
-              <option value="source">来源</option>
-              <option value="project">项目</option>
+              <option value="source">{t("来源")}</option>
+              <option value="project">{t("项目")}</option>
             </select>
             <Field
-              label="名称"
+              label={t("名称")}
               value={sub.key}
               onChange={(event) =>
                 setSubs((current) =>
@@ -257,7 +257,7 @@ export function BudgetPanel({
               }
             />
             <Field
-              label="月上限（美元）"
+              label={t("月上限（美元）")}
               type="number"
               min="0"
               step="any"
@@ -275,8 +275,7 @@ export function BudgetPanel({
                 setSubs((current) => current.filter((_, itemIndex) => itemIndex !== index))
               }
             >
-              移除
-            </Button>
+              {t("移除")}</Button>
           </div>
         ))}
         <Button
@@ -287,8 +286,7 @@ export function BudgetPanel({
             ])
           }
         >
-          添加子预算
-        </Button>
+          {t("添加子预算")}</Button>
       </div>
       {status ? (
         <div className="budget-status">
@@ -297,26 +295,28 @@ export function BudgetPanel({
           </div>
           <dl className="budget-metrics">
             <div>
-              <dt>本月（{status.month}）已花费</dt>
+              <dt>{t("本月（")}{status.month}{t("）已花费")}</dt>
               <dd>{formatUsd(status.month_to_date_cost, status.unpriced)}</dd>
             </div>
             <div>
-              <dt>展示金额</dt>
+              <dt>{t("展示金额")}</dt>
               <dd>
                 {status.display_month_to_date_cost != null
                   ? `${status.display_symbol ?? ""}${status.display_month_to_date_cost.toFixed(2)}`
-                  : "与美元相同"}
+                  : t("与美元相同")}
               </dd>
             </div>
             <div>
-              <dt>预算进度</dt>
-              <dd>{percentUsed != null ? `${percentUsed.toFixed(1)}%` : "未设置预算"}</dd>
+              <dt>{t("预算进度")}</dt>
+              <dd>{percentUsed != null ? `${percentUsed.toFixed(1)}%` : t("未设置预算")}</dd>
             </div>
             <div>
-              <dt>本月进度</dt>
+              <dt>{t("本月进度")}</dt>
               <dd>
-                第 {status.days_elapsed} / {status.days_in_month} 天
-              </dd>
+                {t("第 {elapsed} / {total} 天", {
+                  elapsed: status.days_elapsed,
+                  total: status.days_in_month,
+                })}</dd>
             </div>
           </dl>
         </div>

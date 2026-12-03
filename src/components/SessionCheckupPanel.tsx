@@ -4,6 +4,7 @@ import { conversationQueryFromFilter } from "../lib/conversationDisplay";
 import type { Filter, SessionCheckupFinding, SessionCheckupKind, SessionCheckupReport } from "../types";
 import { EmptyState } from "./EmptyState";
 import { Spinner } from "./Spinner";
+import { t } from "../i18n/index";
 
 const GROUPS: { title: string; kinds: SessionCheckupKind[] }[] = [
   { title: "工具死循环 / 连续报错", kinds: ["tool_loop"] },
@@ -69,19 +70,18 @@ export function SessionCheckupPanel({
     return (
       <section className="panel conversation-checkup">
         <div role="alert">
-          <EmptyState icon="alertTriangle" tone="warn" title="无法读取会话体检" hint={error} />
+          <EmptyState icon="alertTriangle" tone="warn" title={t("无法读取会话体检")} hint={error} />
         </div>
       </section>
     );
   }
 
   return (
-    <section className="panel conversation-checkup" aria-label="会话体检">
+    <section className="panel conversation-checkup" aria-label={t("会话体检")}>
       {loading && !report ? (
         <p className="inline-loading">
           <Spinner size={12} />
-          读取中…
-        </p>
+          {t("读取中…")}</p>
       ) : null}
       {GROUPS.map((group) => {
         const findings = (report?.findings ?? []).filter((finding) =>
@@ -92,8 +92,7 @@ export function SessionCheckupPanel({
             <h3>{group.title}</h3>
             {findings.length === 0 ? (
               <p className="muted" role="status">
-                没有命中
-              </p>
+                {t("没有命中")}</p>
             ) : (
               <ul>
                 {findings.map((finding) => (
@@ -120,5 +119,5 @@ function errorText(reason: unknown): string {
   if (typeof reason === "string" && reason.trim()) {
     return reason;
   }
-  return "会话体检失败";
+  return t("会话体检失败");
 }

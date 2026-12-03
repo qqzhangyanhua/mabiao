@@ -5,6 +5,7 @@ import type { ApplicationAnalyticsDto } from "../types";
 import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { SourceLabel } from "./SourceIcon";
+import { t } from "../i18n/index";
 
 export function ApplicationProjectMatrixSection({
   data,
@@ -24,13 +25,12 @@ export function ApplicationProjectMatrixSection({
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>来源 × 项目交叉统计</h2>
+          <h2>{t("来源 × 项目交叉统计")}</h2>
           <p className="panel-note">
-            行按项目总 Token 排序，颜色越深表示该来源在项目中的消耗越高。
-          </p>
+            {t("行按项目总 Token 排序，颜色越深表示该来源在项目中的消耗越高。")}</p>
         </div>
         <ExportButton
-          filename="来源项目交叉"
+          filename={t("来源项目交叉")}
           headers={matrixExport.headers}
           rows={matrixExport.rows}
         />
@@ -39,7 +39,7 @@ export function ApplicationProjectMatrixSection({
         <table className="cross-table">
           <thead>
             <tr>
-              <th className="sticky-col">项目</th>
+              <th className="sticky-col">{t("项目")}</th>
               {data.by_application.map((application) => (
                 <th key={application.source}>
                   <SourceLabel
@@ -49,7 +49,7 @@ export function ApplicationProjectMatrixSection({
                   />
                 </th>
               ))}
-              <th>总计</th>
+              <th>{t("总计")}</th>
             </tr>
           </thead>
           <tbody>
@@ -80,7 +80,7 @@ export function ApplicationProjectMatrixSection({
             {data.projects.length === 0 ? (
               <tr>
                 <td colSpan={data.by_application.length + 2} className="analytics-empty">
-                  <EmptyState icon="project" title="暂无项目交叉数据" />
+                  <EmptyState icon="project" title={t("暂无项目交叉数据")} />
                 </td>
               </tr>
             ) : null}

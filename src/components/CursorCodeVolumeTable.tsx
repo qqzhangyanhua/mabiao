@@ -5,6 +5,7 @@ import type { CodeVolumeCommit } from "../types";
 import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { Pagination } from "./Pagination";
+import { t } from "../i18n/index";
 
 const PAGE_SIZE = 20;
 
@@ -25,10 +26,10 @@ export function CursorCodeVolumeTable({ commits }: { commits: CodeVolumeCommit[]
   return (
     <section className="panel partition">
       <div className="panel-head">
-        <h2>提交明细</h2>
-        <span className="muted">共 {commits.length} 个提交</span>
+        <h2>{t("提交明细")}</h2>
+        <span className="muted">{t("共")} {commits.length} {t("个提交")}</span>
         <ExportButton
-          filename="Cursor代码量提交"
+          filename={t("Cursor代码量提交")}
           headers={exportTable.headers}
           rows={exportTable.rows}
         />
@@ -37,14 +38,14 @@ export function CursorCodeVolumeTable({ commits }: { commits: CodeVolumeCommit[]
         <table>
           <thead>
             <tr>
-              <th>提交</th>
-              <th>分支</th>
-              <th>说明</th>
-              <th>新增</th>
-              <th>删除</th>
+              <th>{t("提交")}</th>
+              <th>{t("分支")}</th>
+              <th>{t("说明")}</th>
+              <th>{t("新增")}</th>
+              <th>{t("删除")}</th>
               <th>AI</th>
               <th>Tab</th>
-              <th>时间</th>
+              <th>{t("时间")}</th>
             </tr>
           </thead>
           <tbody>
@@ -65,7 +66,7 @@ export function CursorCodeVolumeTable({ commits }: { commits: CodeVolumeCommit[]
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={8} className="analytics-empty">
-                  <EmptyState icon="cursor" title="暂无提交明细" />
+                  <EmptyState icon="cursor" title={t("暂无提交明细")} />
                 </td>
               </tr>
             ) : null}

@@ -33,6 +33,7 @@ import { SourceDiagnosticsPanel } from "./SourceDiagnosticsPanel";
 import { UnpricedDiagnosisPanel } from "./UnpricedDiagnosisPanel";
 import { WorkNotesEnginePanel } from "./WorkNotesEnginePanel";
 import type { SettingsTabIcon } from "./type";
+import { t } from "../i18n/index";
 
 const TAB_ICONS: SettingsTabIcon = {
   general: "monitor",
@@ -171,7 +172,7 @@ export function Settings({
       <div
         className="settings-tabs"
         role="tablist"
-        aria-label="设置分类"
+        aria-label={t("设置分类")}
         onKeyDown={onTabListKeyDown}
       >
         {SETTINGS_TABS.map((item) => {
@@ -190,7 +191,7 @@ export function Settings({
               onClick={() => selectTab(item.id)}
             >
               <Icon name={TAB_ICONS[item.id]} size={14} />
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
             </button>
           );
         })}

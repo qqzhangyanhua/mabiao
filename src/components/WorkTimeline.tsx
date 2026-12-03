@@ -43,6 +43,7 @@ import {
 } from "./WorkTimelineSegment";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
+import { t } from "../i18n/index";
 
 const LANE_HEIGHT = 34;
 const MIN_BRUSH_DRAG_PX = 6;
@@ -265,7 +266,7 @@ export function WorkTimeline({
 
   return (
     <div className="stack worktime">
-      <p className="panel-note">{SESSION_ENTRY_COPY.workTimelineBanner}</p>
+      <p className="panel-note">{t(SESSION_ENTRY_COPY.workTimelineBanner)}</p>
       <section className="panel worktime-head">
         <div className="worktime-head-tools">
           <div className="worktime-day-nav">
@@ -273,16 +274,16 @@ export function WorkTimeline({
               type="button"
               className="date-nav-btn"
               onClick={() => selectDay(shiftTimelineDay(day, -1))}
-              aria-label="前一天"
+              aria-label={t("前一天")}
             >
               <Icon name="chevron" size={13} />
             </button>
-            <DatePicker ariaLabel="选择日期" value={day} onChange={selectDay} />
+            <DatePicker ariaLabel={t("选择日期")} value={day} onChange={selectDay} />
             <button
               type="button"
               className="date-nav-btn"
               onClick={() => selectDay(shiftTimelineDay(day, 1))}
-              aria-label="后一天"
+              aria-label={t("后一天")}
             >
               <Icon name="chevron" size={13} className="flip" />
             </button>
@@ -291,22 +292,21 @@ export function WorkTimeline({
               className="worktime-today"
               onClick={() => selectDay(toDateValue(new Date()))}
             >
-              今天
-            </button>
+              {t("今天")}</button>
           </div>
           <Segmented
-            ariaLabel="时间跨度"
+            ariaLabel={t("时间跨度")}
             value={span}
             options={[
-              { value: "day", label: "日" },
-              { value: "week", label: "周" },
+              { value: "day", label: t("日") },
+              { value: "week", label: t("周") },
             ]}
             onChange={selectSpan}
           />
           <ExportButton
-            label="导出片段"
-            filename={span === "week" ? `工作时间线-${day}-周` : `工作时间线-${day}`}
-            headers={[...TIMELINE_EXPORT_HEADERS]}
+            label={t("导出片段")}
+            filename={span === "week" ? t("工作时间线-{v0}-周", { v0: day }) : t("工作时间线-{v0}", { v0: day })}
+            headers={TIMELINE_EXPORT_HEADERS.map((header) => t(header))}
             rows={exportRows}
           />
         </div>
@@ -315,12 +315,12 @@ export function WorkTimeline({
 
       <LoadingOverlay active={loading} className="panel worktime-timeline">
         {error ? (
-          <EmptyState icon="alertTriangle" tone="warn" title="加载失败" hint={error} />
+          <EmptyState icon="alertTriangle" tone="warn" title={t("加载失败")} hint={error} />
         ) : !weekReady && segments.length === 0 && !loading ? (
           <EmptyState
             icon="clock"
-            title="这天没有工作记录"
-            hint="换一天试试，或检查数据源是否已同步"
+            title={t("这天没有工作记录")}
+            hint={t("换一天试试，或检查数据源是否已同步")}
           />
         ) : weekReady && week ? (
           <WorkTimelineWeek days={week.days} onSessionClick={onSessionClick} />
@@ -350,8 +350,8 @@ export function WorkTimeline({
             <div className="worktime-axis-wrap" ref={setAxisWrapEl}>
               <div
                 className="worktime-axis is-brushable"
-                aria-label="时间轴标尺"
-                title="在标尺上水平拖拽可框选放大时段"
+                aria-label={t("时间轴标尺")}
+                title={t("在标尺上水平拖拽可框选放大时段")}
                 onMouseDown={handleRulerMouseDown}
               >
                 {ticks.map((tick) => {
@@ -363,7 +363,7 @@ export function WorkTimeline({
                       className={`worktime-tick${alignClass}`}
                       style={{ left: `${tick.leftPct}%` }}
                     >
-                      {tick.label}
+                      {t(tick.label)}
                     </span>
                   );
                 })}
@@ -402,22 +402,20 @@ export function WorkTimeline({
                 ) : null}
                 {filteredSegments.length === 0 && isFiltered && !loading ? (
                   <div className="worktime-filtered-empty">
-                    <span>当前筛选条件下暂无片段</span>
+                    <span>{t("当前筛选条件下暂无片段")}</span>
                     <button type="button" className="text-btn" onClick={clearFilter}>
-                      清除筛选
-                    </button>
+                      {t("清除筛选")}</button>
                   </div>
                 ) : projected.length === 0 && !loading ? (
                   <div className="worktime-filtered-empty">
-                    <span>当前时间窗内暂无片段</span>
+                    <span>{t("当前时间窗内暂无片段")}</span>
                     {!isFullDay ? (
                       <button
                         type="button"
                         className="text-btn"
                         onClick={() => setViewport(FULL_DAY_VIEWPORT)}
                       >
-                        重置全天
-                      </button>
+                        {t("重置全天")}</button>
                     ) : null}
                   </div>
                 ) : (

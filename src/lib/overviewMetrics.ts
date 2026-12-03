@@ -13,6 +13,7 @@ import {
 } from "./format";
 import { costEstimateKpiLink } from "./unpricedKpi";
 import type { Grain, OverviewDto, SeriesPoint } from "../types";
+import { t } from "../i18n/index";
 
 /** 各粒度下一个 trend bucket 覆盖的分钟数，用于把「最后一个 bucket 的 token 量」换算成「每分钟速率」。 */
 const BUCKET_MINUTES: Record<Grain, number> = {
@@ -41,7 +42,7 @@ export function deriveOverviewMetrics({
   const costLink = costEstimateKpiLink(data.unpriced);
   const costBucketLine = formatCostBucketLine(data.cost_breakdown, data.cost_sources.native);
   const costSourceLine = formatCostSourceLine(data.cost_sources);
-  const costExtraLine = [costLink.hint, costBucketLine, costSourceLine]
+  const costExtraLine = [t(costLink.hint), costBucketLine, costSourceLine]
     .filter((part): part is string => Boolean(part))
     .join(" · ");
   const costKpi = formatUsdKpi(data.cost, data.unpriced, costExtraLine || undefined);
@@ -64,8 +65,8 @@ export function deriveOverviewMetrics({
   const cacheHitKpiValue = formatCacheHitRate(cacheHitRateValue);
   const cacheHitHint =
     cacheHitRateValue == null
-      ? "当前筛选范围内没有缓存读或缓存写，无法计算。口径：cache_read / (input + cache_read)，与来源统计相同。"
-      : "cache_read / (input + cache_read)。没有缓存口径的来源不参与，不会把命中率拉成 0%。";
+      ? t("当前筛选范围内没有缓存读或缓存写，无法计算。口径：cache_read / (input + cache_read)，与来源统计相同。")
+      : t("cache_read / (input + cache_read)。没有缓存口径的来源不参与，不会把命中率拉成 0%。");
   const cacheSavingsLabel =
     data.cache_savings_usd != null ? formatUsdCompact(data.cache_savings_usd, false) : null;
 

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { paintBauhausPoster } from "./bauhausPaint";
 import type { ReportPosterRenderProps } from "./posterStyleRegistry";
 import "./bauhausPoster.css";
+import { t } from "../i18n/index";
 
 /** `bauhaus-print`：canvas 绘纸面构成。只消费共享 PosterViewModel。 */
 export function BauhausPoster({
@@ -35,7 +36,7 @@ export function BauhausPoster({
         ref={canvasRef}
         data-poster-canvas=""
         role="img"
-        aria-label={`${data.kicker} ${data.rangeLabel} ${data.totalTokensLabel}`}
+        aria-label={`${t(data.kicker)} ${data.rangeLabel} ${data.totalTokensLabel}`}
       />
     </article>
   );

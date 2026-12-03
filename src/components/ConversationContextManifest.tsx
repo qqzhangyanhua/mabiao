@@ -29,6 +29,7 @@ import type {
 } from "../types";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { Spinner } from "./Spinner";
+import { t } from "../i18n/index";
 
 const LAYERS: ConversationContextLayer[] = ["injected", "observed", "on_disk_possible"];
 
@@ -58,7 +59,7 @@ export function ConversationContextManifestPanel({
   return (
     <CollapsibleSection
       sectionId="conversation-context-manifest"
-      title="上下文清单"
+      title={t("上下文清单")}
       defaultOpen={false}
       forceOpen={Boolean(highlightItemKey)}
       className="conversation-context-manifest"
@@ -66,8 +67,8 @@ export function ConversationContextManifestPanel({
     >
       <p className="muted conversation-context-lead">
         {contextLacksInjectionSnapshot(manifest)
-          ? "复盘噪音用。该来源没有首轮注入快照。已观测来自本会话事件；磁盘项只表示可能生效。"
-          : "复盘噪音用。已注入来自首轮快照，可展开查看正文；已观测来自本会话事件；磁盘项只表示可能生效。"}
+          ? t("复盘噪音用。该来源没有首轮注入快照。已观测来自本会话事件；磁盘项只表示可能生效。")
+          : t("复盘噪音用。已注入来自首轮快照，可展开查看正文；已观测来自本会话事件；磁盘项只表示可能生效。")}
       </p>
       {mcpSummary ? <p className="conversation-context-mcp-summary">{mcpSummary}</p> : null}
       {completeness ? (
@@ -136,7 +137,7 @@ function ContextLayer({
       <p className="muted">{contextLayerHint(layer, manifest)}</p>
       {items.length === 0 ? (
         <p className="conversation-context-empty" role="status">
-          {note ?? "源文件未落盘，无法确认。"}
+          {note ?? t("源文件未落盘，无法确认。")}
         </p>
       ) : (
         <ContextItemGroups
@@ -193,7 +194,7 @@ function ContextItemGroups({
             : {})}
         >
           <summary>
-            编辑器内置 · {editorBuiltin.length}
+            {t("编辑器内置 ·")} {editorBuiltin.length}
             {builtinSummary ? ` · ${builtinSummary}` : ""}
           </summary>
           <ul>
@@ -212,7 +213,7 @@ function ContextItemGroups({
       ) : null}
       {unusedInstalls.length > 0 ? (
         <div className="conversation-context-unused">
-          <p>白装了 · {unusedInstalls.length}</p>
+          <p>{t("白装了 ·")} {unusedInstalls.length}</p>
           <ul>
             {unusedInstalls.map((item) => (
               <ContextItemRow
@@ -229,7 +230,7 @@ function ContextItemGroups({
       ) : null}
       {disconnectedMcp.length > 0 ? (
         <div className="conversation-context-mcp-failed">
-          <p className="muted">未连上（不占 token，不是噪音）</p>
+          <p className="muted">{t("未连上（不占 token，不是噪音）")}</p>
           <ul>
             {disconnectedMcp.map((item) => (
               <ContextItemRow
@@ -293,7 +294,7 @@ function ContextItemRow({
   }, [expandable, focused, loadContent]);
   const heading = (
     <>
-      <strong>{item.label}</strong>
+      <strong>{t(item.label)}</strong>
       {item.path ? <code>{item.path}</code> : null}
       {meta ? <span className="muted">{meta}</span> : null}
       {contextItemCharText(item) ? (

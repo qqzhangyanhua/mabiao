@@ -21,6 +21,7 @@ import type {
   OverviewDto,
   TrayQuickAction,
 } from "./types";
+import { t } from "./i18n/index";
 
 const TRAY_QUOTA_SECTION_ID = "tray-official-quota";
 
@@ -83,12 +84,12 @@ function TraySpendBar({ onReady }: { onReady: () => void }) {
   return (
     <div className="tray-spend">
       <div className="tray-spend-row">
-        <span>今日</span>
+        <span>{t("今日")}</span>
         <strong>{formatUsd(today, unpriced)}</strong>
       </div>
       <div className="tray-spend-row">
-        <span>本月预算</span>
-        <strong>{percent != null ? `${percent.toFixed(0)}%` : "未设置"}</strong>
+        <span>{t("本月预算")}</span>
+        <strong>{percent != null ? `${percent.toFixed(0)}%` : t("未设置")}</strong>
       </div>
       <div className="billing-bar" aria-hidden="true">
         <i style={{ width: `${width}%` }} />
@@ -208,12 +209,12 @@ export default function TrayQuotaApp() {
   }, [rows, error, arrangeTick, open, spendTick]);
 
   const collapsedSummary = error
-    ? "读取失败"
+    ? t("读取失败")
     : quota
       ? rows.length > 0
-        ? `${rows.length} 个账号`
-        : "所选账号均已隐藏"
-      : "正在读取…";
+        ? t("{v0} 个账号", { v0: rows.length })
+        : t("所选账号均已隐藏")
+      : t("正在读取…");
 
   return (
     <div className="tray-quota-app">
@@ -229,11 +230,10 @@ export default function TrayQuotaApp() {
         <TraySpendBar onReady={markSpendReady} />
         <div className="panel-head collapsible-head">
           <div className="official-quota-heading">
-            <h2>官方额度</h2>
+            <h2>{t("官方额度")}</h2>
             {open ? (
               <span className="muted official-quota-refresh-hint">
-                拖动排序 · 点标题折叠 · 图标强制刷新
-              </span>
+                {t("拖动排序 · 点标题折叠 · 图标强制刷新")}</span>
             ) : null}
           </div>
           <div className="collapsible-actions">
@@ -242,8 +242,8 @@ export default function TrayQuotaApp() {
               variant="icon"
               className="collapsible-toggle"
               aria-expanded={open}
-              aria-label={open ? "收起官方额度" : "展开官方额度"}
-              title={open ? "收起" : "展开"}
+              aria-label={open ? t("收起官方额度") : t("展开官方额度")}
+              title={open ? t("收起") : t("展开")}
               onClick={toggleOpen}
             >
               <Icon name="chevron" size={13} className="caret" />
@@ -253,7 +253,7 @@ export default function TrayQuotaApp() {
         {open ? (
           <div ref={bodyRef} className="tray-quota-body">
             {error ? (
-              <EmptyState compact icon="clock" title="无法读取官方额度" hint={error} />
+              <EmptyState compact icon="clock" title={t("无法读取官方额度")} hint={error} />
             ) : rows.length === 0 ? (
               <EmptyState compact icon="clock" {...officialQuotaEmptyCopy(quota)} />
             ) : (
@@ -269,7 +269,7 @@ export default function TrayQuotaApp() {
             )}
           </div>
         ) : null}
-        <footer className="tray-quota-actions" aria-label="快捷入口">
+        <footer className="tray-quota-actions" aria-label={t("快捷入口")}>
           {TRAY_QUICK_ACTIONS.map((item) => (
             <Button
               key={item.action}
@@ -278,7 +278,7 @@ export default function TrayQuotaApp() {
               onClick={() => triggerQuickAction(item.action)}
             >
               <Icon name={item.icon} size={12} />
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
             </Button>
           ))}
         </footer>

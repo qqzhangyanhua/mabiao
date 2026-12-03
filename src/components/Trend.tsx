@@ -33,6 +33,7 @@ import { TrendSessionDrawer } from "./TrendSessionDrawer";
 import { Button } from "./ui/Button";
 import { GrainSwitch } from "./ui/GrainSwitch";
 import { Segmented } from "./ui/Segmented";
+import { useI18n, t } from "../i18n/index";
 
 const PAGE_SIZE = 20;
 
@@ -78,7 +79,7 @@ export const Trend = memo(function Trend({
   onRangeBack?: () => void;
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
-}) {
+}) { const { locale } = useI18n();
   const scopeKey = trendScopeKey(grain, filter);
   const endsKey = `${points[0]?.bucket ?? ""}:${points[points.length - 1]?.bucket ?? ""}`;
   const [seenScope, setSeenScope] = useState(scopeKey);
@@ -193,7 +194,7 @@ export const Trend = memo(function Trend({
   const mean = useMemo(() => metricMean(points, metric), [points, metric]);
   const peak = useMemo(() => metricPeak(points, metric), [points, metric]);
   const tableRows = useMemo(() => metricTableRowsNewestFirst(points, metric), [points, metric]);
-  const exportTable = useMemo(() => trendSeriesTable(points), [points]);
+  const exportTable = useMemo(() => trendSeriesTable(points), [points, locale]);
 
   const pageCount = Math.max(1, Math.ceil(tableRows.length / PAGE_SIZE));
   if (page > pageCount) {
@@ -289,11 +290,9 @@ export const Trend = memo(function Trend({
       <div className="panel">
         <div className="panel-head">
           <div>
-            <h2>时间趋势</h2>
+            <h2>{t("时间趋势")}</h2>
             <p className="panel-note">
-              趋势叠加 Cursor 账号用量。账号部分只跟随时间和模型筛选；本机部分跟随当前全部筛选。
-              点击数据点查看该时段的本机会话
-              {onRangeBack ? "。返回上一级可回到之前的范围" : ""}。
+              {t("趋势叠加 Cursor 账号用量。账号部分只跟随时间和模型筛选；本机部分跟随当前全部筛选。 点击数据点查看该时段的本机会话")}{onRangeBack ? t("。返回上一级可回到之前的范围") : ""}。
             </p>
           </div>
           <div className="panel-head-actions">
@@ -306,16 +305,15 @@ export const Trend = memo(function Trend({
               onClick={() => setComparePrev((current) => !current)}
               title={
                 previousRangeFilter
-                  ? "在图上叠加紧邻上一等长周期的对比虚线"
-                  : "选择具体时间范围后可开启上一周期对比"
+                  ? t("在图上叠加紧邻上一等长周期的对比虚线")
+                  : t("选择具体时间范围后可开启上一周期对比")
               }
             >
-              对比上一周期
-            </Button>
+              {t("对比上一周期")}</Button>
             <Segmented
               value={metric}
               options={TREND_METRICS}
-              ariaLabel="趋势指标"
+              ariaLabel={t("趋势指标")}
               onChange={setMetric}
             />
             <GrainSwitch value={grain} onChange={setGrain} />
@@ -325,7 +323,7 @@ export const Trend = memo(function Trend({
           <div className="trend-chart">
             <ExportableChart
               option={option}
-              filename="时间趋势图"
+              filename={t("时间趋势图")}
               onEvents={{ click: selectTrendPoint }}
             />
           </div>
@@ -333,8 +331,8 @@ export const Trend = memo(function Trend({
           <div className="analytics-empty chart-empty trend-chart">
             <EmptyState
               icon="trend"
-              title="当前筛选条件下暂无趋势数据"
-              hint="调整时间范围或来源后再试"
+              title={t("当前筛选条件下暂无趋势数据")}
+              hint={t("调整时间范围或来源后再试")}
             />
           </div>
         )}

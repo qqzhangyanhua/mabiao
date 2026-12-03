@@ -1,5 +1,6 @@
 import type { BudgetStatusDto } from "../types";
 import { formatUsd } from "./format";
+import { t } from "../i18n/index";
 
 export type OverviewBudgetTone = "ok" | "warn" | "danger";
 
@@ -36,8 +37,8 @@ export function buildOverviewBudgetStrip(
   const tone: OverviewBudgetTone = usedExceeded ? "danger" : isOverspendWarning ? "warn" : "ok";
 
   return {
-    title: `本月预算（${status.month}）`,
-    scopeNote: "当前自然月，不受顶栏时间筛选影响",
+    title: t("本月预算（{v0}）", { v0: status.month }),
+    scopeNote: t("当前自然月，不受顶栏时间筛选影响"),
     spentLabel: formatUsd(status.month_to_date_cost, status.unpriced),
     budgetLabel: formatUsd(status.monthly_budget, false),
     usedPercentLabel: percentUsed != null ? `${percentUsed.toFixed(1)}%` : "—",
@@ -49,8 +50,8 @@ export function buildOverviewBudgetStrip(
     barPercent,
     tone,
     isOverspendWarning,
-    warningLabel: isOverspendWarning ? "预计超支" : null,
-    earlyMonthNote: status.days_elapsed < 3 ? "月初样本较少" : null,
+    warningLabel: isOverspendWarning ? t("预计超支") : null,
+    earlyMonthNote: status.days_elapsed < 3 ? t("月初样本较少") : null,
     unpriced: status.unpriced,
   };
 }

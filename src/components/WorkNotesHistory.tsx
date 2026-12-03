@@ -10,6 +10,7 @@ import { Pagination } from "./Pagination";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
 import { WorkNotesShare } from "./WorkNotesShare";
+import { t } from "../i18n/index";
 
 const PAGE_SIZE = 10;
 
@@ -129,16 +130,16 @@ export function WorkNotesHistory({ currentEngineId }: { currentEngineId: string 
     <div className="work-notes-history">
       <div className="work-notes-history-head">
         <Button onClick={() => setOpen((next) => !next)} aria-expanded={open}>
-          {open ? "收起历史纪要" : "历史纪要"}
+          {open ? t("收起历史纪要") : t("历史纪要")}
         </Button>
         {open ? (
           <Segmented
             value={scope}
             options={[
-              { value: "all" as const, label: "全部引擎" },
-              { value: "current" as const, label: "当前引擎" },
+              { value: "all" as const, label: t("全部引擎") },
+              { value: "current" as const, label: t("当前引擎") },
             ]}
-            ariaLabel="历史纪要范围"
+            ariaLabel={t("历史纪要范围")}
             disabled={currentEngineId == null}
             onChange={changeScope}
           />
@@ -147,11 +148,11 @@ export function WorkNotesHistory({ currentEngineId }: { currentEngineId: string 
       {open ? (
         <div className="work-notes-history-body">
           {error ? (
-            <EmptyState icon="alertTriangle" tone="warn" title="加载历史纪要失败" hint={error} />
+            <EmptyState icon="alertTriangle" tone="warn" title={t("加载历史纪要失败")} hint={error} />
           ) : null}
-          {loading ? <p className="work-notes-scale">正在加载历史纪要…</p> : null}
+          {loading ? <p className="work-notes-scale">{t("正在加载历史纪要…")}</p> : null}
           {!loading && !error && rows.length === 0 ? (
-            <EmptyState icon="notes" title="还没有历史纪要" compact />
+            <EmptyState icon="notes" title={t("还没有历史纪要")} compact />
           ) : null}
           {!loading && !error && rows.length > 0 ? (
             <ul className="work-notes-history-list">
@@ -210,7 +211,7 @@ function HistoryCard({
   onConfirmDelete: () => void;
   onCancelDelete: () => void;
 }) {
-  const headline = row.headline || "（未生成要点）";
+  const headline = row.headline || t("（未生成要点）");
   const itemClass = [
     "work-notes-history-item",
     expanded ? "is-open" : "",
@@ -222,7 +223,7 @@ function HistoryCard({
     workNotesHistoryDateLabel(row.start_date, row.end_date),
     workNotesEngineLabel(row.engine),
     row.model || null,
-    `${row.session_count} 个会话`,
+    t("{v0} 个会话", { v0: row.session_count }),
     relativeTime(row.created_at),
   ]
     .filter((part): part is string => Boolean(part))
@@ -254,17 +255,15 @@ function HistoryCard({
           {pendingDelete ? (
             <>
               <Button variant="danger" size="sm" disabled={deleting} onClick={onConfirmDelete}>
-                确认删除
-              </Button>
+                {t("确认删除")}</Button>
               <Button size="sm" disabled={deleting} onClick={onCancelDelete}>
-                取消
-              </Button>
+                {t("取消")}</Button>
             </>
           ) : (
             <Button
               variant="icon"
               className="work-notes-history-delete"
-              aria-label={`删除：${headline}`}
+              aria-label={t("删除：{v0}", { v0: headline })}
               onClick={onAskDelete}
             >
               <Icon name="trash" size={14} />
@@ -274,12 +273,12 @@ function HistoryCard({
       </div>
       {expanded ? (
         <div className="work-notes-history-detail">
-          {expandedLoading ? <p className="work-notes-scale">正在加载…</p> : null}
+          {expandedLoading ? <p className="work-notes-scale">{t("正在加载…")}</p> : null}
           {expandedError ? (
             <EmptyState
               icon="alertTriangle"
               tone="warn"
-              title="加载失败"
+              title={t("加载失败")}
               hint={expandedError}
               compact
             />

@@ -16,6 +16,7 @@ import { SourceLabel } from "./SourceIcon";
 import { Spinner } from "./Spinner";
 import type { ConversationDetailHeadProps } from "./type";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 const META_SECTION_ID = "conversation-detail";
 
@@ -44,7 +45,7 @@ export function ConversationDetailHead({
         <div className="conversation-detail-navigation">
           <Button onClick={onBack} size="sm">
             <Icon name="chevron" size={13} />
-            {parentAvailable ? "返回父会话" : "返回目录"}
+            {parentAvailable ? t("返回父会话") : t("返回目录")}
           </Button>
           {breadcrumb ? <span className="conversation-breadcrumb">{breadcrumb}</span> : null}
           <div className="conversation-detail-statuses">
@@ -68,15 +69,13 @@ export function ConversationDetailHead({
           <div className="conversation-export-actions">
             {workNotesSummaries.length > 0 ? (
               <Button variant="text" onClick={onViewSummary}>
-                查看摘要
-              </Button>
+                {t("查看摘要")}</Button>
             ) : null}
             {session.generated_by_work_notes ? null : (
               <Button variant="text" onClick={onSummarize}>
-                生成摘要
-              </Button>
+                {t("生成摘要")}</Button>
             )}
-            <span className="conversation-export-actions" aria-label="导出会话">
+            <span className="conversation-export-actions" aria-label={t("导出会话")}>
               <Icon name="download" size={14} />
               <Button variant="text" onClick={() => onExport("markdown")} disabled={cannotExport}>
                 {exportFormat === "markdown" ? <Spinner size={12} /> : null}
@@ -86,8 +85,7 @@ export function ConversationDetailHead({
                 tabIndex={rawExportUnavailable ? 0 : undefined}>
                 <Button variant="text" onClick={() => onExport("json")} disabled={cannotExport || Boolean(rawExportUnavailable)}>
                   {exportFormat === "json" ? <Spinner size={12} /> : null}
-                  原始文件
-                </Button>
+                  {t("原始文件")}</Button>
               </span>
             </span>
           </div>
@@ -104,7 +102,7 @@ export function ConversationDetailHead({
       </div>
       {workNotesSummaries.length > 0 ? (
         <div className="conversation-work-notes-summary">
-          <h3>工作纪要摘要</h3>
+          <h3>{t("工作纪要摘要")}</h3>
           {workNotesSummaries.map((item) => (
             <div
               className="conversation-work-notes-item"
@@ -135,37 +133,37 @@ export function ConversationDetailHead({
       >
         <dl className="conversation-meta">
           <div>
-            <dt>会话 ID</dt>
+            <dt>{t("会话 ID")}</dt>
             <dd className="mono" title={session.session_id}>
               {session.session_id}
             </dd>
           </div>
           <div>
-            <dt>项目</dt>
+            <dt>{t("项目")}</dt>
             <dd title={session.project}>{projectLabel(session.project)}</dd>
           </div>
           <div>
-            <dt>模型</dt>
-            <dd>{session.model || "未标注"}</dd>
+            <dt>{t("模型")}</dt>
+            <dd>{session.model || t("未标注")}</dd>
           </div>
           <div>
-            <dt>开始时间</dt>
+            <dt>{t("开始时间")}</dt>
             <dd>{formatClock(session.started_at)}</dd>
           </div>
           <div>
-            <dt>结束时间</dt>
+            <dt>{t("结束时间")}</dt>
             <dd>{formatClock(session.ended_at)}</dd>
           </div>
           <div>
-            <dt>可用能力</dt>
+            <dt>{t("可用能力")}</dt>
             <dd>
               {session.capabilities.length > 0
                 ? session.capabilities.map(capabilityLabel).join("、")
-                : "仅元数据"}
+                : t("仅元数据")}
             </dd>
           </div>
           <div className="conversation-source-file">
-            <dt>原始文件</dt>
+            <dt>{t("原始文件")}</dt>
             <dd className="mono conversation-source-files">
               {session.source_files.map((sourceFile) => (
                 <span key={sourceFile}>{sourceFile}</span>

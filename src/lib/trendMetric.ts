@@ -4,6 +4,7 @@ import { chartClickDataIndex } from "./chartClick";
 import { chartPalette, formatBucket, type ChartTheme } from "./chartTheme";
 import { deltaPct, formatCompact, formatUsd, formatUsdCompact } from "./format";
 import { cacheTokens } from "./trendStats";
+import { t } from "../i18n/index";
 
 export const TREND_METRICS = [
   { value: "total", label: "总量" },
@@ -124,14 +125,14 @@ function metricTooltip(
     }
     const lines = [
       formatBucket(point.bucket),
-      `总量 ${formatCompact(point.total_tokens)}`,
-      `输入 ${formatCompact(point.input_tokens)}`,
-      `输出 ${formatCompact(point.output_tokens)}`,
-      `缓存 ${formatCompact(cacheTokens(point))}`,
-      `推理 ${formatCompact(point.reasoning_tokens)}`,
+      t("总量 {v0}", { v0: formatCompact(point.total_tokens) }),
+      t("输入 {v0}", { v0: formatCompact(point.input_tokens) }),
+      t("输出 {v0}", { v0: formatCompact(point.output_tokens) }),
+      t("缓存 {v0}", { v0: formatCompact(cacheTokens(point)) }),
+      t("推理 {v0}", { v0: formatCompact(point.reasoning_tokens) }),
     ];
     if (metric === "cost") {
-      lines.push(`费用 ${formatUsd(point.cost, point.cost == null)}`);
+      lines.push(t("费用 {v0}", { v0: formatUsd(point.cost, point.cost == null) }));
     }
     const prev = index == null ? undefined : previousSeries?.[index];
     if (prev) {
@@ -141,7 +142,7 @@ function metricTooltip(
           : metric === "cost"
             ? formatUsd(prev.value, false)
             : formatCompact(prev.value);
-      lines.push(`上一周期 (${formatBucket(prev.bucket)}) ${formattedPrev}`);
+      lines.push(t("上一周期 ({v0}) {v1}", { v0: formatBucket(prev.bucket), v1: formattedPrev }));
     }
     return lines.join("<br/>");
   };
@@ -158,7 +159,7 @@ export function metricTrendOption(
   const name = METRIC_SERIES_NAME[metric];
   const showSymbol = points.length <= 48;
   const hasPrevious = Boolean(previousSeries && previousSeries.length > 0);
-  const legendNames = hasPrevious ? [name, "上一周期"] : [name];
+  const legendNames = hasPrevious ? [name, t("上一周期")] : [name];
   return {
     tooltip: {
       backgroundColor: palette.tooltipBg,
@@ -226,7 +227,7 @@ export function metricTrendOption(
       ...(previousSeries && previousSeries.length > 0
         ? [
             {
-              name: "上一周期",
+              name: t("上一周期"),
               type: "line" as const,
               smooth: 0.35,
               symbol: "circle",

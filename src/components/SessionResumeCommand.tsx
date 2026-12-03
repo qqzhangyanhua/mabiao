@@ -2,6 +2,7 @@ import { useState, type MouseEvent } from "react";
 import { Icon } from "../icons";
 import { sessionResumeHint } from "../lib/sessionResume";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function SessionResumeCommand({
   source,
@@ -32,8 +33,8 @@ export function SessionResumeCommand({
   return (
     <div className="session-resume">
       <div className="session-resume-label">
-        <span>恢复会话</span>
-        {hint.command ? <em>{hint.hint}</em> : null}
+        <span>{t("恢复会话")}</span>
+        {hint.command ? <em>{t(hint.hint)}</em> : null}
       </div>
       {hint.command ? (
         <div className="session-resume-cmd">
@@ -42,14 +43,14 @@ export function SessionResumeCommand({
             variant="icon"
             className={copied ? "table-icon-btn is-copied" : "table-icon-btn"}
             onClick={copyCommand}
-            title={copied ? "已复制" : "复制恢复命令"}
-            aria-label={copied ? "已复制恢复命令" : "复制恢复命令"}
+            title={copied ? t("已复制") : t("复制恢复命令")}
+            aria-label={copied ? t("已复制恢复命令") : t("复制恢复命令")}
           >
             <Icon name={copied ? "check" : "copy"} size={12} />
           </Button>
         </div>
       ) : (
-        <p className="session-resume-empty muted">{hint.hint}</p>
+        <p className="session-resume-empty muted">{t(hint.hint)}</p>
       )}
     </div>
   );

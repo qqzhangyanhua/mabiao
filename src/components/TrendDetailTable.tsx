@@ -24,15 +24,17 @@ import { ExportButton } from "./ExportButton";
 import { KpiCard } from "./Kpi";
 import { Pagination } from "./Pagination";
 import { grainDetailTitle, grainSparsePrev, grainUnit } from "./ui/GrainSwitch";
+import { t } from "../i18n/index";
 
 const TABLE_COLUMNS = 10;
 
 function metricAverageLabel(metric: TrendMetric, grain: Grain): string {
   if (metric === "total") {
-    return `平均每${grainUnit[grain]} Token`;
+    return t("平均每{v0} Token", { v0: grainUnit[grain] });
   }
-  const label = TREND_METRICS.find((item) => item.value === metric)?.label ?? "";
-  return `平均每${grainUnit[grain]}${label}`;
+  const metricLabel = TREND_METRICS.find((item) => item.value === metric)?.label;
+  const label = metricLabel ? t(metricLabel) : "";
+  return t("平均每{v0}{v1}", { v0: grainUnit[grain], v1: label });
 }
 
 function formatMetricAmount(metric: TrendMetric, value: number): string {
@@ -69,14 +71,14 @@ export function TrendKpiSection({
       <KpiCard
         icon="tokens"
         tone="purple"
-        label="区间总 Token"
+        label={t("区间总 Token")}
         value={formatCompact(stats.totalTokens)}
         spark={stats.sparkTokens}
       />
       <KpiCard
         icon="cost"
         tone="orange"
-        label="区间已知费用"
+        label={t("区间已知费用")}
         value={costKpi.value}
         title={costKpi.title}
         spark={stats.sparkCost}
@@ -84,7 +86,7 @@ export function TrendKpiSection({
       <KpiCard
         icon="share"
         tone="cyan"
-        label="缓存省钱估算"
+        label={t("缓存省钱估算")}
         value={savingsKpi.value}
         title={savingsKpi.title}
         spark={stats.sparkCacheSavings}
@@ -100,7 +102,7 @@ export function TrendKpiSection({
       <KpiCard
         icon="trend"
         tone="cyan"
-        label="峰值时段"
+        label={t("峰值时段")}
         value={peak == null ? "—" : formatMetricAmount(metric, peak.value)}
         delta={peak ? { text: formatBucket(peak.bucket), tone: "flat" } : null}
       />
@@ -145,9 +147,8 @@ export function TrendDetailTable({
         <div>
           <h2>{grainDetailTitle[grain]}</h2>
           <p className="panel-note">
-            总量含缓存和推理。无用量时段不出现，环比相对{grainSparsePrev[grain]}。共 {totalPoints}{" "}
-            段，最新在上。
-          </p>
+            {t("总量含缓存和推理。无用量时段不出现，环比相对")}{grainSparsePrev[grain]}{t("。共")} {totalPoints}{" "}
+            {t("段，最新在上。")}</p>
         </div>
         <ExportButton
           filename={grainDetailTitle[grain]}
@@ -159,23 +160,22 @@ export function TrendDetailTable({
       {totalPoints > 0 ? (
         <p className="session-below-bridge" role="note">
           <Icon name="chevron" size={14} className="flip" />
-          点下面一行，或点图上的时段，在右侧抽屉查看该时段的本机会话
-        </p>
+          {t("点下面一行，或点图上的时段，在右侧抽屉查看该时段的本机会话")}</p>
       ) : null}
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
-              <th>时间</th>
-              <th>占比</th>
-              <th>总量</th>
-              <th>输入</th>
-              <th>输出</th>
-              <th>缓存</th>
-              <th title="缓存读 ÷（输入 + 缓存读）；无缓存口径或分母为 0 时显示 —">缓存命中率</th>
-              <th>推理</th>
-              <th>费用</th>
-              <th>环比</th>
+              <th>{t("时间")}</th>
+              <th>{t("占比")}</th>
+              <th>{t("总量")}</th>
+              <th>{t("输入")}</th>
+              <th>{t("输出")}</th>
+              <th>{t("缓存")}</th>
+              <th title={t("缓存读 ÷（输入 + 缓存读）；无缓存口径或分母为 0 时显示 —")}>{t("缓存命中率")}</th>
+              <th>{t("推理")}</th>
+              <th>{t("费用")}</th>
+              <th>{t("环比")}</th>
             </tr>
           </thead>
           <tbody>
@@ -199,7 +199,7 @@ export function TrendDetailTable({
                   tabIndex={0}
                   aria-selected={selected}
                   aria-expanded={selected}
-                  title={selected ? "本机会话已在抽屉中打开" : "查看该时段的本机会话"}
+                  title={selected ? t("本机会话已在抽屉中打开") : t("查看该时段的本机会话")}
                 >
                   <td>
                     <span className="breakdown-expand-toggle">
@@ -237,7 +237,7 @@ export function TrendDetailTable({
             {totalPoints === 0 ? (
               <tr>
                 <td colSpan={TABLE_COLUMNS} className="analytics-empty">
-                  <EmptyState icon="trend" title="暂无趋势数据" />
+                  <EmptyState icon="trend" title={t("暂无趋势数据")} />
                 </td>
               </tr>
             ) : null}

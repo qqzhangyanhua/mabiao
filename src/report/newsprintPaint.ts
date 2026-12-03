@@ -16,6 +16,7 @@ import {
   type NewsprintLayout,
   type TextMeasure,
 } from "./newsprintLayout";
+import { t } from "../i18n/index";
 
 export {
   layoutNewsprintPoster,
@@ -169,7 +170,7 @@ function drawBars(
   const plotH = h - 22;
   ctx.fillStyle = INK;
   ctx.font = newsprintFont(600, 13);
-  ctx.fillText("按天节奏", x, y - 22);
+  ctx.fillText(t("按天节奏"), x, y - 22);
   ctx.font = newsprintFont(500, 11);
   ctx.textAlign = "right";
   for (const tick of [0, 25, 50, 75, 100]) {
@@ -195,7 +196,7 @@ function drawBars(
     ctx.fillStyle = INK;
     ctx.font = newsprintFont(600, 13);
     ctx.textAlign = "center";
-    ctx.fillText(day.label, bx + barW / 2, y + plotH + 6);
+    ctx.fillText(t(day.label), bx + barW / 2, y + plotH + 6);
     ctx.textAlign = "left";
   }
 }
@@ -209,7 +210,7 @@ function drawPie(
 ): void {
   ctx.fillStyle = INK;
   ctx.font = newsprintFont(600, 13);
-  ctx.fillText("来源占比", x, y - 22);
+  ctx.fillText(t("来源占比"), x, y - 22);
   const cx = x + Math.min(w / 2, 88);
   const cy = y + PIE_R + 4;
   let angle = -Math.PI / 2;
@@ -258,7 +259,7 @@ function drawPie(
   ctx.font = newsprintFont(500, 12);
   for (const source of data.sources) {
     ctx.fillStyle = INK;
-    ctx.fillText(source.label, x, legendY);
+    ctx.fillText(t(source.label), x, legendY);
     ctx.textAlign = "right";
     ctx.fillText(`${source.pct}%`, x + w - 4, legendY);
     ctx.textAlign = "left";
@@ -286,7 +287,7 @@ function drawContent(
   ctx.textAlign = "left";
   ctx.fillStyle = INK;
 
-  drawMasthead(ctx, data.kicker, layout.y.title);
+  drawMasthead(ctx, t(data.kicker), layout.y.title);
   drawRule(ctx, PAD, layout.y.titleRule, CONTENT_W, 2.2);
 
   ctx.font = newsprintFont(500, 15);
@@ -352,7 +353,7 @@ function drawContent(
       }
       ctx.fillStyle = INK;
       ctx.font = newsprintFont(600, 13);
-      ctx.fillText(col.label, col.x + 10, layout.y.stats + 10);
+      ctx.fillText(t(col.label), col.x + 10, layout.y.stats + 10);
       ctx.font = newsprintFont(800, 18);
       for (const [lineIndex, line] of col.lines.entries()) {
         ctx.fillText(line, col.x + 10, layout.y.stats + 30 + lineIndex * 20);
@@ -362,7 +363,7 @@ function drawContent(
 
   ctx.font = newsprintFont(500, 11);
   ctx.fillStyle = INK;
-  ctx.fillText(`${data.totalTokensLabel} · 码表周报 · 每周一期 · 数据为准`, PAD, layout.y.footer);
+  ctx.fillText(t("{v0} · 码表周报 · 每周一期 · 数据为准", { v0: data.totalTokensLabel }), PAD, layout.y.footer);
   ctx.restore();
 }
 

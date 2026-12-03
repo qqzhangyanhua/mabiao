@@ -8,6 +8,7 @@ import {
   type QuotaAccountDto,
 } from "./quotaAccountMeta";
 import type { OfficialQuotaRow } from "../types";
+import { t } from "../i18n/index";
 
 export type QuotaCardItem = {
   key: string;
@@ -94,7 +95,7 @@ export function buildQuotaAccountCards(
     const row = rowById.get(account.id) ?? null;
     const providerLabel = officialQuotaProviderLabel(builtin);
     const name = visibleQuotaAccountLabel(account.name);
-    const hint = visibleQuotaAccountLabel(account.hint);
+    const hint = visibleQuotaAccountLabel(t(account.hint));
     const subtitle = hint && hint !== name ? hint : null;
     cards.push({
       key: account.id,
@@ -125,8 +126,8 @@ export function buildQuotaAccountCards(
       provider: builtin,
       providerLabel,
       title: visibleQuotaAccountLabel(row.account_label) ?? providerLabel,
-      subtitle: "本机当前登录",
-      sourceLabel: "自动检测",
+      subtitle: t("本机当前登录"),
+      sourceLabel: t("自动检测"),
       isCurrent: true,
       enabled: true,
       plan: row.plan,

@@ -35,6 +35,7 @@ import { Pagination } from "./Pagination";
 import { ResponseTimingCells, ResponseTimingHeaders } from "./SessionTableParts";
 import { SourceLabel } from "./SourceIcon";
 import { VendorIcon } from "./VendorIcon";
+import { t } from "../i18n/index";
 
 const SESSION_PAGE_SIZE = 10;
 const EMPTY_SESSION_PAGE: SessionPage = {
@@ -102,11 +103,10 @@ export function BreakdownModelDrawer({
         </div>
         <div className="side-drawer-head-meta">
           <p className="panel-note">
-            当前筛选范围内该模型的关联会话与调用明细，支持一键导出日报兼容 JSON。
-          </p>
+            {t("当前筛选范围内该模型的关联会话与调用明细，支持一键导出日报兼容 JSON。")}</p>
           <ExportButton
             filename={row.name}
-            headers={["模型", "占比", "Token", "费用", "缓存省钱"]}
+            headers={[t("模型"), t("占比"), "Token", t("费用"), t("缓存省钱")]}
             rows={[
               [
                 row.name,
@@ -122,44 +122,44 @@ export function BreakdownModelDrawer({
       </header>
 
       <div ref={bodyRef} className="side-drawer-body provider-drawer-body">
-        <section className="provider-drawer-metrics" aria-label="模型指标摘要">
+        <section className="provider-drawer-metrics" aria-label={t("模型指标摘要")}>
           <div className="provider-drawer-metric">
-            <span>总 Token</span>
+            <span>{t("总 Token")}</span>
             <strong title={formatTokens(row.total_tokens)}>{formatCompact(row.total_tokens)}</strong>
-            <small>占比 {(row.share * 100).toFixed(1)}%</small>
+            <small>{t("占比")} {(row.share * 100).toFixed(1)}%</small>
           </div>
           <div className="provider-drawer-metric">
-            <span>费用</span>
+            <span>{t("费用")}</span>
             <strong>{formatUsd(row.cost, row.unpriced)}</strong>
-            <small>{row.unpriced ? "含未配置单价" : "已全部计价"}</small>
+            <small>{row.unpriced ? t("含未配置单价") : t("已全部计价")}</small>
           </div>
           <div className="provider-drawer-metric">
-            <span>缓存省钱估算</span>
+            <span>{t("缓存省钱估算")}</span>
             <strong>
               {row.cache_savings_usd != null ? formatUsdAmount(row.cache_savings_usd) : "—"}
             </strong>
-            <small>按输入与缓存读差价估算</small>
+            <small>{t("按输入与缓存读差价估算")}</small>
           </div>
           <div className="provider-drawer-metric">
-            <span>首字耗时 (P50 / P95 / 均值)</span>
+            <span>{t("首字耗时 (P50 / P95 / 均值)")}</span>
             <strong>{formatTtftQuantilesSummary(latency?.ttft_ms)}</strong>
             <small>
-              {ttftSampleCount > 0 ? `有效样本 ${formatTokens(ttftSampleCount)} 次` : "暂无有效样本"}
+              {ttftSampleCount > 0 ? t("有效样本 {v0} 次", { v0: formatTokens(ttftSampleCount) }) : t("暂无有效样本")}
             </small>
           </div>
           <div className="provider-drawer-metric">
-            <span>出字速度 (P50 / P95 / 均值)</span>
+            <span>{t("出字速度 (P50 / P95 / 均值)")}</span>
             <strong>{formatSpeedQuantilesSummary(latency?.tokens_per_second)}</strong>
             <small>
-              {speedSampleCount > 0 ? `有效样本 ${formatTokens(speedSampleCount)} 次` : "暂无有效样本"}
+              {speedSampleCount > 0 ? t("有效样本 {v0} 次", { v0: formatTokens(speedSampleCount) }) : t("暂无有效样本")}
             </small>
           </div>
         </section>
 
         <section className="provider-drawer-section">
           <div className="provider-drawer-section-head">
-            <h3>关联会话</h3>
-            <span className="muted">共 {formatTokens(sessions.total)} 个会话</span>
+            <h3>{t("关联会话")}</h3>
+            <span className="muted">{t("共")} {formatTokens(sessions.total)} {t("个会话")}</span>
           </div>
           <LoadingOverlay
             active={loadingSessions && sessions.rows.length > 0}
@@ -168,13 +168,13 @@ export function BreakdownModelDrawer({
             <table>
               <thead>
                 <tr>
-                  <th>会话</th>
-                  <th>来源</th>
-                  <th>项目</th>
+                  <th>{t("会话")}</th>
+                  <th>{t("来源")}</th>
+                  <th>{t("项目")}</th>
                   <th>Token</th>
-                  <th>费用</th>
+                  <th>{t("费用")}</th>
                   <ResponseTimingHeaders averaged />
-                  <th>最近活跃</th>
+                  <th>{t("最近活跃")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -192,7 +192,7 @@ export function BreakdownModelDrawer({
                         compact
                         icon="sessions"
                         title={
-                          loadingSessions ? "正在读取关联会话…" : "该模型在当前筛选下暂无关联会话"
+                          loadingSessions ? t("正在读取关联会话…") : t("该模型在当前筛选下暂无关联会话")
                         }
                       />
                     </td>
@@ -250,10 +250,10 @@ function ModelSessionRow({
     <tr
       className={canOpen ? "clickable" : undefined}
       tabIndex={canOpen ? 0 : undefined}
-      title={canOpen ? SESSION_ENTRY_COPY.openConversationRowTitle : undefined}
+      title={canOpen ? t(SESSION_ENTRY_COPY.openConversationRowTitle) : undefined}
       aria-label={
         canOpen
-          ? `${SESSION_ENTRY_COPY.openConversationRow}：${sourceLabel(row.source)} ${row.session_id}`
+          ? `${t(SESSION_ENTRY_COPY.openConversationRow)}：${sourceLabel(row.source)} ${row.session_id}`
           : undefined
       }
       onClick={canOpen ? open : undefined}

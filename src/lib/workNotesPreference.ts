@@ -1,4 +1,5 @@
 import type { DetectedEngine } from "../types";
+import { t } from "../i18n/index";
 
 /** 本机 webview 偏好：上次用的纪要引擎、模型，以及设置页手动探测结果。不进备份。 */
 export const WORK_NOTES_PREFERENCE_STORAGE_KEY = "mabiao:work-notes-preference";
@@ -72,7 +73,7 @@ export function resolveWorkNotesEngine(
 
 export function engineSelectLabel(engine: DetectedEngine): string {
   const name = workNotesEngineLabel(engine.id);
-  return engine.writes_session_dir ? `${name}（会写会话）` : name;
+  return engine.writes_session_dir ? t("{v0}（会写会话）", { v0: name }) : name;
 }
 
 function parseDetectedEngine(value: unknown): DetectedEngine | null {

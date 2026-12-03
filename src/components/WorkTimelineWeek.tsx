@@ -8,6 +8,7 @@ import {
   MIN_SEGMENT_MINUTES,
 } from "../lib/workTimeline";
 import type { WorkTimelineDto } from "../types";
+import { t } from "../i18n/index";
 
 const LANE_HEIGHT = 24;
 
@@ -19,7 +20,7 @@ export function WorkTimelineWeek({
   onSessionClick?: (session: { id: string; source: string }) => void;
 }) {
   return (
-    <div className="worktime-week" role="list" aria-label="近 7 天工作片段">
+    <div className="worktime-week" role="list" aria-label={t("近 7 天工作片段")}>
       {days.map((dto) => {
         const layout = layoutSegments(dto.segments, dayStartIso(dto.day), MIN_SEGMENT_MINUTES);
         const lanes = Math.max(1, laneCount(layout));

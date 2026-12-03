@@ -1,5 +1,6 @@
 import type { InstructionCheckupFinding, InstructionCheckupSeverity } from "../types";
 import { SourceLabel } from "./SourceIcon";
+import { t } from "../i18n/index";
 
 const SEVERITY_LABEL: Record<InstructionCheckupSeverity, string> = {
   critical: "严重",
@@ -12,10 +13,10 @@ export function InstructionCheckup({ findings }: { findings: InstructionCheckupF
   return (
     <section className="panel instruction-checkup">
       <div className="panel-head">
-        <h2>体检</h2>
+        <h2>{t("体检")}</h2>
       </div>
       {findings.length === 0 ? (
-        <p className="instruction-checkup-ok">未发现静默失效</p>
+        <p className="instruction-checkup-ok">{t("未发现静默失效")}</p>
       ) : (
         <ul className="instruction-checkup-list">
           {findings.map((finding) => (
@@ -24,7 +25,7 @@ export function InstructionCheckup({ findings }: { findings: InstructionCheckupF
               className={`instruction-checkup-item severity-${finding.severity}`}
             >
               <div className="instruction-checkup-head">
-                <em className="instruction-checkup-severity">{SEVERITY_LABEL[finding.severity]}</em>
+                <em className="instruction-checkup-severity">{t(SEVERITY_LABEL[finding.severity])}</em>
                 <strong>
                   <SourceLabel source={finding.source} fallback={finding.application} size={14} />
                 </strong>

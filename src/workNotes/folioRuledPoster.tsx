@@ -1,5 +1,6 @@
 import type { WorkNotesPosterRenderProps } from "./posterStyleRegistry";
 import "./folioRuledPoster.css";
+import { t } from "../i18n/index";
 
 /** `folio-ruled`：栏线纸、左红边、条目随内容撑高。 */
 export function FolioRuledPoster({
@@ -9,14 +10,14 @@ export function FolioRuledPoster({
 }: WorkNotesPosterRenderProps) {
   return (
     <article ref={posterRef} id={posterId} className="fr-poster">
-      <p className="fr-kicker">{data.kicker}</p>
+      <p className="fr-kicker">{t(data.kicker)}</p>
       <p className="fr-range">{data.rangeLabel}</p>
       {data.headline ? <h1 className="fr-headline">{data.headline}</h1> : null}
       <ul className="fr-metrics">
         {data.metrics.map((metric) => (
           <li key={metric.id}>
             <span className="fr-metric-value">{metric.value}</span>
-            <span className="fr-metric-label">{metric.label}</span>
+            <span className="fr-metric-label">{t(metric.label)}</span>
           </li>
         ))}
       </ul>

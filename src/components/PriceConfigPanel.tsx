@@ -3,6 +3,7 @@ import { formatPerMillionInput, parsePerMillionInput } from "../lib/priceUnits";
 import type { PriceEntry, PriceTable } from "../types";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n/index";
 
 export function PriceConfigPanel({
   prices,
@@ -24,8 +25,8 @@ export function PriceConfigPanel({
     <section className="panel" id="settings-prices">
       <div className="panel-head">
         <div>
-          <h2>单价配置</h2>
-          <p className="panel-note">单价按 USD / 1M Token 填写；保存后仍按每 Token 存储。</p>
+          <h2>{t("单价配置")}</h2>
+          <p className="panel-note">{t("单价按 USD / 1M Token 填写；保存后仍按每 Token 存储。")}</p>
         </div>
         <div className="row-actions">
           <Button
@@ -45,11 +46,9 @@ export function PriceConfigPanel({
               })
             }
           >
-            新增
-          </Button>
+            {t("新增")}</Button>
           <Button variant="accent" onClick={onSave}>
-            保存
-          </Button>
+            {t("保存")}</Button>
         </div>
       </div>
       {prices.prices.map((row, index) => (
@@ -62,19 +61,19 @@ export function PriceConfigPanel({
           key={index}
         >
           <Field
-            label="模型"
-            placeholder="模型名"
+            label={t("模型")}
+            placeholder={t("模型名")}
             value={row.model}
             onChange={(event) => update(index, { model: event.target.value })}
           />
           <Field
-            label="接口"
-            placeholder="可空"
+            label={t("接口")}
+            placeholder={t("可空")}
             value={row.provider ?? ""}
             onChange={(event) => update(index, { provider: event.target.value || null })}
           />
           <Field
-            label="输入 / 1M"
+            label={t("输入 / 1M")}
             type="number"
             min="0"
             step="any"
@@ -88,7 +87,7 @@ export function PriceConfigPanel({
             }}
           />
           <Field
-            label="输出 / 1M"
+            label={t("输出 / 1M")}
             type="number"
             min="0"
             step="any"
@@ -102,7 +101,7 @@ export function PriceConfigPanel({
             }}
           />
           <Field
-            label="缓存读 / 1M"
+            label={t("缓存读 / 1M")}
             type="number"
             min="0"
             step="any"
@@ -116,7 +115,7 @@ export function PriceConfigPanel({
             }}
           />
           <Field
-            label="缓存写 / 1M"
+            label={t("缓存写 / 1M")}
             type="number"
             min="0"
             step="any"
@@ -134,8 +133,7 @@ export function PriceConfigPanel({
             className="price-row-delete"
             onClick={() => onChange({ prices: prices.prices.filter((_, i) => i !== index) })}
           >
-            删除
-          </Button>
+            {t("删除")}</Button>
         </div>
       ))}
     </section>

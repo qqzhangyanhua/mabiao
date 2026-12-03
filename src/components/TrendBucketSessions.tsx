@@ -27,6 +27,7 @@ import { ResponseTimingCells, ResponseTimingHeaders, SessionIdCell } from "./Ses
 import { SourceLabel } from "./SourceIcon";
 import { SearchField } from "./ui/Field";
 import { ModelLabel } from "./VendorIcon";
+import { t } from "../i18n/index";
 
 const PAGE_SIZE = 20;
 const TABLE_COLUMNS = 9;
@@ -41,14 +42,14 @@ function sessionScopeCopy(
   total: number,
   tokens: number,
 ): { note: string; summary: string } {
-  const counts = `${formatTokens(total)} 个 · ${formatTokens(tokens)} Token`;
-  const tail = "按最近活动倒序。Cursor 账号用量不在此列。点行打开对话记录。";
+  const counts = t("{v0} 个 · {v1} Token", { v0: formatTokens(total), v1: formatTokens(tokens) });
+  const tail = t("按最近活动倒序。Cursor 账号用量不在此列。点行打开对话记录。");
   if (!searching) {
-    return { note: `这是该时段的全部本机会话，${tail}`, summary: `本机共 ${counts}` };
+    return { note: t("这是该时段的全部本机会话，{v0}", { v0: tail }), summary: t("本机共 {v0}", { v0: counts }) };
   }
   return {
-    note: `当前匹配 ${formatTokens(total)} 个本机会话，${formatTokens(tokens)} Token。${tail}`,
-    summary: `本机当前匹配 ${counts}`,
+    note: t("当前匹配 {v0} 个本机会话，{v1} Token。{v2}", { v0: formatTokens(total), v1: formatTokens(tokens), v2: tail }),
+    summary: t("本机当前匹配 {v0}", { v0: counts }),
   };
 }
 
@@ -164,28 +165,28 @@ export function TrendBucketSessions({
   }
 
   const pageCount = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
-  const heading = `${bucketHeading(grain, bucket)} 的本机会话`;
+  const heading = t("{v0} 的本机会话", { v0: bucketHeading(grain, bucket) });
   const searching = search.trim().length > 0;
   const settled = !loading && !error;
   const scope = sessionScopeCopy(searching, data.total, data.total_tokens);
   const note =
     searching && !settled
-      ? "按当前搜索匹配本机会话。按最近活动倒序。Cursor 账号用量不在此列。点行打开对话记录。"
-      : scope.note;
+      ? t("按当前搜索匹配本机会话。按最近活动倒序。Cursor 账号用量不在此列。点行打开对话记录。")
+      : t(scope.note);
   const emptyTitle = error
-    ? "加载失败"
+    ? t("加载失败")
     : loading
-      ? "正在读取会话…"
+      ? t("正在读取会话…")
       : searching
-        ? "没有匹配的本机会话"
-        : "该时段没有本机会话";
+        ? t("没有匹配的本机会话")
+        : t("该时段没有本机会话");
   const emptyHint = error
     ? error
     : loading
       ? undefined
       : searching
-        ? "换个会话、项目、模型、来源或源文件再试。"
-        : "Cursor 账号用量不在此列。";
+        ? t("换个会话、项目、模型、来源或源文件再试。")
+        : t("Cursor 账号用量不在此列。");
 
   return (
     <section className="side-drawer-content" aria-busy={loading}>
@@ -208,8 +209,8 @@ export function TrendBucketSessions({
             setSearch(value);
             setPage(1);
           }}
-          placeholder="会话、项目、模型、来源或源文件"
-          ariaLabel="搜索本时段会话"
+          placeholder={t("会话、项目、模型、来源或源文件")}
+          ariaLabel={t("搜索本时段会话")}
         />
       </div>
       <div ref={bodyRef} className="trend-session-panel side-drawer-body">
@@ -220,14 +221,14 @@ export function TrendBucketSessions({
           <table>
             <thead>
               <tr>
-                <th>会话</th>
-                <th>来源</th>
-                <th>项目</th>
-                <th>模型</th>
+                <th>{t("会话")}</th>
+                <th>{t("来源")}</th>
+                <th>{t("项目")}</th>
+                <th>{t("模型")}</th>
                 <th>Token</th>
-                <th>费用</th>
+                <th>{t("费用")}</th>
                 <ResponseTimingHeaders averaged />
-                <th className="session-metric-range">最近活动</th>
+                <th className="session-metric-range">{t("最近活动")}</th>
               </tr>
             </thead>
             <tbody>
@@ -294,10 +295,10 @@ function TrendSessionRow({
     <tr
       className={canOpen ? "clickable" : undefined}
       tabIndex={canOpen ? 0 : undefined}
-      title={canOpen ? SESSION_ENTRY_COPY.openConversationRowTitle : undefined}
+      title={canOpen ? t(SESSION_ENTRY_COPY.openConversationRowTitle) : undefined}
       aria-label={
         canOpen
-          ? `${SESSION_ENTRY_COPY.openConversationRow}：${sourceLabel(row.source)} ${row.session_id}`
+          ? `${t(SESSION_ENTRY_COPY.openConversationRow)}：${sourceLabel(row.source)} ${row.session_id}`
           : undefined
       }
       onClick={canOpen ? open : undefined}
@@ -316,7 +317,7 @@ function TrendSessionRow({
         {row.model ? (
           <ModelLabel name={row.model} size={14} />
         ) : (
-          <span className="muted">未标注</span>
+          <span className="muted">{t("未标注")}</span>
         )}
       </td>
       <td>

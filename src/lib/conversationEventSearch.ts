@@ -1,4 +1,5 @@
 import type { ConversationEventCategory } from "../types";
+import { t } from "../i18n/index";
 
 export type EventCategoryOption = {
   value: ConversationEventCategory;
@@ -36,12 +37,12 @@ export function formatEventCountLabel(
   filteredTotal: number | null,
 ): string {
   if (category === "all") {
-    return `${eventCount} 条事件`;
+    return t("{v0} 条事件", { v0: eventCount });
   }
   if (filteredTotal === null) {
-    return `… / ${eventCount} 条事件`;
+    return t("… / {v0} 条事件", { v0: eventCount });
   }
-  return `${filteredTotal} / ${eventCount} 条事件`;
+  return t("{v0} / {v1} 条事件", { v0: filteredTotal, v1: eventCount });
 }
 
 export function isFindInPageShortcut(
@@ -56,12 +57,12 @@ export function emptyCategoryCopy(category: ConversationEventCategory): {
 } {
   if (category === "all") {
     return {
-      title: "这条会话暂无事件",
-      hint: "当前会话没有可展示的语义事件。",
+      title: t("这条会话暂无事件"),
+      hint: t("当前会话没有可展示的语义事件。"),
     };
   }
   return {
-    title: "当前类别暂无事件",
-    hint: "切换其它事件类别或回到「全部」查看完整事件。",
+    title: t("当前类别暂无事件"),
+    hint: t("切换其它事件类别或回到「全部」查看完整事件。"),
   };
 }

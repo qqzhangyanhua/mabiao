@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { paintInkWashPoster } from "./inkWashPaint";
 import type { ReportPosterRenderProps } from "./posterStyleRegistry";
 import "./inkWashPoster.css";
+import { t } from "../i18n/index";
 
 /** `ink-wash`：canvas 绘水墨手札。只消费共享 PosterViewModel。 */
 export function InkWashPoster({
@@ -35,7 +36,7 @@ export function InkWashPoster({
         ref={canvasRef}
         data-poster-canvas=""
         role="img"
-        aria-label={`${data.kicker} ${data.rangeLabel} ${data.totalTokensLabel}`}
+        aria-label={`${t(data.kicker)} ${data.rangeLabel} ${data.totalTokensLabel}`}
       />
     </article>
   );

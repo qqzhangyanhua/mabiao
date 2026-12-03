@@ -10,6 +10,7 @@ import {
   type TextMeasure,
   type TicketStubLayout,
 } from "./ticketStubLayout";
+import { t } from "../i18n/index";
 
 export {
   layoutTicketStubPoster,
@@ -83,7 +84,7 @@ function drawStamp(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   ctx.font = ticketFont(700, 16);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("已核对", 0, 1);
+  ctx.fillText(t("已核对"), 0, 1);
   ctx.restore();
 }
 
@@ -97,7 +98,7 @@ function drawLineChart(
   ctx.font = ticketFont(600, 13);
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText("按天节奏", PAD_X, y);
+  ctx.fillText(t("按天节奏"), PAD_X, y);
   const plotY = y + 22;
   const plotH = Math.max(24, chartH - 40);
   const plotW = CONTENT_W;
@@ -126,7 +127,7 @@ function drawLineChart(
     ctx.fill();
     ctx.font = ticketFont(500, 12);
     ctx.textAlign = "center";
-    ctx.fillText(day.label, x, plotY + plotH + 8);
+    ctx.fillText(t(day.label), x, plotY + plotH + 8);
   }
   ctx.textAlign = "left";
 }
@@ -171,7 +172,7 @@ function drawContent(
   ctx.textAlign = "left";
 
   ctx.font = ticketFont(600, 15);
-  ctx.fillText(data.kicker, PAD_X, layout.y.kicker);
+  ctx.fillText(t(data.kicker), PAD_X, layout.y.kicker);
   if (layout.serial) {
     ctx.font = ticketFont(500, 13);
     ctx.textAlign = "right";
@@ -209,7 +210,7 @@ function drawContent(
   if (data.sources.length > 0 && layout.y.sources != null) {
     dashRule(ctx, layout.y.sources - 10);
     ctx.font = ticketFont(600, 13);
-    ctx.fillText("来源占比", PAD_X, layout.y.sources);
+    ctx.fillText(t("来源占比"), PAD_X, layout.y.sources);
     drawDotBar(ctx, layout.y.sources + 20, data.sources);
     ctx.font = ticketFont(500, 13);
     for (const line of layout.sourceLines) {
@@ -223,7 +224,7 @@ function drawContent(
     for (const [index, stat] of data.stats.entries()) {
       const sy = layout.y.stats + index * 28;
       ctx.font = ticketFont(500, 14);
-      ctx.fillText(stat.label, PAD_X, sy);
+      ctx.fillText(t(stat.label), PAD_X, sy);
       ctx.font = ticketFont(600, 14);
       const value = wrapTextFit(ctx, stat.value, CONTENT_W - labelW - 100);
       ctx.fillText(value, PAD_X + labelW, sy);
@@ -233,7 +234,7 @@ function drawContent(
   dashRule(ctx, layout.y.footer - 8);
   ctx.font = ticketFont(500, 12);
   ctx.fillStyle = RULE;
-  ctx.fillText(`${data.totalTokensLabel} TOKEN · 码表周报`, PAD_X, layout.y.footer);
+  ctx.fillText(t("{v0} TOKEN · 码表周报", { v0: data.totalTokensLabel }), PAD_X, layout.y.footer);
   drawStamp(ctx, TICKET_WIDTH - 108, layout.height - 78);
 }
 

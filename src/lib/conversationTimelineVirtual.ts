@@ -4,6 +4,7 @@
 
 import { groupConversationTurns, type ChatTurn } from "./conversationChat";
 import type { ConversationAgentLink, ConversationContextFirstUse, ConversationEvent } from "../types";
+import { t } from "../i18n/index";
 
 export const TIMELINE_ROW_ESTIMATE = 96;
 export const TIMELINE_OVERSCAN = 12;
@@ -218,7 +219,7 @@ export function buildTimelineRows({
     for (const eventId of turn.eventIds) {
       for (const marker of markersByEvent.get(eventId) ?? []) {
         rows.push({
-          key: `first-use:${marker.event_id}:${marker.item_kind}:${marker.item_id}:${marker.label}`,
+          key: `first-use:${marker.event_id}:${marker.item_kind}:${marker.item_id}:${t(marker.label)}`,
           type: "first_use",
           marker,
         });

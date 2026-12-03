@@ -1,3 +1,4 @@
+import { t } from "../i18n/index";
 /**
  * 设置页「自定义提供商」表单的草稿，以及两处需要判断「这份草稿要打给谁」的纯逻辑。
  *
@@ -146,25 +147,25 @@ export function requiresSecretReentry(draft: CustomQuotaDraft): boolean {
  */
 export function credentialHint(preset: CustomQuotaPreset): string | null {
   if (preset === "newapi") {
-    return "填调模型的 sk- key。站点后台若未开启「以货币形式显示额度」，金额一栏读到的是额度点数而不是美元；百分比不受影响。";
+    return t("填调模型的 sk- key。站点后台若未开启「以货币形式显示额度」，金额一栏读到的是额度点数而不是美元；百分比不受影响。");
   }
   if (preset === "litellm_proxy") {
-    return "只需自己的 virtual key，不需要 master key。";
+    return t("只需自己的 virtual key，不需要 master key。");
   }
   if (preset === "kimi_code") {
-    return "填 Kimi Code 套餐的 API key。地址用 https://api.kimi.com/coding 或 https://api.kimi.ai/coding。";
+    return t("填 Kimi Code 套餐的 API key。地址用 https://api.kimi.com/coding 或 https://api.kimi.ai/coding。");
   }
   if (preset === "minimax_coding") {
-    return "填 MiniMax Coding Plan 的 API key（sk-cp-…）。地址用 https://api.minimaxi.com 或 https://api.minimax.io。";
+    return t("填 MiniMax Coding Plan 的 API key（sk-cp-…）。地址用 https://api.minimaxi.com 或 https://api.minimax.io。");
   }
   if (preset === "zhipu_coding") {
-    return "填 GLM / Z.ai Coding Plan 的 API key。Authorization 头直接放密钥，不加 Bearer。地址用 https://open.bigmodel.cn 或 https://api.z.ai。";
+    return t("填 GLM / Z.ai Coding Plan 的 API key。Authorization 头直接放密钥，不加 Bearer。地址用 https://open.bigmodel.cn 或 https://api.z.ai。");
   }
   if (preset === "command_code") {
-    return "填 Command Code 套餐的 API key。地址用 https://api.commandcode.ai。";
+    return t("填 Command Code 套餐的 API key。地址用 https://api.commandcode.ai。");
   }
   if (preset === "volcengine_ark") {
-    return "填账号的 AccessKey ID 和 Secret Access Key，不是推理用的 API Key。地址用套餐接入点，例如 https://ark.cn-beijing.volces.com/api/coding（Coding Plan）或 …/api/plan（Agent Plan）。";
+    return t("填账号的 AccessKey ID 和 Secret Access Key，不是推理用的 API Key。地址用套餐接入点，例如 https://ark.cn-beijing.volces.com/api/coding（Coding Plan）或 …/api/plan（Agent Plan）。");
   }
   return null;
 }
@@ -180,7 +181,7 @@ export function implementedPresetLabels(
 ): string {
   return presets
     .filter((preset) => preset.supported)
-    .map((preset) => `「${preset.label}」`)
+    .map((preset) => `「${t(preset.label)}」`)
     .join("、");
 }
 
@@ -191,20 +192,20 @@ export function secretPlaceholder(
   hostChanged = false,
 ): string {
   if (editing && hostChanged) {
-    return "更换地址后必须重填";
+    return t("更换地址后必须重填");
   }
   if (editing) {
-    return "不填就沿用现在这把";
+    return t("不填就沿用现在这把");
   }
   return "sk-…";
 }
 
 export function accessKeyPlaceholder(editing: boolean, hostChanged = false): string {
   if (editing && hostChanged) {
-    return "更换地址后必须重填";
+    return t("更换地址后必须重填");
   }
   if (editing) {
-    return "不填就沿用现在这把";
+    return t("不填就沿用现在这把");
   }
   return "AKLT…";
 }

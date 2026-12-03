@@ -3,6 +3,7 @@ import { Icon } from "../icons";
 import { exportCcusageDailyJson, exportCsv, exportJson } from "../lib/exportFile";
 import type { Filter } from "../types";
 import { Spinner } from "./Spinner";
+import { t } from "../i18n/index";
 
 type ExportFormat = "csv" | "json" | "ccusage";
 type ExportRows = (string | number)[][];
@@ -13,7 +14,7 @@ const FORMATS: { format: ExportFormat; label: string }[] = [
 ];
 
 export function ExportButton({
-  label = "导出",
+  label = t("导出"),
   filename,
   headers,
   rows,
@@ -42,25 +43,25 @@ export function ExportButton({
     try {
       if (format === "ccusage") {
         if (!ccusageFilter) {
-          setStatus("没有可导出的数据");
+          setStatus(t("没有可导出的数据"));
           return;
         }
         const saved = await exportCcusageDailyJson(`${filename}-ccusage-daily.json`, ccusageFilter);
-        setStatus(saved ? "已导出" : null);
+        setStatus(saved ? t("已导出") : null);
         return;
       }
       const data = getRows ? await getRows() : (rows ?? []);
       if (data.length === 0) {
-        setStatus("没有可导出的数据");
+        setStatus(t("没有可导出的数据"));
         return;
       }
       const saved =
         format === "csv"
           ? await exportCsv(`${filename}.csv`, headers, data)
           : await exportJson(`${filename}.json`, headers, data);
-      setStatus(saved ? "已导出" : null);
+      setStatus(saved ? t("已导出") : null);
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "导出失败");
+      setStatus(error instanceof Error ? error.message : t("导出失败"));
     } finally {
       setBusyFormat(null);
     }
@@ -75,7 +76,7 @@ export function ExportButton({
 
   return (
     <span className="export-action">
-      <span className="export-group" role="group" aria-label={`${label}选项`}>
+      <span className="export-group" role="group" aria-label={t("{v0}选项", { v0: label })}>
         <span className="export-group-icon" aria-hidden>
           {busyFormat ? <Spinner size={12} /> : <Icon name="download" size={13} />}
         </span>

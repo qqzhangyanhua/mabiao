@@ -1,10 +1,11 @@
 import type { EChartsOption } from "echarts";
 import { ReactECharts } from "../lib/echarts";
 import type { ChartEventHandler } from "./ExportableChart";
+import { t } from "../i18n/index";
 
 export function DonutChart({
   option,
-  centerLabel = "总计",
+  centerLabel = t("总计"),
   centerValue,
   onEvents,
 }: {

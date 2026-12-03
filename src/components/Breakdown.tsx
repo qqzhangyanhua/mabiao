@@ -34,6 +34,7 @@ import { ExportableChart } from "./ExportableChart";
 import { ExportButton } from "./ExportButton";
 import { KpiCard } from "./Kpi";
 import { Segmented } from "./ui/Segmented";
+import { useI18n, t } from "../i18n/index";
 
 const CHART_METRIC_OPTIONS = [
   { value: "tokens", label: "Token" },
@@ -66,7 +67,7 @@ export const Breakdown = memo(function Breakdown({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onOpenUnpricedDiagnosis?: () => void;
   onError?: (error: unknown) => void;
-}) {
+}) { const { locale } = useI18n();
   const mode: BreakdownMode = dimension ?? (projectNames ? "project" : "model");
   const isModelView = mode === "model";
   const isProjectView = mode === "project";
@@ -217,23 +218,23 @@ export const Breakdown = memo(function Breakdown({
 
   const exportData = useMemo(
     () => buildBreakdownExport(visibleRows, isModelView, latencyByModel),
-    [visibleRows, isModelView, latencyByModel],
+    [visibleRows, isModelView, latencyByModel, locale],
   );
 
   return (
     <div className="stack">
       <section className={isModelView ? "kpi-row" : "kpi-row kpi-row-4"}>
-        <KpiCard icon={icon} tone="purple" label="覆盖条目" value={formatTokens(rows.length)} />
+        <KpiCard icon={icon} tone="purple" label={t("覆盖条目")} value={formatTokens(rows.length)} />
         <KpiCard
           icon="tokens"
           tone="cyan"
-          label="合计 Token"
+          label={t("合计 Token")}
           value={formatTokens(stats.totalTokens)}
         />
         <KpiCard
           icon="cost"
           tone="orange"
-          label="合计费用"
+          label={t("合计费用")}
           value={costKpi.value}
           title={costKpi.title}
         />
@@ -241,7 +242,7 @@ export const Breakdown = memo(function Breakdown({
           <KpiCard
             icon="share"
             tone="cyan"
-            label="缓存省钱估算"
+            label={t("缓存省钱估算")}
             value={savingsKpi.value}
             title={savingsKpi.title}
           />
@@ -249,9 +250,9 @@ export const Breakdown = memo(function Breakdown({
         <KpiCard
           icon="filter"
           tone="blue"
-          label="单价未配置"
-          value={`${stats.unpricedCount} 项`}
-          hint={unpricedLink?.hint}
+          label={t("单价未配置")}
+          value={t("{v0} 项", { v0: stats.unpricedCount })}
+          hint={unpricedLink?.hint ? t(unpricedLink.hint) : undefined}
           actionLabel={unpricedLink?.actionLabel}
           onClick={unpricedLink ? onOpenUnpricedDiagnosis : undefined}
         />
@@ -269,27 +270,26 @@ export const Breakdown = memo(function Breakdown({
           <div>
             <h2>{title}</h2>
             {isProjectView ? (
-              <p className="panel-note">Cursor 为账号用量，无项目路径，单独成一行。</p>
+              <p className="panel-note">{t("Cursor 为账号用量，无项目路径，单独成一行。")}</p>
             ) : null}
           </div>
           <Segmented
             value={chartMetric}
             options={CHART_METRIC_OPTIONS}
-            ariaLabel="切换分布图指标"
+            ariaLabel={t("切换分布图指标")}
             onChange={setChartMetric}
           />
         </div>
-        <ExportableChart option={option} style={{ height: 360 }} filename={`${title}图`} />
+        <ExportableChart option={option} style={{ height: 360 }} filename={t("{v0}图", { v0: title })} />
       </div>
 
       <div className="panel breakdown-detail-panel">
         <div className="panel-head provider-table-head">
           <div>
-            <h2>明细列表</h2>
+            <h2>{t("明细列表")}</h2>
             {visibleRows.length !== rows.length ? (
               <p className="panel-note">
-                已筛出 {visibleRows.length} / {rows.length} 项
-              </p>
+                {t("已筛出")} {visibleRows.length} / {rows.length} {t("项")}</p>
             ) : null}
           </div>
           <div className="provider-table-tools">
@@ -299,8 +299,8 @@ export const Breakdown = memo(function Breakdown({
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder={isProjectView ? "搜项目路径或名称…" : "搜模型名称…"}
-                aria-label={isProjectView ? "搜索项目" : "搜索模型"}
+                placeholder={isProjectView ? t("搜项目路径或名称…") : t("搜模型名称…")}
+                aria-label={isProjectView ? t("搜索项目") : t("搜索模型")}
               />
             </label>
             <ExportButton
@@ -314,13 +314,11 @@ export const Breakdown = memo(function Breakdown({
         {isProjectView && visibleRows.length > 0 ? (
           <p className="session-below-bridge" role="note">
             <Icon name="chevron" size={14} className="flip" />
-            点下面一行，在右侧抽屉查看该项目的全部会话
-          </p>
+            {t("点下面一行，在右侧抽屉查看该项目的全部会话")}</p>
         ) : isModelView && filter && visibleRows.length > 0 ? (
           <p className="session-below-bridge" role="note">
             <Icon name="chevron" size={14} className="flip" />
-            点下面一行，在右侧抽屉查看该模型的会话与调用明细
-          </p>
+            {t("点下面一行，在右侧抽屉查看该模型的会话与调用明细")}</p>
         ) : null}
         <div className="table-scroll">
           <table>
@@ -353,8 +351,8 @@ export const Breakdown = memo(function Breakdown({
                       icon={icon}
                       title={
                         rows.length > 0 && search.trim()
-                          ? "未找到匹配的条目"
-                          : "当前筛选条件下暂无数据"
+                          ? t("未找到匹配的条目")
+                          : t("当前筛选条件下暂无数据")
                       }
                     />
                   </td>

@@ -1,6 +1,7 @@
 import { Icon } from "../icons";
 import { buildOverviewBudgetStrip } from "../lib/overviewBudget";
 import type { BudgetStatusDto } from "../types";
+import { t } from "../i18n/index";
 
 export function OverviewBudgetStrip({
   status,
@@ -29,7 +30,7 @@ export function OverviewBudgetStrip({
       type="button"
       className={classes}
       onClick={onOpenBudgetSettings}
-      title="点击前往设置页调整月度预算"
+      title={t("点击前往设置页调整月度预算")}
     >
       <div className="overview-budget-row">
         <div className="overview-budget-lead">
@@ -47,21 +48,20 @@ export function OverviewBudgetStrip({
         </div>
         <div className="overview-budget-stats">
           <span className="overview-budget-stat">
-            已花费 <strong>{model.spentLabel}</strong> / {model.budgetLabel}
+            {t("已花费")} <strong>{model.spentLabel}</strong> / {model.budgetLabel}
             <em className="overview-budget-pct">（{model.usedPercentLabel}）</em>
           </span>
           <span className="overview-budget-sep" aria-hidden="true">
             ·
           </span>
           <span className="overview-budget-stat">
-            预计月末 <strong>{model.projectedCostLabel}</strong>
+            {t("预计月末")} <strong>{model.projectedCostLabel}</strong>
             {model.projectedPercentLabel ? (
               <em className="overview-budget-pct">（{model.projectedPercentLabel}）</em>
             ) : null}
           </span>
           <span className="overview-budget-cta">
-            调整
-            <Icon name="chevron" size={12} className="flip" />
+            {t("调整")}<Icon name="chevron" size={12} className="flip" />
           </span>
         </div>
       </div>

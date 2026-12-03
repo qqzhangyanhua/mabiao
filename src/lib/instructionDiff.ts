@@ -1,3 +1,4 @@
+import { t } from "../i18n/index";
 export type InstructionDiffKind = "same" | "add" | "remove";
 
 export type InstructionDiffLine = {
@@ -13,7 +14,7 @@ export function instructionLineDiff(backup: string, current: string): Instructio
   const right = takeLines(current);
   const rows = diffLines(left.lines, right.lines);
   if (left.truncated || right.truncated) {
-    rows.push({ kind: "same", text: "… 仅比较前 400 行" });
+    rows.push({ kind: "same", text: t("… 仅比较前 400 行") });
   }
   return rows;
 }

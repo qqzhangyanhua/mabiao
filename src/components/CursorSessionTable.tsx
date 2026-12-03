@@ -23,6 +23,7 @@ import { Spinner } from "./Spinner";
 import { SearchField } from "./ui/Field";
 import { Select } from "./ui/Select";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
+import { useI18n, t } from "../i18n/index";
 
 const PAGE_SIZE = 20;
 const EXPORT_ROW_LIMIT = 20000;
@@ -105,7 +106,7 @@ export function CursorSessionTable({
   onSelectProject: (project: string | null) => void;
   onSelectSession: CursorSessionTableSelect;
   onError?: (error: unknown) => void;
-}) {
+}) { const { locale } = useI18n();
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<CursorSessionSortKey>("time");
@@ -163,12 +164,12 @@ export function CursorSessionTable({
 
   const projectOptions = useMemo(
     () => [
-      { value: ALL_PROJECTS, label: "全部项目" },
+      { value: ALL_PROJECTS, label: t("全部项目") },
       ...[...projectNames]
         .sort((left, right) => left.localeCompare(right, "zh-CN"))
         .map((name) => ({ value: name, label: projectLabel(name) })),
     ],
-    [projectNames],
+    [projectNames, locale],
   );
 
   function toggleSort(key: CursorSessionSortKey) {
@@ -198,27 +199,25 @@ export function CursorSessionTable({
     <section className="panel partition">
       <div className="panel-head">
         <div>
-          <h2>会话明细</h2>
-          <p className="panel-note">{SESSION_ENTRY_COPY.cursorSessionsTableNote}</p>
+          <h2>{t("会话明细")}</h2>
+          <p className="panel-note">{t(SESSION_ENTRY_COPY.cursorSessionsTableNote)}</p>
         </div>
         <SearchField
           value={searchInput}
           onChange={setSearchInput}
-          placeholder="搜索会话 ID、项目、模型或路径"
-          ariaLabel="搜索 Cursor 会话"
+          placeholder={t("搜索会话 ID、项目、模型或路径")}
+          ariaLabel={t("搜索 Cursor 会话")}
         />
         <span className="muted">
-          共 {total} 个会话
-          {loading ? (
+          {t("共")} {total} {t("个会话")}{loading ? (
             <span className="inline-loading">
               <Spinner size={12} />
-              加载中…
-            </span>
+              {t("加载中…")}</span>
           ) : null}
         </span>
         <ExportButton
-          filename="Cursor会话明细"
-          headers={EXPORT_HEADERS}
+          filename={t("Cursor会话明细")}
+          headers={EXPORT_HEADERS.map((header) => t(header))}
           getRows={fetchAllMatchingRows}
         />
       </div>
@@ -244,7 +243,7 @@ export function CursorSessionTable({
                     <div className="th-with-filter">
                       <Select
                         variant="plain"
-                        ariaLabel="项目"
+                        ariaLabel={t("项目")}
                         align="left"
                         value={selectedProject ?? ALL_PROJECTS}
                         options={projectOptions}
@@ -266,7 +265,7 @@ export function CursorSessionTable({
                       className="sort-th"
                       onClick={() => toggleSort(column.key)}
                     >
-                      {column.label}
+                      {t(column.label)}
                       <SortArrow active={sortKey === column.key} dir={sortDir} />
                     </button>
                   )}
@@ -281,8 +280,8 @@ export function CursorSessionTable({
                 key={`${row.source_file}-${row.session_id}`}
                 className="clickable"
                 tabIndex={0}
-                title={SESSION_ENTRY_COPY.openConversationRowTitle}
-                aria-label={`${SESSION_ENTRY_COPY.openConversationRow}：${row.session_id}`}
+                title={t(SESSION_ENTRY_COPY.openConversationRowTitle)}
+                aria-label={`${t(SESSION_ENTRY_COPY.openConversationRow)}：${row.session_id}`}
                 onClick={() => onSelectSession(row)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
@@ -294,7 +293,7 @@ export function CursorSessionTable({
                 <td>
                   <div className="cell-stack">
                     <SessionIdCell sessionId={row.session_id} />
-                    <span className="muted">{SESSION_ENTRY_COPY.openConversationRow}</span>
+                    <span className="muted">{t(SESSION_ENTRY_COPY.openConversationRow)}</span>
                   </div>
                 </td>
                 <td title={row.project}>
@@ -310,14 +309,14 @@ export function CursorSessionTable({
                   </div>
                 </td>
                 <td
-                  title={`成功 ${row.success_count} · 失败 ${row.error_count} · 中止 ${row.aborted_count} · 提问 ${row.user_prompt_count} · 子代理 ${row.subagent_count}`}
+                  title={t("成功 {v0} · 失败 {v1} · 中止 {v2} · 提问 {v3} · 子代理 {v4}", { v0: row.success_count, v1: row.error_count, v2: row.aborted_count, v3: row.user_prompt_count, v4: row.subagent_count })}
                 >
                   {formatTokens(row.turn_count)}
                   {row.error_count > 0 ? (
-                    <span className="muted"> / {formatTokens(row.error_count)} 失败</span>
+                    <span className="muted"> / {formatTokens(row.error_count)} {t("失败")}</span>
                   ) : null}
                   {row.subagent_count > 0 ? (
-                    <span className="muted"> / {formatTokens(row.subagent_count)} 子代理</span>
+                    <span className="muted"> / {formatTokens(row.subagent_count)} {t("子代理")}</span>
                   ) : null}
                 </td>
                 <td>{formatTokens(row.error_count)}</td>
@@ -343,12 +342,12 @@ export function CursorSessionTable({
               <tr>
                 <td colSpan={TABLE_COLUMNS.length + 2} className="analytics-empty">
                   {loading ? (
-                    <EmptyState icon="sessions" title="正在加载会话…" />
+                    <EmptyState icon="sessions" title={t("正在加载会话…")} />
                   ) : (
                     <EmptyState
                       icon="sessions"
-                      title="当前筛选条件下暂无会话"
-                      hint="试试搜索会话 ID，或更换项目筛选"
+                      title={t("当前筛选条件下暂无会话")}
+                      hint={t("试试搜索会话 ID，或更换项目筛选")}
                     />
                   )}
                 </td>

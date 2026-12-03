@@ -11,6 +11,7 @@ import type {
 import { ConversationTimeline } from "./ConversationTimeline";
 import { Spinner } from "./Spinner";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 const AGENT_LINK_LABELS = {
   linked: "已关联",
@@ -48,16 +49,16 @@ export function ConversationAgentBranch({
           size="sm"
           onClick={() => onToggleChild(link)}
           disabled={!linkedSession}
-          aria-label={expanded ? "收起子代理时间线" : "展开子代理时间线"}
+          aria-label={expanded ? t("收起子代理时间线") : t("展开子代理时间线")}
           aria-expanded={expanded}
           aria-controls={controlsId}
-          title={expanded ? "收起子代理时间线" : "展开子代理时间线"}
+          title={expanded ? t("收起子代理时间线") : t("展开子代理时间线")}
         >
           <Icon name="chevron" size={13} />
         </Button>
         <div className="conversation-agent-link-title">
-          <strong>{linkedSession?.title || link.session_id || "未解析的子代理"}</strong>
-          <span>{AGENT_LINK_LABELS[link.status]}</span>
+          <strong>{linkedSession?.title || link.session_id || t("未解析的子代理")}</strong>
+          <span>{t(AGENT_LINK_LABELS[link.status])}</span>
           {link.session_id ? <code>{link.session_id}</code> : null}
         </div>
         {linkedSession ? (
@@ -67,8 +68,7 @@ export function ConversationAgentBranch({
             onClick={() => onOpenChild(link)}
             data-relationship-id={link.relationship_id}
           >
-            打开详情
-          </Button>
+            {t("打开详情")}</Button>
         ) : null}
       </div>
       {expanded && linkedSession ? (

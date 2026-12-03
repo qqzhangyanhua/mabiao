@@ -1,4 +1,5 @@
 import type { ConversationCatalogExportRow } from "../types";
+import { t } from "../i18n/index";
 
 export const CATALOG_EXPORT_HEADERS = [
   "来源",
@@ -28,7 +29,7 @@ export function catalogExportRows(
     row.ended_at,
     row.total_tokens,
     row.cost ?? "",
-    row.unpriced ? "是" : "否",
+    row.unpriced ? t("是") : t("否"),
     row.tokens_per_second ?? "",
     row.ttft_ms ?? "",
   ]);

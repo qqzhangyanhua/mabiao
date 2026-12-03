@@ -3,6 +3,7 @@ import { useRef, useState, type CSSProperties } from "react";
 import { Icon } from "../icons";
 import { ReactECharts, type ReactEChartsInstance } from "../lib/echarts";
 import { exportImage } from "../lib/exportFile";
+import { t } from "../i18n/index";
 
 /**
  * 包裹 ReactECharts，在图表右上角提供「导出为图片」的悬浮按钮。
@@ -48,8 +49,8 @@ export function ExportableChart({
         className="chart-export-btn"
         onClick={handleExport}
         disabled={busy}
-        aria-label="导出图表为图片"
-        title="导出图表为图片"
+        aria-label={t("导出图表为图片")}
+        title={t("导出图表为图片")}
       >
         <Icon name="download" size={13} />
       </button>

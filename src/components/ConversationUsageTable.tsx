@@ -7,6 +7,7 @@ import { LoadingOverlay } from "./LoadingOverlay";
 import { Pagination } from "./Pagination";
 import { ResponseTimingCells, ResponseTimingHeaders } from "./SessionTableParts";
 import { ModelLabel } from "./VendorIcon";
+import { t } from "../i18n/index";
 
 const PAGE_SIZE = 20;
 
@@ -72,15 +73,15 @@ export function ConversationUsageTable({
         <table className="conversation-usage-table">
           <thead>
             <tr>
-              <th>时间</th>
-              <th>模型</th>
-              <th>接口</th>
-              <th>输入</th>
-              <th>输出</th>
-              <th>缓存读</th>
-              <th>缓存写</th>
-              <th>推理</th>
-              <th>总量</th>
+              <th>{t("时间")}</th>
+              <th>{t("模型")}</th>
+              <th>{t("接口")}</th>
+              <th>{t("输入")}</th>
+              <th>{t("输出")}</th>
+              <th>{t("缓存读")}</th>
+              <th>{t("缓存写")}</th>
+              <th>{t("推理")}</th>
+              <th>{t("总量")}</th>
               <ResponseTimingHeaders />
             </tr>
           </thead>
@@ -95,9 +96,9 @@ export function ConversationUsageTable({
               <tr>
                 <td colSpan={11} className="analytics-empty">
                   {loading ? (
-                    <EmptyState icon="chat" title="正在读取用量明细…" />
+                    <EmptyState icon="chat" title={t("正在读取用量明细…")} />
                   ) : (
-                    <EmptyState icon="chat" title="这条会话暂无用量明细" />
+                    <EmptyState icon="chat" title={t("这条会话暂无用量明细")} />
                   )}
                 </td>
               </tr>
@@ -116,7 +117,7 @@ function UsageRecordRow({ record }: { record: ConversationUsageRecord }) {
       <td>
         <ModelLabel name={record.model} provider={record.provider} />
       </td>
-      <td>{record.provider || "未标注"}</td>
+      <td>{record.provider || t("未标注")}</td>
       <td>{formatTokens(record.input_tokens)}</td>
       <td>{formatTokens(record.output_tokens)}</td>
       <td>{formatTokens(record.cache_read_tokens)}</td>

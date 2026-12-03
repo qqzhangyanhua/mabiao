@@ -36,6 +36,7 @@ import {
 import { ProviderDetailDrawer } from "./ProviderDetailDrawer";
 import { Segmented } from "./ui/Segmented";
 import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
+import { useI18n, t } from "../i18n/index";
 
 const PROVIDER_DRAWER_TITLE_ID = "provider-detail-drawer-title";
 
@@ -77,7 +78,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onOpenUnpricedDiagnosis?: () => void;
   onError?: (error: unknown) => void;
-}) {
+}) { const { locale } = useI18n();
   const data = analytics ?? EMPTY_ANALYTICS;
   const [trendMetric, setTrendMetric] = useState<ProviderTrendMetric>("tokens");
   const [channelFilter, setChannelFilter] = useState<ProviderChannelFilter>("all");
@@ -98,15 +99,15 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
 
   const channelOptions = useMemo(() => {
     const base: { value: ProviderChannelFilter; label: string }[] = [
-      { value: "all", label: "全部" },
-      { value: "official", label: "官方" },
-      { value: "relay", label: "中转" },
+      { value: "all", label: t("全部") },
+      { value: "official", label: t("官方") },
+      { value: "relay", label: t("中转") },
     ];
     if (hasUnlabeled) {
-      base.push({ value: "unlabeled", label: "未标注" });
+      base.push({ value: "unlabeled", label: t("未标注") });
     }
     return base;
-  }, [hasUnlabeled]);
+  }, [hasUnlabeled, locale]);
 
   const visibleRows = useMemo(
     () =>
@@ -177,7 +178,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
   );
   const unpricedLink =
     onOpenUnpricedDiagnosis != null ? unpricedKpiLink(data.summary.unpriced_count) : null;
-  const exportTable = useMemo(() => providerAnalyticsTable(visibleRows), [visibleRows]);
+  const exportTable = useMemo(() => providerAnalyticsTable(visibleRows), [visibleRows, locale]);
 
   return (
     <div className="stack provider-analytics">
@@ -185,40 +186,40 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
         <KpiCard
           icon="provider"
           tone="purple"
-          label="覆盖接口"
+          label={t("覆盖接口")}
           value={formatTokens(data.summary.provider_count)}
           hint={channelCountSubtitle(data.summary.channels)}
         />
         <KpiCard
           icon="tokens"
           tone="cyan"
-          label="合计 Token"
+          label={t("合计 Token")}
           value={formatCompact(data.summary.total_tokens)}
           title={formatTokens(data.summary.total_tokens)}
-          hint={`${formatTokens(data.summary.call_count)} 次调用 · ${formatTokens(data.summary.session_count)} 个会话`}
+          hint={t("{v0} 次调用 · {v1} 个会话", { v0: formatTokens(data.summary.call_count), v1: formatTokens(data.summary.session_count) })}
         />
         <KpiCard
           icon="cost"
           tone="orange"
-          label="合计费用"
+          label={t("合计费用")}
           value={costKpi.value}
           title={costKpi.title}
-          hint={`缓存命中率 ${formatCacheHitRate(data.summary.cache_hit_rate)}`}
+          hint={t("缓存命中率 {v0}", { v0: formatCacheHitRate(data.summary.cache_hit_rate) })}
         />
         <KpiCard
           icon="share"
           tone="cyan"
-          label="缓存省钱估算"
+          label={t("缓存省钱估算")}
           value={savingsKpi.value}
           title={savingsKpi.title}
-          hint="按输入与缓存读差价估算"
+          hint={t("按输入与缓存读差价估算")}
         />
         <KpiCard
           icon="filter"
           tone="blue"
-          label="单价未配置"
-          value={`${data.summary.unpriced_count} 项`}
-          hint={unpricedLink?.hint}
+          label={t("单价未配置")}
+          value={t("{v0} 项", { v0: data.summary.unpriced_count })}
+          hint={unpricedLink?.hint ? t(unpricedLink.hint) : undefined}
           actionLabel={unpricedLink?.actionLabel}
           onClick={unpricedLink ? onOpenUnpricedDiagnosis : undefined}
         />
@@ -245,18 +246,18 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
       <section className="panel">
         <div className="panel-head provider-table-head">
           <div>
-            <h2>接口明细</h2>
+            <h2>{t("接口明细")}</h2>
             <p className="panel-note">
               {visibleRows.length !== data.by_provider.length
-                ? `已筛出 ${visibleRows.length} / ${data.by_provider.length} 个接口；点击行在右侧抽屉查看模型构成与明细调用。`
-                : "横向对比各接口的调用量、缓存复用、估算速度与费用；点击行在右侧抽屉查看详情。"}
+                ? t("已筛出 {v0} / {v1} 个接口；点击行在右侧抽屉查看模型构成与明细调用。", { v0: visibleRows.length, v1: data.by_provider.length })
+                : t("横向对比各接口的调用量、缓存复用、估算速度与费用；点击行在右侧抽屉查看详情。")}
             </p>
           </div>
           <div className="provider-table-tools">
             <Segmented
               value={effectiveChannelFilter}
               options={channelOptions}
-              ariaLabel="按渠道筛选接口"
+              ariaLabel={t("按渠道筛选接口")}
               onChange={setChannelFilter}
             />
             <label className="search-field provider-search">
@@ -265,12 +266,12 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="搜接口、模型或来源…"
-                aria-label="搜索接口"
+                placeholder={t("搜接口、模型或来源…")}
+                aria-label={t("搜索接口")}
               />
             </label>
             <ExportButton
-              filename="接口统计"
+              filename={t("接口统计")}
               headers={exportTable.headers}
               rows={exportTable.rows}
               ccusageFilter={filter}
@@ -280,8 +281,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
         {visibleRows.length > 0 ? (
           <p className="session-below-bridge" role="note">
             <Icon name="chevron" size={14} className="flip" />
-            点下面一行，在右侧抽屉查看该接口的模型分布与明细调用
-          </p>
+            {t("点下面一行，在右侧抽屉查看该接口的模型分布与明细调用")}</p>
         ) : null}
         <div className="table-scroll">
           <table className="provider-table">
@@ -309,8 +309,8 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
                       icon="provider"
                       title={
                         data.by_provider.length > 0
-                          ? "没有匹配的接口"
-                          : "当前筛选条件下暂无接口数据"
+                          ? t("没有匹配的接口")
+                          : t("当前筛选条件下暂无接口数据")
                       }
                     />
                   </td>
@@ -336,9 +336,9 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
                 nav={
                   visibleRows.length > 1
                     ? {
-                        groupLabel: "切换接口",
-                        prevLabel: "上一接口",
-                        nextLabel: "下一接口",
+                        groupLabel: t("切换接口"),
+                        prevLabel: t("上一接口"),
+                        nextLabel: t("下一接口"),
                         canPrev: prevProvider != null,
                         canNext: nextProvider != null,
                         onPrev: () => {
@@ -354,7 +354,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
                       }
                     : undefined
                 }
-                closeLabel="关闭接口详情"
+                closeLabel={t("关闭接口详情")}
                 onClose={closeDrawer}
               />
             }
