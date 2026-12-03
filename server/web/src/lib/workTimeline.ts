@@ -1,4 +1,5 @@
 import type { WorkSegment } from "../api/types";
+import type { Locale } from "../i18n/locale";
 
 export const DAY_MINUTES = 24 * 60;
 /** 极短/零时长的会话仍给这么多分钟宽度，保证在时间轴上可见、可点击。 */
@@ -70,10 +71,19 @@ export function formatClock(iso: string): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function formatDuration(start: string, end: string): string {
+export function formatDuration(start: string, end: string, locale: Locale = "zh-CN"): string {
   const ms = Date.parse(end) - Date.parse(start);
   if (!Number.isFinite(ms) || ms < 0) return "—";
   const minutes = Math.round(ms / 60_000);
+  if (locale === "en") {
+    if (minutes < 1) return "Under 1 minute";
+    if (minutes < 60) return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    const hourText = hours === 1 ? "1 hour" : `${hours} hours`;
+    if (rest === 0) return hourText;
+    return `${hourText} ${rest === 1 ? "1 minute" : `${rest} minutes`}`;
+  }
   if (minutes < 1) return "不足 1 分钟";
   if (minutes < 60) return `${minutes} 分钟`;
   const hours = Math.floor(minutes / 60);
@@ -81,8 +91,12 @@ export function formatDuration(start: string, end: string): string {
   return rest === 0 ? `${hours} 小时` : `${hours} 小时 ${rest} 分钟`;
 }
 
-export function weekdayLabel(day: string): string {
+export function weekdayLabel(day: string, locale: Locale = "zh-CN"): string {
   const date = new Date(`${day}T00:00:00`);
   if (Number.isNaN(date.getTime())) return "";
-  return ["日", "一", "二", "三", "四", "五", "六"][date.getDay()] ?? "";
+  const labels =
+    locale === "en"
+      ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+      : ["日", "一", "二", "三", "四", "五", "六"];
+  return labels[date.getDay()] ?? "";
 }

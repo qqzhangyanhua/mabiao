@@ -2,25 +2,43 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use push_protocol::{ApiError, ApiErrorCode, PushRequestError, UnsupportedVersion};
+use serde::Serialize;
 
-/// 所有非 2xx 响应都是 `push_protocol::ApiError` 的 JSON 体。
+/// 所有非 2xx 响应都是 `push_protocol::ApiError` 的 JSON 体，外加可选的稳定 `reason`。
+/// `code` 仍是协议枚举；`reason` 只给管理网页按语言映射，桌面端忽略未知字段。
 #[derive(Debug)]
 pub struct AppError {
     status: StatusCode,
     body: ApiError,
+    reason: Option<&'static str>,
     retry_after: Option<i64>,
+}
+
+#[derive(Serialize)]
+struct ErrorBody<'a> {
+    code: ApiErrorCode,
+    message: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'static str>,
 }
 
 impl AppError {
     fn new(status: StatusCode, code: ApiErrorCode, message: impl Into<String>) -> Self {
         Self {
             status,
+            reason: None,
             retry_after: None,
             body: ApiError {
                 code,
                 message: message.into(),
             },
         }
+    }
+
+    /// 稳定机器码。中文 `message` 不变，网页英文按这个键映射。
+    pub fn with_reason(mut self, reason: &'static str) -> Self {
+        self.reason = Some(reason);
+        self
     }
 
     pub fn status(&self) -> StatusCode {
@@ -131,7 +149,15 @@ impl IntoResponse for AppError {
                 Json(serde_json::json!({ "code": "login_rate_limited", "message": self.body.message })),
             ).into_response();
         }
-        (self.status, Json(self.body)).into_response()
+        (
+            self.status,
+            Json(ErrorBody {
+                code: self.body.code,
+                message: &self.body.message,
+                reason: self.reason,
+            }),
+        )
+            .into_response()
     }
 }
 

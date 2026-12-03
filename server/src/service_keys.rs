@@ -46,13 +46,15 @@ pub async fn create(
 ) -> Result<CreatedServiceKey, AppError> {
     let name = request.name.trim();
     if name.is_empty() || name.chars().count() > 100 {
-        return Err(AppError::invalid("服务密钥名称须为 1 到 100 个字符"));
+        return Err(AppError::invalid("服务密钥名称须为 1 到 100 个字符")
+            .with_reason("service_key_name_invalid"));
     }
     if request
         .expires_at
         .is_some_and(|expires| expires <= Utc::now())
     {
-        return Err(AppError::invalid("服务密钥过期时间必须晚于当前时间"));
+        return Err(AppError::invalid("服务密钥过期时间必须晚于当前时间")
+            .with_reason("service_key_expiry_invalid"));
     }
     let secret = tokens::generate_with_prefix(PREFIX)?;
     let mut tx = pool.begin().await?;
@@ -88,7 +90,7 @@ pub async fn revoke(pool: &PgPool, actor: i64, id: i64) -> Result<(), AppError> 
     .await?
     .rows_affected();
     if updated == 0 {
-        return Err(AppError::not_found("服务密钥不存在"));
+        return Err(AppError::not_found("服务密钥不存在").with_reason("service_key_not_found"));
     }
     audit::record(
         &mut *tx,

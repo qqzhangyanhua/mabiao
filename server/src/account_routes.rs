@@ -40,9 +40,10 @@ fn require_owner(session: &LoginSession, id: i64) -> Result<(), AppError> {
     if session.account.id == id {
         Ok(())
     } else {
-        Err(AppError::forbidden(
-            "只能管理自己账号的密码、设备和登录令牌",
-        ))
+        Err(
+            AppError::forbidden("只能管理自己账号的密码、设备和登录令牌")
+                .with_reason("own_account_only"),
+        )
     }
 }
 

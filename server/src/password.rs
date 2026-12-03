@@ -12,14 +12,16 @@ pub const MAX_PASSWORD_CHARS: usize = 256;
 pub fn validate_password(password: &str) -> Result<(), AppError> {
     let chars = password.chars().count();
     if chars < MIN_PASSWORD_CHARS {
-        return Err(AppError::invalid(format!(
-            "密码至少 {MIN_PASSWORD_CHARS} 个字符"
-        )));
+        return Err(
+            AppError::invalid(format!("密码至少 {MIN_PASSWORD_CHARS} 个字符"))
+                .with_reason("password_too_short"),
+        );
     }
     if chars > MAX_PASSWORD_CHARS {
-        return Err(AppError::invalid(format!(
-            "密码最多 {MAX_PASSWORD_CHARS} 个字符"
-        )));
+        return Err(
+            AppError::invalid(format!("密码最多 {MAX_PASSWORD_CHARS} 个字符"))
+                .with_reason("password_too_long"),
+        );
     }
     Ok(())
 }

@@ -15,6 +15,7 @@ import { SessionTable } from "../components/SessionTable";
 import { SummaryView } from "../components/SummaryView";
 import { TablePager } from "../components/TablePager";
 import { UsageSection } from "../components/UsageSection";
+import { useI18n } from "../i18n/provider";
 import { useAsync } from "../hooks";
 import { useScopeBehavior, useScopeComposition } from "../useInsights";
 import { useView } from "../view";
@@ -23,6 +24,7 @@ const PAGE_SIZE = 50;
 
 export function ProjectPage({ projectId }: { projectId: number }) {
   const { api, profile } = useAuth();
+  const { m } = useI18n();
   const view = useView();
   const { bounds, offset } = view;
   const [generated, setGenerated] = useState<GeneratedFilter>("all");
@@ -64,17 +66,15 @@ export function ProjectPage({ projectId }: { projectId: number }) {
       <BackLink current={{ page: "project", projectId }} fallback={{ page: "projects" }} />
       <PageHeader
         icon={<Folder size={22} strokeWidth={1.8} />}
-        title={detail?.project.name ?? "项目"}
+        title={detail?.project.name ?? m.projects.title}
         subtitle={
           detail
-            ? `${detail.project.git_remote ?? "没有 git remote（按目录名归并）"}${
-                !isAdmin ? " · 只统计你自己的用量" : ""
-              }`
+            ? `${detail.project.git_remote ?? m.projects.noRemote}${isAdmin ? "" : m.projects.mineOnly}`
             : undefined
         }
       />
       {!bounds ? (
-        <Empty>请选择完整的起止日期（结束不早于开始）</Empty>
+        <Empty>{m.range.incomplete}</Empty>
       ) : project.error ? (
         <ErrorNote error={project.error} onRetry={project.reload} />
       ) : project.loading || !detail ? (
@@ -117,7 +117,7 @@ export function ProjectPage({ projectId }: { projectId: number }) {
             />
           )}
           <SessionListSection
-            title={<>会话{sessions.data ? `（共 ${sessions.data.total} 场）` : ""}</>}
+            title={m.members.sessionTitle(sessions.data ? sessions.data.total : null)}
             generated={generated}
             onGeneratedChange={(value) => {
               setPage(0);

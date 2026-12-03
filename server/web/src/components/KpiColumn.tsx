@@ -1,7 +1,8 @@
 import { Coins, MessagesSquare, ShieldCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatCost, formatPercent, formatTokens } from "../lib/format";
-import { COST_MODE_LABEL, type CostMode } from "../lib/cost";
+import { useI18n } from "../i18n/provider";
+import type { CostMode } from "../lib/cost";
 import { cn } from "../lib/cn";
 import { Sparkline } from "./Sparkline";
 import { Badge } from "./ui/badge";
@@ -84,11 +85,13 @@ export function KpiColumn({
   costTrend?: number[];
   tokenTrend?: number[];
 }) {
+  const { m } = useI18n();
+  const modeLabel = mode === "unified" ? m.cost.unified : m.cost.snapshot;
   return (
-    <section className="grid grid-cols-2 gap-3" aria-label="合计">
+    <section className="grid grid-cols-2 gap-3" aria-label={m.overview.totals}>
       <MetricCard
         value={formatCost(cost)}
-        label={`费用（${COST_MODE_LABEL[mode]}）`}
+        label={m.overview.costLabel(modeLabel)}
         icon={<Wallet size={16} />}
         tone="amber"
         trend={costTrend}
@@ -97,13 +100,13 @@ export function KpiColumn({
           unpriced > 0 ? (
             onUnpriced ? (
               <button type="button" onClick={onUnpriced} className="rounded-md text-left">
-                <Badge variant="warning" title="查看未定价的消耗记录">
-                  {unpriced} 条未计入
+                <Badge variant="warning" title={m.common.unpricedHint}>
+                  {m.common.unpricedBadge(unpriced)}
                 </Badge>
               </button>
             ) : (
-              <Badge variant="warning" title={`另有 ${unpriced} 条记录的模型没有价目，未计入`}>
-                {unpriced} 条未计入
+              <Badge variant="warning" title={m.common.unpricedOther(unpriced)}>
+                {m.common.unpricedBadge(unpriced)}
               </Badge>
             )
           ) : undefined
@@ -112,7 +115,7 @@ export function KpiColumn({
       <MetricCard
         value={formatTokens(tokens)}
         label="Token"
-        hint={`${recordCount} 条消耗记录`}
+        hint={m.common.recordHint(recordCount)}
         icon={<Coins size={16} />}
         tone="blue"
         trend={tokenTrend}
@@ -120,16 +123,16 @@ export function KpiColumn({
       />
       <MetricCard
         value={sessions === undefined ? "…" : String(sessions)}
-        label="会话"
-        hint="与当前区间重叠的已推送会话"
+        label={m.overview.sessions}
+        hint={m.overview.sessionHint}
         icon={<MessagesSquare size={16} />}
         tone="violet"
       />
       {cacheHit !== null && (
         <MetricCard
           value={formatPercent(cacheHit)}
-          label="缓存命中率"
-          hint="缓存读 ÷（输入 + 缓存读）；来自当前区间已取回的消耗记录"
+          label={m.overview.cache}
+          hint={m.overview.cacheHint}
           icon={<ShieldCheck size={16} />}
           tone="emerald"
         />

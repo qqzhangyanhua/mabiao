@@ -4,6 +4,7 @@ export interface ExportAction {
   label: string;
   disabled: boolean;
   onClick: () => void;
+  download?: boolean;
 }
 
 interface ExportValue {

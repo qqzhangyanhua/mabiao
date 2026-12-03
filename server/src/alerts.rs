@@ -66,7 +66,8 @@ pub struct AlertFacts {
 
 pub fn reject_webhook_url(url: &str) -> Result<(), AppError> {
     if url == TEST_STUB_URL || blocked_webhook_host(url) {
-        return Err(AppError::invalid("拒绝回环、私有网段和链路本地地址"));
+        return Err(AppError::invalid("拒绝回环、私有网段和链路本地地址")
+            .with_reason("webhook_address_rejected"));
     }
     Ok(())
 }
@@ -227,7 +228,7 @@ pub async fn list_budgets(pool: &PgPool) -> Result<Vec<BudgetRow>, AppError> {
 
 pub async fn upsert_budget(pool: &PgPool, request: &BudgetRequest) -> Result<BudgetRow, AppError> {
     if !(request.monthly_usd.is_finite() && request.monthly_usd > 0.0) {
-        return Err(AppError::invalid("月度预算要是正数"));
+        return Err(AppError::invalid("月度预算要是正数").with_reason("budget_must_be_positive"));
     }
     let existing: Option<i64> = if let Some(project_id) = request.project_id {
         let exists: bool =
@@ -236,7 +237,7 @@ pub async fn upsert_budget(pool: &PgPool, request: &BudgetRequest) -> Result<Bud
                 .fetch_one(pool)
                 .await?;
         if !exists {
-            return Err(AppError::not_found("项目不存在"));
+            return Err(AppError::not_found("项目不存在").with_reason("project_not_found"));
         }
         sqlx::query_scalar("SELECT id FROM team_budgets WHERE project_id = $1")
             .bind(project_id)
@@ -280,7 +281,8 @@ pub async fn insert_webhook(
     request: &WebhookRequest,
 ) -> Result<WebhookRow, AppError> {
     if !provider_ok(&request.provider) {
-        return Err(AppError::invalid("只支持飞书、企业微信、钉钉和 Slack"));
+        return Err(AppError::invalid("只支持飞书、企业微信、钉钉和 Slack")
+            .with_reason("webhook_provider_unsupported"));
     }
     reject_webhook_url(request.url.trim())?;
     Ok(sqlx::query_as(
@@ -308,11 +310,13 @@ pub async fn render_test(
     request: &AlertTestRequest,
 ) -> Result<AlertTestResponse, AppError> {
     if !provider_ok(&request.provider) {
-        return Err(AppError::invalid("只支持飞书、企业微信、钉钉和 Slack"));
+        return Err(AppError::invalid("只支持飞书、企业微信、钉钉和 Slack")
+            .with_reason("webhook_provider_unsupported"));
     }
     if request.url.trim() != TEST_STUB_URL {
         reject_webhook_url(request.url.trim())?;
-        return Err(AppError::invalid("测试发送只接受本地回环白名单桩"));
+        return Err(AppError::invalid("测试发送只接受本地回环白名单桩")
+            .with_reason("webhook_test_loopback_only"));
     }
     let threshold = budget_threshold(pool, request.project_id).await?;
     let (month, week, link) = facts_for(pool, request.project_id, threshold).await?;
@@ -372,7 +376,7 @@ pub async fn http_delete_webhook(
     Path(id): Path<i64>,
 ) -> Result<axum::http::StatusCode, AppError> {
     if !delete_webhook(&state.pool, id).await? {
-        return Err(AppError::not_found("Webhook 不存在"));
+        return Err(AppError::not_found("Webhook 不存在").with_reason("webhook_not_found"));
     }
     Ok(axum::http::StatusCode::NO_CONTENT)
 }

@@ -141,7 +141,7 @@ async fn account_devices(
         return Err(AppError::forbidden("只能查看自己的数据"));
     }
     if accounts::get(&state.pool, account_id).await?.is_none() {
-        return Err(AppError::not_found("账号不存在"));
+        return Err(AppError::not_found("账号不存在").with_reason("account_not_found"));
     }
     Ok(Json(devices::list(&state.pool, account_id).await?))
 }

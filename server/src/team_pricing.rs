@@ -132,7 +132,7 @@ pub struct NormalizedPrice {
 pub fn normalize_price(request: &SetTeamPriceRequest) -> Result<NormalizedPrice, AppError> {
     let model = request.model.trim();
     if model.is_empty() {
-        return Err(AppError::invalid("model 不能为空"));
+        return Err(AppError::invalid("model 不能为空").with_reason("model_empty"));
     }
     let provider = request
         .provider
@@ -141,9 +141,10 @@ pub fn normalize_price(request: &SetTeamPriceRequest) -> Result<NormalizedPrice,
         .filter(|p| !p.is_empty());
     for (name, value) in [("model", Some(model)), ("provider", provider)] {
         if value.is_some_and(|v| v.chars().count() > MAX_NAME_CHARS) {
-            return Err(AppError::invalid(format!(
-                "{name} 最多 {MAX_NAME_CHARS} 个字符"
-            )));
+            return Err(
+                AppError::invalid(format!("{name} 最多 {MAX_NAME_CHARS} 个字符"))
+                    .with_reason("name_too_long"),
+            );
         }
     }
     for (name, value) in [
@@ -167,7 +168,8 @@ pub fn normalize_price(request: &SetTeamPriceRequest) -> Result<NormalizedPrice,
         if !value.is_finite() || !(0.0..=MAX_PRICE_PER_TOKEN).contains(&value) {
             return Err(AppError::invalid(format!(
                 "{name} 单价要在 0 到 {MAX_PRICE_PER_TOKEN} 之间（每 token 的价格）"
-            )));
+            ))
+            .with_reason("price_out_of_range"));
         }
     }
     Ok(NormalizedPrice {

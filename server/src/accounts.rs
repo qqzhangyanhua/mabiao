@@ -47,7 +47,8 @@ pub fn validate_account_name(account: &str) -> Result<(), AppError> {
     if account.is_empty() || account.len() > MAX_ACCOUNT_CHARS || !valid_chars {
         return Err(AppError::invalid(format!(
             "账号名为 1 到 {MAX_ACCOUNT_CHARS} 个字符，只能含字母、数字与 . _ @ -"
-        )));
+        ))
+        .with_reason("account_name_invalid"));
     }
     Ok(())
 }
@@ -92,7 +93,7 @@ pub(crate) async fn create_with_actor(
             Ok(row)
         }
         Err(sqlx::Error::Database(error)) if error.is_unique_violation() => {
-            Err(AppError::conflict("账号名已被占用"))
+            Err(AppError::conflict("账号名已被占用").with_reason("account_name_taken"))
         }
         Err(error) => Err(error.into()),
     }

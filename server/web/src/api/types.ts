@@ -379,6 +379,8 @@ export interface WorkTimelineResponse {
 export interface ApiErrorBody {
   code: string;
   message: string;
+  /** 比 `code` 更细的稳定原因。没有时网页退回 `code`。 */
+  reason?: string;
 }
 
 export interface LoginTokenView {

@@ -39,12 +39,12 @@ pub async fn change(
         .fetch_one(&mut *tx)
         .await?;
         if !active_admin {
-            return Err(AppError::forbidden("需要管理员权限"));
+            return Err(AppError::forbidden("需要管理员权限").with_reason("admin_required"));
         }
     }
     let current = lock_account(&mut tx, id).await?;
     if matches!(change, AccountChange::Deactivate) && actor == Some(id) {
-        return Err(AppError::conflict("不能停用自己"));
+        return Err(AppError::conflict("不能停用自己").with_reason("cannot_deactivate_self"));
     }
     if current.active
         && current.role() == RemoteRole::Admin
@@ -57,7 +57,9 @@ pub async fn change(
             "SELECT EXISTS(SELECT 1 FROM remote_accounts WHERE id <> $1 AND active AND role = 'admin')",
         ).bind(id).fetch_one(&mut *tx).await?;
         if !another_admin {
-            return Err(AppError::conflict("必须保留至少一个活跃管理员"));
+            return Err(
+                AppError::conflict("必须保留至少一个活跃管理员").with_reason("must_keep_admin")
+            );
         }
     }
 
@@ -103,7 +105,7 @@ pub async fn change_password(
     let mut tx = pool.begin().await?;
     let account = lock_account(&mut tx, id).await?;
     if !account.active || !password::verify_async(current_password, &account.password_hash).await? {
-        return Err(AppError::forbidden("当前密码不正确"));
+        return Err(AppError::forbidden("当前密码不正确").with_reason("current_password_wrong"));
     }
     let hash = password::hash_async(new_password).await?;
     update_password(&mut tx, id, &hash).await?;
@@ -125,7 +127,7 @@ async fn lock_account(tx: &mut Transaction<'_, Postgres>, id: i64) -> Result<Acc
         .bind(id)
         .fetch_optional(&mut **tx)
         .await?
-        .ok_or_else(|| AppError::not_found("账号不存在"))
+        .ok_or_else(|| AppError::not_found("账号不存在").with_reason("account_not_found"))
 }
 
 async fn update_password(

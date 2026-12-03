@@ -1,5 +1,8 @@
 import { useCallback, useState, type FormEvent } from "react";
+import { clientFailure } from "../api/client";
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n/provider";
+import { formatDateTime } from "../lib/format";
 import { Button } from "../components/ui/button";
 import { panelClass } from "../components/ui/card";
 import { FieldLabel, Input } from "../components/ui/input";
@@ -9,10 +12,11 @@ import { useAsync } from "../hooks";
 import { cn } from "../lib/cn";
 
 export function AccountSecurity() {
+  const { m } = useI18n();
   const [open, setOpen] = useState(false);
   return (
     <details className={cn(panelClass, "p-4")} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer font-medium">账号安全</summary>
+      <summary className="cursor-pointer font-medium">{m.account.title}</summary>
       {open ? <AccountSecurityForm /> : null}
     </details>
   );
@@ -20,6 +24,8 @@ export function AccountSecurity() {
 
 function AccountSecurityForm() {
   const { api, profile, clearLogin } = useAuth();
+  const { m, locale } = useI18n();
+  const a = m.account;
   const load = useCallback(async () => {
     const [devices, tokens] = await Promise.all([api.devices(profile.id), api.loginTokens(profile.id)]);
     return { devices, tokens };
@@ -29,7 +35,11 @@ function AccountSecurityForm() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<Error | null>(null);
-  const [pending, setPending] = useState<{ label: string; run: () => Promise<void> } | null>(null);
+  const [pending, setPending] = useState<
+    | { kind: "device"; name: string; run: () => Promise<void> }
+    | { kind: "token"; id: number; run: () => Promise<void> }
+    | null
+  >(null);
 
   async function act(operation: () => Promise<void>) {
     setBusy(true);
@@ -37,7 +47,7 @@ function AccountSecurityForm() {
     try {
       await operation();
     } catch (caught) {
-      setActionError(caught instanceof Error ? caught : new Error("操作失败"));
+      setActionError(clientFailure("action_failed", caught));
     } finally {
       setBusy(false);
       setPending(null);
@@ -56,15 +66,15 @@ function AccountSecurityForm() {
     <div className="mt-4 space-y-4 text-sm">
       <form className="flex flex-wrap items-end gap-3" onSubmit={submit}>
         <label className="flex flex-col gap-1">
-          <FieldLabel>当前密码</FieldLabel>
+          <FieldLabel>{a.current}</FieldLabel>
           <Input type="password" autoComplete="current-password" value={current} required onChange={(event) => setCurrent(event.target.value)} />
         </label>
         <label className="flex flex-col gap-1">
-          <FieldLabel>新密码</FieldLabel>
+          <FieldLabel>{a.next}</FieldLabel>
           <Input type="password" autoComplete="new-password" value={password} required minLength={8} maxLength={256} onChange={(event) => setPassword(event.target.value)} />
         </label>
-        <Button disabled={busy} type="submit">修改密码</Button>
-        <p className="w-full text-muted-foreground">修改后，现有登录全部失效。请使用新密码重新登录。</p>
+        <Button disabled={busy} type="submit">{a.change}</Button>
+        <p className="w-full text-muted-foreground">{a.hint}</p>
       </form>
       {loading ? <Loading /> : null}
       {error ? <ErrorNote error={error} onRetry={reload} /> : null}
@@ -72,43 +82,44 @@ function AccountSecurityForm() {
       {data ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <section>
-            <h3 className="font-medium">推送设备</h3>
+            <h3 className="font-medium">{a.devices}</h3>
             <ul className="mt-2 divide-y divide-border">
               {data.devices.map((device) => (
                 <li key={device.device_id} className="flex items-center justify-between gap-3 py-2">
                   <span className="min-w-0 break-all">{device.device_name}</span>
-                  {device.revoked_at ? <span>已吊销</span> : (
+                  {device.revoked_at ? <span>{a.revoked}</span> : (
                     <Button type="button" size="sm" variant="outline" disabled={busy}
-                      onClick={() => setPending({ label: '吊销设备 ' + device.device_name, run: async () => {
+                      onClick={() => setPending({ kind: "device", name: device.device_name, run: async () => {
                         await api.revokeDevice(profile.id, device.device_id);
                         reload();
-                      } })}>吊销设备</Button>
+                      } })}>{a.revokeDevice}</Button>
                   )}
                 </li>
               ))}
-              {data.devices.length === 0 ? <li className="py-2 text-muted-foreground">尚无登记设备</li> : null}
+              {data.devices.length === 0 ? <li className="py-2 text-muted-foreground">{a.none}</li> : null}
             </ul>
           </section>
           <section>
-            <h3 className="font-medium">活跃登录令牌</h3>
+            <h3 className="font-medium">{a.tokens}</h3>
             <ul className="mt-2 divide-y divide-border">
               {data.tokens.map((token) => (
                 <li key={token.id} className="flex items-center justify-between gap-3 py-2">
-                  <span>{token.current ? "当前登录" : "登录 " + token.id} · {new Date(token.created_at).toLocaleString()}</span>
+                  <span>{token.current ? a.currentLogin : a.loginOf(token.id)} · {formatDateTime(token.created_at, locale)}</span>
                   <Button type="button" size="sm" variant="outline" disabled={busy}
-                    onClick={() => setPending({ label: "吊销登录 " + token.id, run: async () => {
+                    onClick={() => setPending({ kind: "token", id: token.id, run: async () => {
                       await api.revokeToken(profile.id, token.id);
                       if (token.current) clearLogin();
                       else reload();
-                    } })}>吊销令牌</Button>
+                    } })}>{a.revokeToken}</Button>
                 </li>
               ))}
             </ul>
           </section>
         </div>
       ) : null}
-      <ConfirmDialog open={pending != null} title={(pending?.label ?? "") + "？"}
-        description="该设备或登录令牌将立即失效。" confirmLabel="吊销" busy={busy}
+      <ConfirmDialog open={pending != null}
+        title={pending?.kind === "device" ? a.revokeDeviceTitle(pending.name) : pending?.kind === "token" ? a.revokeLogin(pending.id) : ""}
+        description={a.confirmBody} confirmLabel={a.confirm} busy={busy}
         onCancel={() => setPending(null)} onConfirm={() => pending && void act(pending.run)} />
     </div>
   );

@@ -2,17 +2,18 @@ import type { AsyncState } from "../hooks";
 import type { BehaviorReport } from "../api/types";
 import { formatPercent, formatTokens } from "../lib/format";
 import { cn } from "../lib/cn";
+import { useI18n } from "../i18n/provider";
 import { ErrorNote, Loading } from "./Feedback";
 import { panelClass } from "./ui/card";
 import { numCellClass, tableClass, thClass, theadRowClass, trClass } from "./ui/table";
 
 export function BehaviorPanel({ report }: { report: AsyncState<BehaviorReport> }) {
+  const { m } = useI18n();
+  const b = m.behavior;
   return (
     <section className={cn(panelClass, "p-4")}>
-      <h2 className="text-sm font-medium">行为指标</h2>
-      <p className="mt-1 text-xs text-muted-foreground">
-        只统计已推送会话里的语义事件。失败率是工具失败除以工具调用，不是桌面端 Cursor 会话的失败率。
-      </p>
+      <h2 className="text-sm font-medium">{b.title}</h2>
+      <p className="mt-1 text-xs text-muted-foreground">{b.hint}</p>
       {report.error ? (
         <ErrorNote error={report.error} onRetry={report.reload} />
       ) : report.loading || !report.data ? (
@@ -20,22 +21,22 @@ export function BehaviorPanel({ report }: { report: AsyncState<BehaviorReport> }
       ) : (
         <>
           <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Stat label="失败率" value={report.data.failure_rate === null ? "—" : formatPercent(report.data.failure_rate)} />
-            <Stat label="工具调用" value={formatTokens(report.data.tool_calls)} />
-            <Stat label="工具失败" value={formatTokens(report.data.tool_failures)} />
-            <Stat label="其它错误" value={formatTokens(report.data.other_errors)} />
+            <Stat label={b.rate} value={report.data.failure_rate === null ? "—" : formatPercent(report.data.failure_rate)} />
+            <Stat label={b.calls} value={formatTokens(report.data.tool_calls)} />
+            <Stat label={b.failures} value={formatTokens(report.data.tool_failures)} />
+            <Stat label={b.other} value={formatTokens(report.data.other_errors)} />
           </dl>
           {report.data.tools.length === 0 ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">这段时间没有工具调用</p>
+            <p className="py-4 text-center text-sm text-muted-foreground">{b.empty}</p>
           ) : (
             <div className="mt-3 overflow-x-auto">
               <table className={tableClass}>
-                <caption className="sr-only">工具分布</caption>
+                <caption className="sr-only">{b.caption}</caption>
                 <thead>
                   <tr className={theadRowClass}>
-                    <th scope="col" className={`px-3 py-2 ${thClass}`}>工具</th>
-                    <th scope="col" className={`px-3 py-2 ${numCellClass} ${thClass}`}>调用</th>
-                    <th scope="col" className={`px-3 py-2 ${numCellClass} ${thClass}`}>失败</th>
+                    <th scope="col" className={`px-3 py-2 ${thClass}`}>{b.tool}</th>
+                    <th scope="col" className={`px-3 py-2 ${numCellClass} ${thClass}`}>{b.callCol}</th>
+                    <th scope="col" className={`px-3 py-2 ${numCellClass} ${thClass}`}>{b.failCol}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -49,7 +50,7 @@ export function BehaviorPanel({ report }: { report: AsyncState<BehaviorReport> }
                 </tbody>
               </table>
               {report.data.tools_truncated && (
-                <p className="mt-2 text-xs text-muted-foreground">只列出调用最多的 30 个工具，上面的合计是全量。</p>
+                <p className="mt-2 text-xs text-muted-foreground">{b.truncated}</p>
               )}
             </div>
           )}

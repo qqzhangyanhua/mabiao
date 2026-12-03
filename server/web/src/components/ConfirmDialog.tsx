@@ -1,6 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useI18n } from "../i18n/provider";
 import { Button } from "./ui/button";
 
 /**
@@ -12,7 +13,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = "取消",
+  cancelLabel,
   busyLabel,
   busy = false,
   onConfirm,
@@ -28,6 +29,8 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { m } = useI18n();
+  const resolvedCancel = cancelLabel ?? m.common.cancel;
   const titleId = useId();
   const descId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -109,7 +112,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             className="px-4"
           >
-            {cancelLabel}
+            {resolvedCancel}
           </Button>
           <Button
             ref={confirmRef}

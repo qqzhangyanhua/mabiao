@@ -1,3 +1,5 @@
+import { ApiError } from "../api/client";
+
 /** 管理页按每百万 token 填写，接口仍存每 token 的价格。 */
 
 export const TOKENS_PER_MILLION = 1_000_000;
@@ -53,7 +55,7 @@ export function parsePerMillion(raw: string): number {
   if (text === "") return 0;
   const value = Number(text);
   if (!Number.isFinite(value)) {
-    throw new Error("单价要是数字");
+    throw new ApiError(0, "price_not_a_number", "单价要是数字");
   }
   return perMillionToPerToken(value);
 }

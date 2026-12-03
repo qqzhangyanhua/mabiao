@@ -9,6 +9,7 @@ import { SummaryView } from "../components/SummaryView";
 import { BehaviorPanel } from "../components/BehaviorPanel";
 import { UsageSection } from "../components/UsageSection";
 import { usePageExports } from "../export-action";
+import { useI18n } from "../i18n/provider";
 import { useAsync } from "../hooks";
 import { downloadCsv } from "../lib/csv";
 import { summaryRows } from "../lib/export";
@@ -17,6 +18,7 @@ import { useView } from "../view";
 
 export function OverviewPage() {
   const { api } = useAuth();
+  const { m, locale } = useI18n();
   const view = useView();
   const { bounds, offset } = view;
   const [grain, setGrain] = useState<SummaryGrain>("day");
@@ -40,12 +42,13 @@ export function OverviewPage() {
     useMemo(
       () => [
         {
-          label: "导出 CSV",
+          label: m.common.exportCsv,
+          download: true,
           disabled: !data,
-          onClick: () => data && downloadCsv("团队总览.csv", summaryRows(data)),
+          onClick: () => data && downloadCsv(m.overview.file, summaryRows(data, locale)),
         },
       ],
-      [data],
+      [data, locale, m],
     ),
   );
 
@@ -53,11 +56,11 @@ export function OverviewPage() {
     <>
       <PageHeader
         icon={<Users size={22} strokeWidth={1.8} />}
-        title="团队总览"
-        subtitle="已推送消耗记录的费用、Token 与拆分"
+        title={m.overview.title}
+        subtitle={m.overview.subtitle}
       />
       {!bounds ? (
-        <Empty>请选择完整的起止日期（结束不早于开始）</Empty>
+        <Empty>{m.range.incomplete}</Empty>
       ) : summary.error ? (
         <ErrorNote error={summary.error} onRetry={summary.reload} />
       ) : summary.loading || !data ? (

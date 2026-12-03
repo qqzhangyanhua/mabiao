@@ -121,7 +121,7 @@ impl FromRequestParts<AppState> for AdminAccount {
         if account.is_admin() {
             Ok(Self(account))
         } else {
-            Err(AppError::forbidden("需要管理员权限"))
+            Err(AppError::forbidden("需要管理员权限").with_reason("admin_required"))
         }
     }
 }

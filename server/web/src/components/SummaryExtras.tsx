@@ -1,13 +1,7 @@
 import type { Breakdown, NoiseRow, TimingRow } from "../api/types";
 import type { SummaryGrain } from "../api/client";
+import { useI18n } from "../i18n/provider";
 import { Segmented } from "./ui/segmented";
-
-const GRAINS: { id: SummaryGrain; label: string }[] = [
-  { id: "hour", label: "时" },
-  { id: "day", label: "天" },
-  { id: "week", label: "周" },
-  { id: "month", label: "月" },
-];
 
 export function GrainSwitch({
   value,
@@ -16,7 +10,14 @@ export function GrainSwitch({
   value: SummaryGrain;
   onChange: (value: SummaryGrain) => void;
 }) {
-  return <Segmented label="汇总粒度" value={value} onChange={onChange} options={GRAINS} size="compact" />;
+  const { m } = useI18n();
+  const grains: { id: SummaryGrain; label: string }[] = [
+    { id: "hour", label: m.overview.hour },
+    { id: "day", label: m.overview.day },
+    { id: "week", label: m.overview.week },
+    { id: "month", label: m.overview.month },
+  ];
+  return <Segmented label={m.overview.grain} value={value} onChange={onChange} options={grains} size="compact" />;
 }
 
 function metric(value: number | null): string {
@@ -25,14 +26,15 @@ function metric(value: number | null): string {
 }
 
 export function ProviderTable({ rows }: { rows: Breakdown[] }) {
+  const { m } = useI18n();
   if (rows.length === 0) return null;
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-medium">按接口</h2>
+      <h2 className="text-sm font-medium">{m.overview.byProvider}</h2>
       <ul className="divide-y rounded-lg border text-sm">
         {rows.map((row) => (
           <li key={row.key || "empty"} className="flex justify-between px-3 py-2">
-            <span>{row.label || "（未标注）"}</span>
+            <span>{row.label || m.common.unlabeled}</span>
             <span className="text-muted-foreground">{row.total_tokens} token</span>
           </li>
         ))}
@@ -42,31 +44,33 @@ export function ProviderTable({ rows }: { rows: Breakdown[] }) {
 }
 
 export function TimingTable({ rows }: { rows: TimingRow[] }) {
+  const { m } = useI18n();
+  const o = m.overview;
   if (rows.length === 0) return null;
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-medium">响应耗时</h2>
+      <h2 className="text-sm font-medium">{o.timing}</h2>
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-left text-sm">
           <thead className="text-xs text-muted-foreground">
             <tr>
-              <th className="px-3 py-2">分组</th>
-              <th className="px-3 py-2">首字均值</th>
-              <th className="px-3 py-2">首字 P50</th>
-              <th className="px-3 py-2">首字 P95</th>
-              <th className="px-3 py-2">解码均值</th>
-              <th className="px-3 py-2">解码 P50</th>
-              <th className="px-3 py-2">解码 P95</th>
-              <th className="px-3 py-2">速度均值</th>
-              <th className="px-3 py-2">速度 P50</th>
-              <th className="px-3 py-2">速度 P95</th>
+              <th className="px-3 py-2">{o.group}</th>
+              <th className="px-3 py-2">{o.ttftMean}</th>
+              <th className="px-3 py-2">{o.ttftP50}</th>
+              <th className="px-3 py-2">{o.ttftP95}</th>
+              <th className="px-3 py-2">{o.decodeMean}</th>
+              <th className="px-3 py-2">{o.decodeP50}</th>
+              <th className="px-3 py-2">{o.decodeP95}</th>
+              <th className="px-3 py-2">{o.speedMean}</th>
+              <th className="px-3 py-2">{o.speedP50}</th>
+              <th className="px-3 py-2">{o.speedP95}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={`${row.group_name}:${row.key}`} className="border-t">
                 <td className="px-3 py-2">
-                  {row.group_name === "provider" ? "接口" : "模型"} · {row.key || "（未标注）"}
+                  {row.group_name === "provider" ? o.provider : o.model} · {row.key || m.common.unlabeled}
                 </td>
                 <td className="px-3 py-2">{metric(row.ttft_mean)}</td>
                 <td className="px-3 py-2">{metric(row.ttft_p50)}</td>
@@ -86,24 +90,24 @@ export function TimingTable({ rows }: { rows: TimingRow[] }) {
   );
 }
 
-function noiseClass(value: string): string {
-  if (value === "unused_injected") return "注入未调用";
-  if (value === "on_disk_unused") return "白装";
-  return value;
-}
-
 export function NoiseList({ rows }: { rows: NoiseRow[] }) {
+  const { m } = useI18n();
   if (rows.length === 0) return null;
+  const noiseClass = (value: string) => {
+    if (value === "unused_injected") return m.overview.unusedInjected;
+    if (value === "on_disk_unused") return m.overview.onDiskUnused;
+    return value;
+  };
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-medium">上下文噪音</h2>
+      <h2 className="text-sm font-medium">{m.overview.noise}</h2>
       <ul className="divide-y rounded-lg border text-sm">
         {rows.map((row) => (
           <li key={`${row.class}:${row.kind}:${row.label}`} className="flex justify-between px-3 py-2">
             <span>
               {noiseClass(row.class)} · {row.label}
             </span>
-            <span className="text-muted-foreground">{row.sessions} 场</span>
+            <span className="text-muted-foreground">{m.overview.noiseSessions(row.sessions)}</span>
           </li>
         ))}
       </ul>

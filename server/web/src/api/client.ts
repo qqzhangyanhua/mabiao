@@ -37,10 +37,18 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly reason?: string,
   ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+/** 网页自己抛出的失败。带上稳定 code，文案由当前语言映射；服务端 `ApiError` 原样留下。 */
+export function clientFailure(code: string, caught: unknown): ApiError {
+  if (caught instanceof ApiError) return caught;
+  const message = caught instanceof Error ? caught.message : "";
+  return new ApiError(0, code, message);
 }
 
 export interface ScopeParams {
@@ -163,6 +171,7 @@ async function errorOf(response: Response): Promise<ApiError> {
     response.status,
     body.code ?? "unknown",
     body.message ?? `请求失败（HTTP ${response.status}）`,
+    body.reason,
   );
 }
 

@@ -15,6 +15,7 @@ import { SourcesPage } from "./pages/SourcesPage";
 import { SessionPage } from "./pages/SessionPage";
 import { SessionsPage } from "./pages/SessionsPage";
 import { WorkTimelinePage } from "./pages/WorkTimelinePage";
+import { I18nProvider } from "./i18n/provider";
 import { ThemeProvider } from "./theme";
 import { ViewProvider } from "./view";
 
@@ -45,8 +46,10 @@ function Routed() {
 
 export function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider signedIn={<Routed />} signedOut={<LoginPage />} />
-    </ThemeProvider>
+    <I18nProvider>
+      <ThemeProvider>
+        <AuthProvider signedIn={<Routed />} signedOut={<LoginPage />} />
+      </ThemeProvider>
+    </I18nProvider>
   );
 }

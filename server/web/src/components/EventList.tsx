@@ -1,12 +1,9 @@
 import { useState } from "react";
 import type { SessionEvent, SessionUsage } from "../api/types";
-import {
-  EVENT_KIND_LABEL,
-  groupSessionTurns,
-  sessionStepCount,
-  type SessionChatTurn,
-} from "../lib/events";
-import { COST_MODE_LABEL, costOf, type CostMode } from "../lib/cost";
+import type { Catalog } from "../i18n/catalog";
+import { useI18n } from "../i18n/provider";
+import { groupSessionTurns, sessionStepCount, type SessionChatTurn } from "../lib/events";
+import { costOf, type CostMode } from "../lib/cost";
 import { formatCost, formatDateTime, formatTokens } from "../lib/format";
 import { cn } from "../lib/cn";
 import { SafeMarkdown } from "../lib/safeMarkdown";
@@ -16,12 +13,16 @@ import { SourceIcon } from "./SourceIcon";
 import { panelClass } from "./ui/card";
 import { UserAvatar } from "./UserAvatar";
 
-const ACTOR_LABEL = { user: "用户", assistant: "助手", tool: "工具" } as const;
-
-function headingOf(event: SessionEvent): string {
-  return [event.actor ? ACTOR_LABEL[event.actor] : null, EVENT_KIND_LABEL[event.kind], event.name]
-    .filter(Boolean)
-    .join(" · ");
+function headingOf(event: SessionEvent, copy: Catalog["events"], userLabel: string): string {
+  const actor =
+    event.actor === "user"
+      ? userLabel
+      : event.actor === "assistant"
+        ? copy.assistant
+        : event.actor === "tool"
+          ? copy.tool
+          : null;
+  return [actor, copy[event.kind], event.name].filter(Boolean).join(" · ");
 }
 
 function eventDomId(eventId: string): string {
@@ -39,6 +40,7 @@ function TurnBlock({
   sessionId: string;
   selectedId: string | undefined;
 }) {
+  const { m, locale } = useI18n();
   const steps = sessionStepCount(turn);
   const [stepsOpen, setStepsOpen] = useState(true);
   const user = turn.role === "user";
@@ -62,9 +64,9 @@ function TurnBlock({
         )}
       >
         <div className={cn("flex items-baseline gap-2", user && "justify-end")}>
-          <h3 className="text-sm font-medium">{user ? "用户" : sourceLabel(source)}</h3>
+          <h3 className="text-sm font-medium">{user ? m.common.user : sourceLabel(source)}</h3>
           <p className="text-xs text-muted-foreground">
-            {turn.occurredAt ? formatDateTime(turn.occurredAt) : "没有时间"}
+            {turn.occurredAt ? formatDateTime(turn.occurredAt, locale) : m.common.noTime}
           </p>
         </div>
         {steps > 0 && (
@@ -74,7 +76,7 @@ function TurnBlock({
             aria-expanded={stepsOpen}
             onClick={() => setStepsOpen((open) => !open)}
           >
-            {stepsOpen ? `收起 ${steps} 个步骤` : `展开 ${steps} 个步骤`}
+            {stepsOpen ? m.events.stepsHide(steps) : m.events.stepsShow(steps)}
           </button>
         )}
         <div className={cn("grid min-w-0 gap-2", user && "justify-items-end")}>
@@ -89,7 +91,7 @@ function TurnBlock({
               return (
                 <details key={part.steps[0]?.call.event_id} className="w-full min-w-0 max-w-full text-sm">
                   <summary className="cursor-pointer">
-                    完成了 {part.steps.length} 步操作
+                    {m.events.stepsDone(part.steps.length)}
                     {names ? ` · ${names}` : ""}
                   </summary>
                   <div className="mt-2 space-y-2 border-l border-border pl-3">
@@ -130,12 +132,12 @@ function TurnBlock({
                 }
               >
                 {part.type === "notice" && (
-                  <p className="text-xs text-muted-foreground">{EVENT_KIND_LABEL[part.event.kind]}</p>
+                  <p className="text-xs text-muted-foreground">{m.events[part.event.kind]}</p>
                 )}
                 {part.event.text ? (
                   <SafeMarkdown text={part.event.text} />
                 ) : (
-                  <p className="text-sm text-muted-foreground">（没有正文）</p>
+                  <p className="text-sm text-muted-foreground">{m.events.emptyBody}</p>
                 )}
               </div>
             );
@@ -163,6 +165,7 @@ export function EventList({
   startedAt?: string | null;
   endedAt?: string | null;
 }) {
+  const { m } = useI18n();
   const [pickedId, setPickedId] = useState<string | undefined>(events[0]?.event_id);
   const selected = events.find((event) => event.event_id === pickedId) ?? events[0];
   const selectedId = selected?.event_id;
@@ -180,10 +183,11 @@ export function EventList({
   return (
     <div className="min-w-0 space-y-3">
       <section className={cn(panelClass, "p-4 text-sm")}>
-        <div className="text-xs text-muted-foreground">本场消耗（{COST_MODE_LABEL[mode]}）</div>
+        <div className="text-xs text-muted-foreground">
+          {m.events.usage(mode === "unified" ? m.cost.unified : m.cost.snapshot)}
+        </div>
         <p className="mt-1 tabular-nums">
-          {totals.record_count} 条记录 · {formatTokens(totals.total_tokens)} token ·{" "}
-          <span className="font-medium">{formatCost(cost)}</span>
+          {m.events.usageLine(totals.record_count, formatTokens(totals.total_tokens), formatCost(cost))}
         </p>
         {usage.by_model.length > 0 && (
           <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
@@ -205,12 +209,12 @@ export function EventList({
         onSelect={select}
         startedAt={startedAt}
         endedAt={endedAt}
-        headingOf={headingOf}
+        headingOf={(event) => headingOf(event, m.events, m.common.user)}
       />
 
       <section className={cn(panelClass, "min-w-0 p-4")}>
         {events.length === 0 ? (
-          <p className="py-4 text-sm text-muted-foreground">没有事件</p>
+          <p className="py-4 text-sm text-muted-foreground">{m.events.noEvents}</p>
         ) : (
           <ol className="min-w-0 space-y-5">
             {groupSessionTurns(events).map((turn) => (

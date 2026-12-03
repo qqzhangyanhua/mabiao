@@ -1,9 +1,11 @@
 import { MoreHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ExportAction } from "../export-action";
+import { useI18n } from "../i18n/provider";
 import { Button } from "./ui/button";
 
 export function OverflowMenu({ actions }: { actions: ExportAction[] }) {
+  const { m } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -31,7 +33,7 @@ export function OverflowMenu({ actions }: { actions: ExportAction[] }) {
         type="button"
         variant="outline"
         size="icon"
-        aria-label="更多操作"
+        aria-label={m.common.more}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
