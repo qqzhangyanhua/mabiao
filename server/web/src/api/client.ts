@@ -47,8 +47,7 @@ export class ApiError extends Error {
 /** 网页自己抛出的失败。带上稳定 code，文案由当前语言映射；服务端 `ApiError` 原样留下。 */
 export function clientFailure(code: string, caught: unknown): ApiError {
   if (caught instanceof ApiError) return caught;
-  const message = caught instanceof Error ? caught.message : "";
-  return new ApiError(0, code, message);
+  return new ApiError(0, code, "");
 }
 
 export interface ScopeParams {

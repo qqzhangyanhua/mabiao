@@ -5,19 +5,19 @@ import { ApiError } from "../api/client";
 export const TOKENS_PER_MILLION = 1_000_000;
 
 export const RATE_FIELDS = [
-  ["input", "输入"],
-  ["output", "输出"],
-  ["cache_read", "缓存读"],
-  ["cache_creation", "缓存写"],
-  ["cache_creation_1h", "1 小时缓存写"],
-  ["input_above_200k", "输入 >20万"],
-  ["output_above_200k", "输出 >20万"],
-  ["cache_read_above_200k", "缓存读 >20万"],
-  ["cache_creation_above_200k", "缓存写 >20万"],
-  ["cache_creation_1h_above_200k", "1 小时缓存写 >20万"],
+  "input",
+  "output",
+  "cache_read",
+  "cache_creation",
+  "cache_creation_1h",
+  "input_above_200k",
+  "output_above_200k",
+  "cache_read_above_200k",
+  "cache_creation_above_200k",
+  "cache_creation_1h_above_200k",
 ] as const;
 
-export type RateField = (typeof RATE_FIELDS)[number][0];
+export type RateField = (typeof RATE_FIELDS)[number];
 
 export interface TokenRates {
   input: number;

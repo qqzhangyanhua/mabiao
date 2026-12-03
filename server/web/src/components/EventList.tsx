@@ -87,7 +87,7 @@ function TurnBlock({
                 .map((step) => step.call.name)
                 .filter((name): name is string => Boolean(name))
                 .slice(0, 3)
-                .join("、");
+                .join(locale === "en" ? ", " : "、");
               return (
                 <details key={part.steps[0]?.call.event_id} className="w-full min-w-0 max-w-full text-sm">
                   <summary className="cursor-pointer">

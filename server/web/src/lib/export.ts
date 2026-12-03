@@ -2,7 +2,6 @@ import type {
   AccountView,
   Breakdown,
   CoverageView,
-  SessionDetail,
   SessionListItem,
   SummaryResponse,
   WorkTimelineResponse,
@@ -149,43 +148,13 @@ export function memberRows(
 }
 
 export function sessionsAsJson(sessions: SessionListItem[], locale: Locale = "zh-CN"): string {
-  const labels = catalogOf(locale).export.sessions;
+  const [header, ...rows] = sessionRows(sessions, locale);
+  const keys = (header ?? []).map((cell) => String(cell ?? ""));
   return JSON.stringify(
-    sessions.map((session) => ({
-      [labels.member]: session.account,
-      [labels.device]: session.device_name,
-      [labels.source]: session.source,
-      [labels.title]: session.title,
-      [labels.project]: session.project_name ?? session.project,
-      [labels.model]: session.model,
-      [labels.started]: stamp(session.started_at, locale),
-      [labels.ended]: stamp(session.ended_at, locale),
-      [labels.events]: session.event_count,
-      [labels.pushed]: stamp(session.pushed_at, locale),
-      [labels.speed]: session.tokens_per_second ?? null,
-      [labels.ttft]: session.ttft_ms ?? null,
-    })),
+    rows.map((row) => Object.fromEntries(keys.map((key, index) => [key, row[index] ?? null]))),
     null,
     2,
   );
-}
-
-export function sessionDetailRows(detail: SessionDetail, locale: Locale = "zh-CN"): CsvCell[][] {
-  const labels = catalogOf(locale).export.detail;
-  const session = detail.session;
-  const fields: [string, CsvCell][] = [
-    [labels.member, session.account],
-    [labels.source, session.source],
-    [labels.title, session.title],
-    [labels.project, session.project_name ?? session.project],
-    [labels.model, session.model],
-    [labels.device, session.device_name],
-    [labels.started, stamp(session.started_at, locale)],
-    [labels.ended, stamp(session.ended_at, locale)],
-    [labels.events, session.event_count],
-    [labels.redactions, detail.redaction_count],
-  ];
-  return [[labels.field, labels.value], ...fields];
 }
 
 export function toMarkdown(rows: CsvCell[][]): string {
@@ -194,14 +163,4 @@ export function toMarkdown(rows: CsvCell[][]): string {
     `| ${cells.map((cell) => String(cell ?? "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ")).join(" | ")} |`;
   const rule = `| ${header.map(() => "---").join(" | ")} |`;
   return [line(header), rule, ...rows.slice(1).map(line)].join("\n") + "\n";
-}
-
-export function downloadText(filename: string, text: string, type: string): void {
-  const blob = new Blob([text], { type });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
 }

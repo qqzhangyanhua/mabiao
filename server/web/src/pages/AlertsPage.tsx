@@ -155,7 +155,7 @@ export function AlertsPage() {
           ))}
           {settings.data.webhooks.map((hook) => (
             <li key={hook.id} className="px-3 py-2">
-              {hook.provider} · {hook.url}
+              {(providers.find((item) => item.id === hook.provider)?.label ?? hook.provider)} · {hook.url}
             </li>
           ))}
         </ul>

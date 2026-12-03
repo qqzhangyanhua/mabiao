@@ -39,6 +39,20 @@ describe("translateError", () => {
     expect(translateError(error, zh, "zh-CN")).toBe("只能查看自己的数据");
     expect(translateError(error, en, "en")).toBe(en.errors.forbidden);
   });
+
+  it("maps a merged project and a priced id without collapsing them to not found", () => {
+    const merged = new ApiError(404, "not_found", "项目已被合并到别的项目", "project_merged_away");
+    expect(translateError(merged, zh, "zh-CN")).toBe("项目已被合并到别的项目");
+    expect(translateError(merged, en, "en")).toBe(en.errors.project_merged_away);
+    expect(translateError(merged, en, "en")).not.toBe(en.errors.not_found);
+
+    const missing = new ApiError(404, "not_found", "项目 42 不存在", "project_id_not_found");
+    expect(translateError(missing, en, "en")).toBe("Project 42 was not found");
+    const again = new ApiError(409, "conflict", "项目 7 已被合并过", "project_id_already_merged");
+    expect(translateError(again, en, "en")).toBe("Project 7 was already merged");
+    const price = new ApiError(404, "not_found", "团队价目不存在", "team_price_not_found");
+    expect(translateError(price, en, "en")).toBe(en.errors.team_price_not_found);
+  });
 });
 
 describe("context tiers", () => {

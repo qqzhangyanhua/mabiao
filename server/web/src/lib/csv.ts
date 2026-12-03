@@ -15,12 +15,15 @@ export function toCsv(rows: CsvCell[][]): string {
   return "\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
 }
 
-export function downloadCsv(filename: string, rows: CsvCell[][]): void {
-  const blob = new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" });
+export function downloadBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+export function downloadCsv(filename: string, rows: CsvCell[][]): void {
+  downloadBlob(filename, new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" }));
 }

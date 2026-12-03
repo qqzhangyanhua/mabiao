@@ -12,15 +12,6 @@ export type ContextTier =
   | "on_disk"
   | "observed";
 
-export const TIER_LABEL: Record<ContextTier, string> = {
-  injected: "已注入（原文）",
-  injected_no_content: "已注入（未保留原文）",
-  reconstructed: "按当前磁盘重建（非当时注入）",
-  cached: "来自缓存，无原文",
-  on_disk: "磁盘可能生效（非当时注入）",
-  observed: "运行中观察到的痕迹",
-};
-
 export const TIER_ORDER: ContextTier[] = [
   "injected",
   "injected_no_content",

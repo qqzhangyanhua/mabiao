@@ -10,6 +10,11 @@ function lookup(catalog: Catalog, key: string, error: ApiError): string | null {
     }
     case "unknown":
       return catalog.errors.unknown(error.status);
+    case "project_id_not_found":
+    case "project_id_already_merged": {
+      const id = error.message.match(/\d+/)?.[0] ?? "";
+      return catalog.errors[key](id);
+    }
     default: {
       if (!Object.hasOwn(catalog.errors, key)) return null;
       const entry = catalog.errors[key as keyof Catalog["errors"]];

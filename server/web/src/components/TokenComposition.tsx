@@ -3,7 +3,9 @@ import { TOKEN_PARTS, splitSum, type TokenSplit } from "../lib/tokens";
 import { formatPercent, formatTokens } from "../lib/format";
 
 export function TokenComposition({ split }: { split: TokenSplit }) {
-  const { m } = useI18n();
+  const { m, locale } = useI18n();
+  const open = locale === "en" ? "(" : "（";
+  const close = locale === "en" ? ")" : "）";
   const total = splitSum(split);
   if (total <= 0) return null;
   return (
@@ -19,7 +21,7 @@ export function TokenComposition({ split }: { split: TokenSplit }) {
           return (
             <div
               key={part.key}
-              title={`${m.tokens[part.key]} ${formatTokens(value)}（${formatPercent(value / total)}）`}
+              title={`${m.tokens[part.key]} ${formatTokens(value)}${open}${formatPercent(value / total)}${close}`}
               style={{ width: `${(value / total) * 100}%`, background: part.colorVar }}
             />
           );

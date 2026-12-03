@@ -4,8 +4,8 @@ import { Empty, ErrorNote, Loading } from "../components/Feedback";
 import { PageHeader } from "../components/PageHeader";
 import { useAsync } from "../hooks";
 import { useI18n } from "../i18n/provider";
-import { downloadCsv } from "../lib/csv";
-import { downloadText, sessionRows, sessionsAsJson, toMarkdown } from "../lib/export";
+import { downloadBlob, downloadCsv } from "../lib/csv";
+import { sessionRows, sessionsAsJson, toMarkdown } from "../lib/export";
 import { useHref } from "../view";
 
 export function SessionsPage() {
@@ -26,9 +26,17 @@ export function SessionsPage() {
   async function exportFiltered(kind: "csv" | "json" | "md") {
     const body = await api.exportSessions(submitted);
     const rows = sessionRows(body.sessions, locale);
-    if (kind === "csv") downloadCsv("sessions.csv", rows);
-    if (kind === "json") downloadText("sessions.json", sessionsAsJson(body.sessions, locale), "application/json");
-    if (kind === "md") downloadText("sessions.md", toMarkdown(rows), "text/markdown");
+    const files = m.export.sessions;
+    if (kind === "csv") downloadCsv(files.csv, rows);
+    if (kind === "json") {
+      downloadBlob(
+        files.json,
+        new Blob([sessionsAsJson(body.sessions, locale)], { type: "application/json" }),
+      );
+    }
+    if (kind === "md") {
+      downloadBlob(files.md, new Blob([toMarkdown(rows)], { type: "text/markdown" }));
+    }
   }
 
   return (
