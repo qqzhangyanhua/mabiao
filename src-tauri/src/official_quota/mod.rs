@@ -341,6 +341,7 @@ pub(crate) fn load_custom_row(
     now: DateTime<Utc>,
 ) -> OfficialQuotaRow {
     let mut row = load_row_by_id(conn, &provider.config.id, &provider.config.name, now);
+    row.low_balance_threshold = provider.config.low_balance_threshold;
     attach_missing_secret_todo(&mut row, provider.missing_credential_todo());
     row
 }
@@ -406,6 +407,7 @@ pub(crate) fn row_from_stored(
         base_provider: None,
         account_label: None,
         is_active_local: false,
+        low_balance_threshold: None,
     }
 }
 
@@ -422,6 +424,7 @@ pub(crate) fn empty_row(id: &str, display_name: &str, error: Option<String>) -> 
         base_provider: None,
         account_label: None,
         is_active_local: false,
+        low_balance_threshold: None,
     }
 }
 

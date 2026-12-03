@@ -54,6 +54,7 @@ fn backup_and_restore_round_trips_records_and_user_config() {
         &budget_path,
         &BudgetConfig {
             monthly_usd: Some(20.0),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -62,6 +63,7 @@ fn backup_and_restore_round_trips_records_and_user_config() {
         &budget::NotifyState {
             month: "2026-08".into(),
             notified: vec![50, 80],
+            ..Default::default()
         },
     )
     .unwrap();
@@ -82,7 +84,7 @@ fn backup_and_restore_round_trips_records_and_user_config() {
     drop(conn);
 
     std::fs::write(&prices_path, "{\"prices\":[]}").unwrap();
-    budget::save_config(&budget_path, &BudgetConfig { monthly_usd: None }).unwrap();
+    budget::save_config(&budget_path, &BudgetConfig::default()).unwrap();
     budget::save_notify_state(&budget_notify_path, &budget::NotifyState::default()).unwrap();
     std::fs::remove_file(&db_path).unwrap();
     let _ = std::fs::remove_file(live.join("usage.sqlite-wal"));
@@ -99,6 +101,7 @@ fn backup_and_restore_round_trips_records_and_user_config() {
         budget::NotifyState {
             month: "2026-08".into(),
             notified: vec![50, 80],
+            ..Default::default()
         }
     );
     let restored_prices: PriceTable =

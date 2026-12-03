@@ -5,6 +5,7 @@ import { hashForTab, SETTINGS_TABS, tabFromHash } from "../lib/settingsTabs";
 import type { SettingsTabId } from "../lib/type";
 import { Icon } from "../icons";
 import type {
+  BudgetConfig,
   BudgetStatusDto,
   IngestIssue,
   IngestReport,
@@ -49,6 +50,8 @@ export function Settings({
   purging,
   operationBusy,
   observedModels,
+  observedSources = [],
+  observedProjects = [],
   budgetStatus,
   savingBudget,
   restoreRevision,
@@ -84,6 +87,8 @@ export function Settings({
   purging: string | null;
   operationBusy: boolean;
   observedModels: string[];
+  observedSources?: string[];
+  observedProjects?: string[];
   budgetStatus: BudgetStatusDto | null;
   savingBudget: boolean;
   restoreRevision: number;
@@ -100,7 +105,7 @@ export function Settings({
   onPriceSnapshotChanged: () => void;
   onBackupRestored: () => void;
   onClearCursorAccountUsage: () => Promise<void>;
-  onSaveBudget: (monthlyUsd: number | null) => void;
+  onSaveBudget: (config: BudgetConfig) => void;
   officialQuota: OfficialQuotaDto | null;
   onOfficialQuota: (value: OfficialQuotaDto) => void;
   onQuotaError: (error: unknown) => void;
@@ -255,7 +260,13 @@ export function Settings({
         ) : null}
         {tab === "pricing" ? (
           <>
-            <BudgetPanel status={budgetStatus} saving={savingBudget} onSave={onSaveBudget} />
+            <BudgetPanel
+              status={budgetStatus}
+              saving={savingBudget}
+              observedSources={observedSources}
+              observedProjects={observedProjects}
+              onSave={onSaveBudget}
+            />
             <LiteLlmSnapshotPanel
               key={restoreRevision}
               onRefreshed={onPriceSnapshotChanged}

@@ -9,6 +9,7 @@ import {
   requiresSecretReentry,
   secretPlaceholder,
   storedKeyReusable,
+  submittedLowBalanceThreshold,
   submittedSecret,
   type CustomQuotaDraft,
 } from "./customQuotaDraft";
@@ -26,10 +27,11 @@ function draft(patch: Partial<CustomQuotaDraft> = {}): CustomQuotaDraft {
 }
 
 describe("fetchInputsOf", () => {
-  it("改名不作废已经测出来的结果", () => {
-    // 名称是纯展示标签，不参与取数。为它清掉「读到 $19」只会让用户以为哪里出错了。
+  it("改名或改低余额阈值不作废已经测出来的结果", () => {
+    // 名称与低余额阈值都不参与取数。为它清掉「读到 $19」只会让用户以为哪里出错了。
     expect(fetchInputsOf(draft({ name: "老板的中转" }))).toBe(fetchInputsOf(draft()));
     expect(fetchInputsOf(draft({ id: "custom:a3f9c1" }))).toBe(fetchInputsOf(draft()));
+    expect(fetchInputsOf(draft({ lowBalanceThreshold: "20" }))).toBe(fetchInputsOf(draft()));
   });
 
   it("地址 / 类型 / 密钥一改就作废", () => {
@@ -75,12 +77,12 @@ describe("credentialHint", () => {
     expect(credentialHint("litellm_proxy")).toBe("只需自己的 virtual key，不需要 master key。");
   });
 
-  it("其它预设不提示令牌种类", () => {
+  it("OpenAI 兼容计费无需额外令牌提示，OpenRouter 与三档纯余额预设交代地址与口径", () => {
     expect(credentialHint("openai_compatible")).toBeNull();
-    expect(credentialHint("openrouter")).toBeNull();
-    expect(credentialHint("deepseek")).toBeNull();
-    expect(credentialHint("siliconflow")).toBeNull();
-    expect(credentialHint("moonshot")).toBeNull();
+    expect(credentialHint("openrouter")).toContain("https://openrouter.ai");
+    expect(credentialHint("deepseek")).toContain("https://api.deepseek.com");
+    expect(credentialHint("siliconflow")).toContain("https://api.siliconflow.cn");
+    expect(credentialHint("moonshot")).toContain("https://api.moonshot.cn");
   });
 
   it("四档套餐预设交代钥匙种类和默认地址", () => {
@@ -218,5 +220,20 @@ describe("submittedSecret", () => {
     expect(submittedSecret("sk-relay-123456")).toBe("sk-relay-123456");
     // 首尾空格交给后端剃：这里改写会让「我明明粘对了」变成一个查不出的问题。
     expect(submittedSecret("  sk-relay-123456  ")).toBe("  sk-relay-123456  ");
+  });
+});
+
+describe("submittedLowBalanceThreshold", () => {
+  it("留空表示不启用低余额告警", () => {
+    expect(submittedLowBalanceThreshold("")).toEqual({ value: null, error: null });
+    expect(submittedLowBalanceThreshold("   ")).toEqual({ value: null, error: null });
+  });
+
+  it("非负数字正常解析，负数或乱码给错误提示", () => {
+    expect(submittedLowBalanceThreshold("20")).toEqual({ value: 20, error: null });
+    expect(submittedLowBalanceThreshold(" 12.5 ")).toEqual({ value: 12.5, error: null });
+    expect(submittedLowBalanceThreshold("0")).toEqual({ value: 0, error: null });
+    expect(submittedLowBalanceThreshold("-5").error).toContain("非负");
+    expect(submittedLowBalanceThreshold("abc").error).toContain("非负");
   });
 });

@@ -124,6 +124,13 @@ export default function App() {
                     onOpenScanPaths={data.openScanPathSettings}
                     onOpenBudgetSettings={data.openBudgetSettings}
                     onOpenOfficialQuotaSettings={data.openOfficialQuotaSettings}
+                    onOpenQuotaSettings={(provider) =>
+                      data.openSettingsAnchor(
+                        provider.startsWith("custom:")
+                          ? "settings-custom-quota"
+                          : "settings-official-quota",
+                      )
+                    }
                     onOpenCursor={() => data.navigate("cursor")}
                     budgetStatus={data.budgetStatus}
                     onboardingDismissed={onboarding.dismissed}
@@ -264,6 +271,8 @@ export default function App() {
                     purging={data.purging}
                     operationBusy={data.busy}
                     observedModels={data.options.models}
+                    observedSources={data.options.sources}
+                    observedProjects={data.options.projects}
                     budgetStatus={data.budgetStatus}
                     savingBudget={data.savingBudget}
                     restoreRevision={data.restoreRevision}
@@ -282,8 +291,8 @@ export default function App() {
                       void data.reloadAfterRestore().catch(() => undefined);
                     }}
                     onClearCursorAccountUsage={data.clearCursorAccountUsage}
-                    onSaveBudget={(monthlyUsd: number | null) =>
-                      data.saveBudget({ monthly_usd: monthlyUsd }).catch(() => undefined)
+                    onSaveBudget={(config) =>
+                      data.saveBudget(config).catch(() => undefined)
                     }
                     officialQuota={data.officialQuota}
                     onOfficialQuota={data.setOfficialQuota}

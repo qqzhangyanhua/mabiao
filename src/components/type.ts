@@ -66,7 +66,10 @@ export type OfficialQuotaListProps = {
   compactReset?: boolean;
   arrangeable?: boolean;
   busyProvider?: string | null;
+  busyProviders?: ReadonlySet<string>;
+  refreshingAll?: boolean;
   onRefresh?: (provider: string) => void;
+  onOpenSettings?: (provider: string) => void;
   onArrange?: () => void;
 };
 

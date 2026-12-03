@@ -9,6 +9,7 @@ import { Button } from "./components/ui/Button";
 import { useOfficialQuotaUpdates } from "./hooks/useOfficialQuotaUpdates";
 import { useTheme } from "./hooks/useTheme";
 import { Icon } from "./icons";
+import { formatUsd, setDisplayCurrency } from "./lib/format";
 import { officialQuotaEmptyCopy } from "./lib/officialQuotaDisplay";
 import { visibleOfficialQuotaRows } from "./lib/overviewLayout";
 import { readSectionOpen, writeSectionOpen } from "./lib/sectionCollapse";
@@ -16,7 +17,7 @@ import {
   measureTrayQuotaWindowHeight,
   TRAY_QUOTA_WIDTH,
 } from "./lib/trayQuotaLayout";
-import type { OfficialQuotaDto, TrayQuickAction } from "./types";
+import type { OfficialQuotaDto, TrayQuickAction, TraySummaryDto } from "./types";
 
 const TRAY_QUOTA_SECTION_ID = "tray-official-quota";
 
@@ -33,13 +34,25 @@ const TRAY_QUICK_ACTIONS: ReadonlyArray<{
 export default function TrayQuotaApp() {
   useTheme();
   const [quota, setQuota] = useState<OfficialQuotaDto | null>(null);
+  const [summary, setSummary] = useState<TraySummaryDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [arrangeTick, setArrangeTick] = useState(0);
   const [open, setOpen] = useState(() => readSectionOpen(TRAY_QUOTA_SECTION_ID, true));
-  const [busyProvider, setBusyProvider] = useState<string | null>(null);
+  const [busyProviders, setBusyProviders] = useState<ReadonlySet<string>>(() => new Set());
   const panelRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const summarySeqRef = useRef(0);
   useOfficialQuotaUpdates(setQuota);
+
+  function applySummary(next: TraySummaryDto | null) {
+    if (next?.budget_status) {
+      setDisplayCurrency({
+        symbol: next.budget_status.display_currency_symbol,
+        rate: next.budget_status.display_currency_rate,
+      });
+    }
+    setSummary(next);
+  }
 
   function triggerQuickAction(action: TrayQuickAction) {
     void getCurrentWebviewWindow()
@@ -53,7 +66,11 @@ export default function TrayQuotaApp() {
   // 面板空间小，不方便像主窗口那样先弹一句「还要等 N 分钟」再让用户决定要不要硬刷——
   // 点了就是要现在就试一次，所以这里走跳过退避冷却的强制刷新。
   async function refreshProvider(provider: string) {
-    setBusyProvider(provider);
+    setBusyProviders((prev) => {
+      const next = new Set(prev);
+      next.add(provider);
+      return next;
+    });
     try {
       setQuota(
         await invoke<OfficialQuotaDto>("refresh_official_quota_provider_force", { provider }),
@@ -62,7 +79,11 @@ export default function TrayQuotaApp() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setBusyProvider(null);
+      setBusyProviders((prev) => {
+        const next = new Set(prev);
+        next.delete(provider);
+        return next;
+      });
     }
   }
 
@@ -76,28 +97,64 @@ export default function TrayQuotaApp() {
 
   useEffect(() => {
     document.documentElement.classList.add("tray-popup");
+    let disposed = false;
 
-    async function load() {
+    async function fetchSummary() {
+      const ticket = ++summarySeqRef.current;
       try {
-        setQuota(await invoke<OfficialQuotaDto>("get_official_quota"));
-        setError(null);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        const nextSummary = await invoke<TraySummaryDto | null>("get_tray_summary");
+        if (!disposed && ticket === summarySeqRef.current && nextSummary) {
+          applySummary(nextSummary);
+        }
+      } catch {
+        /* summary is optional in older test stubs */
       }
     }
 
+    async function load() {
+      try {
+        const nextQuota = await invoke<OfficialQuotaDto>("get_official_quota");
+        if (!disposed) {
+          setQuota(nextQuota);
+          setError(null);
+        }
+      } catch (cause) {
+        if (!disposed) {
+          setError(cause instanceof Error ? cause.message : String(cause));
+        }
+      }
+      await fetchSummary();
+    }
+
     void load();
-    let disposed = false;
     let unlisten: (() => void) | undefined;
+    let unlistenSummary: (() => void) | undefined;
     void listen<OfficialQuotaDto>("tray-quota-shown", (event) => {
+      if (disposed) {
+        return;
+      }
       setQuota(event.payload);
       setError(null);
+      void fetchSummary();
     }).then((fn) => {
       if (disposed) {
         fn();
         return;
       }
       unlisten = fn;
+    });
+    void listen<TraySummaryDto>("tray-summary-updated", (event) => {
+      if (disposed) {
+        return;
+      }
+      summarySeqRef.current += 1;
+      applySummary(event.payload);
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+        return;
+      }
+      unlistenSummary = fn;
     });
 
     function onKey(event: KeyboardEvent) {
@@ -110,6 +167,7 @@ export default function TrayQuotaApp() {
     return () => {
       disposed = true;
       unlisten?.();
+      unlistenSummary?.();
       window.removeEventListener("keydown", onKey);
       document.documentElement.classList.remove("tray-popup");
     };
@@ -134,7 +192,7 @@ export default function TrayQuotaApp() {
     void getCurrentWebviewWindow()
       .setSize(new LogicalSize(TRAY_QUOTA_WIDTH, height))
       .catch(() => undefined);
-  }, [rows, error, arrangeTick, open]);
+  }, [rows, error, arrangeTick, open, summary]);
 
   const collapsedSummary = error
     ? "读取失败"
@@ -152,6 +210,7 @@ export default function TrayQuotaApp() {
           " ",
         )}
       >
+        {summary ? <TraySummaryStrip summary={summary} /> : null}
         <div className="panel-head collapsible-head">
           <div className="official-quota-heading">
             <h2>官方额度</h2>
@@ -187,7 +246,7 @@ export default function TrayQuotaApp() {
                 staleAfterMinutes={quota?.stale_after_minutes}
                 compactReset
                 arrangeable
-                busyProvider={busyProvider}
+                busyProviders={busyProviders}
                 onRefresh={(provider) => void refreshProvider(provider)}
                 onArrange={() => setArrangeTick((tick) => tick + 1)}
               />
@@ -208,6 +267,51 @@ export default function TrayQuotaApp() {
           ))}
         </footer>
       </article>
+    </div>
+  );
+}
+
+function TraySummaryStrip({ summary }: { summary: TraySummaryDto }) {
+  const budget = summary.budget_status;
+  const hasMonthly = budget.monthly_budget != null && budget.monthly_budget > 0;
+  const pct = budget.percent_used ?? null;
+  const tone = pct != null && pct >= 100 ? "danger" : pct != null && pct >= 80 ? "warn" : "ok";
+  const width = pct != null ? Math.min(100, Math.max(0, pct)) : 0;
+
+  return (
+    <div className="tray-summary-strip" aria-label="今日花费与预算进度">
+      <div className="tray-summary-row">
+        <span className="tray-summary-spend">
+          <span className="muted">今日花费</span>
+          <strong>
+            {formatUsd(summary.today_cost, summary.today_unpriced)}
+            {summary.today_unpriced && summary.today_cost != null ? "*" : ""}
+          </strong>
+        </span>
+        {hasMonthly ? (
+          <span className="tray-summary-budget-meta">
+            本月 {formatUsd(budget.month_to_date_cost, budget.unpriced)} /{" "}
+            {formatUsd(budget.monthly_budget, false)}
+            {pct != null ? `（${pct.toFixed(0)}%）` : ""}
+          </span>
+        ) : (
+          <span className="tray-summary-budget-meta">
+            本月 {formatUsd(budget.month_to_date_cost, budget.unpriced)}
+          </span>
+        )}
+      </div>
+      {hasMonthly ? (
+        <div
+          className="tray-budget-bar"
+          role="progressbar"
+          aria-label="本月预算进度"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(width)}
+        >
+          <i className={`tray-budget-bar-fill ${tone}`} style={{ width: `${width}%` }} />
+        </div>
+      ) : null}
     </div>
   );
 }

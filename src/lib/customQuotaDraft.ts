@@ -29,6 +29,8 @@ export type CustomQuotaDraft = {
   secret: string;
   /** 火山方舟的 AccessKey ID；其它预设空着。留空 = 沿用已存的那把。 */
   accessKeyId: string;
+  /** 可选低余额告警阈值输入串；空串表示关闭。 */
+  lowBalanceThreshold: string;
   /** 打开编辑时磁盘上的地址；新建为 null。用来判断换 host 后必须重填密钥。 */
   savedBaseUrl: string | null;
 };
@@ -40,6 +42,7 @@ export const BLANK_CUSTOM_QUOTA_DRAFT: CustomQuotaDraft = {
   baseUrl: "",
   secret: "",
   accessKeyId: "",
+  lowBalanceThreshold: "",
   savedBaseUrl: null,
 };
 
@@ -76,6 +79,22 @@ export function needsAccessKeyId(preset: CustomQuotaPreset): boolean {
  */
 export function submittedSecret(typed: string): string | null {
   return typed.trim() === "" ? null : typed;
+}
+
+/** 可选低余额告警阈值解析：留空表示关闭；填写时必须为非负有限数字。 */
+export function submittedLowBalanceThreshold(typed: string): {
+  value: number | null;
+  error: string | null;
+} {
+  const trimmed = typed.trim();
+  if (trimmed === "") {
+    return { value: null, error: null };
+  }
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < 0) {
+    return { value: null, error: "低余额告警阈值必须是大于或等于 0 的非负数字" };
+  }
+  return { value, error: null };
 }
 
 function originOf(raw: string): string | null {
@@ -118,6 +137,18 @@ export function requiresSecretReentry(draft: CustomQuotaDraft): boolean {
 export function credentialHint(preset: CustomQuotaPreset): string | null {
   if (preset === "newapi") {
     return "填调模型的 sk- key。站点后台若未开启「以货币形式显示额度」，金额一栏读到的是额度点数而不是美元；百分比不受影响。";
+  }
+  if (preset === "openrouter") {
+    return "填 OpenRouter 的 API key（sk-or-…）。地址用 https://openrouter.ai/api/v1。";
+  }
+  if (preset === "deepseek") {
+    return "填 DeepSeek 开放平台的 API key。地址用 https://api.deepseek.com（纯余额接口，仅显示剩余金额，不画反向进度条）。";
+  }
+  if (preset === "siliconflow") {
+    return "填硅基流动的 API key。地址用 https://api.siliconflow.cn（纯余额接口，仅显示剩余金额，不画反向进度条）。";
+  }
+  if (preset === "moonshot") {
+    return "填 Moonshot 开放平台的 API key。地址用 https://api.moonshot.cn（纯余额接口，仅显示剩余金额，不画反向进度条）。";
   }
   if (preset === "litellm_proxy") {
     return "只需自己的 virtual key，不需要 master key。";

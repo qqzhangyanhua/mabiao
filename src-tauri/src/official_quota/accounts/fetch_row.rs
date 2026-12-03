@@ -110,7 +110,9 @@ fn live_from_login_in(
             return Some(default_live_target(account, provider, String::new(), None));
         }
         let secret = capture::capture_default_in(env, provider).ok()?;
-        if secret.access_token.trim().is_empty() {
+        if is_live_claude_expired(provider, &secret, env.now())
+            || secret.access_token.trim().is_empty()
+        {
             return None;
         }
         return Some(default_live_target(
@@ -124,7 +126,8 @@ fn live_from_login_in(
         return Some(live_target(account, provider, String::new(), None, root));
     }
     let secret = capture::capture_secret_at(provider, &root, env.now()).ok()?;
-    if secret.access_token.trim().is_empty() {
+    if is_live_claude_expired(provider, &secret, env.now()) || secret.access_token.trim().is_empty()
+    {
         return None;
     }
     Some(live_target(
@@ -263,6 +266,9 @@ fn fetch_account_row_in(
 ) -> Result<QuotaSnapshot, String> {
     let (token, account_id) = if let Some(root) = live_root {
         let secret = capture::capture_secret_at(provider, root, env.now())?;
+        if is_live_claude_expired(provider, &secret, env.now()) {
+            return Err("Claude 登录态已过期，请打开一次 Claude Code 以刷新".to_string());
+        }
         if secret.access_token.trim().is_empty() {
             return Err(MISSING_SECRET_TODO.to_string());
         }
@@ -299,6 +305,9 @@ pub fn fetch_managed_account_in(
 ) -> Result<QuotaSnapshot, String> {
     if target.live_default {
         let secret = capture::capture_default_in(env, target.provider)?;
+        if is_live_claude_expired(target.provider, &secret, env.now()) {
+            return Err("Claude 登录态已过期，请打开一次 Claude Code 以刷新".to_string());
+        }
         if secret.access_token.trim().is_empty() {
             return Err(MISSING_SECRET_TODO.to_string());
         }
@@ -354,6 +363,7 @@ fn apply_refresh(target: &AccountTarget, env: &QuotaEnv) -> Result<String, Strin
         &target.id,
         &refreshed.access_token,
         refreshed.refresh_token.as_deref(),
+        refreshed.access_expires_at.as_deref(),
     )?;
     Ok(refreshed.access_token)
 }
@@ -372,6 +382,15 @@ fn access_needs_refresh(
         }
     }
     jwt_expired(token, now.timestamp())
+}
+
+fn is_live_claude_expired(
+    provider: OfficialQuotaProvider,
+    secret: &super::AccountSecret,
+    now: DateTime<Utc>,
+) -> bool {
+    provider == OfficialQuotaProvider::Claude
+        && stored_expiry_passed(secret.access_expires_at.as_deref(), now)
 }
 
 fn stored_expiry_passed(raw: Option<&str>, now: DateTime<Utc>) -> bool {

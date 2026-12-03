@@ -1,4 +1,5 @@
 import type { OfficialQuotaRow } from "../types";
+import { formatQuotaAmount } from "./officialQuotaDisplay";
 
 export const TRAY_QUOTA_LAYOUT_KEY = "mabiao:tray-quota-layout";
 export const TRAY_QUOTA_WIDTH = 372;
@@ -130,6 +131,9 @@ export function trayQuotaRowSummary(
     if (window.used_percent != null && (max == null || window.used_percent > max)) {
       max = window.used_percent;
     }
+  }
+  if (max == null && row.windows.length === 1 && row.windows[0].remaining_amount != null) {
+    return `剩余 ${formatQuotaAmount(row.windows[0].remaining_amount, row.windows[0].currency)}`;
   }
   const count = `${row.windows.length} 窗`;
   return max == null ? count : `${Math.round(max)}% · ${count}`;

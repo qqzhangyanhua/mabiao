@@ -1,5 +1,7 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppearanceSettingsPanel } from "./components/AppearanceSettingsPanel";
+import { resetDisplayCurrency } from "./lib/format";
 import TrayQuotaApp from "./TrayQuotaApp";
 
 const invokeMock = vi.fn<(cmd: string, args?: unknown) => Promise<unknown>>();
@@ -54,6 +56,79 @@ describe("TrayQuotaApp quick action bar", () => {
   afterEach(() => {
     cleanup();
     window.localStorage.clear();
+    resetDisplayCurrency();
+  });
+
+  it("renders today's spend and monthly budget progress bar at the top of the tray popup with display currency", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_official_quota") {
+        return Promise.resolve({
+          rows: [],
+          undetected: [],
+          alerts_enabled: false,
+          hidden_providers: [],
+          stale_after_minutes: 30,
+        });
+      }
+      if (cmd === "get_tray_summary") {
+        return Promise.resolve({
+          today_cost: 5,
+          today_unpriced: false,
+          budget_status: {
+            monthly_budget: 100,
+            month: "2026-08",
+            days_elapsed: 16,
+            days_in_month: 31,
+            month_to_date_cost: 80,
+            unpriced: false,
+            projected_month_cost: 155,
+            percent_used: 80,
+            percent_projected: 155,
+            thresholds: [50, 80, 100],
+            display_currency_symbol: "¥",
+            display_currency_rate: 7,
+          },
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<TrayQuotaApp />);
+    expect(await screen.findByText("¥35.00")).toBeTruthy();
+    expect(screen.getByText(/¥560\.00 \/ ¥700\.00（80%）/)).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "本月预算进度" })).toBeTruthy();
+  });
+
+  it("toggles menu bar title text switch in AppearanceSettingsPanel via get_tray_config / save_tray_config", async () => {
+    invokeMock.mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === "get_tray_config") {
+        return Promise.resolve({ show_tray_title: true });
+      }
+      if (cmd === "save_tray_config") {
+        return Promise.resolve((args as { config: { show_tray_title: boolean } }).config);
+      }
+      return Promise.resolve(null);
+    });
+
+    render(
+      <AppearanceSettingsPanel
+        themeMode="system"
+        autoRefresh="0"
+        onThemeModeChange={vi.fn()}
+        onAutoRefreshChange={vi.fn()}
+      />,
+    );
+
+    const toggle = await screen.findByRole("switch", { name: "菜单栏文字" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("save_tray_config", {
+        config: { show_tray_title: false },
+      });
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+    });
   });
 
   it("renders all three quick actions even when collapsed and hides popup while invoking open_from_tray", async () => {

@@ -1,0 +1,57 @@
+/* 托盘悬浮窗顶部今日花费与月度预算进度条 */
+.tray-summary-strip {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--overlay-recessed);
+}
+
+.tray-summary-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.tray-summary-spend {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.tray-summary-spend strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.tray-summary-budget-meta {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tray-budget-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.tray-budget-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green-fg);
+  transition: width 160ms ease;
+}
+
+.tray-budget-bar-fill.warn {
+  background: var(--orange-fg);
+}
+
+.tray-budget-bar-fill.danger {
+  background: var(--red-fg);
+}

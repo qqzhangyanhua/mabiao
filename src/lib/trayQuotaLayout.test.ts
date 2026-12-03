@@ -159,6 +159,27 @@ describe("trayQuotaRowSummary", () => {
     );
   });
 
+  it("shows remaining balance when collapsed on a single pure-balance window", () => {
+    expect(
+      trayQuotaRowSummary({
+        windows: [
+          {
+            kind: "balance",
+            label: "余额",
+            used_percent: null,
+            resets_at: null,
+            used_amount: null,
+            limit_amount: null,
+            remaining_amount: 42.25,
+            currency: "CNY",
+            exhaust: null,
+          },
+        ],
+        error: null,
+      }),
+    ).toBe("剩余 ¥42.25");
+  });
+
   it("prefers the missing-secret todo over an error when collapsed", () => {
     expect(
       trayQuotaRowSummary({

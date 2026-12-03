@@ -531,6 +531,12 @@ export class StatefulUsageBackendFake implements UsageBackend {
     });
     const mtd = all.cost ?? 0;
     const budget = this.state.budget.monthly_usd;
+    const daily = this.state.budget.daily_usd ?? null;
+    const weekly = this.state.budget.weekly_usd ?? null;
+    const thresholds =
+      this.state.budget.alert_thresholds && this.state.budget.alert_thresholds.length > 0
+        ? this.state.budget.alert_thresholds
+        : [50, 80, 100];
     return {
       monthly_budget: budget,
       month: "2026-08",
@@ -541,7 +547,22 @@ export class StatefulUsageBackendFake implements UsageBackend {
       projected_month_cost: (mtd / 16) * 31,
       percent_used: budget && budget > 0 ? (mtd / budget) * 100 : null,
       percent_projected: budget && budget > 0 ? (((mtd / 16) * 31) / budget) * 100 : null,
-      thresholds: [50, 80, 100],
+      thresholds,
+      daily_budget: daily,
+      today_cost: mtd,
+      daily_percent_used: daily && daily > 0 ? (mtd / daily) * 100 : null,
+      weekly_budget: weekly,
+      week_to_date_cost: mtd,
+      weekly_percent_used: weekly && weekly > 0 ? (mtd / weekly) * 100 : null,
+      projected_overrun_alert: this.state.budget.projected_overrun_alert ?? false,
+      sub_budgets: (this.state.budget.sub_budgets ?? []).map((rule) => ({
+        ...rule,
+        spent_usd: mtd,
+        unpriced: all.unpriced,
+        percent_used: rule.limit_usd > 0 ? (mtd / rule.limit_usd) * 100 : null,
+      })),
+      display_currency_symbol: this.state.budget.display_currency_symbol ?? null,
+      display_currency_rate: this.state.budget.display_currency_rate ?? null,
     };
   }
 

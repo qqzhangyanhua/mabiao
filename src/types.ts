@@ -139,6 +139,8 @@ export type OfficialQuotaWindow = {
   /** 金额口径。充值制的自定义提供商给的是钱不是百分比，两种口径可以并存。 */
   used_amount: number | null;
   limit_amount: number | null;
+  /** 纯余额型窗口（ADR 0033）：仅给剩余余额而无总额上限，不画反向进度条。 */
+  remaining_amount?: number | null;
   /** ISO 4217 代码，例如 USD。取不到时为 null，只显示数字。 */
   currency: string | null;
   /** 按最近两次官方快照估计的撞线。不是官方给出的时间。 */
@@ -162,6 +164,8 @@ export type OfficialQuotaRow = {
   account_label?: string | null;
   /** 这条行是当前本机正在使用的登录态。缺省当 false。 */
   is_active_local?: boolean;
+  /** 自定义提供商可选的低余额告警阈值（ADR 0033 / #480）。 */
+  low_balance_threshold?: number | null;
 };
 
 export type OfficialQuotaConfig = {
@@ -328,8 +332,38 @@ export type RollbackInstructionRequest = {
   expected_mtime: string | null;
 };
 
+export type BudgetPeriod = "day" | "week" | "month";
+
+export type BudgetScopeDimension = "source" | "project";
+
+export type SubBudgetRule = {
+  id: string;
+  dimension: BudgetScopeDimension;
+  target: string;
+  period: BudgetPeriod;
+  limit_usd: number;
+};
+
+export type SubBudgetStatusDto = {
+  id: string;
+  dimension: BudgetScopeDimension;
+  target: string;
+  period: BudgetPeriod;
+  limit_usd: number;
+  spent_usd: number;
+  unpriced: boolean;
+  percent_used: number | null;
+};
+
 export type BudgetConfig = {
   monthly_usd: number | null;
+  daily_usd?: number | null;
+  weekly_usd?: number | null;
+  alert_thresholds?: number[];
+  projected_overrun_alert?: boolean;
+  sub_budgets?: SubBudgetRule[];
+  display_currency_symbol?: string | null;
+  display_currency_rate?: number | null;
 };
 
 export type BudgetStatusDto = {
@@ -343,6 +377,26 @@ export type BudgetStatusDto = {
   percent_used: number | null;
   percent_projected: number | null;
   thresholds: number[];
+  daily_budget?: number | null;
+  today_cost?: number;
+  daily_percent_used?: number | null;
+  weekly_budget?: number | null;
+  week_to_date_cost?: number;
+  weekly_percent_used?: number | null;
+  projected_overrun_alert?: boolean;
+  sub_budgets?: SubBudgetStatusDto[];
+  display_currency_symbol?: string | null;
+  display_currency_rate?: number | null;
+};
+
+export type TrayConfig = {
+  show_tray_title: boolean;
+};
+
+export type TraySummaryDto = {
+  today_cost: number | null;
+  today_unpriced: boolean;
+  budget_status: BudgetStatusDto;
 };
 
 export type Grain = "hour" | "day" | "week" | "month";

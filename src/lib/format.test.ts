@@ -31,6 +31,7 @@ import {
   formatUsdCompact,
   formatUsdKpi,
   formatWindowClock,
+  getDisplayCurrency,
   previousFilter,
   presetPeriodDays,
   previousPresetPeriodDays,
@@ -38,8 +39,11 @@ import {
   providerChannel,
   rangeFromPreset,
   relativeTime,
+  resetDisplayCurrency,
+  setDisplayCurrency,
   shortId,
 } from "./format";
+import { providerAnalyticsTable, trendSeriesTable } from "./exportRows";
 
 const emptyFilter: Filter = {
   from: null,
@@ -93,6 +97,68 @@ describe("formatUsd", () => {
     expect(formatUsd(94_502.41, false)).toBe("$94,502.41");
     expect(formatUsd(1_234_567.89, false)).toBe("$1,234,567.89");
     expect(formatUsd(-1_234.56, false)).toBe("-$1,234.56");
+  });
+
+  it("applies display currency symbol and rate only to UI formatters while leaving raw USD exports untouched", () => {
+    try {
+      setDisplayCurrency({ symbol: "¥", rate: 7.2 });
+      expect(getDisplayCurrency()).toEqual({ symbol: "¥", rate: 7.2 });
+      expect(formatUsd(10, false)).toBe("¥72.00");
+      expect(formatUsd(null, false)).toBe("¥0.00");
+      expect(formatUsd(null, true)).toBe("—");
+      expect(formatUsdAmount(10)).toBe("¥72.00");
+      expect(formatUsdCompact(20_000, false)).toBe("¥144K");
+      expect(formatUsdKpi(20_000, false).value).toBe("¥144K");
+      expect(formatCost(1, false)).toBe("7.2000");
+
+      const trendExport = trendSeriesTable([
+        {
+          bucket: "2026-08-12",
+          total_tokens: 1000,
+          input_tokens: 600,
+          output_tokens: 400,
+          cache_read_tokens: 0,
+          cache_creation_tokens: 0,
+          reasoning_tokens: 0,
+          cost: 10,
+          cache_savings_usd: 2.5,
+        },
+      ]);
+      expect(trendExport.rows[0][6]).toBe(10);
+      expect(trendExport.rows[0][7]).toBe(2.5);
+
+      const providerExport = providerAnalyticsTable([
+        {
+          provider: "anthropic",
+          display_name: "Anthropic",
+          channel: "official",
+          call_count: 1,
+          session_count: 1,
+          model_count: 1,
+          source_count: 1,
+          sources: ["claude"],
+          share: 1,
+          total_tokens: 1000,
+          input_tokens: 600,
+          output_tokens: 400,
+          cache_read_tokens: 0,
+          cache_creation_tokens: 0,
+          reasoning_tokens: 0,
+          cost: 10,
+          cache_savings_usd: 1.5,
+          unpriced: false,
+          cache_hit_rate: null,
+          tokens_per_second: null,
+          ttft_ms: null,
+          top_models: [],
+        },
+      ]);
+      expect(providerExport.rows[0][10]).toBe(10);
+      expect(providerExport.rows[0][11]).toBe(1.5);
+    } finally {
+      resetDisplayCurrency();
+    }
+    expect(formatUsd(10, false)).toBe("$10.00");
   });
 });
 

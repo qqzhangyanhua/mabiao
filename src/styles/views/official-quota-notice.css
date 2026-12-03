@@ -1,4 +1,13 @@
 /* 官方额度行底报错折叠块与无缓存行内重试（首页与托盘共用） */
+.official-quota-todo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 .official-quota-error-box {
   display: grid;
   gap: 4px;

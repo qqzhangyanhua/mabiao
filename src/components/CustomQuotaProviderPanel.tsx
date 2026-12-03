@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   BLANK_CUSTOM_QUOTA_DRAFT,
   needsAccessKeyId,
+  submittedLowBalanceThreshold,
   submittedSecret,
   type CustomQuotaDraft,
   type CustomQuotaPreset,
@@ -27,6 +28,7 @@ type CustomQuotaProviderDto = {
   /** 掩码串；没配密钥（多半是恢复备份后）为 null。永远拿不到明文。 */
   secret_mask: string | null;
   access_key_id_mask: string | null;
+  low_balance_threshold?: number | null;
 };
 
 type CustomQuotaPanelDto = {
@@ -43,6 +45,7 @@ type SaveCustomQuotaProvider = {
   enabled: boolean | null;
   secret: string | null;
   access_key_id: string | null;
+  low_balance_threshold: number | null;
 };
 
 type SavedCustomQuotaDto = {
@@ -58,6 +61,8 @@ function draftFrom(provider: CustomQuotaProviderDto): CustomQuotaDraft {
     baseUrl: provider.base_url,
     secret: "",
     accessKeyId: "",
+    lowBalanceThreshold:
+      provider.low_balance_threshold != null ? String(provider.low_balance_threshold) : "",
     savedBaseUrl: provider.base_url,
   };
 }
@@ -109,6 +114,11 @@ export function CustomQuotaProviderPanel({
   }
 
   function save(current: CustomQuotaDraft) {
+    const parsedThreshold = submittedLowBalanceThreshold(current.lowBalanceThreshold);
+    if (parsedThreshold.error) {
+      setError(parsedThreshold.error);
+      return;
+    }
     const request: SaveCustomQuotaProvider = {
       id: current.id,
       name: current.name,
@@ -120,6 +130,7 @@ export function CustomQuotaProviderPanel({
       access_key_id: needsAccessKeyId(current.preset)
         ? submittedSecret(current.accessKeyId)
         : null,
+      low_balance_threshold: parsedThreshold.value,
     };
     let savedId: string | null = null;
     void run(
@@ -150,6 +161,7 @@ export function CustomQuotaProviderPanel({
       enabled,
       secret: null,
       access_key_id: null,
+      low_balance_threshold: provider.low_balance_threshold ?? null,
     };
     void run(
       async () => {
@@ -214,6 +226,9 @@ export function CustomQuotaProviderPanel({
                     ].join(" · ")
                   : (provider.secret_mask ?? "未配置密钥，请重新填写")}
               </span>
+              {provider.low_balance_threshold != null ? (
+                <span className="muted">低余额告警 ≤ {provider.low_balance_threshold}</span>
+              ) : null}
               <div className="row-actions">
                 {pendingDeleteId === provider.id ? (
                   <>

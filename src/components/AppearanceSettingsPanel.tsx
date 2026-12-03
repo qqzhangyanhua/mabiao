@@ -1,6 +1,9 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useRef, useState } from "react";
 import { AUTO_REFRESH_OPTIONS } from "../hooks/usage/constants";
 import type { ThemeMode } from "../hooks/useTheme";
 import { Icon } from "../icons";
+import type { TrayConfig } from "../types";
 import type { ThemeOption } from "./type";
 import { Select } from "./ui/Select";
 
@@ -21,12 +24,49 @@ export function AppearanceSettingsPanel({
   onThemeModeChange: (mode: ThemeMode) => void;
   onAutoRefreshChange: (value: string) => void;
 }) {
+  const [showTrayTitle, setShowTrayTitle] = useState(true);
+  const [savingTray, setSavingTray] = useState(false);
+  const userToggledRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void invoke<TrayConfig>("get_tray_config")
+      .then((cfg) => {
+        if (active && !userToggledRef.current && cfg && typeof cfg.show_tray_title === "boolean") {
+          setShowTrayTitle(cfg.show_tray_title);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function toggleTrayTitle() {
+    userToggledRef.current = true;
+    const next = !showTrayTitle;
+    setShowTrayTitle(next);
+    setSavingTray(true);
+    try {
+      const saved = await invoke<TrayConfig>("save_tray_config", {
+        config: { show_tray_title: next },
+      });
+      if (saved && typeof saved.show_tray_title === "boolean") {
+        setShowTrayTitle(saved.show_tray_title);
+      }
+    } catch {
+      setShowTrayTitle(!next);
+    } finally {
+      setSavingTray(false);
+    }
+  }
+
   return (
     <section className="panel" id="settings-appearance">
       <div className="panel-head">
         <div>
           <h2>通用</h2>
-          <p className="panel-note">外观、自动刷新与概览显示保存在本机，不写入用量缓存。</p>
+          <p className="panel-note">外观、菜单栏文字、自动刷新与概览显示保存在本机，不写入用量缓存。</p>
         </div>
       </div>
       <div className="settings-rows">
@@ -54,6 +94,23 @@ export function AppearanceSettingsPanel({
               );
             })}
           </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-copy">
+            <h3>菜单栏文字</h3>
+            <p>在托盘图标旁显示今日花费与最紧额度摘要（macOS 默认开启，关闭后仅保留图标与悬停提示）。</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showTrayTitle}
+            aria-label="菜单栏文字"
+            disabled={savingTray}
+            className={["custom-quota-switch", showTrayTitle ? "is-on" : "is-off"].join(" ")}
+            onClick={() => void toggleTrayTitle()}
+          >
+            {showTrayTitle ? "已开启" : "已关闭"}
+          </button>
         </div>
         <div className="settings-row">
           <div className="settings-row-copy">

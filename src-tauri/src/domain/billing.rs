@@ -1,6 +1,21 @@
 use serde::{Deserialize, Serialize};
 
-/// 当前自然月的预算执行情况：仅本地估算，非官方账单，用于阈值提醒与设置页展示。
+use super::quota::{BudgetPeriod, BudgetScopeDimension};
+
+/// 按来源或按项目的子预算执行状态（仅本地估算，非官方账单）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubBudgetStatusDto {
+    pub id: String,
+    pub dimension: BudgetScopeDimension,
+    pub target: String,
+    pub period: BudgetPeriod,
+    pub limit_usd: f64,
+    pub spent_usd: f64,
+    pub unpriced: bool,
+    pub percent_used: Option<f64>,
+}
+
+/// 当前周期的预算执行情况：仅本地估算，非官方账单，用于阈值提醒与设置页/托盘展示。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BudgetStatusDto {
     pub monthly_budget: Option<f64>,
@@ -13,6 +28,26 @@ pub struct BudgetStatusDto {
     pub percent_used: Option<f64>,
     pub percent_projected: Option<f64>,
     pub thresholds: Vec<u32>,
+    #[serde(default)]
+    pub daily_budget: Option<f64>,
+    #[serde(default)]
+    pub today_cost: f64,
+    #[serde(default)]
+    pub daily_percent_used: Option<f64>,
+    #[serde(default)]
+    pub weekly_budget: Option<f64>,
+    #[serde(default)]
+    pub week_to_date_cost: f64,
+    #[serde(default)]
+    pub weekly_percent_used: Option<f64>,
+    #[serde(default)]
+    pub projected_overrun_alert: bool,
+    #[serde(default)]
+    pub sub_budgets: Vec<SubBudgetStatusDto>,
+    #[serde(default)]
+    pub display_currency_symbol: Option<String>,
+    #[serde(default)]
+    pub display_currency_rate: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -1,6 +1,8 @@
 //! 菜单栏今日花费：本地时区当天合计，关闭主窗口后继续刷新。
 //! 左键打开自定义额度悬浮窗；打开主窗口 / 刷新 / 退出留在右键原生菜单。
 
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -9,13 +11,54 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder};
 
-use crate::domain::{Filter, OfficialQuotaDto, OverviewDto, TrayNavigationTarget, TrayQuickAction};
-use crate::{ingest, official_quota, query, staged, tray_popup, AppState};
+use crate::domain::{
+    BudgetConfig, Filter, OfficialQuotaDto, OverviewDto, PriceTable, TrayConfig,
+    TrayNavigationTarget, TrayQuickAction, TraySummaryDto,
+};
+use crate::{budget, ingest, official_quota, query, staged, tray_popup, AppState};
 
 const TRAY_ID: &str = "today-cost";
 const REFRESH_INTERVAL: Duration = Duration::from_secs(300);
 
+pub const CONFIG_NAME: &str = "tray.json";
 pub const EVENT_NAVIGATE: &str = "tray-navigate";
+
+pub fn config_path() -> PathBuf {
+    crate::paths::app_data_dir().join(CONFIG_NAME)
+}
+
+pub fn load_config(path: &Path) -> TrayConfig {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_config(path: &Path, config: &TrayConfig) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::write(
+        path,
+        serde_json::to_string_pretty(config).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
+}
+
+pub fn build_summary(
+    conn: &rusqlite::Connection,
+    prices: &PriceTable,
+    budget_config: &BudgetConfig,
+    now: DateTime<Local>,
+) -> Result<TraySummaryDto, String> {
+    let today = query::overview(conn, &local_day_filter(now), prices)?;
+    let budget_status = budget::status(conn, prices, budget_config, now)?;
+    Ok(TraySummaryDto {
+        today_cost: today.cost,
+        today_unpriced: today.unpriced,
+        budget_status,
+    })
+}
 
 #[derive(Default)]
 struct PendingSlotState {
@@ -127,11 +170,28 @@ pub fn format_title_with_quota(
     unpriced: bool,
     quota: Option<&official_quota::TightestQuota>,
 ) -> String {
+    format_title_with_currency(cost, unpriced, quota, None, None)
+}
+
+pub fn format_title_with_currency(
+    cost: Option<f64>,
+    unpriced: bool,
+    quota: Option<&official_quota::TightestQuota>,
+    currency_symbol: Option<&str>,
+    currency_rate: Option<f64>,
+) -> String {
+    let symbol = currency_symbol
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("$");
+    let rate = currency_rate
+        .filter(|r| r.is_finite() && *r > 0.0)
+        .unwrap_or(1.0);
     let cost = match (cost, unpriced) {
         (None, true) => "—".to_string(),
-        (None, false) => "$0.00".to_string(),
-        (Some(amount), true) => format!("${amount:.2}*"),
-        (Some(amount), false) => format!("${amount:.2}"),
+        (None, false) => format!("{symbol}0.00"),
+        (Some(amount), true) => format!("{symbol}{:.2}*", amount * rate),
+        (Some(amount), false) => format!("{symbol}{:.2}", amount * rate),
     };
     match quota {
         Some(item) => {
@@ -221,7 +281,18 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
 
     if let Ok(overview) = query_today(app) {
         let quota = load_quota_dto(app).ok();
-        apply_labels_now(app, &overview, quota.as_ref());
+        let summary = load_summary_dto(app).ok();
+        let tray_cfg = load_config(&config_path());
+        let state = app.state::<AppState>();
+        let budget_cfg = budget::load_config(&state.budget_path);
+        apply_labels_now(
+            app,
+            &overview,
+            quota.as_ref(),
+            summary.as_ref(),
+            &tray_cfg,
+            &budget_cfg,
+        );
     }
 
     let handle = app.clone();
@@ -420,13 +491,32 @@ fn query_today(app: &AppHandle) -> Result<OverviewDto, String> {
 
 fn apply_labels(app: &AppHandle, overview: &OverviewDto) -> Result<(), String> {
     let quota = load_quota_dto(app).ok();
+    let summary = load_summary_dto(app).ok();
+    let tray_cfg = load_config(&config_path());
+    let state = app.state::<AppState>();
+    let budget_cfg = budget::load_config(&state.budget_path);
     let app = app.clone();
     let overview = overview.clone();
     app.clone()
         .run_on_main_thread(move || {
-            apply_labels_now(&app, &overview, quota.as_ref());
+            apply_labels_now(
+                &app,
+                &overview,
+                quota.as_ref(),
+                summary.as_ref(),
+                &tray_cfg,
+                &budget_cfg,
+            );
         })
         .map_err(|e| e.to_string())
+}
+
+pub fn load_summary_dto(app: &AppHandle) -> Result<TraySummaryDto, String> {
+    let state = app.state::<AppState>();
+    let prices = state.effective_prices();
+    let budget_cfg = budget::load_config(&state.budget_path);
+    let conn = state.lock_read()?;
+    build_summary(&conn, &prices, &budget_cfg, Local::now())
 }
 
 /// 托盘专用：额度行按 `official_quota.json` 里 `hidden_providers` 过滤——
@@ -439,14 +529,31 @@ pub fn load_quota_dto(app: &AppHandle) -> Result<OfficialQuotaDto, String> {
     Ok(official_quota::snapshot_visible(&conn, &env))
 }
 
-fn apply_labels_now(app: &AppHandle, overview: &OverviewDto, quota: Option<&OfficialQuotaDto>) {
+fn apply_labels_now(
+    app: &AppHandle,
+    overview: &OverviewDto,
+    quota: Option<&OfficialQuotaDto>,
+    summary: Option<&TraySummaryDto>,
+    tray_cfg: &TrayConfig,
+    budget_cfg: &BudgetConfig,
+) {
     let tightest = quota.and_then(official_quota::tightest_window);
-    let title = format_title_with_quota(overview.cost, overview.unpriced, tightest.as_ref());
+    let title = format_title_with_currency(
+        overview.cost,
+        overview.unpriced,
+        tightest.as_ref(),
+        budget_cfg.display_currency_symbol.as_deref(),
+        budget_cfg.display_currency_rate,
+    );
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let _ = tray.set_title(None::<&str>);
+        let title_arg = tray_cfg.show_tray_title.then_some(title.as_str());
+        let _ = tray.set_title(title_arg);
         let _ = tray.set_tooltip(Some(format!("今日花费 {title}")));
     }
     if let Some(quota) = quota {
         tray_popup::notify_if_open(app, quota);
+    }
+    if let Some(summary) = summary {
+        tray_popup::notify_summary_if_open(app, summary);
     }
 }

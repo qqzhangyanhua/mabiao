@@ -111,12 +111,55 @@ describe("OfficialQuotaPanel error disclosure and retry", () => {
     expect(details?.textContent).toContain(rawError);
   });
 
-  it("shows inline retry button sharing busy disabled state and folded details when no cached windows exist", async () => {
+  it("renders pure-balance custom windows with remaining amount and no reverse progress bar", () => {
+    const data = makeQuota([
+      {
+        provider: "custom:ds1",
+        application: "DeepSeek",
+        windows: [
+          {
+            kind: "balance",
+            label: "余额",
+            used_percent: null,
+            resets_at: null,
+            used_amount: null,
+            limit_amount: null,
+            remaining_amount: 42.25,
+            currency: "CNY",
+            exhaust: null,
+          },
+        ],
+        freshness: "official",
+        captured_at: "2026-11-30T12:00:00Z",
+        error: null,
+        todo: null,
+        plan: null,
+      },
+    ]);
+
+    const { container } = render(
+      <OfficialQuotaPanel data={data} onQuota={vi.fn()} onError={vi.fn()} />,
+    );
+
+    expect(screen.getByText("DeepSeek")).toBeTruthy();
+    expect(screen.getByText("余额")).toBeTruthy();
+    expect(screen.getByText("剩余 ¥42.25")).toBeTruthy();
+    expect(container.querySelector(".billing-bar")).toBeNull();
+  });
+
+  it("allows per-row concurrent refresh without blocking sibling rows, while sharing busy state within the same row", async () => {
     const rawError = "token expired: HTTP 401 Unauthorized";
-    const pending = deferred<OfficialQuotaDto>();
-    invokeMock.mockImplementation((cmd: string) => {
+    const pendingCodex = deferred<OfficialQuotaDto>();
+    const pendingClaude = deferred<OfficialQuotaDto>();
+    invokeMock.mockImplementation((cmd: string, args?: unknown) => {
       if (cmd === "refresh_official_quota_provider") {
-        return pending.promise;
+        const provider = (args as { provider?: string } | undefined)?.provider;
+        if (provider === "codex") {
+          return pendingCodex.promise;
+        }
+        if (provider === "claude") {
+          return pendingClaude.promise;
+        }
       }
       return Promise.resolve(null);
     });
@@ -181,14 +224,75 @@ describe("OfficialQuotaPanel error disclosure and retry", () => {
     });
     expect(retryBtn.disabled).toBe(true);
     expect(codexHeadRefresh.disabled).toBe(true);
+    expect(claudeHeadRefresh.disabled).toBe(false);
+
+    // 另一行可以并发触发刷新，不被 codex 阻塞
+    fireEvent.click(claudeHeadRefresh);
+    expect(invokeMock).toHaveBeenCalledWith("refresh_official_quota_provider", {
+      provider: "claude",
+    });
     expect(claudeHeadRefresh.disabled).toBe(true);
 
-    pending.resolve(refreshed);
+    pendingCodex.resolve(refreshed);
+    pendingClaude.resolve(refreshed);
     await waitFor(() => {
       expect(onQuota).toHaveBeenCalledWith(refreshed);
       expect(retryBtn.disabled).toBe(false);
+      expect(claudeHeadRefresh.disabled).toBe(false);
     });
-    expect(claudeHeadRefresh.disabled).toBe(false);
+  });
+
+  it("does not register a duplicate polling interval and provides header 刷新全部 and todo 去设置 actions", async () => {
+    const setIntervalSpy = vi.spyOn(window, "setInterval");
+    const pendingAll = deferred<OfficialQuotaDto>();
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "refresh_official_quota") {
+        return pendingAll.promise;
+      }
+      return Promise.resolve(null);
+    });
+    const onQuota = vi.fn();
+    const onOpenSettings = vi.fn();
+    const data = makeQuota([
+      {
+        provider: "custom:demo",
+        application: "中转站",
+        windows: [],
+        freshness: "unavailable",
+        captured_at: null,
+        error: null,
+        todo: "未配置密钥，请在设置页重新填写",
+        plan: null,
+      },
+    ]);
+
+    render(
+      <OfficialQuotaPanel
+        data={data}
+        onQuota={onQuota}
+        onError={vi.fn()}
+        onOpenSettings={onOpenSettings}
+      />,
+    );
+
+    // 不再注册每 staleAfterMinutes 分钟重复轮询 refresh_official_quota 的定时器
+    expect(setIntervalSpy.mock.calls.some(([, ms]) => ms === 10 * 60_000)).toBe(false);
+    setIntervalSpy.mockRestore();
+
+    const settingsBtn = screen.getByRole("button", { name: "去设置" });
+    fireEvent.click(settingsBtn);
+    expect(onOpenSettings).toHaveBeenCalledWith("custom:demo");
+
+    const refreshAllBtn = screen.getByRole<HTMLButtonElement>("button", { name: "刷新全部" });
+    fireEvent.click(refreshAllBtn);
+    expect(invokeMock).toHaveBeenCalledWith("refresh_official_quota", undefined);
+    expect(refreshAllBtn.disabled).toBe(true);
+
+    pendingAll.resolve(data);
+    await waitFor(() => {
+      expect(onQuota).toHaveBeenCalledWith(data);
+      expect(refreshAllBtn.disabled).toBe(false);
+    });
   });
 
   it("renders todo notices directly without folding or failure copy even when error is present", () => {

@@ -28,9 +28,11 @@ use crate::official_quota::{
 use crate::scan_paths::ScanEnv;
 
 const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
+pub(crate) const OAUTH_TOKEN_URL: &str = "https://console.anthropic.com/v1/oauth/token";
+pub(crate) const OAUTH_CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 const OAUTH_BETA: &str = "oauth-2025-04-20";
-const USER_AGENT: &str = "claude-code/2.1.69";
-const USAGE_SCOPE: &str = "user:profile";
+pub(crate) const USER_AGENT: &str = "claude-code/2.1.69";
+pub(crate) const USAGE_SCOPE: &str = "user:profile";
 const TIMEOUT: Duration = Duration::from_secs(12);
 /// 顶层的固定窗口：键名 → (kind, 中文标签)。
 const WINDOWS: [(&str, &str, &str); 3] = [

@@ -44,6 +44,7 @@ export function OverviewPanels({
   theme,
   onOfficialQuota,
   onQuotaError,
+  onOpenQuotaSettings,
   onOpenCursor,
   onModelClick,
   onGrain,
@@ -79,6 +80,7 @@ export function OverviewPanels({
   theme: ResolvedTheme;
   onOfficialQuota: (value: OfficialQuotaDto) => void;
   onQuotaError: (error: unknown) => void;
+  onOpenQuotaSettings?: (provider: string) => void;
   onOpenCursor: () => void;
   onModelClick?: (model: string) => void;
   onGrain: (grain: Grain) => void;
@@ -92,7 +94,12 @@ export function OverviewPanels({
   return (
     <>
       {showOfficial ? (
-        <OfficialQuotaPanel data={officialQuota} onQuota={onOfficialQuota} onError={onQuotaError} />
+        <OfficialQuotaPanel
+          data={officialQuota}
+          onQuota={onOfficialQuota}
+          onError={onQuotaError}
+          onOpenSettings={onOpenQuotaSettings}
+        />
       ) : null}
       {showCursorAccount ? (
         <CursorOverviewPanel

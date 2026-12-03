@@ -261,6 +261,25 @@ describe("officialQuotaAmountLabel", () => {
     );
   });
 
+  it("shows remaining balance for pure-balance windows (ADR 0033)", () => {
+    expect(
+      officialQuotaAmountLabel({
+        used_amount: null,
+        limit_amount: null,
+        remaining_amount: 42.25,
+        currency: "CNY",
+      }),
+    ).toBe("剩余 ¥42.25");
+    expect(
+      officialQuotaAmountLabel({
+        used_amount: null,
+        limit_amount: null,
+        remaining_amount: 18,
+        currency: null,
+      }),
+    ).toBe("剩余 18.00");
+  });
+
   it("returns null when there is no money to show, so the row skips that line", () => {
     expect(
       officialQuotaAmountLabel({ used_amount: null, limit_amount: null, currency: "USD" }),

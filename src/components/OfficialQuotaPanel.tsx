@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { memo, useEffect, useState, type PointerEvent } from "react";
+import { memo, useState, type PointerEvent } from "react";
 import { useTickingNow } from "../hooks/useTickingNow";
 import { useTrayQuotaArrange } from "../hooks/useTrayQuotaArrange";
 import { Icon } from "../icons";
@@ -33,36 +33,46 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
   data,
   onQuota,
   onError,
+  onOpenSettings,
 }: {
   data: OfficialQuotaDto | null;
   onQuota: (value: OfficialQuotaDto) => void;
   onError: (error: unknown) => void;
+  onOpenSettings?: (provider: string) => void;
 }) {
   const rows = data?.rows ?? [];
   const undetectedNote = officialQuotaUndetectedNote(data?.undetected ?? []);
   const staleAfterMinutes = data?.stale_after_minutes ?? DEFAULT_STALE_AFTER_MINUTES;
-  const [busyProvider, setBusyProvider] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (staleAfterMinutes <= 0) {
-      return;
-    }
-    const id = window.setInterval(() => {
-      void invoke<OfficialQuotaDto>("refresh_official_quota")
-        .then(onQuota)
-        .catch(() => undefined);
-    }, staleAfterMinutes * 60_000);
-    return () => window.clearInterval(id);
-  }, [onQuota, staleAfterMinutes]);
+  const [busyProviders, setBusyProviders] = useState<ReadonlySet<string>>(() => new Set());
+  const [refreshingAll, setRefreshingAll] = useState(false);
 
   async function refreshProvider(provider: string) {
-    setBusyProvider(provider);
+    setBusyProviders((prev) => {
+      const next = new Set(prev);
+      next.add(provider);
+      return next;
+    });
     try {
       onQuota(await invoke<OfficialQuotaDto>("refresh_official_quota_provider", { provider }));
     } catch (error) {
       onError(error);
     } finally {
-      setBusyProvider(null);
+      setBusyProviders((prev) => {
+        const next = new Set(prev);
+        next.delete(provider);
+        return next;
+      });
+    }
+  }
+
+  async function refreshAll() {
+    setRefreshingAll(true);
+    try {
+      onQuota(await invoke<OfficialQuotaDto>("refresh_official_quota"));
+    } catch (error) {
+      onError(error);
+    } finally {
+      setRefreshingAll(false);
     }
   }
 
@@ -78,6 +88,19 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
             </span>
           ) : null}
         </div>
+        {rows.length > 0 ? (
+          <div className="row-actions">
+            <Button
+              size="sm"
+              disabled={refreshingAll}
+              onClick={() => void refreshAll()}
+              title="刷新全部官方与自定义额度"
+            >
+              <Icon name="refresh" size={12} />
+              <span>{refreshingAll ? "刷新中…" : "刷新全部"}</span>
+            </Button>
+          </div>
+        ) : null}
       </div>
       {rows.length === 0 ? (
         <EmptyState compact icon="clock" {...officialQuotaEmptyCopy(data)} />
@@ -86,8 +109,10 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
           <OfficialQuotaList
             rows={rows}
             staleAfterMinutes={staleAfterMinutes}
-            busyProvider={busyProvider}
+            busyProviders={busyProviders}
+            refreshingAll={refreshingAll}
             onRefresh={(provider) => void refreshProvider(provider)}
+            onOpenSettings={onOpenSettings}
           />
           {undetectedNote ? <p className="panel-note">{undetectedNote}</p> : null}
         </>
@@ -102,7 +127,10 @@ export function OfficialQuotaList({
   compactReset = false,
   arrangeable = false,
   busyProvider,
+  busyProviders,
+  refreshingAll = false,
   onRefresh,
+  onOpenSettings,
   onArrange,
 }: OfficialQuotaListProps) {
   const nowMs = useTickingNow();
@@ -117,25 +145,34 @@ export function OfficialQuotaList({
           : "official-quota-list"
       }
     >
-      {arrange.visible.map((row) => (
-        <QuotaRow
-          key={row.provider}
-          row={row}
-          staleAfterMinutes={staleAfterMinutes}
-          compactReset={compactReset}
-          nowMs={nowMs}
-          busy={busyProvider === row.provider}
-          disabled={busyProvider != null}
-          onRefresh={onRefresh ? () => onRefresh(row.provider) : undefined}
-          arrangeable={arrangeable}
-          open={!arrangeable || !arrange.isCollapsed(row.provider)}
-          dragging={arrange.dragging === row.provider}
-          dropTarget={arrange.dropTarget === row.provider}
-          onToggle={() => arrange.toggle(row.provider)}
-          onLayoutChange={onArrange}
-          onPointerDown={(event) => arrange.beginDrag(row.provider, event.clientY)}
-        />
-      ))}
+      {arrange.visible.map((row) => {
+        const rowBusy =
+          refreshingAll ||
+          (busyProviders ? busyProviders.has(row.provider) : busyProvider === row.provider);
+        const rowDisabled =
+          refreshingAll ||
+          (busyProviders ? busyProviders.has(row.provider) : busyProvider != null);
+        return (
+          <QuotaRow
+            key={row.provider}
+            row={row}
+            staleAfterMinutes={staleAfterMinutes}
+            compactReset={compactReset}
+            nowMs={nowMs}
+            busy={rowBusy}
+            disabled={rowDisabled}
+            onRefresh={onRefresh ? () => onRefresh(row.provider) : undefined}
+            onOpenSettings={onOpenSettings ? () => onOpenSettings(row.provider) : undefined}
+            arrangeable={arrangeable}
+            open={!arrangeable || !arrange.isCollapsed(row.provider)}
+            dragging={arrange.dragging === row.provider}
+            dropTarget={arrange.dropTarget === row.provider}
+            onToggle={() => arrange.toggle(row.provider)}
+            onLayoutChange={onArrange}
+            onPointerDown={(event) => arrange.beginDrag(row.provider, event.clientY)}
+          />
+        );
+      })}
     </ul>
   );
 }
@@ -175,6 +212,7 @@ function QuotaRow({
   busy,
   disabled,
   onRefresh,
+  onOpenSettings,
   arrangeable,
   open,
   dragging,
@@ -190,6 +228,7 @@ function QuotaRow({
   busy: boolean;
   disabled: boolean;
   onRefresh?: () => void;
+  onOpenSettings?: () => void;
   arrangeable: boolean;
   open: boolean;
   dragging: boolean;
@@ -266,6 +305,7 @@ function QuotaRow({
           busy={busy}
           disabled={disabled}
           onRefresh={onRefresh}
+          onOpenSettings={onOpenSettings}
           onLayoutChange={onLayoutChange}
         />
       ) : null}
@@ -327,6 +367,7 @@ function QuotaRowBody({
   busy,
   disabled,
   onRefresh,
+  onOpenSettings,
   onLayoutChange,
 }: {
   row: OfficialQuotaRow;
@@ -334,6 +375,7 @@ function QuotaRowBody({
   busy: boolean;
   disabled: boolean;
   onRefresh?: () => void;
+  onOpenSettings?: () => void;
   onLayoutChange?: () => void;
 }) {
   const notice = officialQuotaNotice(row);
@@ -346,6 +388,7 @@ function QuotaRowBody({
         busy={busy}
         disabled={disabled}
         onRefresh={onRefresh}
+        onOpenSettings={onOpenSettings}
         onLayoutChange={onLayoutChange}
       />
     );
@@ -364,6 +407,7 @@ function QuotaRowBody({
           busy={busy}
           disabled={disabled}
           onRefresh={onRefresh}
+          onOpenSettings={onOpenSettings}
           onLayoutChange={onLayoutChange}
         />
       ) : null}
@@ -378,6 +422,7 @@ function QuotaNotice({
   busy,
   disabled,
   onRefresh,
+  onOpenSettings,
   onLayoutChange,
 }: {
   notice: ReturnType<typeof officialQuotaNotice>;
@@ -386,14 +431,26 @@ function QuotaNotice({
   busy: boolean;
   disabled: boolean;
   onRefresh?: () => void;
+  onOpenSettings?: () => void;
   onLayoutChange?: () => void;
 }) {
   if (!notice) {
     return fallback ? <span className="muted">{fallback}</span> : null;
   }
   if (notice.kind === "todo") {
-    return <span className="official-quota-todo">{notice.text}</span>;
+    return (
+      <div className="official-quota-todo-row">
+        <span className="official-quota-todo">{notice.text}</span>
+        {onOpenSettings ? (
+          <Button size="sm" onClick={onOpenSettings}>
+            去设置
+          </Button>
+        ) : null}
+      </div>
+    );
   }
+  const canOpenSettings =
+    Boolean(onOpenSettings) && /登录|凭证|密钥|过期|失效|授权/.test(notice.detail);
   return (
     <div className="official-quota-error-box">
       <div className="official-quota-error-head">
@@ -410,6 +467,11 @@ function QuotaNotice({
           >
             <Icon name="refresh" size={12} />
             <span>重试</span>
+          </Button>
+        ) : null}
+        {canOpenSettings && onOpenSettings ? (
+          <Button variant="ghost" size="sm" onClick={onOpenSettings}>
+            去设置
           </Button>
         ) : null}
       </div>

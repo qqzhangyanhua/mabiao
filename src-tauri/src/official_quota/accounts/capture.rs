@@ -22,30 +22,47 @@ pub fn capture_secret_at(
 
 pub(crate) fn claude(root: &Path, now: DateTime<Utc>) -> Result<AccountSecret, String> {
     let path = file_or_join(root, ".credentials.json");
-    let access_token = claude_usage::load_access_token_at(&path, now)?;
-    let raw = std::fs::read_to_string(&path).ok();
-    let parsed = raw
-        .as_deref()
-        .and_then(|text| serde_json::from_str::<Value>(text).ok());
-    let refresh_token = parsed.as_ref().and_then(|value| {
-        value
-            .pointer("/claudeAiOauth/refreshToken")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|token| !token.is_empty())
-            .map(str::to_string)
-    });
-    let access_expires_at = parsed
-        .as_ref()
-        .and_then(|value| {
-            value
-                .pointer("/claudeAiOauth/expiresAt")
-                .and_then(Value::as_i64)
-        })
+    let raw = std::fs::read_to_string(&path)
+        .map_err(|_| "未找到 Claude Code 登录态，请先运行 claude 并登录".to_string())?;
+    let parsed: Value = serde_json::from_str(&raw)
+        .map_err(|_| "Claude 登录态文件结构变了，读不到 claudeAiOauth".to_string())?;
+    let oauth = parsed
+        .get("claudeAiOauth")
+        .ok_or_else(|| "Claude 登录态文件结构变了，读不到 claudeAiOauth".to_string())?;
+    if let Some(scopes) = oauth.get("scopes").and_then(Value::as_array) {
+        if !scopes
+            .iter()
+            .any(|scope| scope.as_str() == Some(claude_usage::USAGE_SCOPE))
+        {
+            return Err(
+                "当前 Claude 登录态没有读用量的权限，请运行 claude 重新登录一次".to_string(),
+            );
+        }
+    }
+    let refresh_token = oauth
+        .get("refreshToken")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .map(str::to_string);
+    if claude_usage::is_expired(oauth, now.timestamp_millis()) && refresh_token.is_none() {
+        return Err("Claude 登录态已过期，请打开一次 Claude Code 以刷新".to_string());
+    }
+    let access_token = oauth
+        .get("accessToken")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+        .or_else(|| refresh_token.is_some().then(String::new))
+        .ok_or_else(|| "Claude 登录态里没有 accessToken".to_string())?;
+    let access_expires_at = oauth
+        .get("expiresAt")
+        .and_then(Value::as_i64)
         .filter(|ms| *ms > 0)
         .and_then(DateTime::from_timestamp_millis)
         .map(|dt| dt.to_rfc3339());
-    let auth_metadata = parsed.as_ref().and_then(claude_non_secret_metadata);
+    let auth_metadata = claude_non_secret_metadata(&parsed);
     Ok(AccountSecret {
         access_token,
         refresh_token,

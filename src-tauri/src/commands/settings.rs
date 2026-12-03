@@ -5,8 +5,10 @@ use std::path::PathBuf;
 
 use tauri::Manager;
 
-use crate::domain::{BudgetConfig, BudgetStatusDto, PriceSnapshotMeta, PriceTable};
-use crate::{load_prices, AppState};
+use crate::domain::{
+    BudgetConfig, BudgetStatusDto, PriceSnapshotMeta, PriceTable, TrayConfig, TraySummaryDto,
+};
+use crate::{load_prices, tray, AppState};
 
 fn save_prices(path: &PathBuf, prices: &PriceTable) -> Result<(), String> {
     if let Some(parent) = path.parent() {
@@ -44,8 +46,39 @@ pub async fn get_budget_status(app: tauri::AppHandle) -> Result<BudgetStatusDto,
 }
 
 #[tauri::command]
-pub fn save_budget(state: tauri::State<AppState>, config: BudgetConfig) -> Result<(), String> {
-    budget::save_config(&state.budget_path, &config)
+pub fn save_budget(
+    app: tauri::AppHandle,
+    state: tauri::State<AppState>,
+    config: BudgetConfig,
+) -> Result<(), String> {
+    budget::save_config(&state.budget_path, &config)?;
+    let app_bg = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = tray::refresh(&app_bg);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_tray_config() -> TrayConfig {
+    tray::load_config(&tray::config_path())
+}
+
+#[tauri::command]
+pub fn save_tray_config(app: tauri::AppHandle, config: TrayConfig) -> Result<TrayConfig, String> {
+    tray::save_config(&tray::config_path(), &config)?;
+    let app_bg = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = tray::refresh(&app_bg);
+    });
+    Ok(config)
+}
+
+#[tauri::command]
+pub async fn get_tray_summary(app: tauri::AppHandle) -> Result<TraySummaryDto, String> {
+    tauri::async_runtime::spawn_blocking(move || tray::load_summary_dto(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

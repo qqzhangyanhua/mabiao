@@ -11,7 +11,7 @@ import type {
   SeriesPoint,
 } from "../types";
 import { chartClickDataIndex } from "./chartClick";
-import { formatCompact, formatUsd, formatUsdAmount } from "./format";
+import { formatCompact, formatUsd, formatUsdAmount, getDisplayCurrency } from "./format";
 import type { ResolvedTheme } from "../hooks/useTheme";
 
 export type ChartTheme = ResolvedTheme;
@@ -562,14 +562,24 @@ export function providerStackedTrendOption(
     },
     yAxis: {
       type: "value",
-      name: metric === "cost" ? "费用 (USD)" : "Token",
+      name:
+        metric === "cost"
+          ? (() => {
+              const cur = getDisplayCurrency();
+              return cur.symbol === "$" && cur.rate === 1 ? "费用 (USD)" : `费用 (${cur.symbol})`;
+            })()
+          : "Token",
       nameTextStyle: { color: p.text, fontSize: 11 },
       splitLine: { lineStyle: { color: p.split } },
       axisLabel: {
         color: p.text,
         fontSize: 11,
         formatter: (value: number) =>
-          metric === "cost" ? (value === 0 ? "$0" : formatUsdAmount(value)) : formatCompact(value),
+          metric === "cost"
+            ? value === 0
+              ? `${getDisplayCurrency().symbol}0`
+              : formatUsdAmount(value)
+            : formatCompact(value),
       },
     },
     series: seriesItems.map((item, index) => ({
@@ -612,7 +622,11 @@ export function breakdownBarOption(
         color: p.text,
         fontSize: 11,
         formatter: (v: number) =>
-          metric === "cost" ? (v === 0 ? "$0" : formatUsdAmount(v)) : formatCompact(v),
+          metric === "cost"
+            ? v === 0
+              ? `${getDisplayCurrency().symbol}0`
+              : formatUsdAmount(v)
+            : formatCompact(v),
       },
     },
     yAxis: {

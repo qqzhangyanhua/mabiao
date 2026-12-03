@@ -250,6 +250,7 @@ fn switch_antigravity_keychain(
                     &target.config.id,
                     &access_token,
                     refresh_token.as_deref(),
+                    expires_at.as_deref(),
                 );
             }
         }

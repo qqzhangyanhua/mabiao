@@ -12,6 +12,7 @@ pub(crate) fn store_refreshed_tokens(
     id: &str,
     access_token: &str,
     refresh_token: Option<&str>,
+    access_expires_at: Option<&str>,
 ) -> Result<(), String> {
     let access_token = access_token.trim();
     if access_token.is_empty() {
@@ -21,11 +22,15 @@ pub(crate) fn store_refreshed_tokens(
         .map(str::trim)
         .filter(|token| !token.is_empty())
         .map(str::to_string);
+    let expires_at = access_expires_at
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
     with_secret_file(path, |file| {
         let entry = file.secrets.entry(id.to_string()).or_default();
         entry.access_token = access_token.to_string();
-        // 旧的过期时刻描述的是上一张 access token。留着会让下一轮误判成还要续期。
-        entry.access_expires_at = None;
+        // 有新过期时刻就落盘（如 Claude 不透明令牌）；没有则清掉旧值，避免下一轮误判。
+        entry.access_expires_at = expires_at;
         if let Some(refresh_token) = rotated {
             entry.refresh_token = Some(refresh_token);
         }

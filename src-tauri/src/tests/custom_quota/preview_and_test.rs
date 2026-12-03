@@ -93,17 +93,18 @@ fn a_half_typed_address_echoes_a_hint_instead_of_a_fake_address() {
     }
 }
 
-/// 没实现的预设根本拼不出地址。回显要说的是这件事，而不是空着让用户以为
-/// 自己地址填错了。
+/// 全部 12 档预设都已实现，回显必须给出真实请求地址而不是「暂未支持」。
 #[test]
-fn an_unimplemented_preset_says_so_in_the_echo_too() {
-    let preview = panel::preview_requests(
-        CustomQuotaPreset::DeepSeek,
-        "https://relay.example.com",
-        today(),
-    );
-    assert!(preview.requests.is_empty());
-    assert!(preview.error.unwrap().contains("暂未支持"));
+fn every_preset_echoes_real_request_urls_without_unsupported_placeholder() {
+    for preset in CustomQuotaPreset::ALL {
+        let sample = match preset {
+            CustomQuotaPreset::VolcengineArk => "https://ark.cn-beijing.volces.com/api/coding",
+            _ => "https://relay.example.com",
+        };
+        let preview = panel::preview_requests(preset, sample, today());
+        assert_eq!(preview.error, None, "{preset:?}");
+        assert!(!preview.requests.is_empty(), "{preset:?}");
+    }
 }
 
 // -------------------------------------------------- 接缝二：测试连接
@@ -238,14 +239,14 @@ fn testing_a_shape_that_can_never_work_fails_before_touching_the_network() {
     assert!(malformed.unwrap_err().contains("http:// 或 https://"));
 
     let error = custom::fetch_quota(
-        CustomQuotaPreset::Moonshot,
-        "https://relay.example.com",
+        CustomQuotaPreset::VolcengineArk,
+        "https://ark.cn-beijing.volces.com/api/coding",
         Some("sk-relay"),
         None,
     )
     .unwrap_err();
-    assert!(error.contains("暂未支持"), "{error}");
-    // 这两种都没碰到对方，因此也不该被记进退避。
+    assert!(error.contains("AccessKey ID"), "{error}");
+    // 没碰到对方，因此也不该被记进退避。
     assert!(custom::is_precheck_error(&error));
 
     // 密钥缺席同样在打网之前就拦下。

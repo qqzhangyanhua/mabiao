@@ -234,6 +234,17 @@ export function CustomQuotaProviderForm({
         value={draft.secret}
         onChange={(event) => onChange({ ...draft, secret: event.target.value })}
       />
+      <Field
+        label="低余额告警阈值（可选）"
+        type="number"
+        min={0}
+        step="0.01"
+        placeholder="例如：20（留空则不发低余额提醒）"
+        value={draft.lowBalanceThreshold}
+        onChange={(event) =>
+          onChange({ ...draft, lowBalanceThreshold: event.target.value })
+        }
+      />
       {hostChanged ? (
         <p className="panel-note tone-warn">
           更换了提供商地址，请重新填写密钥。已存的密钥不会发往新地址。

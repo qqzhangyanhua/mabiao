@@ -297,7 +297,7 @@ fn network_failures_enter_backoff_through_the_fetch_adapter() {
     );
 }
 
-/// 没配密钥、预设未实现这两种在打网之前就被拦下，走完整条手动刷新也不进退避。
+/// 没配密钥、火山方舟缺 AccessKey ID 这两种在打网之前就被拦下，走完整条手动刷新也不进退避。
 #[test]
 fn precheck_failures_through_manual_refresh_do_not_enter_backoff() {
     let dir = tempfile::tempdir().unwrap();
@@ -315,18 +315,20 @@ fn precheck_failures_through_manual_refresh_do_not_enter_backoff() {
         "缺密钥不该进退避"
     );
 
-    let mut unsupported = resolved("custom:c0ffee", "DeepSeek");
-    unsupported.config.preset = CustomQuotaPreset::DeepSeek;
-    let unsupported = quota::FetchTarget::Custom(Box::new(unsupported));
-    let fetch::ThrottledFetch::Attempted(Err(unsupported_err)) =
-        fetch::fetch_target_throttled_at(&unsupported, &path, now())
+    let mut missing_ak = resolved("custom:c0ffee", "火山方舟");
+    missing_ak.config.preset = CustomQuotaPreset::VolcengineArk;
+    missing_ak.config.base_url = "https://ark.cn-beijing.volces.com/api/coding".to_string();
+    missing_ak.access_key_id = None;
+    let missing_ak = quota::FetchTarget::Custom(Box::new(missing_ak));
+    let fetch::ThrottledFetch::Attempted(Err(ak_err)) =
+        fetch::fetch_target_throttled_at(&missing_ak, &path, now())
     else {
-        panic!("未实现的预设应该真正走到取数入口，而不是被当成冷却");
+        panic!("缺 AccessKey ID 应该真正走到取数入口，而不是被当成冷却");
     };
-    assert!(unsupported_err.contains("暂未支持"), "{unsupported_err}");
+    assert!(ak_err.contains("AccessKey ID"), "{ak_err}");
     assert!(
         backoff::cooldown_remaining(&backoff::load_state(&path), "custom:c0ffee", now()).is_none(),
-        "未实现的预设不该进退避"
+        "缺 AccessKey ID 不该进退避"
     );
 }
 

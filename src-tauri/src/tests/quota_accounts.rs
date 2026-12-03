@@ -191,6 +191,7 @@ fn row(provider: &str, application: &str, windows: Vec<OfficialQuotaWindow>) -> 
         base_provider: None,
         account_label: None,
         is_active_local: false,
+        low_balance_threshold: None,
     }
 }
 

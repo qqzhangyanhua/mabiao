@@ -30,6 +30,9 @@ pub struct CustomQuotaProvider {
     pub base_url: String,
     #[serde(default = "default_enabled")]
     pub enabled: bool,
+    /// 可选低余额告警阈值（与窗口币种同单位）。未设时不发低余额提醒。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_balance_threshold: Option<f64>,
 }
 
 fn default_enabled() -> bool {

@@ -36,6 +36,64 @@ fn tray_format_title_marks_unpriced() {
     assert_eq!(crate::tray::format_title(Some(1.23), true), "$1.23*");
     assert_eq!(crate::tray::format_title(None, false), "$0.00");
     assert_eq!(crate::tray::format_title(None, true), "—");
+    assert_eq!(
+        crate::tray::format_title_with_currency(Some(10.0), false, None, Some("¥"), Some(7.2)),
+        "¥72.00"
+    );
+}
+
+#[test]
+fn tray_config_defaults_and_round_trips_through_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tray.json");
+    let default_cfg = crate::tray::load_config(&path);
+    assert_eq!(default_cfg.show_tray_title, cfg!(target_os = "macos"));
+
+    let toggled = crate::domain::TrayConfig {
+        show_tray_title: !default_cfg.show_tray_title,
+    };
+    crate::tray::save_config(&path, &toggled).unwrap();
+    assert_eq!(crate::tray::load_config(&path), toggled);
+}
+
+#[test]
+fn tray_build_summary_combines_today_spend_and_monthly_budget_status() {
+    let now = Local
+        .with_ymd_and_hms(2026, 8, 17, 14, 0, 0)
+        .single()
+        .unwrap();
+    let conn = store::open_memory().unwrap();
+    let mut today = rec(
+        &local_noon_iso(now.date_naive()),
+        Source::Claude,
+        "claude",
+        "anthropic",
+        "/p",
+        "s1",
+        100,
+    );
+    today.native_cost = Some(12.5);
+    let mut earlier_month = rec(
+        &local_noon_iso(chrono::NaiveDate::from_ymd_opt(2026, 8, 5).unwrap()),
+        Source::Codex,
+        "gpt",
+        "official",
+        "/p",
+        "s2",
+        100,
+    );
+    earlier_month.native_cost = Some(37.5);
+    store::insert_records(&conn, &[today, earlier_month]).unwrap();
+
+    let cfg = BudgetConfig {
+        monthly_usd: Some(100.0),
+        ..Default::default()
+    };
+    let summary = crate::tray::build_summary(&conn, &PriceTable::default(), &cfg, now).unwrap();
+    assert_eq!(summary.today_cost, Some(12.5));
+    assert!(!summary.today_unpriced);
+    assert!((summary.budget_status.month_to_date_cost - 50.0).abs() < 1e-9);
+    assert!((summary.budget_status.percent_used.unwrap() - 50.0).abs() < 1e-9);
 }
 
 #[test]

@@ -1,5 +1,11 @@
 import { heatmapFilter } from "../../lib/calendar";
-import { customRangeFilter, humanStatus, previousFilter, rangeFromPreset } from "../../lib/format";
+import {
+  customRangeFilter,
+  humanStatus,
+  previousFilter,
+  rangeFromPreset,
+  setDisplayCurrency,
+} from "../../lib/format";
 import { ingestFailureStatus, usageStageStatus } from "../../lib/ingestStatus";
 import { sanitizeHiddenOfficialProviders } from "../../lib/overviewLayout";
 import {
@@ -275,6 +281,12 @@ export class UsageViewController {
   }
 
   private patch(update: Partial<InternalState>): void {
+    if (update.budgetStatus) {
+      setDisplayCurrency({
+        symbol: update.budgetStatus.display_currency_symbol,
+        rate: update.budgetStatus.display_currency_rate,
+      });
+    }
     this.state = { ...this.state, ...update };
     this.emit();
   }

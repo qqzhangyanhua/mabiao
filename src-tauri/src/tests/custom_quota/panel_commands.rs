@@ -1,6 +1,6 @@
 //! 单条刷新与设置页命令：解析标识、保存 / 编辑 / 删除、退避。
 
-use super::provider;
+use super::{provider, today};
 use crate::domain::OfficialQuotaProvider;
 use crate::official_quota::custom::store::CustomQuotaConfig;
 use crate::official_quota::custom::{self, panel, store, CustomQuotaPreset};
@@ -77,6 +77,7 @@ fn saving_without_the_enabled_flag_leaves_the_switch_alone() {
             enabled: None,
             secret: Some("sk-relay".to_string()),
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -97,6 +98,7 @@ fn saving_without_the_enabled_flag_leaves_the_switch_alone() {
             enabled: Some(true),
             secret: None,
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -118,6 +120,7 @@ fn panel_saves_edits_and_deletes_without_ever_echoing_the_secret() {
             enabled: None,
             secret: Some("sk-relay-abcdef123456".to_string()),
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -157,6 +160,7 @@ fn panel_saves_edits_and_deletes_without_ever_echoing_the_secret() {
             enabled: None,
             secret: None,
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -183,6 +187,7 @@ fn panel_saves_edits_and_deletes_without_ever_echoing_the_secret() {
             enabled: None,
             secret: None,
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap_err();
@@ -203,6 +208,7 @@ fn panel_saves_edits_and_deletes_without_ever_echoing_the_secret() {
             enabled: None,
             secret: Some("sk-rotated-999999".to_string()),
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -233,6 +239,7 @@ fn panel_blocks_only_the_things_the_user_can_fix_by_typing() {
         enabled: None,
         secret: Some("sk-relay".to_string()),
         access_key_id: None,
+        low_balance_threshold: None,
     };
 
     let blank_name = panel::SaveCustomQuotaProvider {
@@ -258,18 +265,20 @@ fn panel_blocks_only_the_things_the_user_can_fix_by_typing() {
     // 没有一条存进去：挡下的都是填不动的错，不该留下半条记录。
     assert!(store::load_providers(&paths).is_empty());
 
-    // 没实现的预设照存不误——保存不做取数拦截，取数时才给「暂未支持」。
-    let unsupported = panel::SaveCustomQuotaProvider {
+    // 纯余额预设照存不误，且能构造真实余额地址。
+    let pure_balance = panel::SaveCustomQuotaProvider {
         preset: CustomQuotaPreset::DeepSeek,
         ..base
     };
-    let saved = panel::save(&paths, unsupported).unwrap();
+    let saved = panel::save(&paths, pure_balance).unwrap();
     assert_eq!(saved.panel.providers[0].preset, CustomQuotaPreset::DeepSeek);
     let loaded = store::load_providers(&paths);
-    assert!(custom::fetch(&loaded[0]).unwrap_err().contains("暂未支持"));
+    let urls =
+        custom::request_urls(loaded[0].config.preset, &loaded[0].config.base_url, today()).unwrap();
+    assert_eq!(urls[0].url, "https://relay.example.com/user/balance");
 }
 
-/// 没打网就失败的不进退避：否则恢复备份后刚填完密钥、或刚存下一个未实现的预设，
+/// 没打网就失败的不进退避：否则恢复备份后刚填完密钥或 AccessKey ID，
 /// 再点刷新只会看到「刚取数失败，N 分钟后自动重试」，把真正的原因盖掉。
 #[test]
 fn failures_that_never_touched_the_network_do_not_trigger_a_cooldown() {
@@ -278,15 +287,16 @@ fn failures_that_never_touched_the_network_do_not_trigger_a_cooldown() {
         secret: None,
         access_key_id: None,
     };
-    let mut unsupported_preset = provider("custom:b7e204", "另一个中转");
-    unsupported_preset.preset = CustomQuotaPreset::DeepSeek;
-    let unsupported_preset = custom::ResolvedProvider {
-        config: unsupported_preset,
+    let mut missing_access_key = provider("custom:b7e204", "火山方舟");
+    missing_access_key.preset = CustomQuotaPreset::VolcengineArk;
+    missing_access_key.base_url = "https://ark.cn-beijing.volces.com/api/coding".to_string();
+    let missing_access_key = custom::ResolvedProvider {
+        config: missing_access_key,
         secret: Some("sk-relay".to_string()),
         access_key_id: None,
     };
 
-    for target in [&missing_secret, &unsupported_preset] {
+    for target in [&missing_secret, &missing_access_key] {
         let blocked = custom::precheck(target).expect("这两种都该在打网之前就被拦下");
         assert!(custom::is_precheck_error(&blocked), "{blocked}");
         // 走完整条 fetch 也是同一句话，而且不 panic。

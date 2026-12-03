@@ -12,7 +12,9 @@ pub mod kimi_code;
 pub mod litellm_proxy;
 pub mod minimax_coding;
 pub mod openai_compatible;
+pub mod openrouter;
 pub mod panel;
+pub mod pure_balance;
 pub mod store;
 pub mod volcengine_ark;
 pub mod zhipu_coding;
@@ -33,8 +35,6 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 pub const MISSING_SECRET: &str = "未配置密钥，请在设置页重新填写";
 /// 换了 host / origin 之后不得沿用已存密钥，否则密钥会被打到新地址。
 pub const HOST_CHANGED_SECRET: &str = "更换了提供商地址，请重新填写密钥";
-/// 「暂未支持」错误的识别标记，`is_precheck_error` 靠它认。
-const UNSUPPORTED_MARK: &str = "暂未支持";
 const REMOTE_HTTP_DENIED: &str =
     "非本机地址必须使用 https://，http:// 仅允许 localhost / 127.0.0.1 / ::1";
 
@@ -42,9 +42,7 @@ pub fn is_custom_id(id: &str) -> bool {
     id.starts_with(ID_PREFIX)
 }
 
-/// 预设类型。本版实现「OpenAI 兼容计费」及其别名「NewAPI / OneAPI」、
-/// 「LiteLLM Proxy」，四档 API-key 套餐，以及火山方舟（AccessKey ID +
-/// Secret Access Key）；其余走 `unsupported`。
+/// 预设类型。全部 12 档内置预设均已具备真实解析器（ADR 0013 / ADR 0033）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CustomQuotaPreset {
     #[serde(rename = "openai_compatible")]
@@ -123,22 +121,10 @@ impl CustomQuotaPreset {
         }
     }
 
-    /// 本版是否已有解析器。界面据此把没实现的那几档标灰。
-    ///
-    /// NewAPI / OneAPI 是 OpenAI 兼容计费的别名：站点自身实现了同一套
-    /// `/v1/dashboard/billing/*`，不另开解析器。LiteLLM Proxy 打 `/key/info`。
+    /// 全部 12 档内置预设均已具备真实解析器（ADR 0033）。
     pub fn implemented(self) -> bool {
-        matches!(
-            self,
-            Self::OpenAiCompatible
-                | Self::NewApi
-                | Self::LiteLlmProxy
-                | Self::KimiCode
-                | Self::MiniMaxCoding
-                | Self::ZhipuCoding
-                | Self::CommandCode
-                | Self::VolcengineArk
-        )
+        let _ = self;
+        true
     }
 
     /// 火山方舟要账号 AccessKey ID + Secret，其余预设只要一把密钥。
@@ -158,24 +144,8 @@ impl CustomQuotaPreset {
     }
 }
 
-fn unsupported(preset: CustomQuotaPreset) -> String {
-    let names: Vec<&str> = CustomQuotaPreset::ALL
-        .into_iter()
-        .filter(|item| item.implemented())
-        .map(CustomQuotaPreset::display_name)
-        .collect();
-    let listed = quote_display_names(&names);
-    if listed.is_empty() {
-        format!("「{}」{UNSUPPORTED_MARK}", preset.display_name())
-    } else {
-        format!(
-            "「{}」{UNSUPPORTED_MARK}，当前只实现了{listed}",
-            preset.display_name()
-        )
-    }
-}
-
 /// 把显示名列成「甲」、「乙」。空列表与一档都不能冒出多余顿号或空书名号。
+#[cfg(test)]
 pub(crate) fn quote_display_names(names: &[&str]) -> String {
     names
         .iter()
@@ -340,13 +310,16 @@ pub fn request_urls(
         CustomQuotaPreset::OpenAiCompatible | CustomQuotaPreset::NewApi => {
             Ok(openai_compatible::urls(&base, today))
         }
+        CustomQuotaPreset::OpenRouter => Ok(openrouter::urls(&base)),
+        CustomQuotaPreset::DeepSeek => Ok(pure_balance::deepseek_urls(&base)),
+        CustomQuotaPreset::SiliconFlow => Ok(pure_balance::siliconflow_urls(&base)),
+        CustomQuotaPreset::Moonshot => Ok(pure_balance::moonshot_urls(&base)),
         CustomQuotaPreset::LiteLlmProxy => Ok(litellm_proxy::urls(&base)),
         CustomQuotaPreset::KimiCode => Ok(kimi_code::urls(&base)),
         CustomQuotaPreset::MiniMaxCoding => Ok(minimax_coding::urls(&base)),
         CustomQuotaPreset::ZhipuCoding => Ok(zhipu_coding::urls(&base)),
         CustomQuotaPreset::CommandCode => Ok(command_code::urls(&base)),
         CustomQuotaPreset::VolcengineArk => volcengine_ark::urls(&base),
-        other => Err(unsupported(other)),
     }
 }
 
@@ -362,13 +335,16 @@ pub fn parse_quota(
         CustomQuotaPreset::OpenAiCompatible | CustomQuotaPreset::NewApi => {
             openai_compatible::parse(bodies)
         }
+        CustomQuotaPreset::OpenRouter => openrouter::parse(bodies),
+        CustomQuotaPreset::DeepSeek => pure_balance::deepseek_parse(bodies),
+        CustomQuotaPreset::SiliconFlow => pure_balance::siliconflow_parse(bodies),
+        CustomQuotaPreset::Moonshot => pure_balance::moonshot_parse(bodies),
         CustomQuotaPreset::LiteLlmProxy => litellm_proxy::parse(bodies),
         CustomQuotaPreset::KimiCode => kimi_code::parse(bodies),
         CustomQuotaPreset::MiniMaxCoding => minimax_coding::parse(bodies),
         CustomQuotaPreset::ZhipuCoding => zhipu_coding::parse(bodies),
         CustomQuotaPreset::CommandCode => command_code::parse(bodies),
         CustomQuotaPreset::VolcengineArk => volcengine_ark::parse(bodies),
-        other => Err(unsupported(other)),
     }
 }
 
@@ -467,9 +443,6 @@ fn ready<'a>(
     access_key_id: Option<&str>,
 ) -> Result<&'a str, String> {
     let secret = secret.ok_or_else(|| MISSING_SECRET.to_string())?;
-    if !preset.implemented() {
-        return Err(unsupported(preset));
-    }
     if preset.needs_access_key_id()
         && access_key_id
             .map(str::trim)
@@ -494,9 +467,7 @@ pub fn precheck(provider: &ResolvedProvider) -> Option<String> {
 /// 这条错误是不是「压根没打网」。`backoff::is_rate_limited` 也是按标记认的，
 /// 沿用同一套办法：错误目前就是纯字符串。
 pub fn is_precheck_error(error: &str) -> bool {
-    error == MISSING_SECRET
-        || error == volcengine_ark::MISSING_ACCESS_KEY
-        || error.contains(UNSUPPORTED_MARK)
+    error == MISSING_SECRET || error == volcengine_ark::MISSING_ACCESS_KEY
 }
 
 /// 错误一律翻成人话：用户要判断的是「去充值 / 换密钥 / 等网络」，

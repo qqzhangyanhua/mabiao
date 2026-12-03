@@ -10,11 +10,12 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent,
 };
 
-use crate::domain::OfficialQuotaDto;
+use crate::domain::{OfficialQuotaDto, TraySummaryDto};
 use crate::tray;
 
 pub const LABEL: &str = "tray-quota";
 pub const EVENT_SHOWN: &str = "tray-quota-shown";
+pub const EVENT_SUMMARY_UPDATED: &str = "tray-summary-updated";
 
 const WIDTH: f64 = 372.0;
 const MIN_HEIGHT: f64 = 120.0;
@@ -113,6 +114,12 @@ pub fn toggle(app: &AppHandle, tray_rect: &Rect) -> Result<(), String> {
 pub fn notify_if_open(app: &AppHandle, quota: &OfficialQuotaDto) {
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.emit(EVENT_SHOWN, quota);
+    }
+}
+
+pub fn notify_summary_if_open(app: &AppHandle, summary: &TraySummaryDto) {
+    if let Some(window) = app.get_webview_window(LABEL) {
+        let _ = window.emit(EVENT_SUMMARY_UPDATED, summary);
     }
 }
 

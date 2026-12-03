@@ -28,6 +28,7 @@
 @import "./styles/views/quota-account-cards.css";
 @import "./styles/views/remote-server.css";
 @import "./styles/views/quota-tray.css";
+@import "./styles/views/quota-tray-budget.css";
 @import "./styles/views/conversation-catalog.css";
 @import "./styles/views/conversation-work-notes.css";
 @import "./styles/views/conversation-push.css";

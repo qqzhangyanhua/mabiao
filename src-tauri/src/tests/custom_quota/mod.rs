@@ -13,6 +13,7 @@ mod panel_commands;
 mod parsing;
 mod plan_presets;
 mod preview_and_test;
+mod pure_balance_and_openrouter;
 mod rows;
 mod tray_and_alerts;
 mod volcengine;
@@ -36,6 +37,7 @@ fn provider(id: &str, name: &str) -> CustomQuotaProvider {
         preset: CustomQuotaPreset::OpenAiCompatible,
         base_url: "https://relay.example.com".to_string(),
         enabled: true,
+        low_balance_threshold: None,
     }
 }
 

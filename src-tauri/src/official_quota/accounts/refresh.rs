@@ -1,15 +1,16 @@
-//! 已分离的 Codex / Grok / Antigravity 在内存里续期。
+//! 已分离的 Claude / Codex / Grok / Antigravity 在内存里续期。
 //!
 //! 新令牌只交给调用方。这里不写客户端目录，也不写钥匙串。
 
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::AccountSecret;
 use crate::domain::OfficialQuotaProvider;
 use crate::official_quota::{
-    antigravity, codex_usage, grok, HttpRequest, QuotaEnv, QuotaTransport,
+    antigravity, claude_usage, codex_usage, grok, HttpRequest, QuotaEnv, QuotaTransport,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(12);
@@ -22,6 +23,7 @@ pub(crate) struct RefreshRequest<'a> {
 pub(crate) struct Refreshed {
     pub access_token: String,
     pub refresh_token: Option<String>,
+    pub access_expires_at: Option<String>,
 }
 
 pub(crate) enum RefreshFail {
@@ -34,13 +36,6 @@ pub(crate) fn refresh_separated_in(
     env: &QuotaEnv,
     request: &RefreshRequest<'_>,
 ) -> Result<Refreshed, RefreshFail> {
-    refresh_separated_via(env.transport.as_ref(), request)
-}
-
-fn refresh_separated_via(
-    transport: &dyn QuotaTransport,
-    request: &RefreshRequest<'_>,
-) -> Result<Refreshed, RefreshFail> {
     let refresh_token = request
         .secret
         .refresh_token
@@ -48,8 +43,14 @@ fn refresh_separated_via(
         .map(str::trim)
         .filter(|token| !token.is_empty())
         .ok_or_else(|| RefreshFail::Other("没有可续期的 refresh token".to_string()))?;
+    let transport = env.transport.as_ref();
     match request.provider {
-        OfficialQuotaProvider::Codex => refresh_codex(transport, refresh_token, request.secret),
+        OfficialQuotaProvider::Claude => {
+            refresh_claude(env, transport, refresh_token, request.secret)
+        }
+        OfficialQuotaProvider::Codex => {
+            refresh_codex(transport, refresh_token, request.secret, env.now())
+        }
         OfficialQuotaProvider::Grok => refresh_grok(transport, refresh_token, request.secret),
         OfficialQuotaProvider::Antigravity => {
             refresh_antigravity(transport, refresh_token, request.secret)
@@ -60,10 +61,63 @@ fn refresh_separated_via(
     }
 }
 
+fn refresh_claude(
+    env: &QuotaEnv,
+    transport: &dyn QuotaTransport,
+    refresh_token: &str,
+    secret: &AccountSecret,
+) -> Result<Refreshed, RefreshFail> {
+    let url = claude_token_url(env, secret.refresh_issuer.as_deref());
+    let client_id = secret
+        .refresh_client_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(claude_usage::OAUTH_CLIENT_ID);
+    let payload = serde_json::json!({
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+        "client_id": client_id,
+    })
+    .to_string();
+    let request = HttpRequest::post_text(&url, payload, TIMEOUT)
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json")
+        .header("User-Agent", claude_usage::USER_AGENT);
+    let response = transport.http(&request).map_err(|_| {
+        RefreshFail::Other("无法连接 Claude 登录服务，请检查网络后重试".to_string())
+    })?;
+    let body = match response.status {
+        200..=299 => response
+            .body_string()
+            .map_err(|error| RefreshFail::Other(format!("读取刷新响应失败：{error}")))?,
+        400 | 401 | 403 => return Err(RefreshFail::Rejected),
+        code => {
+            let text = response.body_string_lossy();
+            if text.contains("invalid_grant") {
+                return Err(RefreshFail::Rejected);
+            }
+            return Err(RefreshFail::Other(format!("刷新登录失败：HTTP {code}")));
+        }
+    };
+    parse_token_body(&body, env.now())
+}
+
+fn claude_token_url(env: &QuotaEnv, issuer: Option<&str>) -> String {
+    let Some(issuer) = nonempty(issuer) else {
+        return env.rebase_url(claude_usage::OAUTH_TOKEN_URL);
+    };
+    if issuer.contains("/oauth/token") {
+        return issuer;
+    }
+    format!("{}/v1/oauth/token", issuer.trim_end_matches('/'))
+}
+
 fn refresh_codex(
     transport: &dyn QuotaTransport,
     refresh_token: &str,
     secret: &AccountSecret,
+    now: DateTime<Utc>,
 ) -> Result<Refreshed, RefreshFail> {
     let url = codex_token_url(secret.refresh_issuer.as_deref());
     let client_id = secret
@@ -82,7 +136,7 @@ fn refresh_codex(
         ],
         "无法连接 Codex 登录服务，请检查网络后重试",
     )?;
-    parse_token_body(&body)
+    parse_token_body(&body, now)
 }
 
 fn refresh_grok(
@@ -109,6 +163,7 @@ fn refresh_grok(
     .map(|tokens| Refreshed {
         access_token: tokens.access_token,
         refresh_token: tokens.refresh_token,
+        access_expires_at: None,
     })
     .map_err(classify_provider_error)
 }
@@ -137,6 +192,7 @@ fn refresh_antigravity(
         .map(|(access_token, refresh_token)| Refreshed {
             access_token,
             refresh_token,
+            access_expires_at: None,
         })
         .map_err(classify_provider_error);
     }
@@ -152,6 +208,7 @@ fn refresh_antigravity(
     .map(|(access_token, refresh_token)| Refreshed {
         access_token,
         refresh_token,
+        access_expires_at: None,
     })
     .map_err(classify_provider_error)
 }
@@ -209,7 +266,7 @@ fn post_form(
     }
 }
 
-fn parse_token_body(body: &str) -> Result<Refreshed, RefreshFail> {
+fn parse_token_body(body: &str, now: DateTime<Utc>) -> Result<Refreshed, RefreshFail> {
     let value: Value = serde_json::from_str(body)
         .map_err(|error| RefreshFail::Other(format!("刷新响应不是 JSON：{error}")))?;
     if value
@@ -232,9 +289,17 @@ fn parse_token_body(body: &str) -> Result<Refreshed, RefreshFail> {
         .map(str::trim)
         .filter(|token| !token.is_empty())
         .map(str::to_string);
+    let access_expires_at = value
+        .get("expires_in")
+        .and_then(Value::as_i64)
+        .filter(|secs| *secs > 0)
+        .and_then(chrono::TimeDelta::try_seconds)
+        .and_then(|delta| now.checked_add_signed(delta))
+        .map(|dt| dt.to_rfc3339());
     Ok(Refreshed {
         access_token,
         refresh_token,
+        access_expires_at,
     })
 }
 

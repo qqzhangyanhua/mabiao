@@ -159,11 +159,18 @@ function formatExhaustClock(iso: string, nowMs: number, compact: boolean): strin
  * 两个都没有返回 null，界面就不画这一行。
  */
 export function officialQuotaAmountLabel(
-  window: Pick<OfficialQuotaWindow, "used_amount" | "limit_amount" | "currency">,
+  window: Pick<
+    OfficialQuotaWindow,
+    "used_amount" | "limit_amount" | "remaining_amount" | "currency"
+  >,
 ): string | null {
+  const remaining = window.remaining_amount;
   const used = window.used_amount;
   const limit = window.limit_amount;
   const currency = window.currency;
+  if (remaining != null) {
+    return `剩余 ${formatQuotaAmount(remaining, currency)}`;
+  }
   if (used != null && limit != null) {
     return `已用 ${formatQuotaAmount(used, currency)} / 共 ${formatQuotaAmount(limit, currency)}`;
   }

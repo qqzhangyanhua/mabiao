@@ -10,14 +10,16 @@ use crate::domain::{
 use crate::official_quota::load_config;
 
 pub const THRESHOLDS: [u32; 2] = [80, 100];
+const RECHARGE_DROP_POINTS: f64 = 5.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuotaAlertKind {
     Threshold,
     ResetSoon,
+    LowBalance,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NotifyKey {
     pub provider: String,
     pub window_kind: String,
@@ -26,9 +28,13 @@ pub struct NotifyKey {
     pub notified: Vec<u32>,
     #[serde(default)]
     pub renew_reminded: bool,
+    #[serde(default)]
+    pub low_balance_notified: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used_percent: Option<f64>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct NotifyState {
     #[serde(default)]
     pub entries: Vec<NotifyKey>,
@@ -58,6 +64,9 @@ pub struct QuotaAlert {
     pub label: String,
     pub threshold: u32,
     pub used_percent: f64,
+    pub remaining_amount: Option<f64>,
+    pub low_balance_threshold: Option<f64>,
+    pub currency: Option<String>,
     pub kind: QuotaAlertKind,
 }
 
@@ -86,19 +95,67 @@ pub fn prepare_notifications_with(
             continue;
         }
         for window in &row.windows {
-            let Some(percent) = window.used_percent else {
+            if let Some(low_limit) = row
+                .low_balance_threshold
+                .filter(|v| v.is_finite() && *v >= 0.0)
+            {
+                let effective_remaining = window.remaining_amount.or_else(|| {
+                    match (window.used_amount, window.limit_amount) {
+                        (Some(used), Some(limit)) => Some((limit - used).max(0.0)),
+                        _ => None,
+                    }
+                });
+                if let Some(remaining) = effective_remaining.filter(|v| v.is_finite()) {
+                    let resets_at = window.resets_at.as_deref().unwrap_or("");
+                    if remaining <= low_limit {
+                        if !low_balance_notified(&next, &row.provider, &window.kind, resets_at) {
+                            alerts.push(QuotaAlert {
+                                provider: row.application.clone(),
+                                label: window.label.clone(),
+                                threshold: 0,
+                                used_percent: window.used_percent.unwrap_or(0.0),
+                                remaining_amount: Some(remaining),
+                                low_balance_threshold: Some(low_limit),
+                                currency: window.currency.clone(),
+                                kind: QuotaAlertKind::LowBalance,
+                            });
+                            set_low_balance_notified(
+                                &mut next,
+                                &row.provider,
+                                &window.kind,
+                                resets_at,
+                                true,
+                            );
+                        }
+                    } else {
+                        set_low_balance_notified(
+                            &mut next,
+                            &row.provider,
+                            &window.kind,
+                            resets_at,
+                            false,
+                        );
+                    }
+                }
+            }
+
+            let Some(percent) = window.used_percent.filter(|v| v.is_finite()) else {
                 continue;
             };
             // 自定义提供商常常给不出重置时间（OpenAI 兼容计费就是这样）。
-            // 有百分比仍然走阈值档；去重键里重置时间为空，充值后再涨到
-            // 同一档不会二次提醒——已知缺陷，见 #81 / #88。
+            // 有百分比仍然走阈值档；记录上次水位，回落 >= 5 个百分点视为已充值并解锁档位。
             // 内置账号仍然要求重置时间：Cursor Auto 那种长期 100% 的窗口
             // 没有周期，放行会在升级后把一堆陈年满格一次弹完。
+            let is_custom_unreset =
+                window.resets_at.is_none() && super::custom::is_custom_id(&row.provider);
             let resets_at = match window.resets_at.as_deref() {
                 Some(value) => value,
-                None if super::custom::is_custom_id(&row.provider) => "",
+                None if is_custom_unreset => "",
                 None => continue,
             };
+            if is_custom_unreset {
+                apply_unreset_percent_water_level(&mut next, &row.provider, &window.kind, percent);
+            }
             let crossed = thresholds_to_notify_with(
                 percent,
                 existing(&next, &row.provider, &window.kind, resets_at),
@@ -110,6 +167,9 @@ pub fn prepare_notifications_with(
                     label: window.label.clone(),
                     threshold: highest,
                     used_percent: percent,
+                    remaining_amount: None,
+                    low_balance_threshold: None,
+                    currency: None,
                     kind: QuotaAlertKind::Threshold,
                 });
                 upsert(
@@ -129,6 +189,9 @@ pub fn prepare_notifications_with(
                     label: window.label.clone(),
                     threshold: 0,
                     used_percent: percent,
+                    remaining_amount: None,
+                    low_balance_threshold: None,
+                    currency: None,
                     kind: QuotaAlertKind::ResetSoon,
                 });
                 upsert(&mut next, &row.provider, &window.kind, resets_at, &[], true);
@@ -237,7 +300,98 @@ fn upsert(
             resets_at: resets_at.to_string(),
             notified: crossed.to_vec(),
             renew_reminded: renew,
+            low_balance_notified: false,
+            last_used_percent: None,
         });
+    }
+}
+
+fn low_balance_notified(
+    state: &NotifyState,
+    provider: &str,
+    window_kind: &str,
+    resets_at: &str,
+) -> bool {
+    state.entries.iter().any(|entry| {
+        entry.provider == provider
+            && entry.window_kind == window_kind
+            && entry.resets_at == resets_at
+            && entry.low_balance_notified
+    })
+}
+
+fn set_low_balance_notified(
+    state: &mut NotifyState,
+    provider: &str,
+    window_kind: &str,
+    resets_at: &str,
+    notified: bool,
+) {
+    if let Some(entry) = state.entries.iter_mut().find(|entry| {
+        entry.provider == provider
+            && entry.window_kind == window_kind
+            && entry.resets_at == resets_at
+    }) {
+        entry.low_balance_notified = notified;
+    } else if notified {
+        state.entries.push(NotifyKey {
+            provider: provider.to_string(),
+            window_kind: window_kind.to_string(),
+            resets_at: resets_at.to_string(),
+            notified: Vec::new(),
+            renew_reminded: false,
+            low_balance_notified: true,
+            last_used_percent: None,
+        });
+    }
+}
+
+fn apply_unreset_percent_water_level(
+    state: &mut NotifyState,
+    provider: &str,
+    window_kind: &str,
+    percent: f64,
+) {
+    if let Some(entry) = state.entries.iter_mut().find(|entry| {
+        entry.provider == provider && entry.window_kind == window_kind && entry.resets_at.is_empty()
+    }) {
+        match entry.last_used_percent {
+            Some(prev) if prev - percent >= RECHARGE_DROP_POINTS - 1e-9 => {
+                entry
+                    .notified
+                    .retain(|&threshold| f64::from(threshold) <= percent);
+                entry.last_used_percent = Some(percent);
+            }
+            Some(prev) => {
+                if percent > prev {
+                    entry.last_used_percent = Some(percent);
+                }
+            }
+            None => {
+                entry.last_used_percent = Some(percent);
+            }
+        }
+    } else {
+        state.entries.push(NotifyKey {
+            provider: provider.to_string(),
+            window_kind: window_kind.to_string(),
+            resets_at: String::new(),
+            notified: Vec::new(),
+            renew_reminded: false,
+            low_balance_notified: false,
+            last_used_percent: Some(percent),
+        });
+    }
+}
+
+fn format_alert_money(value: f64, currency: Option<&str>) -> String {
+    match currency.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(c) if c.eq_ignore_ascii_case("USD") => format!("${value:.2}"),
+        Some(c) if c.eq_ignore_ascii_case("CNY") => format!("¥{value:.2}"),
+        Some(c) if c.eq_ignore_ascii_case("EUR") => format!("€{value:.2}"),
+        Some(c) if c.eq_ignore_ascii_case("GBP") => format!("£{value:.2}"),
+        Some(c) => format!("{value:.2} {}", c.to_ascii_uppercase()),
+        None => format!("{value:.2}"),
     }
 }
 
@@ -252,6 +406,19 @@ pub fn format_alert_body(alert: &QuotaAlert) -> String {
             alert.provider,
             alert.label,
             100.0 - alert.used_percent
+        ),
+        QuotaAlertKind::LowBalance => format!(
+            "{} {} 余额不足：当前剩余 {}（告警线 {}）",
+            alert.provider,
+            alert.label,
+            format_alert_money(
+                alert.remaining_amount.unwrap_or(0.0),
+                alert.currency.as_deref()
+            ),
+            format_alert_money(
+                alert.low_balance_threshold.unwrap_or(0.0),
+                alert.currency.as_deref(),
+            ),
         ),
     }
 }
@@ -273,8 +440,11 @@ pub fn check_and_notify_with_sink(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let state = load_notify_state(notify_state_path);
-    let (next, alerts) = prepare_notifications_with(state, dto, config, now);
+    let (next, alerts) = prepare_notifications_with(state.clone(), dto, config, now);
     if alerts.is_empty() {
+        if next != state {
+            save_notify_state(notify_state_path, &next)?;
+        }
         return Ok(Vec::new());
     }
     for alert in &alerts {

@@ -2,10 +2,55 @@ use serde::{Deserialize, Serialize};
 
 use super::brand::Brand;
 
-/// 用户配置的月度预算（美元），持久化在独立文件里，与单价表分开管理。
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BudgetPeriod {
+    Day,
+    Week,
+    Month,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BudgetScopeDimension {
+    Source,
+    Project,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubBudgetRule {
+    pub id: String,
+    pub dimension: BudgetScopeDimension,
+    pub target: String,
+    pub period: BudgetPeriod,
+    pub limit_usd: f64,
+}
+
+/// 用户配置的预算与展示货币（美元为唯一存储与统计口径），持久化在独立 `budget.json` 里。
+/// 旧版仅有 `monthly_usd` 的文件可无损反序列化。
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct BudgetConfig {
+    #[serde(default)]
     pub monthly_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekly_usd: Option<f64>,
+    /// 自定义告警阈值百分比（升序去重，1..=100）；为空时按默认 `[50, 80, 100]`。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alert_thresholds: Vec<u32>,
+    /// 本月满 5 天且线性预测月底超支（>= 100%）时，每月提醒一次。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub projected_overrun_alert: bool,
+    /// 按来源或按项目的子预算规则（存储上限一律美元）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sub_budgets: Vec<SubBudgetRule>,
+    /// 可选前端展示货币符号（如 `¥`、`€`），不影响任何存储、推送或导出原始美元口径。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_currency_symbol: Option<String>,
+    /// 可选前端展示汇率乘数（相对 USD，如 `7.2`），仅用于 UI 展示换算。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_currency_rate: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -145,6 +190,10 @@ pub struct OfficialQuotaWindow {
     pub used_amount: Option<f64>,
     #[serde(default)]
     pub limit_amount: Option<f64>,
+    /// 纯余额型提供商（如 DeepSeek、硅基流动、Moonshot）直接返回剩余可用金额，
+    /// 不伪造已用百分比、不画反向进度条（ADR 0033）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining_amount: Option<f64>,
     /// ISO 4217 代码，例如 `USD`。取不到时留空，界面只显示数字。
     #[serde(default)]
     pub currency: Option<String>,
@@ -177,6 +226,9 @@ pub struct OfficialQuotaRow {
     /// 这条行是当前本机正在使用的登录态。缺省为 false，不写进 JSON。
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_active_local: bool,
+    /// 自定义提供商可选的低余额告警阈值（ADR 0033 / #480）。内置行恒为空。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_balance_threshold: Option<f64>,
 }
 
 fn is_false(value: &bool) -> bool {

@@ -96,9 +96,8 @@ pub fn overview_bundle(
         cursor_as_of,
     );
 
-    let month_filter = budget::local_month_filter(now_local);
-    let month_overview = overview_installed(conn, &month_filter)?;
-    let budget_status = budget::status_from_overview(&month_overview, budget_config, now_local);
+    let budget_status =
+        budget::status_installed(conn, budget_config, now_local, overview_installed)?;
 
     Ok(OverviewBundleDto {
         options,

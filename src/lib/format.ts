@@ -61,34 +61,102 @@ const COMPACT_USD_UNITS = [
   { divisor: 1_000_000_000, suffix: "B" },
 ] as const;
 
+export type DisplayCurrency = {
+  symbol: string;
+  rate: number;
+};
+
+const DISPLAY_CURRENCY_KEY = "mabiao:display-currency";
+const DEFAULT_DISPLAY_CURRENCY: DisplayCurrency = { symbol: "$", rate: 1 };
+
+function normalizeDisplayCurrency(
+  input: { symbol?: string | null; rate?: number | null } | null | undefined,
+): DisplayCurrency {
+  const symbol = input?.symbol?.trim() || "$";
+  const rawRate = input?.rate;
+  const rate =
+    typeof rawRate === "number" && Number.isFinite(rawRate) && rawRate > 0 ? rawRate : 1;
+  return { symbol, rate };
+}
+
+function loadStoredDisplayCurrency(): DisplayCurrency {
+  try {
+    if (typeof localStorage === "undefined") {
+      return DEFAULT_DISPLAY_CURRENCY;
+    }
+    const raw = localStorage.getItem(DISPLAY_CURRENCY_KEY);
+    if (!raw) {
+      return DEFAULT_DISPLAY_CURRENCY;
+    }
+    const parsed = JSON.parse(raw) as { symbol?: unknown; rate?: unknown };
+    return normalizeDisplayCurrency({
+      symbol: typeof parsed?.symbol === "string" ? parsed.symbol : null,
+      rate: typeof parsed?.rate === "number" ? parsed.rate : null,
+    });
+  } catch {
+    return DEFAULT_DISPLAY_CURRENCY;
+  }
+}
+
+let activeDisplayCurrency: DisplayCurrency = loadStoredDisplayCurrency();
+
+export function getDisplayCurrency(): DisplayCurrency {
+  return activeDisplayCurrency;
+}
+
+/** 仅作用于前端费用展示的货币符号与汇率乘数；绝不改动存储、单价表、推送或导出原始美元口径。 */
+export function setDisplayCurrency(
+  input: { symbol?: string | null; rate?: number | null } | null | undefined,
+): DisplayCurrency {
+  activeDisplayCurrency = normalizeDisplayCurrency(input);
+  try {
+    if (typeof localStorage !== "undefined") {
+      if (activeDisplayCurrency.symbol === "$" && activeDisplayCurrency.rate === 1) {
+        localStorage.removeItem(DISPLAY_CURRENCY_KEY);
+      } else {
+        localStorage.setItem(DISPLAY_CURRENCY_KEY, JSON.stringify(activeDisplayCurrency));
+      }
+    }
+  } catch {
+    /* ignore storage quota / private mode */
+  }
+  return activeDisplayCurrency;
+}
+
+export function resetDisplayCurrency(): void {
+  setDisplayCurrency(null);
+}
+
 export function formatUsd(n: number | null, unpriced: boolean): string {
   if (n == null) {
-    return unpriced ? "—" : "$0.00";
+    return unpriced ? "—" : `${activeDisplayCurrency.symbol}0.00`;
   }
   return formatUsdAmount(n);
 }
 
 /** 金额本身：0 或绝对值满 1 分用两位，非零且不足 1 分用四位，带 en-US 千分位。不处理 null / 未配置。 */
 export function formatUsdAmount(n: number): string {
-  if (n === 0) {
-    return "$0.00";
+  const scaled = n * activeDisplayCurrency.rate;
+  if (scaled === 0) {
+    return `${activeDisplayCurrency.symbol}0.00`;
   }
-  const abs = Math.abs(n);
-  const sign = n < 0 ? "-" : "";
+  const abs = Math.abs(scaled);
+  const sign = scaled < 0 ? "-" : "";
   const formatter = abs >= 0.01 ? USD_DECIMALS_2 : USD_DECIMALS_4;
-  return `${sign}$${formatter.format(abs)}`;
+  return `${sign}${activeDisplayCurrency.symbol}${formatter.format(abs)}`;
 }
 
-/** 指标大字美元金额：低于 $100,000 用标准千分位，达到及以上按 K / M / B 紧凑缩写。 */
+/** 指标大字美元金额：低于 100,000 用标准千分位，达到及以上按 K / M / B 紧凑缩写。 */
 export function formatUsdCompact(n: number | null, unpriced: boolean): string {
   if (n == null) {
-    return unpriced ? "—" : "$0.00";
+    return unpriced ? "—" : `${activeDisplayCurrency.symbol}0.00`;
   }
-  const abs = Math.abs(n);
+  const converted = n * activeDisplayCurrency.rate;
+  const abs = Math.abs(converted);
   if (abs < USD_COMPACT_THRESHOLD || !Number.isFinite(abs)) {
     return formatUsdAmount(n);
   }
-  const sign = n < 0 ? "-" : "";
+  const sign = converted < 0 ? "-" : "";
   let unitIndex = abs >= 1_000_000_000 ? 2 : abs >= 1_000_000 ? 1 : 0;
   let scaled = abs / COMPACT_USD_UNITS[unitIndex].divisor;
   let maxFractionDigits = scaled >= 100 ? 1 : 2;
@@ -99,7 +167,7 @@ export function formatUsdCompact(n: number | null, unpriced: boolean): string {
     maxFractionDigits = scaled >= 100 ? 1 : 2;
   }
   const formatter = maxFractionDigits === 1 ? USD_COMPACT_1 : USD_COMPACT_2;
-  return `${sign}$${formatter.format(scaled)}${COMPACT_USD_UNITS[unitIndex].suffix}`;
+  return `${sign}${activeDisplayCurrency.symbol}${formatter.format(scaled)}${COMPACT_USD_UNITS[unitIndex].suffix}`;
 }
 
 /** 指标卡片美元展示与悬停提示：发生紧凑缩写时把精确千分位金额拼进悬停提示。 */
@@ -110,7 +178,9 @@ export function formatUsdKpi(
 ): { value: string; title: string | undefined } {
   const value = formatUsdCompact(n, unpriced);
   const exact =
-    n != null && Number.isFinite(n) && Math.abs(n) >= USD_COMPACT_THRESHOLD
+    n != null &&
+    Number.isFinite(n) &&
+    Math.abs(n * activeDisplayCurrency.rate) >= USD_COMPACT_THRESHOLD
       ? formatUsdAmount(n)
       : undefined;
   const title = [exact, extraTitle].filter(Boolean).join(" · ") || undefined;
@@ -124,7 +194,8 @@ export function formatCost(n: number | null, unpriced: boolean): string {
   if (n == null) {
     return "0";
   }
-  return USD_DECIMALS_4.format(n === 0 ? 0 : n);
+  const converted = n * activeDisplayCurrency.rate;
+  return USD_DECIMALS_4.format(converted === 0 ? 0 : converted);
 }
 
 export function deltaPct(current: number, previous: number | null): number | null {

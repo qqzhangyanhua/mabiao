@@ -225,6 +225,7 @@ fn official_row(
         base_provider: None,
         account_label: None,
         is_active_local: false,
+        low_balance_threshold: None,
     }
 }
 
