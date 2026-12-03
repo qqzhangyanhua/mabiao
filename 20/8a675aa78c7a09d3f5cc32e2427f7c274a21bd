@@ -1,0 +1,219 @@
+src-tauri/src/tests/custom_quota/tray_and_alerts.rs
+  s_e030284e62134f::t_d47455348aef44 198
+  s_e030284e62134f::t_eff896871c9d7e 188-189,191,195,197,199-202,205,210-246
+src-tauri/src/tests/tray.rs
+  s_e030284e62134f::t_df4658ec86dde0 33-45,47-65
+  s_e030284e62134f::t_c01163a3395008 46
+src-tauri/src/tests/custom_quota/litellm_proxy.rs
+  s_e030284e62134f::t_be72f2bf7a5b61 217,282
+src-tauri/src/budget.rs
+  s_e030284e62134f::t_b455725f802666 4,43,45,47-61,63-74
+  s_e030284e62134f::t_615dc3a11b8044 62
+  s_e030284e62134f::t_693e02a031283d 16,241
+  s_e030284e62134f::t_b856fc1dd8937b 15,17-18,200,274,276,296
+  s_e030284e62134f::t_ab8782a581e9c8 97-98,108-109
+  s_e030284e62134f::t_e3e328c9ff1e90 99-107,110-114,182-189,195,201-209
+  s_e030284e62134f::t_ada92897a16d98 213,215-224,273,277,280-295,297
+src-tauri/src/tests/custom_quota/panel_commands.rs
+  s_e030284e62134f::t_821ceeaf0f14fc 299
+  s_e030284e62134f::t_5632ff5e0ff2bd 276
+  s_e030284e62134f::t_1913d17e45cd6f 281-298,300-330
+  s_e030284e62134f::t_be72f2bf7a5b61 80,101,123,163,190,211,242
+  s_e030284e62134f::t_db73c1f1a5889a 268-269,271,274,278,342-345
+  s_e030284e62134f::t_f41e286f250205 279-280
+docs/agent-layers.md
+  s_e030284e62134f::t_4e3f3b7e1899e8 79-80
+src/components/type.ts
+  s_e030284e62134f::t_c91f0b6e1a553b 69,71
+src/components/CustomQuotaProviderPanel.tsx
+  s_e030284e62134f::t_274db132432f96 65-66,126-129
+  s_e030284e62134f::t_b424dcec07c6bd 6,31,48
+  s_e030284e62134f::t_918c01da0beb2c 125
+src/lib/customQuotaDraft.test.ts
+  s_e030284e62134f::t_054a4685b1797e 213-222
+  s_e030284e62134f::t_9fdfee93774062 12-13,35
+src/components/OfficialQuotaPanel.hook.test.tsx
+  s_e030284e62134f::t_0c8bc430d1709e 184
+src/styles/views/quota-tray.css
+  s_e030284e62134f::t_6803dfe499d286 194-210
+src/App.tsx
+  s_e030284e62134f::t_62fe77c973fe2f 125,283-285
+src-tauri/src/tests/custom_quota/parsing.rs
+  s_e030284e62134f::t_87872537526d40 245-246,248-256
+src-tauri/src/domain/billing.rs
+  s_e030284e62134f::t_65c265052a4ff3 3-4,18-40
+src-tauri/src/budget/alerts.rs
+  s_e030284e62134f::t_27886df7e9918f 173,176-185,188-190,192,196,198,202-204
+  s_e030284e62134f::t_ab8782a581e9c8 239-243,287
+  s_e030284e62134f::t_528bf6ec2add37 1-53,64-66,77-79,90-117,128-130,141-143,154-172,174-175,186-187,191,193-195,197,199-201,205-238,244-286,288-320
+  s_e030284e62134f::t_cacb29a3cb5140 54-63,67-76,80-89,118-127,131-140,144-153
+src-tauri/src/lib.rs
+  s_e030284e62134f::t_028108d699d26e 389-390
+src-tauri/src/tests/custom_quota/volcengine.rs
+  s_e030284e62134f::t_e2c6872a8c124e 199
+src-tauri/src/official_quota/mod.rs
+  s_e030284e62134f::t_220d407ad4676c 484-487
+  s_e030284e62134f::t_017139d3c0c39d 345-355
+src-tauri/src/tests/custom_quota/enabled.rs
+  s_e030284e62134f::t_be72f2bf7a5b61 48,64,91
+src/types.ts
+  s_e030284e62134f::t_a83b6f0af85a2d 144-145,314-323,326-332,346-354
+  s_e030284e62134f::t_918c01da0beb2c 773,776,779
+src-tauri/src/tests/query.rs
+  s_e030284e62134f::t_9b5512b0c3dfdb 1972,2121
+src/components/CustomQuotaProviderForm.tsx
+  s_e030284e62134f::t_918c01da0beb2c 257-258
+  s_e030284e62134f::t_6c5313be463578 18
+  s_e030284e62134f::t_e0ff558d3835b9 8,238-248
+src/components/OfficialQuotaWindows.tsx
+  s_e030284e62134f::t_b690cf8b97d75f 1-64
+src-tauri/src/tray.rs
+  s_e030284e62134f::t_8084be24e3d619 17,19
+  s_e030284e62134f::t_ab8782a581e9c8 429-430
+  s_e030284e62134f::t_3c03c56f60b25e 425-428,432
+  s_e030284e62134f::t_b9b55c0f5f06dc 15-16,18,20-21
+src-tauri/src/official_quota/claude_usage.rs
+  s_e030284e62134f::t_1fe87f4b30a3de 10-12
+src/lib/officialQuotaDisplay.ts
+  s_e030284e62134f::t_918c01da0beb2c 68
+  s_e030284e62134f::t_6c4cc5f0ec2537 161-163,177-179,221,225-246
+src-tauri/src/official_quota/custom/mod.rs
+  s_e030284e62134f::t_f5ce5ce55d0fbe 373-376
+  s_e030284e62134f::t_ba082c47bfe37b 10,16,47-48,127,130,136-139,348-351
+src-tauri/src/commands/settings.rs
+  s_e030284e62134f::t_018b5670dedf21 51-66
+src-tauri/src/official_quota/custom/store.rs
+  s_e030284e62134f::t_35d2f91ad4011d 33-35
+src-tauri/src/official_quota/custom/panel.rs
+  s_e030284e62134f::t_c873a2cf1dab72 286-290
+  s_e030284e62134f::t_00031ebf854c1e 25-27,74-75,237,312
+  s_e030284e62134f::t_261153d6629919 73
+src-tauri/src/official_quota/accounts/mod.rs
+  s_e030284e62134f::t_03f32a52d897c8 164-165
+src-tauri/src/tests/custom_quota/balance_presets.rs
+  s_e030284e62134f::t_be72f2bf7a5b61 283
+  s_e030284e62134f::t_e816c58fb9d3a5 1-3,5,14-17,20,124-136,143-249,330
+  s_e030284e62134f::t_5632ff5e0ff2bd 118,137-142,261-265,282,298-302,313,316-318,320-327
+  s_e030284e62134f::t_11d2abb4add300 284,287
+  s_e030284e62134f::t_258b271b4c7974 41-43
+  s_e030284e62134f::t_1b2cc29afb79d6 4,6-13,18-19,21-40,44-117,119-123,250-260,266-281,285-286,288-297,303-312,314-315,319,328-329
+src/components/BudgetPanel.tsx
+  s_e030284e62134f::t_1b0dc513dae886 3,20-68,76,78-108,116-127,130-146,148-157,166,169-173,219-237,243-247,280-283,288-291,304,306-308,311-313
+  s_e030284e62134f::t_918c01da0beb2c 174-218,238-242,248-279,284-287
+  s_e030284e62134f::t_465c52729a3ae8 314
+src-tauri/src/tests/quota_account_profile.rs
+  s_e030284e62134f::t_f4d81868296c25 904-955,957
+  s_c49710e2d7be1e::t_c3ddf43519e41f 956
+src-tauri/src/official_quota/custom/balance.rs
+  s_e030284e62134f::t_5632ff5e0ff2bd 34-37,67-68
+  s_e030284e62134f::t_a490924e16629f 1-33,38-66,69-112
+src-tauri/src/official_quota/custom/openrouter.rs
+  s_e030284e62134f::t_e5cd5bbd67e57e 1-23,26-56
+  s_e030284e62134f::t_5632ff5e0ff2bd 24-25
+src-tauri/src/tests/custom_quota/preview_and_test.rs
+  s_e030284e62134f::t_10b23e0ad5b506 227
+  s_e030284e62134f::t_149ef458a44c86 96,98,101,104-108
+  s_e030284e62134f::t_be72f2bf7a5b61 163
+src-tauri/src/official_quota/accounts/refresh.rs
+  s_e030284e62134f::t_87ec70ecb24edd 1,4,38,42,45,54,66-97
+  s_c49710e2d7be1e::t_c5cd6b5544bd5d 98-100
+src/lib/customQuotaDraft.ts
+  s_e030284e62134f::t_6c00981434723d 34-35,46,74-98
+  s_c49710e2d7be1e::t_db4e7e61b98c04 99
+src-tauri/src/tray/label.rs
+  s_e030284e62134f::t_cceaf29df769fe 10,14,25,27,35-36,40,47,49-62,66,72,76,98-99
+  s_e030284e62134f::t_fbabc676af7d7d 7-9
+  s_e030284e62134f::t_cf44d0d7afeca6 11-13
+  s_e030284e62134f::t_dacf3d494f3266 15-17,22-24
+  s_e030284e62134f::t_867ad3b2ce3fb7 26
+  s_e030284e62134f::t_8215efc00bf271 28-30,32-34
+  s_e030284e62134f::t_eae50e8ee56584 37-39
+  s_e030284e62134f::t_efbaa0cf051689 41-46
+  s_e030284e62134f::t_94eebf56e39511 48
+  s_e030284e62134f::t_df43c5f72d0c5d 63-65
+  s_e030284e62134f::t_5a825bddf2bc7c 67-71
+  s_e030284e62134f::t_275c69e119c8ec 73-75
+  s_e030284e62134f::t_dbd212378ca0ab 77-79,95-97
+src-tauri/src/tests/budget.rs
+  s_e030284e62134f::t_67215a9166ec1b 204-268,270-284,286-318,326-359
+  s_e030284e62134f::t_e6e421cdca2b92 319-325
+  s_e030284e62134f::t_9b5512b0c3dfdb 73,123,132-133,137,141,145,179,199
+  s_e030284e62134f::t_ab8782a581e9c8 93-96,269,285
+  s_e030284e62134f::t_7313abe4732c1b 1
+CONTEXT.md
+  s_e030284e62134f::t_5118b76b430626 80
+src-tauri/src/tests/custom_quota/newapi.rs
+  s_e030284e62134f::t_be72f2bf7a5b61 144
+src/components/OfficialQuotaPanel.tsx
+  s_e030284e62134f::t_b0743227339b81 208,224,363,371
+  s_e030284e62134f::t_ab10dc17a4d1e9 2,15,21,23,34,39,44,46-56,59,65-77,93,100-102,111,113-117,132,134,156-157,159
+  s_e030284e62134f::t_918c01da0beb2c 94-99
+  s_e030284e62134f::t_bbec12b6f1cd9e 301
+  s_e030284e62134f::t_9897151c4807e0 384,403,418,427,434-443
+src-tauri/src/tests/custom_quota/mod.rs
+  s_e030284e62134f::t_a4060856129a8e 40
+  s_e030284e62134f::t_5632ff5e0ff2bd 9
+src/lib/officialQuotaDisplay.test.ts
+  s_e030284e62134f::t_918c01da0beb2c 258-260
+  s_e030284e62134f::t_9e1aa4e6ad515f 75,110,299-308
+  s_e030284e62134f::t_d191aa7408988b 20,22,80-106,309
+  s_e030284e62134f::t_41083859b18bae 107
+src-tauri/src/tests/backup.rs
+  s_e030284e62134f::t_9b5512b0c3dfdb 57,66,111
+  s_e030284e62134f::t_ab8782a581e9c8 87-94
+src/components/OverviewPanels.tsx
+  s_e030284e62134f::t_d87441ac46c578 47,83,97-102
+  s_e030284e62134f::t_918c01da0beb2c 118-119,136-137,202
+src/components/AppearanceSettingsPanel.tsx
+  s_e030284e62134f::t_fe3f3fa34ceadf 1-2,9-13,31-38,47-48,95-110
+  s_e030284e62134f::t_dd236e48c2f7da 39-43,46
+  s_e030284e62134f::t_a9950af2ebb08a 44-45
+  s_e030284e62134f::t_e6121750a6bdda 111
+src-tauri/src/domain/quota.rs
+  s_e030284e62134f::t_45bcb8c42cf651 5-7,10-44
+  s_e030284e62134f::t_3a7db406fb7247 188-194
+  s_e030284e62134f::t_a15172cea16b2b 45
+src/components/Settings.tsx
+  s_e030284e62134f::t_bbe60fbebe742d 8,104
+  s_e030284e62134f::t_918c01da0beb2c 260
+src-tauri/src/tests/custom_quota/backoff.rs
+  s_e030284e62134f::t_169d7d509899e0 318
+src/TrayQuotaApp.tsx
+  s_e030284e62134f::t_918c01da0beb2c 16-23,222-227
+  s_e030284e62134f::t_32787f7acb3df7 12,37-66,68-79,81-99,107,208
+  s_e030284e62134f::t_3d191826671d26 108-110,229
+  s_e030284e62134f::t_f4f4da95453385 5,67,80
+src-tauri/src/official_quota/notify.rs
+  s_e030284e62134f::t_773616e4b6b2b5 106-111,115-117,120-128,130-145,152,162-166,177,232-238,241-344,348-350
+  s_e030284e62134f::t_402d8f7518468a 9,239-240
+  s_e030284e62134f::t_9ff0e3e2b77112 19,31-36,39-45,77-78
+  s_e030284e62134f::t_ab88871e78be71 345-347,351,405-406,417-423
+src/components/Overview.tsx
+  s_e030284e62134f::t_83aeb395ff9089 112,156,370
+docs/adr/0033-pure-balance-quota-windows.md
+  s_e030284e62134f::t_1f43527d55f212 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "208a675aa78c7a09d3f5cc32e2427f7c274a21bd",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_e030284e62134f": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b1f-bd1f-71b1-b01c-d8088ddcef7b",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
