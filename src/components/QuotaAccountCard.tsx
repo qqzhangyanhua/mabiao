@@ -19,6 +19,7 @@ import {
 import { OfficialQuotaPlanMark } from "./OfficialQuotaPanel";
 import { SourceIcon } from "./SourceIcon";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export type QuotaCardEditDraft = {
   id: string;
@@ -85,7 +86,7 @@ export function QuotaAccountCard({
   const row = card.row;
   const windows = row?.windows ?? [];
   const age = row ? officialQuotaAgeLabel(row.captured_at, nowMs) : null;
-  const statusLabel = row ? officialQuotaStatusLabel(row) : card.enabled ? "等待拉取" : "已停用";
+  const statusLabel = row ? officialQuotaStatusLabel(row) : card.enabled ? t("等待拉取") : t("已停用");
   const freshnessTitle = row
     ? officialQuotaFreshnessTitle(
         row.freshness,
@@ -135,11 +136,11 @@ export function QuotaAccountCard({
           </strong>
         </div>
         <div className="quota-card-badges">
-          {card.isCurrent ? <span className="quota-card-pill is-current">当前</span> : null}
-          {recommended ? <span className="quota-card-pill is-recommended">推荐切换</span> : null}
+          {card.isCurrent ? <span className="quota-card-pill is-current">{t("当前")}</span> : null}
+          {recommended ? <span className="quota-card-pill is-recommended">{t("推荐切换")}</span> : null}
           {card.plan ? <OfficialQuotaPlanMark plan={card.plan} /> : null}
-          {!card.enabled ? <span className="quota-card-pill is-off">已停用</span> : null}
-          {card.enabled && row?.todo ? <span className="quota-card-pill is-todo">待授权</span> : null}
+          {!card.enabled ? <span className="quota-card-pill is-off">{t("已停用")}</span> : null}
+          {card.enabled && row?.todo ? <span className="quota-card-pill is-todo">{t("待授权")}</span> : null}
         </div>
       </header>
 
@@ -158,7 +159,7 @@ export function QuotaAccountCard({
             disabled={busy}
             onClick={onStartEdit}
           >
-            {card.account.source === "profile_dir" ? "编辑目录" : "改备注"}
+            {card.account.source === "profile_dir" ? t("编辑目录") : t("改备注")}
           </button>
         ) : null}
       </div>
@@ -167,14 +168,14 @@ export function QuotaAccountCard({
         <div className="quota-card-edit">
           <input
             value={draft.name}
-            aria-label={`名称「${card.account.name}」`}
-            placeholder="账号名称 / 备注"
+            aria-label={t("名称「{v0}」", { v0: card.account.name })}
+            placeholder={t("账号名称 / 备注")}
             onChange={(event) => onDraftChange({ ...draft, name: event.target.value })}
           />
           {card.account.source === "profile_dir" ? (
             <>
               <select
-                aria-label={`提供方「${card.account.name}」`}
+                aria-label={t("提供方「{v0}」", { v0: card.account.name })}
                 value={draft.provider}
                 onChange={(event) => onDraftChange({ ...draft, provider: event.target.value })}
               >
@@ -187,22 +188,19 @@ export function QuotaAccountCard({
               <div className="quota-dir-picker-row">
                 <input
                   value={draft.dir}
-                  aria-label={`配置目录「${card.account.name}」`}
+                  aria-label={t("配置目录「{v0}」", { v0: card.account.name })}
                   onChange={(event) => onDraftChange({ ...draft, dir: event.target.value })}
                 />
                 <Button size="sm" disabled={busy} onClick={onBrowseDraftDir}>
-                  选择目录…
-                </Button>
+                  {t("选择目录…")}</Button>
               </div>
             </>
           ) : null}
           <div className="row-actions">
             <Button size="sm" variant="accent" disabled={busy} onClick={onSaveEdit}>
-              保存
-            </Button>
+              {t("保存")}</Button>
             <Button size="sm" disabled={busy} onClick={onCancelEdit}>
-              取消
-            </Button>
+              {t("取消")}</Button>
           </div>
         </div>
       ) : null}
@@ -220,19 +218,18 @@ export function QuotaAccountCard({
                   variant={recommended ? "accent" : undefined}
                   disabled={busy}
                   onClick={onLaunchInstance}
-                  title={`使用独立目录启动 ${card.providerLabel} 实例（不改动默认配置）`}
+                  title={t("使用独立目录启动 {v0} 实例（不改动默认配置）", { v0: card.providerLabel })}
                 >
-                  启动实例
-                </Button>
+                  {t("启动实例")}</Button>
               ) : null}
               {launchCmd && onCopyLaunchCommand ? (
                 <Button
                   size="sm"
                   disabled={busy}
                   onClick={onCopyLaunchCommand}
-                  title={`复制启动命令：${launchCmd}`}
+                  title={t("复制启动命令：{v0}", { v0: launchCmd })}
                 >
-                  {copiedLaunch ? "已复制" : "复制命令"}
+                  {copiedLaunch ? t("已复制") : t("复制命令")}
                 </Button>
               ) : null}
             </div>
@@ -248,7 +245,7 @@ export function QuotaAccountCard({
           <span>{noticeText}</span>
           {canRecoverNotice ? (
             <Button size="sm" onClick={onReauthorize}>
-              {supportsOauthAdd(card.provider) ? "重新授权" : "导入凭证"}
+              {supportsOauthAdd(card.provider) ? t("重新授权") : t("导入凭证")}
             </Button>
           ) : null}
         </div>
@@ -269,14 +266,14 @@ export function QuotaAccountCard({
             return (
               <div className="quota-card-window" key={window.kind}>
                 <div className="quota-card-window-top">
-                  <span className="quota-card-window-label" title={window.label}>
-                    {window.label}
+                  <span className="quota-card-window-label" title={t(window.label)}>
+                    {t(window.label)}
                   </span>
                   <strong
                     className={`quota-card-window-pct tone-${tone}`}
-                    title={percent != null ? `已用 ${percent.toFixed(0)}%` : undefined}
+                    title={percent != null ? t("已用 {v0}%", { v0: percent.toFixed(0) }) : undefined}
                   >
-                    {percent == null ? (amount ?? "—") : `已用 ${percent.toFixed(0)}%`}
+                    {percent == null ? (amount ?? "—") : t("已用 {v0}%", { v0: percent.toFixed(0) })}
                   </strong>
                 </div>
                 {percent != null ? (
@@ -297,20 +294,18 @@ export function QuotaAccountCard({
         </div>
       ) : (
         <div className="quota-card-empty">
-          {!card.enabled ? "已停用，暂不拉取额度" : "暂无配额数据"}
+          {!card.enabled ? t("已停用，暂不拉取额度") : t("暂无配额数据")}
         </div>
       )}
 
       {pendingDelete && card.account ? (
         <div className="quota-card-delete-confirm">
-          <span>移除后该账号会从首页和托盘消失，并清除已保存凭证。</span>
+          <span>{t("移除后该账号会从首页和托盘消失，并清除已保存凭证。")}</span>
           <div className="row-actions">
             <Button size="sm" variant="danger" disabled={busy} onClick={onConfirmDelete}>
-              确认删除
-            </Button>
+              {t("确认删除")}</Button>
             <Button size="sm" disabled={busy} onClick={onCancelDelete}>
-              取消
-            </Button>
+              {t("取消")}</Button>
           </div>
         </div>
       ) : null}
@@ -332,13 +327,13 @@ export function QuotaAccountCard({
               onClick={onSwitchAccount}
               title={
                 card.provider === "cursor"
-                  ? "切换 cursor-agent CLI 登录态（不改动 Cursor 桌面端 state.vscdb）"
+                  ? t("切换 cursor-agent CLI 登录态（不改动 Cursor 桌面端 state.vscdb）")
                   : card.provider === "antigravity"
-                    ? "切换 AGY / Antigravity macOS 钥匙串登录态（不改动桌面端 state.vscdb）"
-                    : `切换 ${card.providerLabel} 当前本机登录态（自动备份原凭证）`
+                    ? t("切换 AGY / Antigravity macOS 钥匙串登录态（不改动桌面端 state.vscdb）")
+                    : t("切换 {v0} 当前本机登录态（自动备份原凭证）", { v0: card.providerLabel })
               }
             >
-              {switching ? "切换中…" : switchActionLabel(card.provider)}
+              {switching ? t("切换中…") : switchActionLabel(card.provider)}
             </Button>
           ) : null}
           {card.account ? (
@@ -347,21 +342,20 @@ export function QuotaAccountCard({
               className={["custom-quota-switch", card.enabled ? "is-on" : "is-off"].join(" ")}
               role="switch"
               aria-checked={card.enabled}
-              aria-label={`启用「${card.account.name}」`}
+              aria-label={t("启用「{v0}」", { v0: card.account.name })}
               disabled={busy}
               onClick={onToggleEnabled}
             >
-              {card.enabled ? "已启用" : "已停用"}
+              {card.enabled ? t("已启用") : t("已停用")}
             </button>
           ) : (
             <Button
               size="sm"
               disabled={busy}
               onClick={onSaveBuiltinLocal}
-              title="将当前本机登录保存为独立额度账号，切换客户端账号后也能继续查看"
+              title={t("将当前本机登录保存为独立额度账号，切换客户端账号后也能继续查看")}
             >
-              保存快照
-            </Button>
+              {t("保存快照")}</Button>
           )}
           {card.refreshTarget ? (
             <Button
@@ -369,8 +363,8 @@ export function QuotaAccountCard({
               className={refreshing ? "official-quota-refresh is-busy" : "official-quota-refresh"}
               disabled={busy || refreshing}
               onClick={onRefreshCard}
-              title={`刷新 ${card.title} 额度`}
-              aria-label={`刷新 ${card.title} 额度`}
+              title={t("刷新 {v0} 额度", { v0: card.title })}
+              aria-label={t("刷新 {v0} 额度", { v0: card.title })}
             >
               <Icon name="refresh" size={13} />
             </Button>
@@ -380,8 +374,8 @@ export function QuotaAccountCard({
               variant="icon"
               disabled={busy}
               onClick={onRequestDelete}
-              title={`删除「${card.account.name}」`}
-              aria-label={`删除「${card.account.name}」`}
+              title={t("删除「{v0}」", { v0: card.account.name })}
+              aria-label={t("删除「{v0}」", { v0: card.account.name })}
             >
               <Icon name="trash" size={13} />
             </Button>

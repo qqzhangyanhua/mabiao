@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { resolveModelVendor, vendorLabel, type ModelVendor } from "../lib/modelVendor";
+import { t } from "../i18n/index";
 
 const marks: Record<ModelVendor, ReactElement> = {
   openai: (
@@ -94,7 +95,7 @@ export function ModelLabel({
   return (
     <span className="model-label">
       <VendorIcon name={name} provider={provider} size={size} />
-      <span className="model-label-text">{text || "（未知）"}</span>
+      <span className="model-label-text">{text || t("（未知）")}</span>
     </span>
   );
 }

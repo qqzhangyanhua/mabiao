@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { I18nProvider } from "./i18n";
 import "./styles.css";
 
 function currentLabel(): string {
@@ -27,9 +28,11 @@ async function boot() {
       : (await import("./App")).default;
   ReactDOM.createRoot(requireRoot()).render(
     <React.StrictMode>
-      <ErrorBoundary>
-        <App />
-      </ErrorBoundary>
+      <I18nProvider>
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
+      </I18nProvider>
     </React.StrictMode>,
   );
 }

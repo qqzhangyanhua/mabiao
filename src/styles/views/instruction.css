@@ -22,6 +22,7 @@
 .instruction-idle,
 .instruction-checkup,
 .instruction-overlap,
+.instruction-compare,
 .instruction-insight,
 .instruction-memory {
   display: grid;
@@ -32,6 +33,7 @@
 .instruction-idle .panel-head,
 .instruction-checkup .panel-head,
 .instruction-overlap .panel-head,
+.instruction-compare .panel-head,
 .instruction-insight .panel-head,
 .instruction-memory .panel-head {
   margin-bottom: 0;
@@ -267,4 +269,68 @@
 
 .instruction-editor-actions .instruction-error {
   margin: 0;
+}
+
+.instruction-backups {
+  display: grid;
+  gap: 8px;
+}
+
+.instruction-backups .muted,
+.instruction-backups .instruction-note {
+  margin: 0;
+}
+
+.instruction-diff {
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--overlay-recessed);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.instruction-diff-same {
+  color: var(--muted);
+}
+
+.instruction-diff-add {
+  color: var(--green-fg);
+}
+
+.instruction-diff-remove {
+  color: var(--red-fg);
+}
+
+.instruction-compare-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.instruction-compare-item {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--preset-row-bg);
+}
+
+.instruction-compare-theme {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.instruction-compare-item p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 13px;
 }

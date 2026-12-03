@@ -10,6 +10,7 @@ import {
 } from "../lib/overviewLayout";
 import { OverviewLayoutControls } from "./OverviewLayoutControls";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function OverviewLayoutBar({
   layout,
@@ -46,15 +47,14 @@ export function OverviewLayoutBar({
           aria-controls="overview-layout-editor"
           onClick={() => setOpen((prev) => !prev)}
         >
-          {open ? "收起显示配置" : "配置显示"}
+          {open ? t("收起显示配置") : t("配置显示")}
           <Icon name="chevron" size={12} className="caret" />
         </Button>
         <span className="muted">{summary}</span>
         {open ? (
           <div className="overview-layout-bar-actions">
             <Button variant="text" className="overview-layout-action" onClick={resetAll}>
-              恢复默认
-            </Button>
+              {t("恢复默认")}</Button>
           </div>
         ) : null}
       </div>
@@ -89,19 +89,19 @@ function formatLayoutSummary(
     hiddenPresentSources.length === 0 &&
     hiddenOfficial.length === 0
   ) {
-    return "全部模块与额度来源均显示";
+    return t("全部模块与额度来源均显示");
   }
   const parts: string[] = [];
   if (hiddenModules.length > 0) {
-    parts.push(`已隐藏 ${hiddenModules.map((id) => OVERVIEW_MODULE_LABELS[id]).join("、")}`);
+    parts.push(t("已隐藏 {v0}", { v0: hiddenModules.map((id) => OVERVIEW_MODULE_LABELS[id]).join("、") }));
   }
   if (hiddenOfficial.length > 0) {
     parts.push(
-      `官方额度未显示 ${hiddenOfficial.map((id) => officialQuotaProviderLabel(id)).join("、")}`,
+      t("官方额度未显示 {v0}", { v0: hiddenOfficial.map((id) => officialQuotaProviderLabel(id)).join("、") }),
     );
   }
   if (hiddenPresentSources.length > 0) {
-    parts.push(`额度未显示 ${hiddenPresentSources.map((id) => sourceLabel(id)).join("、")}`);
+    parts.push(t("额度未显示 {v0}", { v0: hiddenPresentSources.map((id) => sourceLabel(id)).join("、") }));
   }
   return parts.join(" · ");
 }

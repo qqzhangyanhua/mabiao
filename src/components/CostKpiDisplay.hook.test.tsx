@@ -33,6 +33,7 @@ function makeOverview(cost: number | null, unpriced = false): OverviewDto {
     reasoning_tokens: 0,
     session_count: 10,
     cost,
+    cache_savings_usd: null,
     unpriced,
     cost_breakdown: {
       input: cost != null ? cost * 0.4 : null,
@@ -113,6 +114,7 @@ describe("KPI USD compact formatting and exact hover tooltips", () => {
             cache_creation_tokens: 0,
             reasoning_tokens: 0,
             cost: 50,
+            cache_savings_usd: null,
           },
         ]}
         heatmap={[]}
@@ -148,6 +150,7 @@ describe("KPI USD compact formatting and exact hover tooltips", () => {
         total_tokens: 1_000_000,
         share: 1,
         cost: 125_432.1,
+        cache_savings_usd: null,
         unpriced: false,
       },
     ];
@@ -167,6 +170,7 @@ describe("KPI USD compact formatting and exact hover tooltips", () => {
         total_tokens: 500_000,
         share: 1,
         cost: 94_502.41,
+        cache_savings_usd: null,
         unpriced: false,
       },
     ];
@@ -188,6 +192,7 @@ describe("KPI USD compact formatting and exact hover tooltips", () => {
         cache_creation_tokens: 0,
         reasoning_tokens: 0,
         cost: 1_254_321.5,
+        cache_savings_usd: null,
       },
     ];
     render(

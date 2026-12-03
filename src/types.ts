@@ -32,6 +32,7 @@ export type OverviewDto = {
   reasoning_tokens: number;
   session_count: number;
   cost: number | null;
+  cache_savings_usd: number | null;
   unpriced: boolean;
   cost_breakdown: OverviewCostBreakdown;
   cost_sources: OverviewCostSources;
@@ -140,6 +141,8 @@ export type OfficialQuotaWindow = {
   limit_amount: number | null;
   /** ISO 4217 代码，例如 USD。取不到时为 null，只显示数字。 */
   currency: string | null;
+  /** 纯余额窗口的剩余金额。百分比窗口可以不带。 */
+  remaining_amount?: number | null;
   /** 按最近两次官方快照估计的撞线。不是官方给出的时间。 */
   exhaust: QuotaExhaustDto | null;
 };
@@ -188,6 +191,7 @@ export type OfficialQuotaDto = {
 };
 
 export type OfficialQuotaHookDto = {
+  modified_at: string | null;
   settings_path: string;
   command: string;
   snippet: string;
@@ -254,6 +258,12 @@ export type InstructionOverlapHint = {
   project_snippet: string;
 };
 
+export type InstructionCrossDiff = {
+  theme: string;
+  present_in: string[];
+  absent_in: string[];
+};
+
 export type InstructionInvestment = {
   source: string;
   application: string;
@@ -291,6 +301,7 @@ export type GlobalInstructionDto = {
   selected_project: string | null;
   projects: string[];
   hints: InstructionOverlapHint[];
+  cross_tool: InstructionCrossDiff[];
   investments: InstructionInvestment[];
   imbalances: InstructionImbalance[];
   claude_memories: ClaudeAutoMemoryRepo[];
@@ -307,8 +318,37 @@ export type WriteUserFileResult = {
   byte_size: number;
 };
 
+export type InstructionBackupEntry = {
+  id: string;
+  byte_size: number;
+  created_at: string | null;
+};
+
+export type RollbackInstructionRequest = {
+  abs_path: string;
+  backup_id: string;
+  expected_mtime: string | null;
+};
+
+export type BudgetScope = "source" | "project";
+
+export type SubBudget = {
+  scope: BudgetScope;
+  key: string;
+  daily_usd?: number | null;
+  weekly_usd?: number | null;
+  monthly_usd?: number | null;
+};
+
 export type BudgetConfig = {
   monthly_usd: number | null;
+  daily_usd?: number | null;
+  weekly_usd?: number | null;
+  sub_budgets?: SubBudget[];
+  alert_percents?: number[];
+  warn_month_end_overrun?: boolean;
+  display_symbol?: string | null;
+  display_fx?: number | null;
 };
 
 export type BudgetStatusDto = {
@@ -322,6 +362,15 @@ export type BudgetStatusDto = {
   percent_used: number | null;
   percent_projected: number | null;
   thresholds: number[];
+  daily_budget?: number | null;
+  weekly_budget?: number | null;
+  sub_budgets?: SubBudget[];
+  alert_percents?: number[];
+  warn_month_end_overrun?: boolean;
+  display_symbol?: string | null;
+  display_fx?: number | null;
+  display_month_to_date_cost?: number | null;
+  display_monthly_budget?: number | null;
 };
 
 export type Grain = "hour" | "day" | "week" | "month";
@@ -353,6 +402,19 @@ export type TrayNavigationTarget =
   | { kind: "conversation_detail"; source: string; session_id: string }
   | { kind: "conversation_catalog" };
 
+export type LatencyQuantiles = {
+  sample_count: number;
+  mean: number | null;
+  median: number | null;
+  p95: number | null;
+};
+
+export type ModelLatencyBenchmark = {
+  model: string;
+  ttft_ms: LatencyQuantiles;
+  tokens_per_second: LatencyQuantiles;
+};
+
 export type SeriesPoint = {
   bucket: string;
   total_tokens: number;
@@ -362,6 +424,7 @@ export type SeriesPoint = {
   cache_creation_tokens: number;
   reasoning_tokens: number;
   cost: number | null;
+  cache_savings_usd: number | null;
 };
 
 export type NamedAmount = {
@@ -369,6 +432,7 @@ export type NamedAmount = {
   total_tokens: number;
   share: number;
   cost: number | null;
+  cache_savings_usd: number | null;
   unpriced: boolean;
 };
 
@@ -402,6 +466,7 @@ export type EfficiencyMetrics = {
   cache_hit_rate: number | null;
   average_session_tokens: number | null;
   reasoning_share: number | null;
+  cache_savings_usd: number | null;
 };
 
 export type ApplicationEfficiency = {
@@ -447,6 +512,7 @@ export type ProviderSummary = {
   session_count: number;
   total_tokens: number;
   cost: number | null;
+  cache_savings_usd: number | null;
   unpriced_count: number;
   cache_hit_rate: number | null;
   channels: ProviderChannelSummary[];
@@ -468,6 +534,7 @@ export type ProviderRow = {
   total_tokens: number;
   share: number;
   cost: number | null;
+  cache_savings_usd: number | null;
   unpriced: boolean;
   cache_hit_rate: number | null;
   ttft_ms: number | null;
@@ -549,6 +616,48 @@ export type ConversationQuery = {
   to?: string | null;
   tool_names?: string[];
   tool_failed?: boolean;
+  sort_by?: CatalogSortKey | null;
+  sort_dir?: SortDir | null;
+};
+
+export type CatalogSortKey = "ended_at" | "tokens" | "cost" | "speed" | "ttft";
+
+export type ConversationCatalogExportRow = {
+  source: string;
+  session_id: string;
+  title: string;
+  project: string;
+  model: string;
+  started_at: string;
+  ended_at: string;
+  total_tokens: number;
+  cost: number | null;
+  unpriced: boolean;
+  ttft_ms: number | null;
+  tokens_per_second: number | null;
+};
+
+export type SessionCheckupKind =
+  | "tool_loop"
+  | "cache_drop"
+  | "high_reasoning_zero_edit"
+  | "context_noise"
+  | "unused_install";
+
+export type SessionCheckupFinding = {
+  kind: SessionCheckupKind;
+  source: string;
+  session_id: string;
+  session_title: string;
+  summary: string;
+  event_id?: string | null;
+  event_sequence?: number | null;
+  context_item_key?: string | null;
+  clues?: string[];
+};
+
+export type SessionCheckupReport = {
+  findings: SessionCheckupFinding[];
 };
 
 export type ConversationMatchField = "title" | "body";
@@ -722,26 +831,13 @@ export type ConversationEventPage = {
 export type ConversationContextLayer = "injected" | "observed" | "on_disk_possible";
 
 export type ConversationContextLoadMode =
-  | "always"
-  | "on_match"
-  | "on_demand"
-  | "manual"
-  | "observed";
+  "always" | "on_match" | "on_demand" | "manual" | "observed";
 
 export type ConversationContextInjectionStatus =
-  | "connected"
-  | "failed"
-  | "auth_required"
-  | "disabled";
+  "connected" | "failed" | "auth_required" | "disabled";
 
 export type ConversationContextKind =
-  | "tool"
-  | "system_status"
-  | "error"
-  | "skill"
-  | "instruction"
-  | "rule"
-  | "mcp_server";
+  "tool" | "system_status" | "error" | "skill" | "instruction" | "rule" | "mcp_server";
 
 export type ConversationContextItem = {
   layer: ConversationContextLayer;
@@ -784,6 +880,7 @@ export type ConversationContextItemContentDto = {
   content: string;
 };
 export interface ConversationDetailDto {
+  raw_export_unavailable?: string | null;
   revision: string;
   session: ConversationSessionRow;
   event_count: number;
@@ -1229,6 +1326,7 @@ export type WorkNotesDto = {
   actual_output_tokens: number;
   actual_cost: number | null;
   actual_unpriced: boolean;
+  language?: string;
 };
 
 export type WorkNotesGate = "ok" | "confirm" | "rejected";
@@ -1414,7 +1512,40 @@ export type AutoPushDto = {
   last_attempt_at: string | null;
   /** 最近一次没推干净的原因。 */
   last_error: string | null;
+  /** 自动推送跳过的项目路径前缀。手动推送不看。 */
+  excluded_prefixes: string[];
   session_state: RemoteSessionState;
   /** 开着但登录不可用时的提示：自动推送不会运行。 */
   login_notice: string | null;
 };
+
+export interface NetworkConfig {
+  proxy: string | null;
+  no_proxy: string | null;
+  root_certificate: string | null;
+}
+
+export interface AttributedCommit {
+  hash: string;
+  authored_at: string;
+  additions: number;
+  deletions: number;
+  path_overlap: boolean;
+}
+
+export interface AttributionTotals {
+  commits: number;
+  additions: number;
+  deletions: number;
+}
+
+export interface AttributionGroup {
+  name: string;
+  totals: AttributionTotals;
+}
+
+export interface AttributionSummary {
+  total: AttributionTotals;
+  by_project: AttributionGroup[];
+  by_source: AttributionGroup[];
+}

@@ -1,0 +1,60 @@
+.worktime-head-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.worktime-today {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.worktime-today:hover {
+  color: var(--text);
+  border-color: var(--line-strong, var(--line));
+}
+
+@container workspace (min-width: 960px) {
+  .worktime-kpis {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+.worktime-week {
+  display: grid;
+  gap: 6px;
+}
+
+.worktime-week-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.worktime-week-label {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.worktime-week-lanes {
+  position: relative;
+  border-radius: 8px;
+  background: var(--overlay-recessed, var(--overlay-1));
+}
+
+.worktime-week-segment {
+  position: absolute;
+  border: 0;
+  border-radius: 4px;
+  padding: 0;
+  min-width: 4px;
+  cursor: pointer;
+}

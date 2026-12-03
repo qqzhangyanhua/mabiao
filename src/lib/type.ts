@@ -16,10 +16,13 @@ export type TrendStats = {
   totalTokens: number;
   hasCost: boolean;
   totalCost: number;
+  hasCacheSavings: boolean;
+  totalCacheSavings: number;
   bucketAvg: number;
   peak: SeriesPoint | null;
   sparkTokens: number[];
   sparkCost: number[];
+  sparkCacheSavings: number[];
   maxTotal: number;
 };
 

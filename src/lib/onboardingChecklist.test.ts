@@ -111,6 +111,7 @@ function makeOverview(overrides: Partial<OverviewDto> = {}): OverviewDto {
     reasoning_tokens: 0,
     session_count: 2,
     cost: 1.5,
+    cache_savings_usd: null,
     unpriced: false,
     cost_breakdown: { input: 0.5, output: 1.0, cache_read: null, cache_creation: null },
     cost_sources: { native: 1.5, user: null, snapshot: null, unpriced_records: 0 },

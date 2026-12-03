@@ -49,6 +49,22 @@ pub fn save_budget(state: tauri::State<AppState>, config: BudgetConfig) -> Resul
 }
 
 #[tauri::command]
+pub fn get_tray_label_prefs() -> crate::tray::TrayLabelPrefsView {
+    crate::tray::label_prefs_view(&crate::tray::label_prefs_path(), std::env::consts::OS)
+}
+
+#[tauri::command]
+pub fn save_tray_label_prefs(
+    app: tauri::AppHandle,
+    prefs: crate::tray::TrayLabelPrefs,
+) -> Result<crate::tray::TrayLabelPrefsView, String> {
+    let path = crate::tray::label_prefs_path();
+    crate::tray::save_label_prefs(&path, &prefs)?;
+    crate::tray::refresh(&app)?;
+    Ok(crate::tray::label_prefs_view(&path, std::env::consts::OS))
+}
+
+#[tauri::command]
 pub fn get_scan_path_config() -> scan_paths::ScanPathPanelDto {
     scan_paths::panel(&scan_paths::config_path(), &ingest::default_home())
 }
@@ -159,4 +175,20 @@ pub async fn reset_price_snapshot(app: tauri::AppHandle) -> Result<PriceSnapshot
 #[tauri::command]
 pub fn get_price_snapshot_url() -> String {
     litellm::SOURCE_URL.to_string()
+}
+
+#[tauri::command]
+pub async fn get_network_config() -> Result<crate::net::NetworkConfig, String> {
+    tauri::async_runtime::spawn_blocking(|| crate::net::load_config(&crate::net::config_path()))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn save_network_config(config: crate::net::NetworkConfig) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::net::save_config(&crate::net::config_path(), &config)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }

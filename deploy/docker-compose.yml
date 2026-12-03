@@ -19,6 +19,7 @@ services:
       retries: 10
 
   server:
+    image: ghcr.io/qqzhangyanhua/mabiao-server:${MABIAO_VERSION:-0.1.7}
     build:
       context: ..
       dockerfile: server/Dockerfile
@@ -27,8 +28,18 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://mabiao:${POSTGRES_PASSWORD}@postgres:5432/mabiao
+      POSTGRES_USER: mabiao
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?在 deploy/.env 里设置 POSTGRES_PASSWORD}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: mabiao
       MABIAO_BIND: 0.0.0.0:8080
+    healthcheck:
+      test: ["CMD", "mabiao-server", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
     ports:
       # 只绑回环：服务是明文 HTTP，默认不暴露到局域网。
       - "127.0.0.1:8080:8080"

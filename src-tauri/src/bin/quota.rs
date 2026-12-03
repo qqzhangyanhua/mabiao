@@ -9,43 +9,16 @@
 //! 读的是应用同一个 sqlite（WAL，只读连接不阻塞正在写的应用）。应用没跑过、
 //! 库还不存在时输出空结果而不是报错——脚本不该因为「还没用过」而挂掉。
 
-use mabiao_lib::domain::OfficialQuotaDto;
-use mabiao_lib::{official_quota, paths};
+use mabiao_lib::cli::{quota_compat, CompatExit, Env};
 
 fn main() {
+    let env = Env::live();
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
-        println!("用法: mabiao-quota [--refresh]");
-        println!("  不带参数  读本机缓存的官方额度，不联网");
-        println!("  --refresh 先取一次再输出（冷却中的账号会被跳过）");
-        return;
-    }
-    let refresh = args.iter().any(|arg| arg == "--refresh");
-    if let Some(unknown) = args
-        .iter()
-        .find(|arg| !matches!(arg.as_str(), "--refresh" | "-h" | "--help"))
-    {
-        eprintln!("未知参数：{unknown}（可用：--refresh）");
-        std::process::exit(2);
-    }
-
-    match run(refresh) {
-        Ok(json) => println!("{json}"),
-        Err(error) => {
-            eprintln!("{error}");
-            std::process::exit(1);
+    match quota_compat(&args, &env) {
+        CompatExit::Stdout(text) => print!("{text}"),
+        CompatExit::Stderr { code, text } => {
+            eprintln!("{text}");
+            std::process::exit(code);
         }
     }
-}
-
-fn run(refresh: bool) -> Result<String, String> {
-    let app_data = paths::app_data_dir();
-    let db_path = app_data.join(mabiao_lib::backup::DB_NAME);
-    let env = official_quota::QuotaEnv::live(official_quota::QuotaPaths::in_dir(&app_data));
-    let dto = official_quota::run_cli_in(&db_path, &env, refresh)?;
-    render(&dto)
-}
-
-fn render(dto: &OfficialQuotaDto) -> Result<String, String> {
-    serde_json::to_string_pretty(dto).map_err(|e| format!("序列化额度失败：{e}"))
 }

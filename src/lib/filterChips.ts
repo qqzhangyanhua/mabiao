@@ -62,6 +62,11 @@ export function rawProjectName(name: string): string {
   return rawUnlabeledName(name);
 }
 
+/** 聚合行展示名「（未标注）」对应库里的空 model。 */
+export function rawModelName(name: string): string {
+  return rawUnlabeledName(name);
+}
+
 /** 项目统计里 Cursor 账号用量那一行没有 cwd，不能下钻会话。 */
 export function canExpandProjectSessions(name: string): boolean {
   return name !== "Cursor";
@@ -69,6 +74,10 @@ export function canExpandProjectSessions(name: string): boolean {
 
 export function projectSessionFilter(filter: Filter, projectName: string): Filter {
   return withProjectFilter(filter, rawProjectName(projectName));
+}
+
+export function modelScopeFilter(filter: Filter, modelName: string): Filter {
+  return withModelFilter(filter, rawModelName(modelName));
 }
 
 export function removeFilterChip(filter: Filter, chip: FilterChip): Filter {

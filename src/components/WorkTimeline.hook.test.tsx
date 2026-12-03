@@ -288,15 +288,17 @@ describe("WorkTimeline", () => {
       }));
 
     const fullDayKpis = readKpiValues();
-    expect(fullDayKpis).toHaveLength(6);
+    expect(fullDayKpis).toHaveLength(7);
     expect(fullDayKpis.map((k) => k.label)).toEqual([
       "当日 Token 总消耗",
+      "当日费用",
       "工作片段数",
       "对话轮次",
       "累计 AI 执行时长",
       "峰值并行",
       "并行强度",
     ]);
+    expect(fullDayKpis[1]?.value).toBe("—");
 
     // 3 overlapping segments initially occupy 3 lanes (3 * 34px = 102px).
     const lanesEl = container.querySelector<HTMLElement>(".worktime-lanes");

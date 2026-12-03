@@ -14,7 +14,7 @@ use crate::domain::{
 };
 
 use super::merge::{extract_agent_metadata, IndexedAgentMetadata};
-use super::session_store::load_session;
+use super::session_store::row_from_sql;
 
 pub(crate) fn load_agent_relations(
     conn: &Connection,
@@ -98,7 +98,9 @@ pub(crate) fn load_agent_relations(
     );
     children.sort_by(|left, right| left.relationship_id.cmp(&right.relationship_id));
 
-    let parent = build_parent_link(current_session_id, &catalog, &parent_claims);
+    let mut parent = build_parent_link(current_session_id, &catalog, &parent_claims);
+    let links = parent.iter_mut().chain(children.iter_mut());
+    hydrate_linked_sessions(conn, links)?;
     let statuses = parent
         .iter()
         .map(|link| link.status)
@@ -121,34 +123,47 @@ pub(crate) fn load_agent_relations(
     })
 }
 
+fn hydrate_linked_sessions<'a>(
+    conn: &Connection,
+    links: impl Iterator<Item = &'a mut ConversationAgentLink>,
+) -> Result<(), String> {
+    let mut targets = Vec::new();
+    let mut sessions = Vec::new();
+    for link in links {
+        if let Some(session) = link.session.take() {
+            sessions.push(session);
+            targets.push(&mut link.session);
+        }
+    }
+    super::hydrate::sessions(conn, None, &mut sessions)?;
+    for (target, session) in targets.into_iter().zip(sessions) {
+        *target = Some(session);
+    }
+    Ok(())
+}
+
 pub(crate) fn load_agent_catalog(
     conn: &Connection,
     source: Source,
 ) -> Result<BTreeMap<String, (ConversationSessionRow, IndexedAgentMetadata)>, String> {
-    let indexed = {
-        let mut statement = conn
-            .prepare(
-                "SELECT session_id, agent_metadata_json FROM conversation_sessions WHERE source = ?1",
-            )
-            .map_err(|error| error.to_string())?;
-        let rows = statement
-            .query_map(params![source.as_str()], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })
-            .map_err(|error| error.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| error.to_string())?;
-        rows
-    };
-    let mut catalog = BTreeMap::new();
-    for (session_id, metadata_json) in indexed {
-        let Some(session) = load_session(conn, source.as_str(), &session_id)? else {
-            continue;
-        };
-        let metadata = serde_json::from_str(&metadata_json).unwrap_or_default();
-        catalog.insert(session_id, (session, metadata));
-    }
-    Ok(catalog)
+    let mut statement = conn
+        .prepare(
+            "SELECT source, session_id, title, project, model, started_at, ended_at,
+                    source_file, capabilities_json, support_status, file_available,
+                    0, -1, agent_metadata_json
+             FROM conversation_sessions WHERE source = ?1",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = statement
+        .query_map(params![source.as_str()], |row| {
+            let session = row_from_sql(row)?;
+            let metadata_json: String = row.get(13)?;
+            let metadata = serde_json::from_str(&metadata_json).unwrap_or_default();
+            Ok((session.session_id.clone(), (session, metadata)))
+        })
+        .map_err(|error| error.to_string())?;
+    rows.collect::<Result<_, _>>()
+        .map_err(|error| error.to_string())
 }
 
 pub(crate) fn build_parent_link(

@@ -17,10 +17,24 @@ export const UNIFIED_COST_SOURCE_LABEL: Record<UnifiedCostSource, string> = {
   none: "未定价",
 };
 
-export function unifiedCostSourceLabel(value: string | null): string {
-  if (!value) return "未计算";
-  if (value in UNIFIED_COST_SOURCE_LABEL) {
-    return UNIFIED_COST_SOURCE_LABEL[value as UnifiedCostSource];
+export interface CostSourceLabels {
+  native: string;
+  team: string;
+  snapshot: string;
+  none: string;
+  uncomputed: string;
+}
+
+export function unifiedCostSourceLabel(
+  value: string | null,
+  labels: CostSourceLabels = {
+    ...UNIFIED_COST_SOURCE_LABEL,
+    uncomputed: "未计算",
+  },
+): string {
+  if (!value) return labels.uncomputed;
+  if (value === "native" || value === "team" || value === "snapshot" || value === "none") {
+    return labels[value];
   }
   return value;
 }

@@ -22,6 +22,7 @@ pub fn chars_to_tokens(chars: usize) -> i64 {
 pub fn for_remaining(
     sessions: &[EligibleSession],
     extra: &str,
+    language: &str,
     profile: &EngineProfile,
     prices: &PriceTable,
 ) -> Estimate {
@@ -48,7 +49,7 @@ pub fn for_remaining(
         }
         map_calls += 1;
         let compressed = input::compress(&item.session, &item.events);
-        input_tokens += chars_to_tokens(prompt::map_prompt(&compressed).chars().count());
+        input_tokens += chars_to_tokens(prompt::map_prompt(&compressed, language).chars().count());
         reduce_summaries.push(SessionSummary {
             project: input::project_dir_name(&item.session.project),
             title: item.session.title.clone(),
@@ -56,7 +57,7 @@ pub fn for_remaining(
         });
     }
     input_tokens += chars_to_tokens(
-        prompt::reduce_prompt(&reduce_summaries, extra)
+        prompt::reduce_prompt(&reduce_summaries, extra, language)
             .chars()
             .count(),
     );
@@ -89,6 +90,9 @@ fn source_of(profile: &EngineProfile) -> Source {
         "claude" => Source::Claude,
         "grok" => Source::Grok,
         "cursor-agent" => Source::CursorAgent,
+        "gemini" => Source::Gemini,
+        "opencode" => Source::Opencode,
+        "qwen" => Source::Qwen,
         _ => Source::Codex,
     }
 }

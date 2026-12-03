@@ -1,6 +1,17 @@
 import type { Filter, Grain } from "../types";
+import { activeLocale, t } from "../i18n/index";
+
+const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+function monthMark(date: Date): string {
+  if (activeLocale() === "en") {
+    return EN_MONTHS[date.getMonth()] ?? "";
+  }
+  return `${date.getMonth() + 1}月`;
+}
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"] as const;
+const EN_WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] as const;
 const HEATMAP_WEEKS = 53;
 
 export function pad2(n: number): string {
@@ -29,17 +40,25 @@ export function parseDateValue(value: string): Date | null {
 export function formatDateLabel(value: string): string {
   const date = parseDateValue(value);
   if (!date) {
-    return "选择日期";
+    return t("选择日期");
   }
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
 export function monthTitle(year: number, month: number): string {
+  if (activeLocale() === "en") {
+    return `${EN_MONTHS[month] ?? ""} ${year}`;
+  }
   return `${year} 年 ${month + 1} 月`;
 }
 
-export function weekdayLabels(): readonly string[] {
-  return WEEKDAYS;
+export function weekdayLabels(): string[] {
+  return activeLocale() === "en" ? [...EN_WEEKDAYS] : [...WEEKDAYS];
+}
+
+/** 热力图左侧只标周一、周三、周五，避免七行都挤在窄列里。 */
+export function heatmapWeekdayMarks(): string[] {
+  return weekdayLabels().map((label, index) => (index % 2 === 0 && index < 6 ? label : ""));
 }
 
 /** 生成当月日历格子，周一为一周起点；前后月补齐。 */
@@ -176,14 +195,14 @@ export function heatmapMonthLabels(weeks: HeatmapWeek[]): HeatmapMonthLabel[] {
     if (!date) {
       continue;
     }
-    candidates.push({ label: `${date.getMonth() + 1}月`, weekIndex });
+    candidates.push({ label: monthMark(date), weekIndex });
   }
 
   const firstDay = weeks[0]?.days.find((cell) => !cell.future);
   if (firstDay && candidates[0]?.weekIndex !== 0) {
     const date = parseDateValue(firstDay.date);
     if (date) {
-      candidates.unshift({ label: `${date.getMonth() + 1}月`, weekIndex: 0 });
+      candidates.unshift({ label: monthMark(date), weekIndex: 0 });
     }
   }
 

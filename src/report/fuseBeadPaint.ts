@@ -32,6 +32,7 @@ import {
   fillLabel,
   pill,
 } from "./fuseBeadDraw";
+import { t } from "../i18n/index";
 
 export { layoutFuseBeadPoster, type FuseBeadLayout } from "./fuseBeadLayout";
 
@@ -218,7 +219,7 @@ function drawBars(
   const h = layout.barH;
   drawCard(ctx, x, y, w, h);
   pill(ctx, x + 16, y + 14, 92, 24, PURPLE);
-  fillLabel(ctx, "按天节奏", x + 62, y + 26, FONT_STAT, WHITE, "center");
+  fillLabel(ctx, t("按天节奏"), x + 62, y + 26, FONT_STAT, WHITE, "center");
   const max = Math.max(1, ...data.days.map((day) => day.tokens));
   const maxBeads = 13;
   const cols = 6;
@@ -233,7 +234,7 @@ function drawBars(
         drawBead(ctx, gx + c * BEAD, base - (r + 1) * BEAD, color);
       }
     }
-    fillLabel(ctx, day.label, gx + (cols * BEAD) / 2, base + 14, 15, WHITE, "center");
+    fillLabel(ctx, t(day.label), gx + (cols * BEAD) / 2, base + 14, 15, WHITE, "center");
   }
 }
 
@@ -249,13 +250,13 @@ function drawBottom(
   if (data.sources.length > 0) {
     drawCard(ctx, left, y, colW, layout.sourceH);
     pill(ctx, left + 14, y + 14, 78, 24, PURPLE);
-    fillLabel(ctx, "来源占比", left + 53, y + 26, FONT_STAT, WHITE, "center");
+    fillLabel(ctx, t("来源占比"), left + 53, y + 26, FONT_STAT, WHITE, "center");
     const tones = [PURPLE, TEAL, BLUE, YELLOW];
     for (const [index, source] of data.sources.entries()) {
       const sy = y + layout.sourceHeadH + index * layout.sourceRowH;
       const tone = tones[index % tones.length] ?? YELLOW;
       drawBead(ctx, left + 22, sy - 4, tone, true);
-      fillLabel(ctx, source.label, left + 46, sy + 6, layout.sourceFont, WHITE);
+      fillLabel(ctx, t(source.label), left + 46, sy + 6, layout.sourceFont, WHITE);
       fillLabel(
         ctx,
         `${source.pct}%`,
@@ -270,7 +271,7 @@ function drawBottom(
   const busiest = findPosterStat(data.stats, "busiest_day");
   if (busiest) {
     drawCard(ctx, right, y, colW, 92);
-    fillLabel(ctx, busiest.label, right + 18, y + 22, FONT_STAT, "#cbd5e1");
+    fillLabel(ctx, t(busiest.label), right + 18, y + 22, FONT_STAT, "#cbd5e1");
     fillLabel(ctx, busiest.value, right + 118, y + 58, 36, YELLOW, "center");
     drawSun(ctx, right + 250, y + 56);
   }
@@ -278,7 +279,7 @@ function drawBottom(
   if (models) {
     const top = y + 106;
     drawCard(ctx, right, top, colW, 84);
-    fillLabel(ctx, models.label, right + 18, top + 20, FONT_STAT, "#cbd5e1");
+    fillLabel(ctx, t(models.label), right + 18, top + 20, FONT_STAT, "#cbd5e1");
     const tones = [PURPLE, BLUE, TEAL];
     for (const [index, model] of models.items.entries()) {
       const my = top + 40 + index * 14;
@@ -289,7 +290,7 @@ function drawBottom(
   const topSession = findPosterStat(data.stats, "top_session");
   if (topSession) {
     drawCard(ctx, left, layout.y.footer, 610, 80);
-    fillLabel(ctx, topSession.label, left + 24, layout.y.footer + 40, 15, "#cbd5e1");
+    fillLabel(ctx, t(topSession.label), left + 24, layout.y.footer + 40, 15, "#cbd5e1");
     drawDigitString(ctx, topSession.amount, FUSE_W / 2 + 10, layout.y.footer + 40, YELLOW, 8);
     drawFlame(ctx, left + 560, layout.y.footer + 40);
   }
@@ -301,7 +302,7 @@ function drawContent(
   layout: FuseBeadLayout,
 ): void {
   drawBeadBorder(ctx, layout.height);
-  drawTitle(ctx, data.kicker, layout.y.title);
+  drawTitle(ctx, t(data.kicker), layout.y.title);
   drawDate(ctx, data.rangeLabel, layout.y.date);
   drawHero(ctx, data, layout);
   drawComments(ctx, layout);

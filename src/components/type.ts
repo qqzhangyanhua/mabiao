@@ -66,7 +66,9 @@ export type OfficialQuotaListProps = {
   compactReset?: boolean;
   arrangeable?: boolean;
   busyProvider?: string | null;
+  busyProviders?: ReadonlySet<string>;
   onRefresh?: (provider: string) => void;
+  onOpenSettings?: (provider: string) => void;
   onArrange?: () => void;
 };
 
@@ -79,6 +81,7 @@ export type ConversationDetailHeadProps = {
   exportStatus: string | null;
   exportError: boolean;
   exportDisabled: boolean;
+  rawExportUnavailable?: string | null;
   onBack: () => void;
   onExport: (format: ConversationExportFormat) => void;
   onSummarize: () => void;

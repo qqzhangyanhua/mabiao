@@ -1,0 +1,77 @@
+{
+  "sessionId": "sess-continue-1",
+  "title": "Wire the Continue adapter",
+  "workspaceDirectory": "/work/continue",
+  "chatModelTitle": "claude-sonnet-4",
+  "history": [
+    {
+      "message": {
+        "id": "msg-user-1",
+        "role": "user",
+        "content": "Wire the Continue adapter"
+      },
+      "timestamp": "2026-08-23T00:00:00Z"
+    },
+    {
+      "message": {
+        "id": "msg-a",
+        "role": "assistant",
+        "content": [
+          { "type": "thinking", "thinking": "Check the Continue session schema" },
+          { "type": "text", "text": "Reading the Continue session file" }
+        ],
+        "toolCalls": [
+          {
+            "id": "call-1",
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "arguments": "{\"path\":\"/work/continue/src.ts\"}"
+            }
+          }
+        ]
+      },
+      "promptLogs": [{ "modelTitle": "claude-sonnet-4", "modelProvider": "anthropic" }],
+      "timestamp": "2026-08-23T00:00:01Z",
+      "usage": {
+        "promptTokens": 800,
+        "completionTokens": 40,
+        "promptTokensDetails": { "cachedTokens": 300, "cacheWriteTokens": 50 },
+        "completionTokensDetails": { "reasoningTokens": 10 }
+      }
+    },
+    {
+      "message": {
+        "id": "msg-a",
+        "role": "assistant",
+        "content": "duplicate Continue turn"
+      },
+      "timestamp": "2026-08-23T00:00:02Z",
+      "usage": { "promptTokens": 9999, "completionTokens": 9999 }
+    },
+    {
+      "message": {
+        "id": "msg-tool-1",
+        "role": "tool",
+        "toolCallId": "call-1",
+        "content": "continue file contents"
+      },
+      "timestamp": "2026-08-23T00:00:03Z"
+    },
+    {
+      "message": {
+        "id": "msg-b",
+        "role": "assistant",
+        "content": "Done wiring Continue"
+      },
+      "promptLogs": [{ "modelTitle": "gpt-4.1", "modelProvider": "openai" }],
+      "timestamp": "2026-08-23T00:00:05Z",
+      "usage": { "promptTokens": 200, "completionTokens": 20 }
+    }
+  ],
+  "usage": {
+    "promptTokens": 5000,
+    "completionTokens": 4000,
+    "totalCost": 9.99
+  }
+}

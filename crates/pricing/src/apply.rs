@@ -85,6 +85,13 @@ fn priced_parts(usage: &PricedUsage<'_>, entry: &PriceEntry) -> CostParts {
     }
 }
 
+/// 单条记录的缓存省钱金额：`max(0, cache_read_tokens) × max(0, input - cache_read)`。
+pub fn cache_savings_usd(cache_read_tokens: i64, entry: &PriceEntry) -> f64 {
+    let tokens = cache_read_tokens.max(0) as f64;
+    let diff = (entry.input - entry.cache_read).max(0.0);
+    tokens * diff
+}
+
 pub struct CostAttribution {
     pub derived: DerivedCost,
     pub input: Option<f64>,
@@ -104,6 +111,7 @@ pub fn apply_entry_attribution(
     usage: &PricedUsage<'_>,
     entry: Option<&PriceEntry>,
 ) -> CostAttribution {
+    let cache_savings = entry.map(|e| cache_savings_usd(usage.cache_read_tokens, e));
     if let Some(amount) = usage.native_cost {
         return CostAttribution {
             derived: DerivedCost {
@@ -111,6 +119,7 @@ pub fn apply_entry_attribution(
                 unpriced: false,
                 source_native: true,
                 cost_source: CostSource::Native,
+                cache_savings_usd: cache_savings,
             },
             input: None,
             output: None,
@@ -125,6 +134,7 @@ pub fn apply_entry_attribution(
                 unpriced: true,
                 source_native: false,
                 cost_source: CostSource::None,
+                cache_savings_usd: None,
             },
             input: None,
             output: None,
@@ -142,6 +152,7 @@ pub fn apply_entry_attribution(
                 PriceOrigin::Snapshot => CostSource::Snapshot,
                 PriceOrigin::User => CostSource::User,
             },
+            cache_savings_usd: cache_savings,
         },
         input: Some(parts.input),
         output: Some(parts.output),
@@ -177,9 +188,6 @@ pub fn price_usage(
     prices: &PriceTable,
     allow_signature_match: bool,
 ) -> PricedCost {
-    if usage.native_cost.is_some() {
-        return priced_with_entry(&usage, None);
-    }
     let entry = resolve_entry(usage.model, usage.provider, prices, allow_signature_match);
     priced_with_entry(&usage, entry)
 }
@@ -190,9 +198,6 @@ pub fn price_usage_cached<'p, 'r>(
     usage: PricedUsage<'r>,
     allow_signature_match: bool,
 ) -> PricedCost {
-    if usage.native_cost.is_some() {
-        return priced_with_entry(&usage, None);
-    }
     let entry = cache.resolve(usage.model, usage.provider, allow_signature_match);
     priced_with_entry(&usage, entry)
 }
@@ -495,6 +500,103 @@ mod tests {
             derive_priced(usage("m", "", None), &prices, false),
             price_usage(usage("m", "", None), &prices, false).derived
         );
+    }
+
+    #[test]
+    fn cache_savings_covers_rate_orderings_native_and_unpriced_records() {
+        let prices = table(vec![
+            PriceEntry {
+                model: "higher-input".into(),
+                provider: None,
+                input: 3e-6,
+                output: 15e-6,
+                cache_read: 0.3e-6,
+                origin: PriceOrigin::Snapshot,
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "equal-rate".into(),
+                provider: None,
+                input: 2e-6,
+                output: 8e-6,
+                cache_read: 2e-6,
+                origin: PriceOrigin::User,
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "lower-input".into(),
+                provider: None,
+                input: 1e-6,
+                output: 4e-6,
+                cache_read: 1.5e-6,
+                origin: PriceOrigin::User,
+                ..Default::default()
+            },
+        ]);
+
+        let with_cache =
+            |model: &'static str, cache_read_tokens: i64, native_cost: Option<f64>| PricedUsage {
+                model,
+                provider: "",
+                input_tokens: 100,
+                output_tokens: 50,
+                cache_read_tokens,
+                cache_creation_tokens: 0,
+                cache_creation_1h_tokens: 0,
+                native_cost,
+            };
+
+        // 标准输入单价 > 缓存读取单价：100_000 * (3e-6 - 0.3e-6) = 0.27
+        let higher = price_usage(with_cache("higher-input", 100_000, None), &prices, false);
+        assert!((higher.derived.cache_savings_usd.unwrap() - 0.27).abs() < 1e-12);
+
+        // 标准输入单价 == 缓存读取单价：0.0
+        let equal = price_usage(with_cache("equal-rate", 100_000, None), &prices, false);
+        assert_eq!(equal.derived.cache_savings_usd, Some(0.0));
+
+        // 标准输入单价 < 缓存读取单价：max(0, diff) 截断为 0.0，不出现负省钱
+        let lower = price_usage(with_cache("lower-input", 100_000, None), &prices, false);
+        assert_eq!(lower.derived.cache_savings_usd, Some(0.0));
+
+        // 负异常 token 防御：截断为 0.0
+        let negative_tokens = price_usage(with_cache("higher-input", -500, None), &prices, false);
+        assert_eq!(negative_tokens.derived.cache_savings_usd, Some(0.0));
+
+        // 自带 native_cost 且价目存在：总费用仍走 native_cost，缓存省钱按匹配单价估算
+        let native_with_price = price_usage(
+            with_cache("higher-input", 50_000, Some(0.99)),
+            &prices,
+            false,
+        );
+        assert_eq!(native_with_price.derived.amount, Some(0.99));
+        assert!((native_with_price.derived.cache_savings_usd.unwrap() - 0.135).abs() < 1e-12);
+
+        // 自带 native_cost 但无匹配单价：无法计算单价差，返回 None
+        let native_unknown = price_usage(
+            with_cache("unknown-model", 50_000, Some(0.99)),
+            &prices,
+            false,
+        );
+        assert_eq!(native_unknown.derived.amount, Some(0.99));
+        assert_eq!(native_unknown.derived.cache_savings_usd, None);
+
+        // 未定价记录：忽略，返回 None
+        let unpriced = price_usage(with_cache("unknown-model", 50_000, None), &prices, false);
+        assert!(unpriced.derived.unpriced);
+        assert_eq!(unpriced.derived.cache_savings_usd, None);
+
+        // PriceCache 批量路径与单条路径完全一致
+        let mut cache = PriceCache::new(&prices);
+        for (model, tokens, native) in [
+            ("higher-input", 100_000, None),
+            ("higher-input", 50_000, Some(0.99)),
+            ("unknown-model", 50_000, None),
+        ] {
+            assert_eq!(
+                price_usage_cached(&mut cache, with_cache(model, tokens, native), false),
+                price_usage(with_cache(model, tokens, native), &prices, false)
+            );
+        }
     }
 
     #[test]

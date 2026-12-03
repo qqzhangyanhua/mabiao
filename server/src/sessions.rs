@@ -65,8 +65,10 @@ pub async fn upsert(
     .bind(session.context_manifest.as_ref().map(Json))
     .fetch_one(&mut *conn)
     .await?;
+    let id: i64 = row.get("id");
+    crate::session_index::sync(&mut *conn, id, session).await?;
     let inserted: bool = row.get("inserted");
-    Ok((row.get("id"), !inserted))
+    Ok((id, !inserted))
 }
 
 /// 列表里的一场会话：只有目录元数据，不带事件正文与上下文清单。
@@ -99,9 +101,22 @@ pub struct SessionFilter {
     pub scope: Scope,
     /// `Some(true)` 只看码表生成的，`Some(false)` 排除它们，`None` 不过滤。
     pub generated_by_work_notes: Option<bool>,
+    /// 标题与事件正文的关键词。空串不过滤。同时走全文索引和子串匹配。
+    pub query: String,
+    pub source: Option<String>,
+    pub model: Option<String>,
 }
 
 const WORK_NOTES_FILTER: &str = "($5::boolean IS NULL OR s.generated_by_work_notes = $5)";
+
+fn search_filter(query: &str, source: &str, model: &str) -> String {
+    format!(
+        "({query}::text IS NULL OR strpos(lower(s.search_text), lower({query})) > 0
+            OR to_tsvector('simple', s.search_text) @@ plainto_tsquery('simple', {query}))
+         AND ({source}::text IS NULL OR s.source = {source})
+         AND ({model}::text IS NULL OR s.model = {model})"
+    )
+}
 
 const SESSION_TIMING_JOIN: &str = "
     LEFT JOIN LATERAL (
@@ -130,6 +145,7 @@ pub async fn list(
          LEFT JOIN projects p ON p.id = s.project_id
          WHERE {session_where}
            AND {WORK_NOTES_FILTER}
+           AND {search_filter}
          ORDER BY {session_time} DESC, s.id DESC
          LIMIT $6 OFFSET $7
          )
@@ -138,6 +154,7 @@ pub async fn list(
          ORDER BY {session_time} DESC, s.id DESC",
         session_where = scope::SESSION_WHERE,
         session_time = scope::SESSION_TIME,
+        search_filter = search_filter("$8", "$9", "$10"),
     );
     Ok(filter
         .scope
@@ -145,8 +162,16 @@ pub async fn list(
         .bind(filter.generated_by_work_notes)
         .bind(limit)
         .bind(offset)
+        .bind(empty_as_none(&filter.query))
+        .bind(filter.source.as_deref())
+        .bind(filter.model.as_deref())
         .fetch_all(pool)
         .await?)
+}
+
+fn empty_as_none(value: &str) -> Option<&str> {
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then_some(trimmed)
 }
 
 /// 过滤条件下的会话总数，不受分页影响。
@@ -154,13 +179,18 @@ pub async fn count(pool: &PgPool, filter: &SessionFilter) -> Result<i64, AppErro
     let sql = format!(
         "SELECT count(*) FROM sessions s
          WHERE {session_where}
-           AND {WORK_NOTES_FILTER}",
+           AND {WORK_NOTES_FILTER}
+           AND {search_filter}",
         session_where = scope::SESSION_WHERE,
+        search_filter = search_filter("$6", "$7", "$8"),
     );
     Ok(filter
         .scope
         .bind_query_scalar(&sql)
         .bind(filter.generated_by_work_notes)
+        .bind(empty_as_none(&filter.query))
+        .bind(filter.source.as_deref())
+        .bind(filter.model.as_deref())
         .fetch_one(pool)
         .await?)
 }
@@ -219,10 +249,10 @@ pub async fn owner_of(pool: &PgPool, id: i64) -> Result<Option<i64>, AppError> {
 }
 
 /// 手动删除，不波及消耗记录与项目。首版没有任何自动删除。
-pub async fn delete(pool: &PgPool, id: i64) -> Result<bool, AppError> {
+pub async fn delete(executor: impl sqlx::PgExecutor<'_>, id: i64) -> Result<bool, AppError> {
     Ok(sqlx::query("DELETE FROM sessions WHERE id = $1")
         .bind(id)
-        .execute(pool)
+        .execute(executor)
         .await?
         .rows_affected()
         > 0)

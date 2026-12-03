@@ -1,3 +1,4 @@
+mod attribution;
 mod conversations;
 mod cursor;
 mod ingestion;
@@ -5,11 +6,13 @@ mod instruction;
 mod io;
 mod push;
 mod quota;
+mod quota_hook;
 mod remote_server;
 mod settings;
 mod usage;
 mod work_notes;
 
+pub use attribution::*;
 pub use conversations::*;
 pub use cursor::*;
 pub use ingestion::*;
@@ -17,6 +20,7 @@ pub use instruction::*;
 pub use io::*;
 pub use push::*;
 pub use quota::*;
+pub use quota_hook::*;
 pub use remote_server::*;
 pub use settings::*;
 pub use usage::*;

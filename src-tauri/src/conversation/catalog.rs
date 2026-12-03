@@ -3,17 +3,20 @@ use std::path::PathBuf;
 use rusqlite::{params_from_iter, Connection};
 
 use crate::domain::{
-    ConversationPage, ConversationQuery, ConversationUsagePage, ConversationUsageRow, PriceTable,
-    Source,
+    ConversationCatalogExportRow, ConversationPage, ConversationQuery, ConversationUsagePage,
+    ConversationUsageRow, PriceTable, Source,
 };
 
 use super::catalog_search;
+use super::catalog_sort::{self, displayed_ended_expr};
 use super::conversation_adapter;
 use super::event_store::event_index_ready_sql;
 use super::hydrate;
 use super::session_store::{load_usage_records, row_from_sql};
 use super::{CONVERSATION_ADAPTERS, CONVERSATION_SOURCES};
 use super::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
+
+pub(crate) const CATALOG_EXPORT_LIMIT: u32 = 10_000;
 
 pub(crate) fn conversation_source_paths(
     source: Source,
@@ -240,16 +243,49 @@ pub fn sessions_page_with_prices(
     query: &ConversationQuery,
     prices: &PriceTable,
 ) -> Result<ConversationPage, String> {
+    sessions_page_limited(conn, query, prices, MAX_PAGE_SIZE)
+}
+
+pub fn catalog_export_rows(
+    conn: &Connection,
+    query: &ConversationQuery,
+    prices: &PriceTable,
+) -> Result<Vec<ConversationCatalogExportRow>, String> {
+    let mut export_query = query.clone();
+    export_query.page = Some(1);
+    export_query.page_size = Some(CATALOG_EXPORT_LIMIT);
+    let page = sessions_page_limited(conn, &export_query, prices, CATALOG_EXPORT_LIMIT)?;
+    if page.total > CATALOG_EXPORT_LIMIT {
+        return Err(format!(
+            "筛选结果有 {} 条，超过 {} 条上限，请缩小范围后再导出",
+            page.total, CATALOG_EXPORT_LIMIT
+        ));
+    }
+    Ok(page
+        .rows
+        .into_iter()
+        .map(ConversationCatalogExportRow::from)
+        .collect())
+}
+
+fn sessions_page_limited(
+    conn: &Connection,
+    query: &ConversationQuery,
+    prices: &PriceTable,
+    cap: u32,
+) -> Result<ConversationPage, String> {
     let (predicate, params) = catalog_filter_sql(query);
     if !query.search.as_deref().unwrap_or("").trim().is_empty() {
-        return catalog_search::sessions_page_with_search(conn, query, prices, &predicate, params);
+        return catalog_search::sessions_page_with_search(
+            conn, query, prices, &predicate, params, cap,
+        );
+    }
+    if catalog_sort::needs_metric_sort(query) {
+        return catalog_sort::metric_sorted_page(conn, query, prices, &predicate, params, cap);
     }
 
     let page = query.page.unwrap_or(1).max(1);
-    let page_size = query
-        .page_size
-        .unwrap_or(DEFAULT_PAGE_SIZE)
-        .clamp(1, MAX_PAGE_SIZE);
+    let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, cap);
     let offset = i64::from((page - 1) * page_size);
     let mut params = params;
 
@@ -263,6 +299,17 @@ pub fn sessions_page_with_prices(
 
     params.push(rusqlite::types::Value::Integer(i64::from(page_size)));
     params.push(rusqlite::types::Value::Integer(offset));
+    let order_by = if catalog_sort::is_default_catalog_order(query) {
+        "COALESCE(NULLIF(sessions.ended_at, ''), NULLIF(sessions.started_at, ''), cursor_times.last_seen_at, cursor_times.first_seen_at, '') DESC, sessions.source ASC, sessions.session_id ASC".to_string()
+    } else {
+        let order = catalog_sort::catalog_order(query);
+        catalog_sort::ended_order_sql(
+            displayed_ended_expr(),
+            "sessions.source",
+            "sessions.session_id",
+            order.dir,
+        )
+    };
     let ready_sql = event_index_ready_sql("sessions");
     let sql = format!(
         r#"
@@ -276,13 +323,7 @@ pub fn sessions_page_with_prices(
         LEFT JOIN cursor_sessions AS cursor_times
           ON sessions.source = 'cursor_agent' AND sessions.session_id = cursor_times.session_id
         WHERE {predicate}
-        ORDER BY COALESCE(
-            NULLIF(sessions.ended_at, ''),
-            NULLIF(sessions.started_at, ''),
-            cursor_times.last_seen_at,
-            cursor_times.first_seen_at,
-            ''
-        ) DESC, sessions.source ASC, sessions.session_id ASC
+        ORDER BY {order_by}
         LIMIT ? OFFSET ?
         "#
     );

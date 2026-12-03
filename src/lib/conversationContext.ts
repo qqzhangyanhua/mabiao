@@ -8,6 +8,7 @@ import type {
   ConversationContextManifest,
 } from "../types";
 import { formatClock, formatTokens } from "./format";
+import { t } from "../i18n/index";
 
 /** 与 `work_notes::estimate::CHARS_PER_TOKEN` 同口径。 */
 export const CHARS_PER_TOKEN = 4;
@@ -31,6 +32,8 @@ export const CONTEXT_LAYER_BADGE: Record<ConversationContextLayer, string> = {
 };
 
 export const CHANGED_AFTER_SESSION_NOTE = "会话后已改动，当时内容可能不同";
+
+export const NO_INJECTION_SNAPSHOT_NOTE = "该来源未落盘首轮注入快照";
 
 
 const KIND_LABELS: Record<ConversationContextKind, string> = {
@@ -76,7 +79,7 @@ export function charsToTokens(chars: number): number {
 }
 
 export function contextKindLabel(kind: ConversationContextKind): string {
-  return KIND_LABELS[kind];
+  return t(KIND_LABELS[kind]);
 }
 
 export function contextLayerItems(
@@ -111,18 +114,24 @@ export function contextLayerNote(
   return manifest.on_disk_note;
 }
 
+export function contextLacksInjectionSnapshot(manifest: ConversationContextManifest): boolean {
+  return (manifest.injected_note ?? "").includes(NO_INJECTION_SNAPSHOT_NOTE);
+}
+
 export function contextManifestSummary(manifest: ConversationContextManifest): string {
   const injected = contextLayerItems(manifest, "injected").length;
   const observed = contextLayerItems(manifest, "observed").length;
   const possible = contextLayerItems(manifest, "on_disk_possible").filter(
     (item) => !isUnusedInstall(item),
   ).length;
-  const injectedLabel = contextMetricsFromCache(manifest)
-    ? `已注入 ${injected}（缓存）`
-    : contextHasInjectedSnapshot(manifest)
-      ? `已注入 ${injected}`
-      : "快照已过期";
-  return `${injectedLabel} · 已观测 ${observed} · 可能生效 ${possible}`;
+  const injectedLabel = contextLacksInjectionSnapshot(manifest)
+    ? t("无注入快照")
+    : contextMetricsFromCache(manifest)
+      ? t("已注入 {v0}（缓存）", { v0: injected })
+      : contextHasInjectedSnapshot(manifest)
+        ? t("已注入 {v0}", { v0: injected })
+        : t("快照已过期");
+  return t("{v0} · 已观测 {v1} · 可能生效 {v2}", { v0: injectedLabel, v1: observed, v2: possible });
 }
 
 export function contextHasInjectedSnapshot(manifest: ConversationContextManifest): boolean {
@@ -137,31 +146,41 @@ export function contextInjectedDegraded(
   layer: ConversationContextLayer,
   manifest: ConversationContextManifest,
 ): boolean {
-  return layer === "injected" && !contextHasInjectedSnapshot(manifest);
+  return (
+    layer === "injected" &&
+    !contextHasInjectedSnapshot(manifest) &&
+    !contextLacksInjectionSnapshot(manifest)
+  );
 }
 
 export function contextLayerTitle(
   layer: ConversationContextLayer,
   manifest: ConversationContextManifest,
 ): string {
+  if (layer === "injected" && contextLacksInjectionSnapshot(manifest)) {
+    return t("无注入快照");
+  }
   if (contextInjectedDegraded(layer, manifest)) {
-    return "注入快照已过期";
+    return t("注入快照已过期");
   }
   if (layer === "injected" && contextMetricsFromCache(manifest)) {
-    return "已注入（缓存）";
+    return t("已注入（缓存）");
   }
-  return CONTEXT_LAYER_TITLE[layer];
+  return t(CONTEXT_LAYER_TITLE[layer]);
 }
 
 export function contextLayerBadge(
   layer: ConversationContextLayer,
   manifest: ConversationContextManifest,
 ): string {
+  if (layer === "injected" && contextLacksInjectionSnapshot(manifest)) {
+    return t("无快照");
+  }
   if (contextInjectedDegraded(layer, manifest)) {
-    return "已过期";
+    return t("已过期");
   }
   if (layer === "injected" && contextMetricsFromCache(manifest)) {
-    return "缓存";
+    return t("缓存");
   }
   return CONTEXT_LAYER_BADGE[layer];
 }
@@ -170,13 +189,16 @@ export function contextLayerHint(
   layer: ConversationContextLayer,
   manifest: ConversationContextManifest,
 ): string {
+  if (layer === "injected" && contextLacksInjectionSnapshot(manifest)) {
+    return t("该来源没有把首轮注入清单落盘。下列磁盘条目只表示可能生效。");
+  }
   if (contextInjectedDegraded(layer, manifest)) {
-    return "Cursor 只保留约 40 天会话存储。没有首轮注入快照，当前内容为按当前磁盘状态重建。";
+    return t("Cursor 只保留约 40 天会话存储。没有首轮注入快照，当前内容为按当前磁盘状态重建。");
   }
   if (layer === "injected" && contextMetricsFromCache(manifest)) {
-    return "注入快照已不在源文件里。下列条目名与体积来自缓存的度量结果。";
+    return t("注入快照已不在源文件里。下列条目名与体积来自缓存的度量结果。");
   }
-  return CONTEXT_LAYER_HINT[layer];
+  return t(CONTEXT_LAYER_HINT[layer]);
 }
 
 
@@ -186,8 +208,8 @@ export function contextCompletenessNote(manifest: ConversationContextManifest): 
 }
 
 function volumeText(chars: number, estimated: boolean): string {
-  const body = `约 ${formatTokens(charsToTokens(chars))} tok`;
-  return estimated ? `估算${body}` : body;
+  const body = t("约 {v0} tok", { v0: formatTokens(charsToTokens(chars)) });
+  return estimated ? t("估算{v0}", { v0: body }) : body;
 }
 
 
@@ -198,24 +220,24 @@ export function contextItemMetaText(
   const meta = item.meta;
   const parts: string[] = [];
   if (item.is_noise) {
-    parts.push("噪音");
+    parts.push(t("噪音"));
   }
   if (item.layer === "on_disk_possible" && item.load_mode) {
-    parts.push(LOAD_MODE_LABELS[item.load_mode]);
+    parts.push(t(LOAD_MODE_LABELS[item.load_mode]));
   }
   if (item.injection_status && item.injection_status !== "connected") {
-    parts.push(INJECTION_STATUS_LABELS[item.injection_status]);
+    parts.push(t(INJECTION_STATUS_LABELS[item.injection_status]));
   }
   if (isDisconnectedMcp(item)) {
-    parts.push("不占 token");
+    parts.push(t("不占 token"));
   }
   const callCount = meta ? readFiniteNumber(meta.call_count) : null;
   if (callCount !== null) {
-    parts.push(`${callCount} 次`);
+    parts.push(t("{v0} 次", { v0: callCount }));
   }
   const toolCount = meta ? readFiniteNumber(meta.tool_count) : null;
   if (toolCount !== null) {
-    parts.push(`${toolCount} 个工具`);
+    parts.push(t("{v0} 个工具", { v0: toolCount }));
   }
   const charCount = readFiniteNumber(item.char_count);
   if (charCount !== null) {
@@ -239,10 +261,10 @@ export function contextItemMetaText(
   }
   const scope = meta ? readString(meta.config_scope) : null;
   if (scope) {
-    parts.push(SCOPE_LABELS[scope] ?? scope);
+    parts.push(t(SCOPE_LABELS[scope]) ?? scope);
   }
   if (meta?.disabled === true) {
-    parts.push("已禁用");
+    parts.push(t("已禁用"));
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
@@ -252,7 +274,7 @@ export function contextItemCharText(item: ConversationContextItem): string | nul
   if (charCount === null) {
     return null;
   }
-  return `${charCount.toLocaleString("zh-CN")} 字符`;
+  return t("{v0} 字符", { v0: charCount.toLocaleString("zh-CN") });
 }
 
 function readFiniteNumber(value: unknown): number | null {
@@ -267,7 +289,7 @@ export function contextForbiddenCopy(text: string, layer: ConversationContextLay
   if (layer === "injected") {
     return false;
   }
-  return text.includes("已注入");
+  return text.includes(t("已注入"));
 }
 
 export function contextMcpInitSummary(
@@ -335,5 +357,5 @@ export function firstUseItemKey(marker: ConversationContextFirstUse): string {
 }
 
 export function firstUseMarkerText(marker: ConversationContextFirstUse): string {
-  return `本轮引入 ${marker.label}`;
+  return t("本轮引入 {v0}", { v0: t(marker.label) });
 }

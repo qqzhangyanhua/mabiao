@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { exportImage } from "../lib/exportFile";
 import { useRef, useState } from "react";
 import { Icon } from "../icons";
 import { copyReportImage } from "../lib/copyReportImage";
@@ -7,7 +9,7 @@ import {
   loadWorkNotesPosterPreference,
   saveWorkNotesPosterPreference,
 } from "../lib/workNotesPosterPreference";
-import { workNotesPlainText } from "../lib/workNotesCopy";
+import { workNotesMarkdown, workNotesPlainText } from "../lib/workNotesCopy";
 import { capturePoster } from "../report/capturePoster";
 import type { WorkNotesDto } from "../types";
 import { WorkNotesPoster } from "../workNotes/WorkNotesPoster";
@@ -16,6 +18,7 @@ import { ReportPreviewFrame } from "./ReportPreviewFrame";
 import { WorkNotesPosterStyles } from "./WorkNotesPosterStyles";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
+import { t } from "../i18n/index";
 
 type CopyStatus = { tone: "ok" | "error"; text: string };
 export type WorkNotesViewMode = "fit" | "scroll";
@@ -33,7 +36,8 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
     () => loadWorkNotesPosterPreference().posterStyleId,
   );
   const [viewMode, setViewMode] = useState<WorkNotesViewMode>("fit");
-  const [copying, setCopying] = useState(false);
+  const [imageAction, setImageAction] = useState<"copy" | "save" | null>(null);
+  const copying = imageAction !== null;
   const [copyStatus, setCopyStatus] = useState<CopyStatus | null>(null);
   const [textCopyStatus, setTextCopyStatus] = useState<CopyStatus | null>(null);
   const poster = toWorkNotesPosterViewModel(dto);
@@ -51,10 +55,10 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
     saveWorkNotesPosterPreference({ posterStyleId: nextStyleId });
   }
 
-  async function copyPoster() {
+  async function sharePoster(save = false) {
     const node = posterRef.current;
     if (!node) {
-      setCopyStatus({ tone: "error", text: "找不到海报节点" });
+      setCopyStatus({ tone: "error", text: t("找不到海报节点") });
       return;
     }
     if (copyingRef.current) {
@@ -62,18 +66,24 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
     }
     copyingRef.current = true;
     const run = ++copyRun.current;
-    setCopying(true);
+    setImageAction(save ? "save" : "copy");
     setCopyStatus(null);
     try {
       const dataUrl = await capturePoster(node);
       if (run !== copyRun.current) {
         return;
       }
+      if (save) {
+        if (await exportImage(t("工作纪要-{v0}.png", { v0: dto.start_date }), dataUrl)) {
+          setCopyStatus({ tone: "ok", text: t("已保存 PNG") });
+        }
+        return;
+      }
       await copyReportImage(dataUrl);
       if (run !== copyRun.current) {
         return;
       }
-      setCopyStatus({ tone: "ok", text: "已复制图片" });
+      setCopyStatus({ tone: "ok", text: t("已复制图片") });
       window.setTimeout(() => {
         setCopyStatus((prev) => (prev?.tone === "ok" ? null : prev));
       }, 2500);
@@ -85,16 +95,25 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
     } finally {
       if (run === copyRun.current) {
         copyingRef.current = false;
-        setCopying(false);
+        setImageAction(null);
       }
     }
   }
 
-  async function copyText() {
+  async function shareText(save = false) {
     try {
+      if (save) {
+        if (await invoke<boolean>("export_markdown", {
+          defaultName: t("工作纪要-{v0}.md", { v0: dto.start_date }),
+          content: workNotesMarkdown(dto),
+        })) {
+          setTextCopyStatus({ tone: "ok", text: t("已导出 Markdown") });
+        }
+        return;
+      }
       const text = workNotesPlainText(dto);
       await navigator.clipboard.writeText(text);
-      setTextCopyStatus({ tone: "ok", text: "已复制文字" });
+      setTextCopyStatus({ tone: "ok", text: t("已复制文字") });
       window.setTimeout(() => {
         setTextCopyStatus((prev) => (prev?.tone === "ok" ? null : prev));
       }, 2500);
@@ -115,7 +134,7 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
           <Segmented
             value={viewMode}
             options={VIEW_MODE_OPTIONS}
-            ariaLabel="纪要展示模式"
+            ariaLabel={t("纪要展示模式")}
             onChange={setViewMode}
           />
           <div className="work-notes-copy">
@@ -126,14 +145,15 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
                 if (copyingRef.current) {
                   return;
                 }
-                void copyPoster();
+                void sharePoster();
               }}
             >
-              <Icon name={copyStatus?.tone === "ok" && !copying ? "check" : "copy"} size={14} />
-              {copying ? "正在复制…" : copyStatus?.tone === "ok" ? "已复制图片" : "复制图片"}
+              <Icon name="copy" size={14} />
+              {imageAction === "copy" ? t("正在复制…") : t("复制图片")}
             </Button>
-            {copyStatus && copyStatus.tone === "error" ? (
-              <p className="work-notes-copy-status is-error" role="alert">
+            <Button disabled={copying} onClick={() => void sharePoster(true)}>{imageAction === "save" ? t("正在保存…") : t("另存 PNG")}</Button>
+            {copyStatus ? (
+              <p className={`work-notes-copy-status is-${copyStatus.tone}`} role={copyStatus.tone === "error" ? "alert" : "status"}>
                 {copyStatus.text}
               </p>
             ) : null}
@@ -141,17 +161,17 @@ export function WorkNotesShare({ dto }: { dto: WorkNotesDto }) {
           <div className="work-notes-copy">
             <Button
               onClick={() => {
-                void copyText();
+                void shareText();
               }}
             >
               <Icon
                 name={textCopyStatus?.tone === "ok" ? "check" : "copy"}
                 size={14}
               />
-              {textCopyStatus?.tone === "ok" ? "已复制文字" : "复制文字"}
-            </Button>
-            {textCopyStatus && textCopyStatus.tone === "error" ? (
-              <p className="work-notes-copy-status is-error" role="alert">
+              {t("复制文字")}</Button>
+            <Button onClick={() => void shareText(true)}>{t("导出 Markdown")}</Button>
+            {textCopyStatus ? (
+              <p className={`work-notes-copy-status is-${textCopyStatus.tone}`} role={textCopyStatus.tone === "error" ? "alert" : "status"}>
                 {textCopyStatus.text}
               </p>
             ) : null}

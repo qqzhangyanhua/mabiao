@@ -1,5 +1,6 @@
 import { posterNarrativeLines, type PosterViewModel } from "./posterTypes";
 import { framePosterLayout, sizePosterCanvas } from "./posterFrame";
+import { t } from "../i18n/index";
 
 export const BAUHAUS_CSS_WIDTH = 720;
 export const BAUHAUS_SCALE = 2;
@@ -208,7 +209,7 @@ export function layoutBauhausPoster(data: PosterViewModel, measure: TextMeasure)
   const statColW = (CONTENT_RIGHT - PAD_L) / 2;
   const valueWidth = statColW - 32;
   const cells: BauhausStatCell[] = data.stats.map((stat, index) => ({
-    label: stat.label,
+    label: t(stat.label),
     lines: wrapText(measure, valueFont, stat.value, valueWidth),
     dot: colorAt(STAT_DOTS, index),
   }));
@@ -334,7 +335,7 @@ function drawBauhausPoster(
 
   ctx.fillStyle = INK;
   ctx.font = bauhausFont(900, KICKER);
-  fillTracked(ctx, data.kicker, PAD_L, layout.y.kicker, -1.4);
+  fillTracked(ctx, t(data.kicker), PAD_L, layout.y.kicker, -1.4);
 
   ctx.font = bauhausFont(700, RANGE);
   ctx.fillText(data.rangeLabel, PAD_L, layout.y.range);
@@ -367,7 +368,7 @@ function drawBauhausPoster(
   if (layout.y.daysTitle != null && layout.y.bars != null && data.days.length > 0) {
     fillRect(ctx, PAD_L, layout.y.daysTitle + 2, 14, 14, BLUE);
     ctx.font = bauhausFont(800, LABEL);
-    ctx.fillText("按天节奏", PAD_L + 22, layout.y.daysTitle);
+    ctx.fillText(t("按天节奏"), PAD_L + 22, layout.y.daysTitle);
     for (const [index, day] of data.days.entries()) {
       const h = (day.tokens / layout.barMax) * BAR_H;
       const x = PAD_L + index * (layout.barW + layout.barGap);
@@ -376,7 +377,7 @@ function drawBauhausPoster(
       ctx.fillStyle = INK;
       ctx.font = bauhausFont(700, 15);
       ctx.textAlign = "center";
-      ctx.fillText(day.label, x + layout.barW / 2, layout.y.bars + BAR_H + 8);
+      ctx.fillText(t(day.label), x + layout.barW / 2, layout.y.bars + BAR_H + 8);
       ctx.textAlign = "left";
     }
     if (layout.y.daysRule != null) {
@@ -387,13 +388,13 @@ function drawBauhausPoster(
   if (layout.y.sourcesTitle != null && layout.y.sources != null && data.sources.length > 0) {
     fillRect(ctx, PAD_L, layout.y.sourcesTitle + 2, 14, 14, YELLOW);
     ctx.font = bauhausFont(800, LABEL);
-    ctx.fillText("来源占比", PAD_L + 22, layout.y.sourcesTitle);
+    ctx.fillText(t("来源占比"), PAD_L + 22, layout.y.sourcesTitle);
     for (const [index, source] of data.sources.entries()) {
       const x = PAD_L + index * layout.sourceColW;
       fillRect(ctx, x, layout.y.sources + 2, 14, 14, colorAt(SOURCE_SWATCHES, index));
       ctx.fillStyle = INK;
       ctx.font = bauhausFont(700, 13);
-      ctx.fillText(source.label, x + 20, layout.y.sources);
+      ctx.fillText(t(source.label), x + 20, layout.y.sources);
       ctx.font = bauhausFont(800, 18);
       ctx.fillText(`${source.pct}%`, x + 20, layout.y.sources + 20);
     }
@@ -413,7 +414,7 @@ function drawBauhausPoster(
         fillCircle(ctx, x + 6, rowY + 8, 7, cell.dot);
         ctx.fillStyle = INK;
         ctx.font = bauhausFont(800, LABEL);
-        ctx.fillText(cell.label, x + 22, rowY);
+        ctx.fillText(t(cell.label), x + 22, rowY);
         ctx.font = bauhausFont(800, VALUE);
         for (const [lineIndex, line] of cell.lines.entries()) {
           ctx.fillText(line, x + 22, rowY + 22 + lineIndex * 24);

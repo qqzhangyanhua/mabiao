@@ -6,9 +6,14 @@ use chrono::{DateTime, Utc};
 
 use crate::adapters::project::decode_dashed_dir;
 use crate::domain::{
-    ClaudeAutoMemoryFile, ClaudeAutoMemoryRepo, InstructionCheckupFinding, InstructionCheckupKind,
-    InstructionCheckupSeverity,
+    ClaudeAutoMemoryFile, ClaudeAutoMemoryRepo, GlobalInstructionSourceRow,
+    InstructionCheckupFinding, InstructionCheckupKind, InstructionCheckupSeverity,
 };
+
+const MEMORY_BYTE_LIMIT: u64 = 25 * 1024;
+const MEMORY_BYTE_NEAR: u64 = 20 * 1024;
+const MEMORY_LINE_LIMIT: usize = 200;
+const MEMORY_LINE_NEAR: usize = 160;
 
 pub fn collect(home: &Path) -> Vec<ClaudeAutoMemoryRepo> {
     let mut by_repo: BTreeMap<String, ClaudeAutoMemoryRepo> = BTreeMap::new();
@@ -35,6 +40,50 @@ pub fn collect(home: &Path) -> Vec<ClaudeAutoMemoryRepo> {
             .then_with(|| a.repo.cmp(&b.repo))
     });
     repos
+}
+
+pub fn limit_findings(repos: &[ClaudeAutoMemoryRepo]) -> Vec<InstructionCheckupFinding> {
+    let row = GlobalInstructionSourceRow {
+        source: "claude".into(),
+        application: "Claude".into(),
+        files: Vec::new(),
+    };
+    let mut findings = Vec::new();
+    for repo in repos {
+        for file in &repo.files {
+            if file.name != "MEMORY.md" {
+                continue;
+            }
+            let display = format!("{}MEMORY.md", repo.display_path);
+            let lines = file.content.lines().count();
+            if lines > MEMORY_LINE_LIMIT || file.byte_size > MEMORY_BYTE_LIMIT {
+                findings.push(super::checkup::finding(
+                    InstructionCheckupKind::OverLimit,
+                    InstructionCheckupSeverity::Critical,
+                    &row,
+                    &display,
+                    format!(
+                        "{display} 有 {lines} 行、{} 字节，超过自动记忆索引的加载上限（200 行或 25KB，先到为准）。",
+                        file.byte_size
+                    ),
+                    "超出部分不会在会话开始时注入，排在后面的记忆等于没写。".into(),
+                ));
+            } else if lines >= MEMORY_LINE_NEAR || file.byte_size >= MEMORY_BYTE_NEAR {
+                findings.push(super::checkup::finding(
+                    InstructionCheckupKind::NearLimit,
+                    InstructionCheckupSeverity::Low,
+                    &row,
+                    &display,
+                    format!(
+                        "{display} 有 {lines} 行、{} 字节，已接近自动记忆索引的加载上限。",
+                        file.byte_size
+                    ),
+                    "再增加内容就可能被截断，后面的条目不会被注入。".into(),
+                ));
+            }
+        }
+    }
+    findings
 }
 
 pub fn finding(repos: &[ClaudeAutoMemoryRepo]) -> Option<InstructionCheckupFinding> {

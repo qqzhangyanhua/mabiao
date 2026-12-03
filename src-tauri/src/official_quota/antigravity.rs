@@ -1,5 +1,6 @@
 //! Antigravity 官方额度：读本机 Antigravity 客户端的 Google 登录态，
-//! 打 `POST /v1internal:retrieveUserQuotaSummary`。
+//! 打 `POST /v1internal:retrieveUserQuotaSummary`。摘要没有 Gemini 组时，
+//! 再打 `POST /v1internal:retrieveUserQuota`，把 Gemini 模型合成 5 小时和周窗口。
 //!
 //! 登录态有两条，macOS 上 **AGY / 2.7+ 走钥匙串**：service=`gemini`、
 //! account=`antigravity`，值是 zalando go-keyring 的 `go-keyring-base64:` + JSON。
@@ -20,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use base64::Engine;
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use crate::domain::OfficialQuotaWindow;
@@ -50,6 +52,8 @@ const DAILY_CLOUDCODE_BASE: &str = "https://daily-cloudcode-pa.googleapis.com";
 const PROD_CLOUDCODE_BASE: &str = "https://cloudcode-pa.googleapis.com";
 const SANDBOX_CLOUDCODE_BASE: &str = "https://daily-cloudcode-pa.sandbox.googleapis.com";
 const SUMMARY_PATH: &str = "/v1internal:retrieveUserQuotaSummary";
+/// 摘要里的 Gemini 组被拿掉之后，各模型的剩余额度在这里。同一窗口的模型合成一条。
+const MODEL_QUOTA_PATH: &str = "/v1internal:retrieveUserQuota";
 const CODE_ASSIST_PATH: &str = "/v1internal:loadCodeAssist";
 const CONSUMER_BASES: [&str; 3] = [
     DAILY_CLOUDCODE_BASE,
@@ -198,9 +202,59 @@ fn fetch_snapshot_with_token_via(
         meta.uses_gcp_tos,
         meta.project.as_deref(),
     )?;
-    let windows = parse_quota_summary(&raw).map_err(SummaryError::Other)?;
+    let mut windows = parse_quota_summary(&raw).map_err(SummaryError::Other)?;
+    let summary_has_gemini = windows
+        .iter()
+        .any(|window| window.kind.starts_with("gemini"));
+    if quota_base.is_none() && !summary_has_gemini {
+        let parsed_now = DateTime::parse_from_rfc3339(now)
+            .map(|value| value.with_timezone(&Utc))
+            .unwrap_or_else(|_| Utc::now());
+        if let Some(mut extra) = request_model_quota_via(
+            transport,
+            access_token,
+            meta.uses_gcp_tos,
+            meta.project.as_deref(),
+            parsed_now,
+        ) {
+            extra.extend(windows);
+            windows = extra;
+        }
+    }
     let plan = parse_code_assist_tier(&raw).or(meta.plan);
     Ok(QuotaSnapshot::new(windows, now).with_plan(plan))
+}
+
+/// `retrieveUserQuota` 失败不影响已经拿到的 Claude / GPT 窗口。
+fn request_model_quota_via(
+    transport: &dyn QuotaTransport,
+    access_token: &str,
+    uses_gcp_tos: bool,
+    project: Option<&str>,
+    now: DateTime<Utc>,
+) -> Option<Vec<OfficialQuotaWindow>> {
+    let body = match project.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(project) => serde_json::json!({ "project": project }).to_string(),
+        None => "{}".to_string(),
+    };
+    let bases = if uses_gcp_tos {
+        GCP_TOS_BASES
+    } else {
+        CONSUMER_BASES
+    };
+    for base in bases {
+        let url = format!("{base}{MODEL_QUOTA_PATH}");
+        match request_summary_url_via(transport, access_token, &url, &body) {
+            // 200 就停。消费级账号打 prod 也会 200，但数字是假的全剩余，不能接着试。
+            Ok(raw) => {
+                let windows = parse_model_quota(&raw, now);
+                return (!windows.is_empty()).then_some(windows);
+            }
+            Err(SummaryError::Unauthorized) => return None,
+            Err(SummaryError::Other(_)) => {}
+        }
+    }
+    None
 }
 
 /// 诊断用：吐出 `loadCodeAssist` 的原始 JSON，核对套餐档位字段到底叫什么。
@@ -369,13 +423,103 @@ pub fn parse_quota_summary(raw: &str) -> Result<Vec<OfficialQuotaWindow>, String
 /// 官方给的是「Weekly Limit Remaining」这种剩余口径的名字，我们展示的是已用，
 /// 直接沿用会读反，所以按窗口自己起名，group 名做前缀区分模型池。
 fn bucket_label(group_label: &str, bucket: &Value) -> String {
+    let gemini = is_gemini_group(group_label);
     let window = match bucket.get("window").and_then(Value::as_str) {
         Some("weekly") => "周",
+        Some("5h") if gemini => "5h",
         Some("5h") => "5 小时",
-        Some(other) if !other.is_empty() => return format!("{group_label} {other}").trim().into(),
+        Some(other) if !other.is_empty() => {
+            return if gemini {
+                format!("Gemini · {other}")
+            } else {
+                format!("{group_label} {other}").trim().into()
+            };
+        }
         _ => "额度",
     };
-    format!("{group_label} {window}").trim().to_string()
+    if gemini {
+        format!("Gemini · {window}")
+    } else {
+        format!("{group_label} {window}").trim().to_string()
+    }
+}
+
+fn is_gemini_group(label: &str) -> bool {
+    let key = label.trim().to_ascii_lowercase();
+    key == "gemini" || key == "gemini models"
+}
+
+/// `retrieveUserQuota` 把同一池子拆到每个模型上。Gemini 合成 5 小时和周两条。
+/// 重置时间在 12 小时内算 5 小时窗，更远的算周窗。
+pub fn parse_model_quota(raw: &str, now: DateTime<Utc>) -> Vec<OfficialQuotaWindow> {
+    let Ok(value) = serde_json::from_str::<Value>(raw) else {
+        return Vec::new();
+    };
+    let Some(buckets) = value.get("buckets").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut five_hour: Option<ModelWindow> = None;
+    let mut weekly: Option<ModelWindow> = None;
+    for bucket in buckets {
+        let model = bucket
+            .get("modelId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if !model.to_ascii_lowercase().starts_with("gemini") {
+            continue;
+        }
+        let Some(percent) = bucket
+            .get("remainingFraction")
+            .and_then(Value::as_f64)
+            .map(|remaining| (1.0 - remaining) * 100.0)
+            .and_then(sanitize_percent)
+        else {
+            continue;
+        };
+        let resets_at = bucket.get("resetTime").and_then(parse_resets_at);
+        let Some(reset_at) = resets_at
+            .as_deref()
+            .and_then(|text| DateTime::parse_from_rfc3339(text).ok())
+            .map(|value| value.with_timezone(&Utc))
+        else {
+            continue;
+        };
+        let short = (reset_at - now).num_hours() <= 12;
+        let slot = if short { &mut five_hour } else { &mut weekly };
+        let keep = slot
+            .as_ref()
+            .is_some_and(|existing| existing.used_percent >= percent);
+        if !keep {
+            *slot = Some(ModelWindow {
+                used_percent: percent,
+                resets_at,
+            });
+        }
+    }
+    let mut windows = Vec::new();
+    if let Some(window) = weekly {
+        windows.push(model_window("gemini_weekly", "Gemini · 周", window));
+    }
+    if let Some(window) = five_hour {
+        windows.push(model_window("gemini_5h", "Gemini · 5h", window));
+    }
+    windows
+}
+
+struct ModelWindow {
+    used_percent: f64,
+    resets_at: Option<String>,
+}
+
+fn model_window(kind: &str, label: &str, window: ModelWindow) -> OfficialQuotaWindow {
+    OfficialQuotaWindow {
+        kind: kind.to_string(),
+        label: label.to_string(),
+        used_percent: Some(window.used_percent),
+        resets_at: window.resets_at,
+        ..Default::default()
+    }
 }
 
 pub(crate) fn load_local_tokens() -> Result<LocalTokens, String> {

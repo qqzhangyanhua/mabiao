@@ -30,6 +30,9 @@ pub struct CustomQuotaProvider {
     pub base_url: String,
     #[serde(default = "default_enabled")]
     pub enabled: bool,
+    /// 纯余额低于这个数时提醒一次。旧配置没有这个字段。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_balance_threshold: Option<f64>,
 }
 
 fn default_enabled() -> bool {

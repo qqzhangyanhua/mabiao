@@ -15,6 +15,7 @@ import {
 import { shouldRequestConversationDetail } from "./conversationNavigation";
 import { humanStatus } from "./format";
 import type { ConversationTimelineFollow } from "./useConversationTimelineFollow";
+import { t } from "../i18n/index";
 
 type ConversationDetailRequestIntent = {
   session: ConversationSessionRow;
@@ -306,7 +307,7 @@ export function useConversationDetailLoader({
         sessionId: selected.session_id,
         format,
       });
-      setExportStatus(saved ? "已导出" : "已取消");
+      setExportStatus(saved ? t("已导出") : t("已取消"));
     } catch (error) {
       setExportError(true);
       setExportStatus(humanStatus(error));

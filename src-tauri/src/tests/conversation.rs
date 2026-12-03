@@ -2056,6 +2056,28 @@ fn conversation_catalog_filters_by_tool_name_and_failure() {
     )
     .unwrap();
     assert_eq!(failed_read.total, 0);
+
+    let either_tool = crate::conversation::sessions_page(
+        &conn,
+        &crate::domain::ConversationQuery {
+            tool_names: vec!["Read".into(), "Bash".into()],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(either_tool.total, 2);
+
+    let failed_either = crate::conversation::sessions_page(
+        &conn,
+        &crate::domain::ConversationQuery {
+            tool_names: vec!["Read".into(), "Bash".into()],
+            tool_failed: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(failed_either.total, 1);
+    assert_eq!(failed_either.rows[0].session_id, "fail-1");
 }
 
 #[test]
@@ -2693,6 +2715,19 @@ fn configured_claude_pi_and_gemini_roots_feed_the_unified_conversation_services(
     )
     .unwrap();
     assert!(raw_export.default_name.ends_with(".json"));
+    let saved = home.join(&raw_export.default_name);
+    crate::conversation::write_conversation_export(
+        &conn,
+        home,
+        "gemini",
+        "gemini-session-1",
+        crate::domain::ConversationExportFormat::Json,
+        &saved,
+        None,
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(saved).unwrap(), raw_export.content);
+
     let gemini_no_usage =
         crate::conversation::load_parsed_detail(&conn, home, "gemini", "gemini-no-usage").unwrap();
     assert!(usage_rows(&conn, "gemini", "gemini-no-usage").is_empty());
@@ -2725,4 +2760,18 @@ fn conversation_index_issues_do_not_change_usage_ingest_failure_counts() {
     assert_eq!(issue["event_type"], "session_meta");
     assert!(issue["line"].is_null());
     assert!(!issue.to_string().contains("{}"));
+}
+
+#[test]
+fn explicit_export_accepts_supported_formats_without_overwriting() {
+    let dir = tempfile::tempdir().unwrap();
+    for extension in ["md", "json", "jsonl", "ndjson", "csv", "png"] {
+        let path = dir.path().join(format!("export.{extension}"));
+        crate::user_files::write_export(&path, b"first", None).unwrap();
+        assert!(crate::user_files::write_export(&path, b"second", None).is_err());
+        assert_eq!(std::fs::read(path).unwrap(), b"first");
+    }
+    assert!(
+        crate::user_files::write_export(std::path::Path::new("relative.md"), b"", None).is_err()
+    );
 }

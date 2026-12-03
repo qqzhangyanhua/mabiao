@@ -26,6 +26,7 @@ import type {
 } from "../types";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
+import { t } from "../i18n/index";
 
 type Phase = "pick" | "running" | "done";
 
@@ -70,16 +71,13 @@ function PreviewingStatus() {
       <div className="conversation-push-previewing-line">
         <span className="spinner" style={{ width: 14, height: 14 }} aria-hidden="true" />
         <span>
-          正在统计要推的内容…
-          {seconds >= 1 ? <span className="muted">（已用 {seconds} 秒）</span> : null}
+          {t("正在统计要推的内容…")}{seconds >= 1 ? <span className="muted">{t("（已用")} {seconds} {t("秒）")}</span> : null}
         </span>
       </div>
-      <progress aria-label="统计进度" />
+      <progress aria-label={t("统计进度")} />
       {seconds >= SLOW_PREVIEW_SECONDS ? (
         <span className="muted conversation-summary-hint">
-          会话较多或时间范围较大时需要读取本机全部会话文件，可能要等一会儿，没有卡住。
-          也可以换个更短的时间范围。
-        </span>
+          {t("会话较多或时间范围较大时需要读取本机全部会话文件，可能要等一会儿，没有卡住。 也可以换个更短的时间范围。")}</span>
       ) : null}
     </div>
   );
@@ -288,14 +286,14 @@ export function ConversationPushDialog({
       >
         <header>
           <div>
-            <h3 id={titleId}>推送到远程服务</h3>
+            <h3 id={titleId}>{t("推送到远程服务")}</h3>
             {server && loggedIn ? (
               <p className="muted conversation-push-account">
                 {server.account} · {server.base_url}
               </p>
             ) : null}
           </div>
-          <Button variant="icon" onClick={onClose} disabled={running} aria-label="关闭推送">
+          <Button variant="icon" onClick={onClose} disabled={running} aria-label={t("关闭推送")}>
             <Icon name="close" size={15} />
           </Button>
         </header>
@@ -303,7 +301,7 @@ export function ConversationPushDialog({
         {server && !loggedIn ? (
           <div className="conversation-summary-empty">
             <p className="conversation-summary-help">
-              {server.notice ?? "还没有登录远程服务。登录后才能推送。"}
+              {server.notice ?? t("还没有登录远程服务。登录后才能推送。")}
             </p>
             <Button
               variant="accent"
@@ -312,17 +310,16 @@ export function ConversationPushDialog({
                 onOpenSettings();
               }}
             >
-              去设置页登录
-            </Button>
+              {t("去设置页登录")}</Button>
           </div>
         ) : null}
 
         {loggedIn && phase !== "done" ? (
           <>
             <div className="conversation-summary-field">
-              <span>时间范围</span>
+              <span>{t("时间范围")}</span>
               <Segmented
-                ariaLabel="推送时间范围"
+                ariaLabel={t("推送时间范围")}
                 value={preset}
                 options={pushPresetOptions(filter)}
                 disabled={running}
@@ -331,10 +328,9 @@ export function ConversationPushDialog({
             </div>
             <p className="conversation-summary-hint">
               {filter.sources.length > 0
-                ? `只推 ${filter.sources.join("、")}（沿用顶栏来源筛选）。`
-                : "推全部来源。"}
-              与区间有重叠的会话整场推送，不切开。
-            </p>
+                ? t("只推 {v0}（沿用顶栏来源筛选）。", { v0: filter.sources.join("、") })
+                : t("推全部来源。")}
+              {t("与区间有重叠的会话整场推送，不切开。")}</p>
             <label className="conversation-summary-hint">
               <input
                 type="checkbox"
@@ -342,52 +338,47 @@ export function ConversationPushDialog({
                 disabled={running}
                 onChange={(event) => setForce(event.target.checked)}
               />{" "}
-              强制重推（忽略已推送记录，比如服务端删过会话）
-            </label>
+              {t("强制重推（忽略已推送记录，比如服务端删过会话）")}</label>
             {previewing ? <PreviewingStatus /> : null}
             {preview ? (
               <div className="conversation-push-preview">
                 <dl>
                   <div>
-                    <dt>会话</dt>
+                    <dt>{t("会话")}</dt>
                     <dd>{preview.sessions}</dd>
                   </div>
                   <div>
-                    <dt>事件</dt>
+                    <dt>{t("事件")}</dt>
                     <dd>{preview.events}</dd>
                   </div>
                   <div>
-                    <dt>消耗记录</dt>
+                    <dt>{t("消耗记录")}</dt>
                     <dd>{preview.usage_records}</dd>
                   </div>
                   <div>
-                    <dt>预计大小</dt>
+                    <dt>{t("预计大小")}</dt>
                     <dd>{formatBytes(preview.estimated_bytes)}</dd>
                   </div>
                   <div>
-                    <dt>将打码</dt>
-                    <dd>{preview.redactions} 处</dd>
+                    <dt>{t("将打码")}</dt>
+                    <dd>{preview.redactions} {t("处")}</dd>
                   </div>
                 </dl>
                 {hasPushedBefore ? (
                   <p className="conversation-summary-hint">
-                    另有 {preview.unchanged_sessions} 场会话、{preview.usage_already_pushed} 条消耗记录
-                    以前已推送且没有变化，
-                    {force ? "已勾选强制重推，会再推一遍" : "这次不会重复推送"}。
+                    {t("另有")} {preview.unchanged_sessions} {t("场会话、")}{preview.usage_already_pushed} {t("条消耗记录 以前已推送且没有变化，")}{force ? t("已勾选强制重推，会再推一遍") : t("这次不会重复推送")}。
                   </p>
                 ) : null}
                 {nothingNew && !force ? (
-                  <p className="conversation-summary-hint">没有新内容需要推送。</p>
+                  <p className="conversation-summary-hint">{t("没有新内容需要推送。")}</p>
                 ) : null}
                 <p className="conversation-push-notice" role="note">
-                  {preview.notice}。打码只认常见密钥格式，没被规则命中的内容仍会推出去。
-                </p>
+                  {preview.notice}{t("。打码只认常见密钥格式，没被规则命中的内容仍会推出去。")}</p>
                 {preview.usage_skipped_invalid_time > 0 ? (
                   <p className="conversation-summary-hint">
-                    有 {preview.usage_skipped_invalid_time} 条消耗记录时间无法识别，不会推送。
-                  </p>
+                    {t("有")} {preview.usage_skipped_invalid_time} {t("条消耗记录时间无法识别，不会推送。")}</p>
                 ) : null}
-                <IssueList title="本机读不全，将跳过" issues={preview.skipped} />
+                <IssueList title={t("本机读不全，将跳过")} issues={preview.skipped} />
               </div>
             ) : null}
           </>
@@ -398,10 +389,10 @@ export function ConversationPushDialog({
             <progress
               value={progress ? progress.done : undefined}
               max={progress ? Math.max(progress.total, 1) : undefined}
-              aria-label="推送进度"
+              aria-label={t("推送进度")}
             />
             <span className="muted">
-              {progress ? `${progress.done} / ${progress.total}` : "准备中…"}
+              {progress ? `${progress.done} / ${progress.total}` : t("准备中…")}
               {progress?.title ? ` · ${progress.title}` : ""}
             </span>
           </div>
@@ -414,16 +405,15 @@ export function ConversationPushDialog({
             </p>
             {needsLoginAgain ? (
               <p className="conversation-summary-error" role="alert">
-                登录已失效，剩下的会话没有推送。请到设置页重新登录后再试。
-              </p>
+                {t("登录已失效，剩下的会话没有推送。请到设置页重新登录后再试。")}</p>
             ) : null}
             {outcome.usage_error && !needsLoginAgain ? (
               <p className="conversation-summary-error" role="alert">
-                消耗记录推送失败：{outcome.usage_error}
+                {t("消耗记录推送失败：")}{outcome.usage_error}
               </p>
             ) : null}
-            <IssueList title="失败，可重试" issues={outcome.failed} />
-            <IssueList title="跳过（本机读不全，重试也不会好）" issues={outcome.skipped} />
+            <IssueList title={t("失败，可重试")} issues={outcome.failed} />
+            <IssueList title={t("跳过（本机读不全，重试也不会好）")} issues={outcome.skipped} />
           </div>
         ) : null}
 
@@ -435,7 +425,7 @@ export function ConversationPushDialog({
 
         {history.length > 0 && phase !== "running" ? (
           <details className="conversation-push-history">
-            <summary>推送历史（{history.length}）</summary>
+            <summary>{t("推送历史（")}{history.length}）</summary>
             <ul>
               {history.slice(0, 10).map((entry) => (
                 <li key={`${entry.at}-${entry.sessions_succeeded}-${entry.usage_inserted}`}>
@@ -450,7 +440,7 @@ export function ConversationPushDialog({
         <footer>
           <div className="conversation-summary-actions">
             <Button disabled={running} onClick={onClose}>
-              {phase === "done" ? "完成" : "取消"}
+              {phase === "done" ? t("完成") : t("取消")}
             </Button>
             {phase === "done" && needsLoginAgain ? (
               <Button
@@ -460,18 +450,15 @@ export function ConversationPushDialog({
                   onOpenSettings();
                 }}
               >
-                去设置页登录
-              </Button>
+                {t("去设置页登录")}</Button>
             ) : null}
             {phase === "done" && !needsLoginAgain && (outcome?.failed.length || outcome?.usage_error) ? (
               <Button variant="accent" onClick={retry}>
-                重试
-              </Button>
+                {t("重试")}</Button>
             ) : null}
             {phase !== "done" && loggedIn ? (
               <Button variant="accent" disabled={!canSend || running} onClick={send}>
-                推送
-              </Button>
+                {t("推送")}</Button>
             ) : null}
           </div>
         </footer>

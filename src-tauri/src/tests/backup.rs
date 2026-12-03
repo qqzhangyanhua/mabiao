@@ -54,6 +54,7 @@ fn backup_and_restore_round_trips_records_and_user_config() {
         &budget_path,
         &BudgetConfig {
             monthly_usd: Some(20.0),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -62,6 +63,7 @@ fn backup_and_restore_round_trips_records_and_user_config() {
         &budget::NotifyState {
             month: "2026-08".into(),
             notified: vec![50, 80],
+            ..Default::default()
         },
     )
     .unwrap();
@@ -82,7 +84,14 @@ fn backup_and_restore_round_trips_records_and_user_config() {
     drop(conn);
 
     std::fs::write(&prices_path, "{\"prices\":[]}").unwrap();
-    budget::save_config(&budget_path, &BudgetConfig { monthly_usd: None }).unwrap();
+    budget::save_config(
+        &budget_path,
+        &BudgetConfig {
+            monthly_usd: None,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     budget::save_notify_state(&budget_notify_path, &budget::NotifyState::default()).unwrap();
     std::fs::remove_file(&db_path).unwrap();
     let _ = std::fs::remove_file(live.join("usage.sqlite-wal"));
@@ -99,6 +108,7 @@ fn backup_and_restore_round_trips_records_and_user_config() {
         budget::NotifyState {
             month: "2026-08".into(),
             notified: vec![50, 80],
+            ..Default::default()
         }
     );
     let restored_prices: PriceTable =
@@ -532,4 +542,24 @@ fn restore_adds_the_pending_backfill_column_to_backups_from_older_versions() {
         !crate::conversation::session_needs_event_backfill(&restored, "codex", "conv-1").unwrap()
     );
     assert_conversation_index_matches_parse(&restored, &home, "codex", "conv-1");
+}
+
+#[test]
+fn explicit_backup_uses_a_new_directory_without_overwriting_existing_backup() {
+    let root = tempfile::tempdir().unwrap();
+    let existing = root.path().join("mabiao-example");
+    std::fs::create_dir(&existing).unwrap();
+    std::fs::write(existing.join(backup::DB_NAME), b"existing").unwrap();
+    crate::user_files::write_backup_directory(root.path(), "mabiao-example-", |dest| {
+        assert_ne!(dest, existing);
+        let conn = store::open_memory().unwrap();
+        let paths = backup_paths(root.path());
+        backup::backup_to(&conn, dest, &paths).map(|_| ())
+    })
+    .unwrap();
+    assert_eq!(
+        std::fs::read(existing.join(backup::DB_NAME)).unwrap(),
+        b"existing"
+    );
+    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
 }

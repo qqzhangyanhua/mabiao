@@ -28,6 +28,12 @@ pub struct ConversationQuery {
     pub tool_names: Vec<String>,
     #[serde(default)]
     pub tool_failed: bool,
+    /// `ended_at` | `tokens` | `cost` | `ttft` | `speed`。缺省保持结束时间倒序。
+    #[serde(default)]
+    pub sort_by: Option<String>,
+    /// `asc` | `desc`。缺省倒序。空值始终排在有效值之后。
+    #[serde(default)]
+    pub sort_dir: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +98,42 @@ pub struct WorkNotesSessionSummary {
 pub struct ConversationPage {
     pub rows: Vec<ConversationSessionRow>,
     pub total: u32,
+}
+
+/// 对话目录导出只带目录元数据，不含正文、源文件路径或事件片段。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConversationCatalogExportRow {
+    pub source: String,
+    pub session_id: String,
+    pub title: String,
+    pub project: String,
+    pub model: String,
+    pub started_at: String,
+    pub ended_at: String,
+    pub total_tokens: i64,
+    pub cost: Option<f64>,
+    pub unpriced: bool,
+    pub ttft_ms: Option<f64>,
+    pub tokens_per_second: Option<f64>,
+}
+
+impl From<ConversationSessionRow> for ConversationCatalogExportRow {
+    fn from(row: ConversationSessionRow) -> Self {
+        Self {
+            source: row.source,
+            session_id: row.session_id,
+            title: row.title,
+            project: row.project,
+            model: row.model,
+            started_at: row.started_at,
+            ended_at: row.ended_at,
+            total_tokens: row.total_tokens,
+            cost: row.cost,
+            unpriced: row.unpriced,
+            ttft_ms: row.timing.ttft_ms,
+            tokens_per_second: row.timing.tokens_per_second,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -407,6 +449,7 @@ pub struct ConversationParsedDetail {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConversationDetailDto {
+    pub raw_export_unavailable: Option<String>,
     pub revision: String,
     pub session: ConversationSessionRow,
     pub event_count: u32,
@@ -415,7 +458,7 @@ pub struct ConversationDetailDto {
     /// Cursor 本机行为聚合；非 Cursor 或对不上 `cursor_sessions` 时为空。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor_behavior: Option<CursorSessionDetailDto>,
-    /// 会话上下文清单。Cursor / Grok 共用同一形状，其它来源为空。
+    /// 会话上下文清单。Cursor、Grok、Claude Code、Codex、OpenCode 共用同一形状。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_manifest: Option<ConversationContextManifest>,
 }

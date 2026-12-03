@@ -5,6 +5,7 @@ import { hashForTab, SETTINGS_TABS, tabFromHash } from "../lib/settingsTabs";
 import type { SettingsTabId } from "../lib/type";
 import { Icon } from "../icons";
 import type {
+  BudgetConfig,
   BudgetStatusDto,
   IngestIssue,
   IngestReport,
@@ -13,6 +14,7 @@ import type {
   SourceDiagnostic,
 } from "../types";
 import { AppearanceSettingsPanel } from "./AppearanceSettingsPanel";
+import { NetworkSettingsPanel } from "./NetworkSettingsPanel";
 import { BackupPanel } from "./BackupPanel";
 import { ConversationIndexPanel } from "./ConversationIndexPanel";
 import { BudgetPanel } from "./BudgetPanel";
@@ -24,12 +26,14 @@ import { OverviewLayoutPanel } from "./OverviewLayoutPanel";
 import { PriceConfigPanel } from "./PriceConfigPanel";
 import { PricePresetPanel } from "./PricePresetPanel";
 import { AutoPushPanel } from "./AutoPushPanel";
+import { PushRedactionPanel } from "./PushRedactionPanel";
 import { RemoteServerPanel } from "./RemoteServerPanel";
 import { ScanPathPanel } from "./ScanPathPanel";
 import { SourceDiagnosticsPanel } from "./SourceDiagnosticsPanel";
 import { UnpricedDiagnosisPanel } from "./UnpricedDiagnosisPanel";
 import { WorkNotesEnginePanel } from "./WorkNotesEnginePanel";
 import type { SettingsTabIcon } from "./type";
+import { t } from "../i18n/index";
 
 const TAB_ICONS: SettingsTabIcon = {
   general: "monitor",
@@ -99,7 +103,7 @@ export function Settings({
   onPriceSnapshotChanged: () => void;
   onBackupRestored: () => void;
   onClearCursorAccountUsage: () => Promise<void>;
-  onSaveBudget: (monthlyUsd: number | null) => void;
+  onSaveBudget: (config: BudgetConfig) => void;
   officialQuota: OfficialQuotaDto | null;
   onOfficialQuota: (value: OfficialQuotaDto) => void;
   onQuotaError: (error: unknown) => void;
@@ -168,7 +172,7 @@ export function Settings({
       <div
         className="settings-tabs"
         role="tablist"
-        aria-label="设置分类"
+        aria-label={t("设置分类")}
         onKeyDown={onTabListKeyDown}
       >
         {SETTINGS_TABS.map((item) => {
@@ -187,7 +191,7 @@ export function Settings({
               onClick={() => selectTab(item.id)}
             >
               <Icon name={TAB_ICONS[item.id]} size={14} />
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
             </button>
           );
         })}
@@ -214,7 +218,9 @@ export function Settings({
               onChange={onOverviewLayoutChange}
               onHiddenOfficialProvidersChange={onHiddenOfficialProvidersChange}
             />
+            <NetworkSettingsPanel />
             <RemoteServerPanel />
+            <PushRedactionPanel />
             <AutoPushPanel />
           </>
         ) : null}
@@ -254,10 +260,7 @@ export function Settings({
         {tab === "pricing" ? (
           <>
             <BudgetPanel status={budgetStatus} saving={savingBudget} onSave={onSaveBudget} />
-            <LiteLlmSnapshotPanel
-              key={restoreRevision}
-              onRefreshed={onPriceSnapshotChanged}
-            />
+            <LiteLlmSnapshotPanel key={restoreRevision} onRefreshed={onPriceSnapshotChanged} />
             <UnpricedDiagnosisPanel
               key={`${restoreRevision}-${pricingRevision}`}
               prices={prices}

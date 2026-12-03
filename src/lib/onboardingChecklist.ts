@@ -13,6 +13,7 @@ import {
   SETTINGS_UNPRICED_ANCHOR,
 } from "./settingsTabs";
 import { sourcePresenceSummary, type SourcePresenceDto, type SourcePresenceRow } from "./sourcePresence";
+import { t } from "../i18n/index";
 
 export const ONBOARDING_DISMISSED_STORAGE_KEY = "mabiao:onboarding-dismissed";
 
@@ -157,9 +158,9 @@ function buildOfficialQuotaRow(quota: OfficialQuotaDto | null): OnboardingCheckl
   if (!quota) {
     return {
       id: "officialQuota",
-      label: "官方额度",
-      summary: "正在检测本机官方额度…",
-      actionLabel: "官方额度",
+      label: t("官方额度"),
+      summary: t("正在检测本机官方额度…"),
+      actionLabel: t("官方额度"),
       anchor: SETTINGS_OFFICIAL_QUOTA_ANCHOR,
       tone: "neutral",
     };
@@ -169,9 +170,9 @@ function buildOfficialQuotaRow(quota: OfficialQuotaDto | null): OnboardingCheckl
   if (totalRows === 0) {
     return {
       id: "officialQuota",
-      label: "官方额度",
-      summary: "未检测到本机官方额度登录态",
-      actionLabel: "官方额度",
+      label: t("官方额度"),
+      summary: t("未检测到本机官方额度登录态"),
+      actionLabel: t("官方额度"),
       anchor: SETTINGS_OFFICIAL_QUOTA_ANCHOR,
       tone: "warn",
     };
@@ -183,9 +184,9 @@ function buildOfficialQuotaRow(quota: OfficialQuotaDto | null): OnboardingCheckl
   if (connectedCount > 0) {
     return {
       id: "officialQuota",
-      label: "官方额度",
-      summary: `已连接 ${connectedCount} 个账号`,
-      actionLabel: "官方额度",
+      label: t("官方额度"),
+      summary: t("已连接 {v0} 个账号", { v0: connectedCount }),
+      actionLabel: t("官方额度"),
       anchor: SETTINGS_OFFICIAL_QUOTA_ANCHOR,
       tone: "ok",
     };
@@ -194,11 +195,11 @@ function buildOfficialQuotaRow(quota: OfficialQuotaDto | null): OnboardingCheckl
   const hasFailure = quota.rows.some((row) => Boolean(row.error || row.todo));
   return {
     id: "officialQuota",
-    label: "官方额度",
+    label: t("官方额度"),
     summary: hasFailure
-      ? `已发现 ${totalRows} 个账号，暂未成功取数`
-      : `已发现 ${totalRows} 个账号，等待取数`,
-    actionLabel: "官方额度",
+      ? t("已发现 {v0} 个账号，暂未成功取数", { v0: totalRows })
+      : t("已发现 {v0} 个账号，等待取数", { v0: totalRows }),
+    actionLabel: t("官方额度"),
     anchor: SETTINGS_OFFICIAL_QUOTA_ANCHOR,
     tone: hasFailure ? "warn" : "neutral",
   };
@@ -212,9 +213,9 @@ function buildPricingRow(
   if (unpricedCount > 0) {
     return {
       id: "pricing",
-      label: "费用定价",
-      summary: `当前范围有 ${unpricedCount} 条未定价消耗记录`,
-      actionLabel: "未定价诊断",
+      label: t("费用定价"),
+      summary: t("当前范围有 {v0} 条未定价消耗记录", { v0: unpricedCount }),
+      actionLabel: t("未定价诊断"),
       anchor: SETTINGS_UNPRICED_ANCHOR,
       tone: "warn",
     };
@@ -222,9 +223,9 @@ function buildPricingRow(
   if (overview.unpriced) {
     return {
       id: "pricing",
-      label: "费用定价",
-      summary: "存在未定价消耗记录",
-      actionLabel: "未定价诊断",
+      label: t("费用定价"),
+      summary: t("存在未定价消耗记录"),
+      actionLabel: t("未定价诊断"),
       anchor: SETTINGS_UNPRICED_ANCHOR,
       tone: "warn",
     };
@@ -232,18 +233,18 @@ function buildPricingRow(
   if (budgetStatus?.unpriced) {
     return {
       id: "pricing",
-      label: "费用定价",
-      summary: "本月存在未定价消耗记录",
-      actionLabel: "未定价诊断",
+      label: t("费用定价"),
+      summary: t("本月存在未定价消耗记录"),
+      actionLabel: t("未定价诊断"),
       anchor: SETTINGS_UNPRICED_ANCHOR,
       tone: "warn",
     };
   }
   return {
     id: "pricing",
-    label: "费用定价",
-    summary: "已全部匹配单价",
-    actionLabel: "未定价诊断",
+    label: t("费用定价"),
+    summary: t("已全部匹配单价"),
+    actionLabel: t("未定价诊断"),
     anchor: SETTINGS_UNPRICED_ANCHOR,
     tone: "ok",
   };
@@ -259,9 +260,9 @@ export function buildOnboardingChecklist(input: OnboardingChecklistInput): Onboa
 
   const sourcesRow: OnboardingChecklistItem = {
     id: "sources",
-    label: "来源扫描",
-    summary: `已检测到 ${detected} / ${total} 个来源`,
-    actionLabel: "扫描路径",
+    label: t("来源扫描"),
+    summary: t("已检测到 {v0} / {v1} 个来源", { v0: detected, v1: total }),
+    actionLabel: t("扫描路径"),
     anchor: SETTINGS_SCAN_PATHS_ANCHOR,
     tone: detected > 0 ? "ok" : "warn",
   };

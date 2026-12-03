@@ -29,6 +29,7 @@ const FIRST_SCREEN_POINT: SeriesPoint = {
   cache_creation_tokens: 0,
   reasoning_tokens: 0,
   cost: 1_254_321.5,
+  cache_savings_usd: null,
 };
 
 describe("Trend first-screen structure", () => {
@@ -36,7 +37,7 @@ describe("Trend first-screen structure", () => {
     cleanup();
   });
 
-  it("shows four summary cards, nine detail columns, the first data row, and a trend chart", () => {
+  it("shows five summary cards, ten detail columns, the first data row, and a trend chart", () => {
     render(
       <Trend
         grain="day"
@@ -52,7 +53,7 @@ describe("Trend first-screen structure", () => {
       [...document.querySelectorAll(".usage-trend .trend-kpis .kpi-label")].map(
         (node) => node.textContent,
       ),
-    ).toEqual(["区间总 Token", "区间已知费用", "平均每天 Token", "峰值时段"]);
+    ).toEqual(["区间总 Token", "区间已知费用", "缓存省钱估算", "平均每天 Token", "峰值时段"]);
 
     const peak = screen.getByText("峰值时段").closest("article");
     expect(peak?.textContent).toContain("08-01");
@@ -60,7 +61,18 @@ describe("Trend first-screen structure", () => {
     const detailTable = document.querySelector(".usage-trend .table-scroll table");
     expect(
       [...(detailTable?.querySelectorAll("thead th") ?? [])].map((cell) => cell.textContent),
-    ).toEqual(["时间", "占比", "总量", "输入", "输出", "缓存", "推理", "费用", "环比"]);
+    ).toEqual([
+      "时间",
+      "占比",
+      "总量",
+      "输入",
+      "输出",
+      "缓存",
+      "缓存命中率",
+      "推理",
+      "费用",
+      "环比",
+    ]);
 
     expect(detailTable?.querySelector("tbody tr")?.textContent).toContain("08-01");
     const chart = document.querySelector(".usage-trend .trend-chart");

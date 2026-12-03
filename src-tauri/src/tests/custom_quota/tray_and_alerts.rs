@@ -185,26 +185,65 @@ fn custom_percent_windows_without_a_reset_time_still_alert() {
     assert_eq!(alerts[0].threshold, 80);
 }
 
-/// 已知缺陷（#81 / #88 不修）：没有重置时间时去重键里这一段为空，
-/// 「报过 80% → 充值 → 又涨到 80%」不会二次提醒。等做余额阈值告警时一并处理。
+/// 没有重置时间的百分比窗记住上次用量。一次性下跌至少 5 个点就清空已通知档位，
+/// 下跌当次不补报仍满足的档；之后再跨过才重新提醒。
 #[test]
-fn custom_percent_without_reset_does_not_alert_again_after_a_recharge() {
+fn custom_percent_without_reset_alerts_again_after_a_five_point_drop() {
     let quota = dto(vec![custom_row(vec![percent_window(90.0, None)])], true);
     let (state, first) = notify::prepare_notifications(notify::NotifyState::default(), &quota);
     assert_eq!(first.len(), 1);
+    assert_eq!(first[0].threshold, 80);
 
-    let mut recharged = quota.clone();
+    let mut dipped = quota.clone();
+    dipped.rows[0].windows[0].used_percent = Some(86.0);
+    let (state, still) = notify::prepare_notifications(state, &dipped);
+    assert!(still.is_empty(), "跌不到 5 个点不清空已通知档");
+
+    let mut recharged = dipped;
     recharged.rows[0].windows[0].used_percent = Some(10.0);
     let (state, quiet) = notify::prepare_notifications(state, &recharged);
-    assert!(quiet.is_empty());
+    assert!(quiet.is_empty(), "下跌当次不补报");
 
     let mut back = recharged;
     back.rows[0].windows[0].used_percent = Some(90.0);
     let (_, again) = notify::prepare_notifications(state, &back);
-    assert!(
-        again.is_empty(),
-        "没有重置时间就无法区分「同一周期」和「充值后再涨」"
-    );
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].threshold, 80);
+}
+
+#[test]
+fn low_balance_alerts_once_and_rearms_after_the_balance_rises() {
+    let mut window = OfficialQuotaWindow {
+        kind: "balance".into(),
+        label: "余额".into(),
+        remaining_amount: Some(4.0),
+        currency: Some("CNY".into()),
+        low_balance_threshold: Some(10.0),
+        ..Default::default()
+    };
+    let quota = dto(vec![custom_row(vec![window.clone()])], true);
+    let (state, first) = notify::prepare_notifications(notify::NotifyState::default(), &quota);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].kind, notify::QuotaAlertKind::LowBalance);
+
+    let (state, again) = notify::prepare_notifications(state, &quota);
+    assert!(again.is_empty(), "余额还在阈值下不再报");
+
+    window.remaining_amount = Some(10.0);
+    let holding = dto(vec![custom_row(vec![window.clone()])], true);
+    let (state, equal) = notify::prepare_notifications(state, &holding);
+    assert!(equal.is_empty(), "等于阈值保持已提醒");
+
+    window.remaining_amount = Some(12.0);
+    let restored = dto(vec![custom_row(vec![window.clone()])], true);
+    let (state, cleared) = notify::prepare_notifications(state, &restored);
+    assert!(cleared.is_empty());
+
+    window.remaining_amount = Some(9.0);
+    let fallen = dto(vec![custom_row(vec![window])], true);
+    let (_, rearmed) = notify::prepare_notifications(state, &fallen);
+    assert_eq!(rearmed.len(), 1);
+    assert_eq!(rearmed[0].kind, notify::QuotaAlertKind::LowBalance);
 }
 
 #[test]

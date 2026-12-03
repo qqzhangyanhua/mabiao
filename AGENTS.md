@@ -76,7 +76,7 @@ pnpm build
 
 - 根 `package.json`：`pnpm dev`、`pnpm preview`、`pnpm lint:fix`、`pnpm format`、`pnpm tauri`；前两项启动服务，`lint:fix` 和 `format` 修复/格式化会写文件，不加入检查脚本。
 - `server/web/package.json`：在该目录执行 `pnpm dev`；lint、test、build 已有项目检查约定，见上。
-- `.github/workflows/ci.yml`：生产依赖审计 `pnpm audit --prod --audit-level high`（根及 `server/web/`）；`src-tauri/` 下 `cargo audit`；`docker build -f server/Dockerfile -t mabiao-server:ci .`。未纳入根检查脚本；Docker 构建留在 CI。
+- `.github/workflows/ci.yml`：生产依赖审计 `pnpm audit --prod --audit-level high`（根及 `server/web/`）；`src-tauri/`、`server/`、`crates/push-protocol/` 与 `crates/pricing/` 下 `cargo audit`；`docker build -f server/Dockerfile -t mabiao-server:ci .`。未纳入根检查脚本；Docker 构建留在 CI。
 - `.github/workflows/release.yml`：安装包与发布操作仅走发版流程，不加入本地检查。
 - 测试：`src/**/*.test.{ts,tsx}`、`src-tauri/src/tests/`、`src-tauri/src/conversation/*_test.rs`、`src-tauri/tests/fixtures/`；辅助在 `src-tauri/src/test_support/`。独立测试在 `server/tests/`、`server/web/src/**/*.test.{ts,tsx}`、`crates/push-protocol/tests/` 及共享 crate 的内联 Rust 测试。
 - 检查封装：`scripts/check-frontend.sh`、`scripts/check-desktop.sh`，由 `scripts/check.sh` 顺序调用。前端 typecheck 包含在 build 中；Not configured：未发现 pre-commit hook。

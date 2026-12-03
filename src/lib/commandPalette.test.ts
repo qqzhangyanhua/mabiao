@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BODYLESS_CONVERSATION_SOURCES, DISPLAY_NAMES } from "../generated/displayIdentity";
 import type { ConversationSessionRow, Filter, FilterOptions } from "../types";
+import { PALETTE_BUILTIN_ACTION_KINDS } from "./commandPaletteCommands";
 import {
   buildCommandPaletteModel,
   isOpenableConversation,
@@ -116,12 +117,10 @@ describe("commandPalette empty-query defaults", () => {
     const actionsGroup = model.groups.find((group) => group.id === "actions");
     expect(actionsGroup).toBeDefined();
     expect(actionsGroup!.items.map((item) => item.action.kind)).toEqual([
-      "refresh",
-      "clear-filters",
-      "restore-onboarding",
+      ...PALETTE_BUILTIN_ACTION_KINDS,
       "filter-preset",
     ]);
-    expect(actionsGroup!.items[3]?.label).toBe("本月主力");
+    expect(actionsGroup!.items.find((item) => item.label === "本月主力")).toBeDefined();
 
     // Dimensions are not shown on empty query
     expect(model.groups.find((group) => group.id === "dimensions")).toBeUndefined();
@@ -260,6 +259,32 @@ describe("commandPalette search & filtering", () => {
       { kind: "filter-model", value: "gpt-5" },
     ]);
 
+    const providerSearch = buildCommandPaletteModel({
+      query: "接口 anthropic",
+      isMac: true,
+      options: SAMPLE_OPTIONS,
+      filterPresets: [],
+      hasActiveFilters: false,
+      conversations: [],
+    });
+    expect(
+      providerSearch.groups.find((group) => group.id === "dimensions")?.items.map((item) => item.action),
+    ).toEqual([{ kind: "filter-provider", value: "anthropic" }]);
+
+    const rangeSearch = buildCommandPaletteModel({
+      query: "时间范围",
+      isMac: true,
+      options: SAMPLE_OPTIONS,
+      filterPresets: [],
+      hasActiveFilters: false,
+      conversations: [],
+    });
+    expect(
+      rangeSearch.flatItems
+        .filter((item) => item.action.kind === "range-preset")
+        .map((item) => item.action.kind === "range-preset" && item.action.preset),
+    ).toEqual(["today", "7", "30", "month", "all"]);
+
     // Searching settings sub-anchor by multi-term Chinese query
     const budgetSearch = buildCommandPaletteModel({
       query: "设置 预算",
@@ -348,6 +373,13 @@ describe("resolveDimensionQuickFilter & stepCommandIndex", () => {
     expect(resolvedModel.targetView).toBe("overview");
     expect(resolvedModel.switchedToOverview).toBe(false);
     expect(resolvedModel.nextFilter.models).toEqual(["claude-opus-4-1"]);
+
+    const resolvedProvider = resolveDimensionQuickFilter("worktime", baseFilter, {
+      kind: "filter-provider",
+      value: "anthropic",
+    });
+    expect(resolvedProvider.targetView).toBe("overview");
+    expect(resolvedProvider.nextFilter.providers).toEqual(["anthropic"]);
   });
 
   it("wraps selection index forward and backward cleanly", () => {

@@ -9,6 +9,7 @@ import type { ConversationAgentLink, ConversationEventContentDto } from "../type
 import { ConversationEventItem } from "./ConversationEventItem";
 import { SourceIcon } from "./SourceIcon";
 import { UserAvatar } from "./UserAvatar";
+import { t } from "../i18n/index";
 
 function clockLabel(iso: string | null): string {
   const full = formatClock(iso);
@@ -63,7 +64,7 @@ function ToolRun({
         <span className="conversation-chat-check" aria-hidden>
           <Icon name="check" size={12} />
         </span>
-        <span>完成了 {steps.length} 步操作</span>
+        <span>{t("完成了")} {steps.length} {t("步操作")}</span>
         {names ? <span className="muted">{names}</span> : null}
         <Icon name="chevron" size={12} className="conversation-chat-chevron" />
       </summary>
@@ -76,7 +77,7 @@ function ToolRun({
                 {callHighlighted && highlightQuery && step.call.name ? (
                   <HighlightedSnippet text={step.call.name} query={highlightQuery} />
                 ) : (
-                  step.call.name || "操作"
+                  step.call.name || t("操作")
                 )}
               </strong>
               <ConversationEventItem
@@ -154,12 +155,12 @@ function PartBody({
       {part.type === "notice" ? (
         <span className={`conversation-chat-notice-label kind-${event.kind}`}>
           {event.kind === "error"
-            ? "错误"
+            ? t("错误")
             : event.kind === "plan"
-              ? "计划"
+              ? t("计划")
               : event.kind === "model_change"
-                ? "切换模型"
-                : "状态"}
+                ? t("切换模型")
+                : t("状态")}
         </span>
       ) : null}
       <ConversationEventItem
@@ -220,7 +221,7 @@ export function ConversationChatTurn({
     turn.role === "user"
       ? actorLabel("user")
       : turn.role === "system"
-        ? "压缩边界"
+        ? t("压缩边界")
         : conversationSourceLabel(source);
   const highlighted = turn.eventIds.includes(highlightEventId ?? "");
   const boundary = turn.role === "system" ? turn.parts.find((part) => part.type === "boundary") : null;
@@ -269,7 +270,7 @@ export function ConversationChatTurn({
             onClick={() => setStepsOpen((open) => !open)}
           >
             <Icon name="chevron" size={12} className="conversation-chat-chevron" />
-            {stepsOpen ? `收起 ${steps} 个步骤` : `展开 ${steps} 个步骤`}
+            {stepsOpen ? t("收起 {v0} 个步骤", { v0: steps }) : t("展开 {v0} 个步骤", { v0: steps })}
           </button>
         ) : null}
         <div className="conversation-chat-parts">

@@ -35,6 +35,7 @@ pub struct MapPhase {
     pub fresh: Vec<FreshSummary>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn map_sessions(
     sessions: &[EligibleSession],
     runner: &dyn EngineRunner,
@@ -42,6 +43,7 @@ pub fn map_sessions(
     profile: &EngineProfile,
     engine_id: &str,
     model: Option<&str>,
+    language: &str,
     job: &WorkNotesJob,
 ) -> Result<MapPhase, String> {
     let model_key = model.unwrap_or("");
@@ -53,6 +55,7 @@ pub fn map_sessions(
             session_id: item.session.session_id.clone(),
             engine: engine_id.to_string(),
             model: model_key.to_string(),
+            language: language.to_string(),
         };
         if let Some(summary) = job.completed_summary(&key)? {
             summaries.push(SessionSummary {
@@ -102,6 +105,7 @@ pub fn map_sessions(
                     work_dir,
                     engine_id,
                     model,
+                    language,
                     job,
                 ) {
                     MapOne::Cancelled => {
@@ -123,6 +127,7 @@ pub fn map_sessions(
                             session_id: item.session.session_id.clone(),
                             engine: engine_id.to_string(),
                             model: model_key.to_string(),
+                            language: language.to_string(),
                         };
                         let _ = job.record_completed(key, done.summary.summary.clone());
                         if let Ok(mut partial) = collected.lock() {
@@ -176,6 +181,7 @@ enum MapOne {
     Cancelled,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn summarize_one(
     session: &ConversationSessionRow,
     events: &[ConversationEvent],
@@ -183,15 +189,19 @@ pub(crate) fn summarize_one(
     work_dir: &Path,
     engine_id: &str,
     model: Option<&str>,
+    language: &str,
     job: &WorkNotesJob,
 ) -> Result<String, String> {
-    match map_one(session, events, runner, work_dir, engine_id, model, job) {
+    match map_one(
+        session, events, runner, work_dir, engine_id, model, language, job,
+    ) {
         MapOne::Cancelled => Err(CANCELLED_MESSAGE.to_string()),
         MapOne::Failed(failure) => Err(failure.item.error),
         MapOne::Ok(done) => Ok(done.summary.summary),
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn map_one(
     session: &ConversationSessionRow,
     events: &[ConversationEvent],
@@ -199,10 +209,11 @@ fn map_one(
     work_dir: &Path,
     engine_id: &str,
     model: Option<&str>,
+    language: &str,
     job: &WorkNotesJob,
 ) -> MapOne {
     let compressed = input::compress(session, events);
-    let map_prompt = prompt::map_prompt(&compressed);
+    let map_prompt = prompt::map_prompt(&compressed, language);
     let parsed = parse::run::<MapOut>(
         runner,
         || {
@@ -244,6 +255,7 @@ fn map_one(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn reduce_summaries(
     summaries: &[SessionSummary],
     runner: &dyn EngineRunner,
@@ -251,13 +263,14 @@ pub fn reduce_summaries(
     engine_id: &str,
     model: Option<&str>,
     extra: &str,
+    language: &str,
     job: &WorkNotesJob,
 ) -> Result<(String, Vec<WorkNotesEntry>, String, EngineUsage), String> {
     if job.is_cancelled() {
         return Err(CANCELLED_MESSAGE.to_string());
     }
     let _ = job.set_current("正在汇总");
-    let reduce_prompt = prompt::reduce_prompt(summaries, extra);
+    let reduce_prompt = prompt::reduce_prompt(summaries, extra, language);
     let parsed = parse::run_with(
         runner,
         || {

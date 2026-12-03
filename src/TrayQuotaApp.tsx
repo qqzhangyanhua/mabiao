@@ -2,21 +2,26 @@ import { LogicalSize } from "@tauri-apps/api/dpi";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "./components/EmptyState";
 import { OfficialQuotaList } from "./components/OfficialQuotaPanel";
 import { Button } from "./components/ui/Button";
 import { useOfficialQuotaUpdates } from "./hooks/useOfficialQuotaUpdates";
 import { useTheme } from "./hooks/useTheme";
 import { Icon } from "./icons";
+import { formatUsd } from "./lib/format";
 import { officialQuotaEmptyCopy } from "./lib/officialQuotaDisplay";
 import { visibleOfficialQuotaRows } from "./lib/overviewLayout";
 import { readSectionOpen, writeSectionOpen } from "./lib/sectionCollapse";
-import {
-  measureTrayQuotaWindowHeight,
-  TRAY_QUOTA_WIDTH,
-} from "./lib/trayQuotaLayout";
-import type { OfficialQuotaDto, TrayQuickAction } from "./types";
+import { measureTrayQuotaWindowHeight, TRAY_QUOTA_WIDTH } from "./lib/trayQuotaLayout";
+import type {
+  BudgetStatusDto,
+  Filter,
+  OfficialQuotaDto,
+  OverviewDto,
+  TrayQuickAction,
+} from "./types";
+import { t } from "./i18n/index";
 
 const TRAY_QUOTA_SECTION_ID = "tray-official-quota";
 
@@ -30,6 +35,69 @@ const TRAY_QUICK_ACTIONS: ReadonlyArray<{
   { action: "recent_conversation", label: "最近对话记录", icon: "chat" },
 ];
 
+function todayFilter(): Filter {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  return {
+    from: start.toISOString(),
+    to: new Date().toISOString(),
+    sources: [],
+    models: [],
+    projects: [],
+    providers: [],
+  };
+}
+
+function TraySpendBar({ onReady }: { onReady: () => void }) {
+  const [today, setToday] = useState<number | null>(null);
+  const [unpriced, setUnpriced] = useState(false);
+  const [budget, setBudget] = useState<BudgetStatusDto | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void invoke<OverviewDto | null>("get_overview", { filter: todayFilter() })
+      .then((overview) => {
+        if (!alive || !overview) {
+          return;
+        }
+        setToday(overview.cost);
+        setUnpriced(overview.unpriced);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) {
+          onReady();
+        }
+      });
+    void invoke<BudgetStatusDto | null>("get_budget_status")
+      .then((status) => {
+        if (alive && status) {
+          setBudget(status);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [onReady]);
+  const percent = budget?.percent_used ?? null;
+  const width = percent == null ? 0 : Math.min(100, Math.max(0, percent));
+  return (
+    <div className="tray-spend">
+      <div className="tray-spend-row">
+        <span>{t("今日")}</span>
+        <strong>{formatUsd(today, unpriced)}</strong>
+      </div>
+      <div className="tray-spend-row">
+        <span>{t("本月预算")}</span>
+        <strong>{percent != null ? `${percent.toFixed(0)}%` : t("未设置")}</strong>
+      </div>
+      <div className="billing-bar" aria-hidden="true">
+        <i style={{ width: `${width}%` }} />
+      </div>
+    </div>
+  );
+}
+
 export default function TrayQuotaApp() {
   useTheme();
   const [quota, setQuota] = useState<OfficialQuotaDto | null>(null);
@@ -37,6 +105,10 @@ export default function TrayQuotaApp() {
   const [arrangeTick, setArrangeTick] = useState(0);
   const [open, setOpen] = useState(() => readSectionOpen(TRAY_QUOTA_SECTION_ID, true));
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
+  const [spendTick, setSpendTick] = useState(0);
+  const markSpendReady = useCallback(() => {
+    setSpendTick((tick) => tick + 1);
+  }, []);
   const panelRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   useOfficialQuotaUpdates(setQuota);
@@ -134,31 +206,34 @@ export default function TrayQuotaApp() {
     void getCurrentWebviewWindow()
       .setSize(new LogicalSize(TRAY_QUOTA_WIDTH, height))
       .catch(() => undefined);
-  }, [rows, error, arrangeTick, open]);
+  }, [rows, error, arrangeTick, open, spendTick]);
 
   const collapsedSummary = error
-    ? "读取失败"
+    ? t("读取失败")
     : quota
       ? rows.length > 0
-        ? `${rows.length} 个账号`
-        : "所选账号均已隐藏"
-      : "正在读取…";
+        ? t("{v0} 个账号", { v0: rows.length })
+        : t("所选账号均已隐藏")
+      : t("正在读取…");
 
   return (
     <div className="tray-quota-app">
       <article
         ref={panelRef}
-        className={["panel", "official-quota-panel", "collapsible-section", open ? "is-open" : "is-collapsed"].join(
-          " ",
-        )}
+        className={[
+          "panel",
+          "official-quota-panel",
+          "collapsible-section",
+          open ? "is-open" : "is-collapsed",
+        ].join(" ")}
       >
+        <TraySpendBar onReady={markSpendReady} />
         <div className="panel-head collapsible-head">
           <div className="official-quota-heading">
-            <h2>官方额度</h2>
+            <h2>{t("官方额度")}</h2>
             {open ? (
               <span className="muted official-quota-refresh-hint">
-                拖动排序 · 点标题折叠 · 图标强制刷新
-              </span>
+                {t("拖动排序 · 点标题折叠 · 图标强制刷新")}</span>
             ) : null}
           </div>
           <div className="collapsible-actions">
@@ -167,8 +242,8 @@ export default function TrayQuotaApp() {
               variant="icon"
               className="collapsible-toggle"
               aria-expanded={open}
-              aria-label={open ? "收起官方额度" : "展开官方额度"}
-              title={open ? "收起" : "展开"}
+              aria-label={open ? t("收起官方额度") : t("展开官方额度")}
+              title={open ? t("收起") : t("展开")}
               onClick={toggleOpen}
             >
               <Icon name="chevron" size={13} className="caret" />
@@ -178,7 +253,7 @@ export default function TrayQuotaApp() {
         {open ? (
           <div ref={bodyRef} className="tray-quota-body">
             {error ? (
-              <EmptyState compact icon="clock" title="无法读取官方额度" hint={error} />
+              <EmptyState compact icon="clock" title={t("无法读取官方额度")} hint={error} />
             ) : rows.length === 0 ? (
               <EmptyState compact icon="clock" {...officialQuotaEmptyCopy(quota)} />
             ) : (
@@ -194,7 +269,7 @@ export default function TrayQuotaApp() {
             )}
           </div>
         ) : null}
-        <footer className="tray-quota-actions" aria-label="快捷入口">
+        <footer className="tray-quota-actions" aria-label={t("快捷入口")}>
           {TRAY_QUICK_ACTIONS.map((item) => (
             <Button
               key={item.action}
@@ -203,7 +278,7 @@ export default function TrayQuotaApp() {
               onClick={() => triggerQuickAction(item.action)}
             >
               <Icon name={item.icon} size={12} />
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
             </Button>
           ))}
         </footer>

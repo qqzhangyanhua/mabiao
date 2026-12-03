@@ -374,6 +374,20 @@ fn build_rollup_cost_expr() -> String {
 
 pub(crate) static ROLLUP_COST_EXPR: SqlText = SqlText(LazyLock::new(build_rollup_cost_expr));
 
+fn build_rollup_cache_savings_expr() -> String {
+    format!(
+        "
+    CASE
+        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN {}
+        ELSE NULL
+    END",
+        pricing::cache_savings_sql("d.cache_read_tokens", p!(input), p0!(cache_read)),
+    )
+}
+
+pub(crate) static ROLLUP_CACHE_SAVINGS_EXPR: SqlText =
+    SqlText(LazyLock::new(build_rollup_cache_savings_expr));
+
 /// 未定价计数。逐行版每行贡献 0/1，聚合版一组贡献 `record_count`，求和结果一致。
 pub(crate) const ROLLUP_UNPRICED_EXPR: &str = "
     CASE

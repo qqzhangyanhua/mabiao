@@ -17,6 +17,13 @@ pub struct RgbaImage {
 
 static CLIPBOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
 
+/// 写图像失败时给前端的稳定句子。界面把它译成英文，并指向已有的「另存 PNG」。
+pub const CLIPBOARD_SAVE_PNG_HINT: &str = "写入剪贴板失败，请改用「另存 PNG」";
+
+pub fn clipboard_write_failure(detail: &str) -> String {
+    format!("{CLIPBOARD_SAVE_PNG_HINT}（{detail}）")
+}
+
 const PNG_MAGIC: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
 pub fn png_to_rgba(png: &[u8]) -> Result<RgbaImage, String> {
@@ -50,20 +57,21 @@ pub fn copy_png_base64(base64: &str) -> Result<(), String> {
 fn copy_rgba(image: RgbaImage) -> Result<(), String> {
     let mut guard = CLIPBOARD
         .lock()
-        .map_err(|_| "无法打开系统剪贴板：锁已损坏".to_string())?;
+        .map_err(|_| clipboard_write_failure("锁已损坏"))?;
     if guard.is_none() {
         *guard = Some(
-            arboard::Clipboard::new().map_err(|error| format!("无法打开系统剪贴板：{error}"))?,
+            arboard::Clipboard::new()
+                .map_err(|error| clipboard_write_failure(&error.to_string()))?,
         );
     }
     let clipboard = guard
         .as_mut()
-        .ok_or_else(|| "无法打开系统剪贴板".to_string())?;
+        .ok_or_else(|| clipboard_write_failure("无法打开系统剪贴板"))?;
     clipboard
         .set_image(arboard::ImageData {
             width: image.width as usize,
             height: image.height as usize,
             bytes: Cow::Owned(image.rgba),
         })
-        .map_err(|error| format!("写入系统剪贴板失败：{error}"))
+        .map_err(|error| clipboard_write_failure(&error.to_string()))
 }

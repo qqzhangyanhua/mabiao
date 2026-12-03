@@ -2,6 +2,7 @@ import { ArrowRight, Bot, FolderKanban, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Breakdown } from "../api/types";
 import { costOf, type CostMode } from "../lib/cost";
+import { useI18n } from "../i18n/provider";
 import { formatCost, sourceStatLabel } from "../lib/format";
 import type { TokenSplit } from "../lib/tokens";
 import { splitForRow } from "../lib/usageAgg";
@@ -42,6 +43,7 @@ export function DimensionCards({
   columns?: 1 | 2 | 3;
   className?: string;
 }) {
+  const { m, locale } = useI18n();
   const Icon = { member: Users, source: Bot, project: FolderKanban }[kind];
   const shown = limit === null ? rows : rows.slice(0, limit);
   const itemGrid = {
@@ -63,13 +65,13 @@ export function DimensionCards({
             href={moreHref}
             className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary"
           >
-            查看全部
+            {m.overview.seeAll}
             <ArrowRight size={13} aria-hidden="true" />
           </a>
         )}
       </div>
       {rows.length === 0 ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">这段时间没有数据</p>
+        <p className="py-4 text-center text-sm text-muted-foreground">{m.common.noData}</p>
       ) : (
         <div className={cn("grid gap-3", itemGrid)}>
           {shown.map((row, index) => {
@@ -92,7 +94,7 @@ export function DimensionCards({
                         {formatCost(costOf(row, mode))}
                       </span>
                     </div>
-                    <div className="text-xs text-muted-foreground">{sourceStatLabel(row)}</div>
+                    <div className="text-xs text-muted-foreground">{sourceStatLabel(row, locale)}</div>
                   </div>
                 </div>
                 {split && (

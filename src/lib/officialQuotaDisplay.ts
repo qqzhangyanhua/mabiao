@@ -7,6 +7,7 @@ import type {
 } from "../types";
 import { formatClock, formatUtcClock, formatWindowClock, relativeTime } from "./format";
 import { officialQuotaAttributionId, officialQuotaProviderLabel } from "./overviewLayout";
+import { t } from "../i18n/index";
 
 export const OFFICIAL_QUOTA_FRESHNESS_STATUS: Record<OfficialQuotaFreshness, string> = {
   official: "官方",
@@ -21,7 +22,7 @@ export function officialQuotaStatusLabel(
   row: Pick<OfficialQuotaRow, "freshness" | "error"> & { windows: { length: number } },
 ): string {
   if (row.error) {
-    return row.windows.length > 0 ? "上次成功" : "失败";
+    return row.windows.length > 0 ? t("上次成功") : t("失败");
   }
   return OFFICIAL_QUOTA_FRESHNESS_STATUS[row.freshness];
 }
@@ -65,16 +66,13 @@ export function formatQuotaAmount(value: number, currency: string | null): strin
   return symbol ? `${symbol}${text}` : `${text} ${currency.toUpperCase()}`;
 }
 
-export const OFFICIAL_QUOTA_EXHAUST_TITLE =
-  "按最近两次官方快照估计，不是官方给出的时间";
+export const OFFICIAL_QUOTA_EXHAUST_TITLE = "按最近两次官方快照估计，不是官方给出的时间";
 
 /** Copilot 高级请求按 GitHub 文档每月 1 日 00:00:00 UTC 重置，不是本机时区日切。 */
 export const COPILOT_RESET_TITLE =
   "GitHub 官方按 UTC 零点重置（每月 1 日 00:00:00 UTC），不是本机时区日切";
 
-/** 行标题用 Rust 已经拼好的 `application`。当前本机标记只在还没写上时补一次。
- *  调用方按整行传入；提供方、标签不在这里再拼一次。
- */
+/** 行标题用 Rust 已经拼好的 `application`。不追加「当前本机」。 */
 export function officialQuotaRowTitle(
   row: Pick<OfficialQuotaRow, "application"> & {
     provider?: string;
@@ -83,11 +81,7 @@ export function officialQuotaRowTitle(
     is_active_local?: boolean;
   },
 ): string {
-  let title = row.application;
-  if (row.is_active_local && !title.endsWith("当前本机")) {
-    title = `${title} · 当前本机`;
-  }
-  return title;
+  return row.application;
 }
 
 export function officialQuotaResetLabel(
@@ -96,17 +90,17 @@ export function officialQuotaResetLabel(
   compact = false,
 ): { text: string; title?: string } {
   if (!resetsAt) {
-    return { text: "重置时间未知" };
+    return { text: t("重置时间未知") };
   }
   const slug = officialQuotaAttributionId({ provider });
   if (slug === "copilot") {
     return {
-      text: `重置 ${formatUtcClock(resetsAt, compact)}`,
+      text: t("重置 {v0}", { v0: formatUtcClock(resetsAt, compact) }),
       title: COPILOT_RESET_TITLE,
     };
   }
   return {
-    text: `重置 ${compact ? formatWindowClock(resetsAt) : formatClock(resetsAt)}`,
+    text: t("重置 {v0}", { v0: compact ? formatWindowClock(resetsAt) : formatClock(resetsAt) }),
     title: formatClock(resetsAt),
   };
 }
@@ -120,10 +114,10 @@ export function officialQuotaExhaustLabel(
     return null;
   }
   if (exhaust.kind === "exhausted") {
-    return "已打满";
+    return t("已打满");
   }
   if (exhaust.kind === "will_not_hit") {
-    return "本窗估计打不满";
+    return t("本窗估计打不满");
   }
   if (!exhaust.at) {
     return null;
@@ -133,9 +127,9 @@ export function officialQuotaExhaustLabel(
     return null;
   }
   if (at <= nowMs) {
-    return "预计已撞线";
+    return t("预计已撞线");
   }
-  return `预计 ${formatExhaustClock(exhaust.at, nowMs, compact)} 撞线`;
+  return t("预计 {v0} 撞线", { v0: formatExhaustClock(exhaust.at, nowMs, compact) });
 }
 
 function formatExhaustClock(iso: string, nowMs: number, compact: boolean): string {
@@ -165,19 +159,24 @@ function formatExhaustClock(iso: string, nowMs: number, compact: boolean): strin
  * 两个都没有返回 null，界面就不画这一行。
  */
 export function officialQuotaAmountLabel(
-  window: Pick<OfficialQuotaWindow, "used_amount" | "limit_amount" | "currency">,
+  window: Pick<OfficialQuotaWindow, "used_amount" | "limit_amount" | "currency"> & {
+    remaining_amount?: number | null;
+  },
 ): string | null {
   const used = window.used_amount;
   const limit = window.limit_amount;
   const currency = window.currency;
   if (used != null && limit != null) {
-    return `已用 ${formatQuotaAmount(used, currency)} / 共 ${formatQuotaAmount(limit, currency)}`;
+    return t("已用 {v0} / 共 {v1}", { v0: formatQuotaAmount(used, currency), v1: formatQuotaAmount(limit, currency) });
   }
   if (used != null) {
-    return `已用 ${formatQuotaAmount(used, currency)}`;
+    return t("已用 {v0}", { v0: formatQuotaAmount(used, currency) });
   }
   if (limit != null) {
-    return `共 ${formatQuotaAmount(limit, currency)}`;
+    return t("共 {v0}", { v0: formatQuotaAmount(limit, currency) });
+  }
+  if (window.remaining_amount != null) {
+    return t("剩余 {v0}", { v0: formatQuotaAmount(window.remaining_amount, currency) });
   }
   return null;
 }
@@ -202,29 +201,50 @@ export function officialQuotaFreshnessTitle(
   const clock = capturedAt ? formatClock(capturedAt) : null;
   if (error) {
     if (hasWindows) {
-      return clock ? `上次取数失败，显示 ${clock} 的缓存` : "上次取数失败，显示缓存数字";
+      return clock ? t("上次取数失败，显示 {v0} 的缓存", { v0: clock }) : t("上次取数失败，显示缓存数字");
     }
-    return "取数失败，暂无可用缓存";
+    return t("取数失败，暂无可用缓存");
   }
   if (freshness === "unavailable") {
-    return "尚未取到官方额度";
+    return t("尚未取到官方额度");
   }
   if (freshness === "official") {
     return clock
-      ? `官方快照，${clock} 更新。${staleAfterMinutes} 分钟内视为新鲜`
-      : `官方快照，${staleAfterMinutes} 分钟内视为新鲜`;
+      ? t("官方快照，{v0} 更新。{v1} 分钟内视为新鲜", { v0: clock, v1: staleAfterMinutes })
+      : t("官方快照，{v0} 分钟内视为新鲜", { v0: staleAfterMinutes });
   }
   return clock
-    ? `本地缓存超过 ${staleAfterMinutes} 分钟未更新（${clock}）。已过期指缓存超时，不是额度用完`
-    : `本地缓存超过 ${staleAfterMinutes} 分钟未更新。已过期指缓存超时，不是额度用完`;
+    ? t("本地缓存超过 {v0} 分钟未更新（{v1}）。已过期指缓存超时，不是额度用完", { v0: staleAfterMinutes, v1: clock })
+    : t("本地缓存超过 {v0} 分钟未更新。已过期指缓存超时，不是额度用完", { v0: staleAfterMinutes });
 }
 
 export function officialQuotaRefreshHint(staleAfterMinutes: number): string {
-  return `每 ${staleAfterMinutes} 分钟自动刷新 · 超过 ${staleAfterMinutes} 分钟未更新标为过期（指缓存）`;
+  return t("菜单栏每 5 分钟自动刷新 · 超过 {v0} 分钟未更新标为过期（指缓存）", { v0: staleAfterMinutes });
 }
 
 export function officialQuotaSettingsRefreshNote(staleAfterMinutes: number): string {
-  return `打开总览或点「刷新额度」时取数；总览打开期间每 ${staleAfterMinutes} 分钟自动再刷。超过 ${staleAfterMinutes} 分钟未更新标为过期，仍显示上次数字。`;
+  return t("打开总览或点「刷新额度」时取数；菜单栏每 5 分钟自动再刷。超过 {v0} 分钟未更新标为过期，仍显示上次数字。", { v0: staleAfterMinutes });
+}
+
+/** 缺凭证时跳到对应设置锚点。自定义提供商和内置账号不在同一块。 */
+export function officialQuotaSettingsAnchor(provider: string): string {
+  return provider.startsWith("custom:") ? "settings-custom-quota" : "settings-official-quota";
+}
+
+/** 纯余额没有重置时刻。不写「重置时间未知」，免得读成坏数据。 */
+export function officialQuotaShowsReset(window: {
+  kind: string;
+  used_percent: number | null;
+  resets_at: string | null;
+  remaining_amount?: number | null;
+}): boolean {
+  if (window.resets_at) {
+    return true;
+  }
+  if (window.kind === "balance") {
+    return false;
+  }
+  return !(window.remaining_amount != null && window.used_percent == null);
 }
 
 export function officialQuotaUndetectedNote(undetected: string[]): string | null {
@@ -232,7 +252,7 @@ export function officialQuotaUndetectedNote(undetected: string[]): string | null
     return null;
   }
   const names = undetected.map((id) => officialQuotaProviderLabel(id)).join("、");
-  return `未检测到本机登录态、暂不显示：${names}。登录对应客户端后会自动出现。`;
+  return t("未检测到本机登录态、暂不显示：{v0}。登录对应客户端后会自动出现。", { v0: names });
 }
 
 export function officialQuotaEmptyCopy(data: OfficialQuotaDto | null): {
@@ -240,13 +260,13 @@ export function officialQuotaEmptyCopy(data: OfficialQuotaDto | null): {
   hint: string;
 } {
   if (!data) {
-    return { title: "正在读取官方额度…", hint: "先显示上次缓存，再后台刷新" };
+    return { title: t("正在读取官方额度…"), hint: t("先显示上次缓存，再后台刷新") };
   }
   const undetected = officialQuotaUndetectedNote(data.undetected);
   if (undetected) {
-    return { title: "暂无已登录的官方额度账号", hint: undetected };
+    return { title: t("暂无已登录的官方额度账号"), hint: undetected };
   }
-  return { title: "所选账号均已隐藏", hint: "在「配置显示」里打开要看的账号" };
+  return { title: t("所选账号均已隐藏"), hint: t("在「配置显示」里打开要看的账号") };
 }
 
 export type OfficialQuotaPlanKind = "flagship" | "bronze" | "paid" | "free";
@@ -292,7 +312,7 @@ export function officialQuotaNotice(row: {
     const hasWindows = row.windows.length > 0;
     return {
       kind: "error",
-      summary: hasWindows ? "刷新失败，当前展示上次缓存" : "取数失败",
+      summary: hasWindows ? t("刷新失败，当前展示上次缓存") : t("取数失败"),
       detail: row.error,
       canRetryInline: !hasWindows,
     };

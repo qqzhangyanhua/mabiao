@@ -50,6 +50,12 @@ pub struct UsageRecordPayload {
     pub ttft_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokens_per_second: Option<f64>,
+    /// 解码耗时（首块到完成）。空则省略。不进入 [`usage_fingerprint`]。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decode_ms: Option<i64>,
+    /// 规范化前的仓库远程地址（凭据已由客户端剥掉）。空则省略。不进入 [`usage_fingerprint`]。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_remote_url: Option<String>,
 }
 
 const FINGERPRINT_TAG: &[u8] = b"mabiao.usage.fingerprint.v1";
@@ -295,6 +301,34 @@ mod tests {
                 "total",
             ]
         );
+        assert_eq!(
+            fp(
+                "codex",
+                "/a.jsonl",
+                "2026-01-01T00:00:00Z",
+                "gpt-5",
+                &tokens()
+            ),
+            "16dd737050410e368ff1eb42ddfb725e954f148971f7f0e55fe58babacc958ff"
+        );
+    }
+
+    #[test]
+    fn decode_ms_and_git_remote_stay_out_of_the_pinned_fingerprint() {
+        let old: UsageRecordPayload = serde_json::from_value(payload_json(None)).unwrap();
+        assert_eq!(old.decode_ms, None);
+        assert_eq!(old.git_remote_url, None);
+        let wire = serde_json::to_value(&old).unwrap();
+        assert!(wire.get("decode_ms").is_none());
+        assert!(wire.get("git_remote_url").is_none());
+
+        let mut with_fields = old.clone();
+        with_fields.decode_ms = Some(1_800);
+        with_fields.git_remote_url = Some("https://github.com/acme/app.git".into());
+        let json = serde_json::to_value(&with_fields).unwrap();
+        assert_eq!(json["decode_ms"], 1_800);
+        assert_eq!(json["git_remote_url"], "https://github.com/acme/app.git");
+        assert_eq!(with_fields.fingerprint, old.fingerprint);
         assert_eq!(
             fp(
                 "codex",

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { humanStatus } from "../lib/format";
 import { useWorkNotesProgress } from "../lib/useWorkNotesProgress";
 import {
@@ -16,8 +16,15 @@ import {
   loadWorkNotesPreference,
   resolveWorkNotesEngine,
   saveWorkNotesPreference,
+  workNotesDtoForLanguage,
+  workNotesLanguage,
   type WorkNotesPreference,
 } from "../lib/workNotesPreference";
+import {
+  WORK_NOTES_SCENE_PRESETS,
+  applyScenePreset,
+  scenePresetBody,
+} from "../lib/workNotesSessions";
 import type { WorkNotesPreviewDto, WorkNotesRangeKind, WorkNotesSessionRef } from "../types";
 import { EmptyState } from "./EmptyState";
 import { WorkNotesEstimateStrip } from "./WorkNotesEstimateStrip";
@@ -29,6 +36,7 @@ import { Button } from "./ui/Button";
 import { DatePicker } from "./ui/DatePicker";
 import { Segmented } from "./ui/Segmented";
 import { Select } from "./ui/Select";
+import { t } from "../i18n/index";
 
 const RANGE_OPTIONS = [
   { value: "today" as const, label: "今天" },
@@ -47,7 +55,10 @@ export function WorkNotesPanel() {
   const [startError, setStartError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [extraInstructions, setExtraInstructions] = useState("");
+  const [debouncedExtra, setDebouncedExtra] = useState("");
   const [preference, setPreference] = useState(loadWorkNotesPreference);
+  const extraSyncRef = useRef("");
+  const previewScopeRef = useRef("");
   const [pollRev, setPollRev] = useState(0);
   const progress = useWorkNotesProgress(pollRev);
   const running = progress?.status === "running";
@@ -63,6 +74,7 @@ export function WorkNotesPanel() {
     [preference.detected],
   );
   const engineId = resolveWorkNotesEngine(preference.engineId, installed);
+  const language = preference.language;
   const model = engineId ? (preference.models[engineId] ?? "") : "";
   const selectedEngine = installed.find((engine) => engine.id === engineId) ?? null;
   const listed = preview?.sessions ?? [];
@@ -79,9 +91,9 @@ export function WorkNotesPanel() {
     preview &&
     rawDto.start_date === preview.start_date &&
     rawDto.end_date === preview.end_date
-      ? rawDto
+      ? workNotesDtoForLanguage(rawDto, language)
       : null;
-  const dto = progressDto ?? preview?.cached ?? null;
+  const dto = progressDto ?? workNotesDtoForLanguage(preview?.cached, language);
 
   function persist(next: WorkNotesPreference) {
     saveWorkNotesPreference(next);
@@ -89,19 +101,37 @@ export function WorkNotesPanel() {
   }
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedExtra(extraInstructions), 200);
+    return () => window.clearTimeout(timer);
+  }, [extraInstructions]);
+
+  const extraSyncKey = `${range.kind}:${range.from ?? ""}:${range.to ?? ""}:${engineId ?? ""}:${language}`;
+
+  useEffect(() => {
+    const scope = `${extraSyncKey}\0${model}`;
+    const scopeChanged = previewScopeRef.current !== scope;
+    previewScopeRef.current = scope;
+    if (scopeChanged) {
+      setPreview(null);
+      setPreviewLoading(true);
+      setPreviewError(null);
+      setPickerOpen(false);
+    }
     let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 切区间时先置 loading，避免沿用上一档会话数
-    setPreviewLoading(true);
-    setPreviewError(null);
-    setPickerOpen(false);
     void invoke<WorkNotesPreviewDto>("preview_work_notes", {
       range,
       engineId,
       model: model.trim() === "" ? null : model.trim(),
+      extraInstructions: debouncedExtra,
+      language,
     })
       .then((next) => {
-        if (!cancelled) {
-          setPreview(next);
+        if (cancelled) {
+          return;
+        }
+        setPreview(next);
+        if (extraSyncRef.current !== extraSyncKey) {
+          extraSyncRef.current = extraSyncKey;
           if (next.cached) {
             setExtraInstructions(next.cached.extra_instructions);
           }
@@ -121,7 +151,7 @@ export function WorkNotesPanel() {
     return () => {
       cancelled = true;
     };
-  }, [engineId, model, range]);
+  }, [debouncedExtra, engineId, extraSyncKey, language, model, range]);
 
   function resetGenerated() {
     setPickerOpen(false);
@@ -142,6 +172,7 @@ export function WorkNotesPanel() {
       extraInstructions,
       confirmed,
       sessions,
+      language,
     })
       .then(() => {
         setPickerOpen(false);
@@ -164,8 +195,8 @@ export function WorkNotesPanel() {
 
   const emptyHint =
     preview && preview.skipped_sparse > 0
-      ? `已略过 ${preview.skipped_sparse} 个零星会话`
-      : copy.emptyHint;
+      ? t("已略过 {v0} 个零星会话", { v0: preview.skipped_sparse })
+      : t(copy.emptyHint);
   const jobError = progress?.status === "error" ? progress.error : startError;
   const cancelled = progress?.status === "cancelled";
 
@@ -176,7 +207,7 @@ export function WorkNotesPanel() {
           <Segmented
             value={rangeKind}
             options={RANGE_OPTIONS}
-            ariaLabel="工作纪要区间"
+            ariaLabel={t("工作纪要区间")}
             disabled={running}
             onChange={(next) => {
               if (next === "custom") {
@@ -194,7 +225,7 @@ export function WorkNotesPanel() {
           {rangeKind === "custom" ? (
             <div className="work-notes-custom-range">
               <DatePicker
-                ariaLabel="区间起始日"
+                ariaLabel={t("区间起始日")}
                 value={customFrom}
                 min={customBounds.fromMin}
                 max={customBounds.fromMax}
@@ -206,9 +237,9 @@ export function WorkNotesPanel() {
                   resetGenerated();
                 }}
               />
-              <span>至</span>
+              <span>{t("至")}</span>
               <DatePicker
-                ariaLabel="区间结束日"
+                ariaLabel={t("区间结束日")}
                 value={customTo}
                 min={customBounds.toMin}
                 max={customBounds.toMax}
@@ -226,7 +257,7 @@ export function WorkNotesPanel() {
         {installed.length > 0 && engineId ? (
           <div className="work-notes-engine">
             <Select
-              ariaLabel="纪要引擎"
+              ariaLabel={t("纪要引擎")}
               value={engineId}
               options={installed.map((engine) => ({
                 value: engine.id,
@@ -239,12 +270,25 @@ export function WorkNotesPanel() {
                 resetGenerated();
               }}
             />
+            <Select
+              ariaLabel={t("输出语言")}
+              value={language}
+              options={[
+                { value: "zh-CN", label: t("中文") },
+                { value: "en", label: "English" },
+              ]}
+              disabled={running}
+              align="left"
+              onChange={(next) => {
+                persist({ ...preference, language: workNotesLanguage(next) });
+              }}
+            />
             <label className="work-notes-model">
-              <span>模型</span>
+              <span>{t("模型")}</span>
               <input
                 value={model}
-                placeholder="默认"
-                aria-label="纪要模型"
+                placeholder={t("默认")}
+                aria-label={t("纪要模型")}
                 disabled={running}
                 onChange={(event) => {
                   persist({
@@ -260,11 +304,10 @@ export function WorkNotesPanel() {
         <div className="work-notes-actions">
           {running ? (
             <Button variant="danger" onClick={stop}>
-              停止
-            </Button>
+              {t("停止")}</Button>
           ) : (
             <Button variant="accent" disabled={generateDisabled} onClick={() => setPickerOpen(true)}>
-              {cancelled ? "继续生成" : "生成"}
+              {cancelled ? t("继续生成") : t("生成")}
             </Button>
           )}
         </div>
@@ -272,25 +315,41 @@ export function WorkNotesPanel() {
       <p className="work-notes-help">
         {selectedEngine
           ? selectedEngine.writes_session_dir
-            ? "以只读、禁用工具的方式运行。会在你的会话记录里留下一条。点生成后先勾选会话。"
-            : "以只读、禁用工具的方式运行。点生成后先勾选要总结的会话。"
+            ? t("以只读、禁用工具的方式运行。会在你的会话记录里留下一条。点生成后先勾选会话。")
+            : t("以只读、禁用工具的方式运行。点生成后先勾选要总结的会话。")
           : copy.help}
       </p>
       <label className="work-notes-extra">
-        <span className="work-notes-extra-label">补充指令</span>
+        <span className="work-notes-extra-label">{t("补充指令")}</span>
         <textarea
           value={extraInstructions}
           onChange={(event) => setExtraInstructions(event.target.value)}
-          placeholder="例如：我是后端，重点讲架构改动，别提 CSS"
+          placeholder={t("例如：我是后端，重点讲架构改动，别提 CSS")}
           rows={3}
           disabled={running}
-          aria-label="补充指令"
+          aria-label={t("补充指令")}
         />
+        <div className="work-notes-presets">
+          {WORK_NOTES_SCENE_PRESETS.map((preset) => (
+            <Button
+              key={preset.id}
+              variant="text"
+              disabled={running}
+              onClick={() =>
+                setExtraInstructions((current) =>
+                  applyScenePreset(current, scenePresetBody(preset, language)),
+                )
+              }
+            >
+              {t(preset.label)}
+            </Button>
+          ))}
+        </div>
       </label>
       {previewError ? (
-        <EmptyState icon="alertTriangle" tone="warn" title="无法读取区间" hint={previewError} />
+        <EmptyState icon="alertTriangle" tone="warn" title={t("无法读取区间")} hint={previewError} />
       ) : null}
-      {previewLoading ? <p className="work-notes-scale">正在统计会话数…</p> : null}
+      {previewLoading ? <p className="work-notes-scale">{t("正在统计会话数…")}</p> : null}
       {!previewLoading && preview && !previewError ? <WorkNotesEstimateStrip preview={preview} /> : null}
       {!previewLoading && preview?.message ? (
         <p
@@ -304,11 +363,10 @@ export function WorkNotesPanel() {
       {running && progress ? <WorkNotesProgress status={progress} /> : null}
       {cancelled ? (
         <p className="work-notes-progress">
-          已停止。已完成的会话摘要还在，再次生成不会重复调用。
-        </p>
+          {t("已停止。已完成的会话摘要还在，再次生成不会重复调用。")}</p>
       ) : null}
       {jobError && !pickerOpen ? (
-        <EmptyState icon="alertTriangle" tone="warn" title="生成失败" hint={jobError} />
+        <EmptyState icon="alertTriangle" tone="warn" title={t("生成失败")} hint={jobError} />
       ) : null}
       {dto && dto.failures.length > 0 ? <WorkNotesFailures dto={dto} /> : null}
       {!previewLoading &&
@@ -318,20 +376,20 @@ export function WorkNotesPanel() {
       listed.length === 0 &&
       !dto &&
       !running ? (
-        <EmptyState icon="notes" title="这段时间没有可总结的会话" hint={emptyHint} />
+        <EmptyState icon="notes" title={t("这段时间没有可总结的会话")} hint={emptyHint} />
       ) : null}
       {preference.detected.length === 0 ? (
         <EmptyState
           icon="notes"
-          title="还没有检测本机纪要引擎"
-          hint="请到设置 → 数据里点「检测」。选项只列出本机已安装的 CLI。"
+          title={t("还没有检测本机纪要引擎")}
+          hint={t("请到设置 → 数据里点「检测」。选项只列出本机已安装的 CLI。")}
         />
       ) : null}
       {preference.detected.length > 0 && installed.length === 0 ? (
         <EmptyState
           icon="notes"
-          title="本机没有可用的纪要引擎"
-          hint="设置里已经检测过，但没有找到 Codex、Claude、Grok 或 Cursor Agent。装好后再点「检测」。"
+          title={t("本机没有可用的纪要引擎")}
+          hint={t("没有找到已安装的纪要引擎。装好后再点「检测」。")}
         />
       ) : null}
       {!previewLoading &&
@@ -342,14 +400,14 @@ export function WorkNotesPanel() {
       !cancelled &&
       listed.length > 0 &&
       installed.length > 0 ? (
-        <EmptyState icon="notes" title="还没有生成工作纪要" hint="点生成后勾选要总结的会话。" />
+        <EmptyState icon="notes" title={t("还没有生成工作纪要")} hint={t("点生成后勾选要总结的会话。")} />
       ) : null}
       {dto && !dto.has_data && dto.failed_count === 0 ? (
         <EmptyState
           icon="notes"
-          title="这段时间没有可总结的会话"
+          title={t("这段时间没有可总结的会话")}
           hint={
-            dto.skipped_sparse > 0 ? `已略过 ${dto.skipped_sparse} 个零星会话` : copy.emptyHint
+            dto.skipped_sparse > 0 ? t("已略过 {v0} 个零星会话", { v0: dto.skipped_sparse }) : t(copy.emptyHint)
           }
         />
       ) : null}
@@ -363,6 +421,7 @@ export function WorkNotesPanel() {
           engineId={engineId}
           model={model}
           extraInstructions={extraInstructions}
+          language={language}
           initialPreview={preview}
           startError={startError}
           onClose={() => {

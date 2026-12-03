@@ -8,6 +8,7 @@ import {
 } from "../lib/workNotesPreference";
 import type { DetectedEngine } from "../types";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function WorkNotesEnginePanel() {
   const [preference, setPreference] = useState(loadWorkNotesPreference);
@@ -35,14 +36,13 @@ export function WorkNotesEnginePanel() {
     <section className="panel" id="settings-work-notes-engines">
       <div className="panel-head">
         <div>
-          <h2>纪要引擎</h2>
+          <h2>{t("纪要引擎")}</h2>
           <p className="panel-note">
-            手动检测本机已装的 CLI 及其版本。启动时不会自动探测。工作纪要只列出检测为已安装的引擎。
-          </p>
+            {t("手动检测本机已装的 CLI 及其版本。启动时不会自动探测。工作纪要只列出检测为已安装的引擎。")}</p>
         </div>
         <div className="row-actions">
           <Button disabled={busy} onClick={detect}>
-            {busy ? "正在检测…" : "检测"}
+            {busy ? t("正在检测…") : t("检测")}
           </Button>
         </div>
       </div>
@@ -52,7 +52,7 @@ export function WorkNotesEnginePanel() {
         </p>
       ) : null}
       {preference.detected.length === 0 ? (
-        <p className="panel-note">还没有检测过。点「检测」会跑 which 和 --version。</p>
+        <p className="panel-note">{t("还没有检测过。点「检测」会跑 which 和 --version。")}</p>
       ) : (
         <div className="settings-rows">
           {preference.detected.map((engine) => (
@@ -61,13 +61,13 @@ export function WorkNotesEnginePanel() {
                 <h3>{workNotesEngineLabel(engine.id)}</h3>
                 <p>
                   {engine.program}
-                  {engine.writes_session_dir ? " · 会在你的会话记录里留下一条" : ""}
+                  {engine.writes_session_dir ? t(" · 会在你的会话记录里留下一条") : ""}
                 </p>
               </div>
               {engine.installed ? (
-                <span className="health-state ok">{engine.version ?? "已安装"}</span>
+                <span className="health-state ok">{engine.version ?? t("已安装")}</span>
               ) : (
-                <span className="health-state">未安装</span>
+                <span className="health-state">{t("未安装")}</span>
               )}
             </div>
           ))}

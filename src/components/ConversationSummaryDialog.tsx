@@ -18,6 +18,7 @@ import type {
 } from "../types";
 import { Button } from "./ui/Button";
 import { Select } from "./ui/Select";
+import { t } from "../i18n/index";
 
 export function ConversationSummaryDialog({
   session,
@@ -82,6 +83,7 @@ export function ConversationSummaryDialog({
       sessionId: session.session_id,
       engineId,
       model: model.trim() === "" ? null : model.trim(),
+      language: preference.language,
     })
       .then((summaries) => {
         onGenerated(summaries);
@@ -172,12 +174,12 @@ export function ConversationSummaryDialog({
       >
         <header>
           <div>
-            <h3 id={titleId}>生成摘要</h3>
+            <h3 id={titleId}>{t("生成摘要")}</h3>
             <p className="conversation-summary-session" title={session.title}>
               {session.title}
             </p>
           </div>
-          <Button variant="icon" onClick={requestClose} aria-label="关闭生成摘要">
+          <Button variant="icon" onClick={requestClose} aria-label={t("关闭生成摘要")}>
             <Icon name="close" size={15} />
           </Button>
         </header>
@@ -185,13 +187,13 @@ export function ConversationSummaryDialog({
           <div className="conversation-summary-fields">
             <div className="conversation-summary-field">
               <div className="conversation-summary-field-head">
-                <span>引擎</span>
+                <span>{t("引擎")}</span>
                 <Button variant="text" disabled={detecting || busy} onClick={detect}>
-                  {detecting ? "正在检测…" : "检测"}
+                  {detecting ? t("正在检测…") : t("检测")}
                 </Button>
               </div>
               <Select
-                ariaLabel="纪要引擎"
+                ariaLabel={t("纪要引擎")}
                 value={engineId}
                 options={installed.map((engine) => ({
                   value: engine.id,
@@ -203,11 +205,11 @@ export function ConversationSummaryDialog({
               />
             </div>
             <label className="conversation-summary-field">
-              <span>模型</span>
+              <span>{t("模型")}</span>
               <input
                 value={model}
-                placeholder="默认"
-                aria-label="纪要模型"
+                placeholder={t("默认")}
+                aria-label={t("纪要模型")}
                 disabled={busy}
                 onChange={(event) => {
                   persist({
@@ -223,25 +225,24 @@ export function ConversationSummaryDialog({
           <div className="conversation-summary-empty">
             <p className="conversation-summary-help">
               {preference.detected.length === 0
-                ? "还没有检测过纪要引擎。点「检测」会跑 which 和 --version。"
-                : "本机没有可用的纪要引擎。"}
+                ? t("还没有检测过纪要引擎。点「检测」会跑 which 和 --version。")
+                : t("本机没有可用的纪要引擎。")}
             </p>
             <Button disabled={detecting || busy} onClick={detect}>
-              {detecting ? "正在检测…" : "检测"}
+              {detecting ? t("正在检测…") : t("检测")}
             </Button>
           </div>
         )}
         {selected ? (
           <p className="conversation-summary-hint">
             {selected.writes_session_dir
-              ? "以只读、禁用工具的方式运行。会在你的会话记录里留下一条。"
-              : "以只读、禁用工具的方式运行。"}
+              ? t("以只读、禁用工具的方式运行。会在你的会话记录里留下一条。")
+              : t("以只读、禁用工具的方式运行。")}
           </p>
         ) : null}
         {busy ? (
           <p className="conversation-summary-hint" role="status">
-            正在生成…
-          </p>
+            {t("正在生成…")}</p>
         ) : null}
         {error ? (
           <p className="conversation-summary-error" role="alert">
@@ -251,16 +252,13 @@ export function ConversationSummaryDialog({
         <footer>
           <div className="conversation-summary-actions">
             <Button disabled={busy} onClick={onClose}>
-              取消
-            </Button>
+              {t("取消")}</Button>
             {busy ? (
               <Button variant="danger" onClick={stop}>
-                停止
-              </Button>
+                {t("停止")}</Button>
             ) : (
               <Button variant="accent" disabled={generateDisabled} onClick={generate}>
-                生成
-              </Button>
+                {t("生成")}</Button>
             )}
           </div>
         </footer>

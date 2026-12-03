@@ -1,3 +1,4 @@
+mod attribution;
 mod billing;
 mod brand;
 mod conversation;
@@ -8,12 +9,14 @@ mod overview;
 mod price;
 mod quota;
 mod report;
+mod session_checkup;
 mod stats;
 mod tray;
 mod usage;
 mod work_notes;
 mod work_timeline;
 
+pub use attribution::*;
 pub use billing::*;
 pub use brand::*;
 pub use conversation::*;
@@ -24,6 +27,7 @@ pub use overview::*;
 pub use price::*;
 pub use quota::*;
 pub use report::*;
+pub use session_checkup::*;
 pub use stats::*;
 pub use tray::*;
 pub use usage::*;

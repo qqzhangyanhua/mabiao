@@ -1,4 +1,5 @@
 import { domToPng } from "modern-screenshot";
+import { t } from "../i18n/index";
 
 function waitTwoFrames(): Promise<void> {
   return new Promise((resolve) => {
@@ -26,7 +27,7 @@ export async function capturePoster(node: HTMLElement): Promise<string> {
   if (isPosterCanvas(canvas)) {
     const dataUrl = canvas.toDataURL("image/png");
     if (!dataUrl || dataUrl === "data:,") {
-      throw new Error("截图结果为空");
+      throw new Error(t("截图结果为空"));
     }
     return dataUrl;
   }
@@ -43,7 +44,7 @@ export async function capturePoster(node: HTMLElement): Promise<string> {
     },
   });
   if (!dataUrl) {
-    throw new Error("截图结果为空");
+    throw new Error(t("截图结果为空"));
   }
   return dataUrl;
 }

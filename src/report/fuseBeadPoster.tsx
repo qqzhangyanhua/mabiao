@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { paintFuseBeadPoster } from "./fuseBeadPaint";
 import type { ReportPosterRenderProps } from "./posterStyleRegistry";
 import "./fuseBeadPoster.css";
+import { t } from "../i18n/index";
 
 /** `fuse-bead`：canvas 绘拼豆海报。只消费共享 PosterViewModel。 */
 export function FuseBeadPoster({
@@ -35,7 +36,7 @@ export function FuseBeadPoster({
         ref={canvasRef}
         data-poster-canvas=""
         role="img"
-        aria-label={`${data.kicker} ${data.rangeLabel} ${data.totalTokensLabel}`}
+        aria-label={`${t(data.kicker)} ${data.rangeLabel} ${data.totalTokensLabel}`}
       />
     </article>
   );

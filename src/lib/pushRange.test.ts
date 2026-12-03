@@ -127,6 +127,7 @@ describe("自动推送文案", () => {
     pushed_through: null,
     last_attempt_at: null,
     last_error: null,
+    excluded_prefixes: [],
     session_state: "logged_in",
     login_notice: null,
   };

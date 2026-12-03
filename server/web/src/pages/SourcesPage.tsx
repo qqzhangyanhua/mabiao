@@ -6,6 +6,7 @@ import { Empty, ErrorNote, Loading } from "../components/Feedback";
 import { PageHeader } from "../components/PageHeader";
 import { SourceIcon } from "../components/SourceIcon";
 import { usePageExports } from "../export-action";
+import { useI18n } from "../i18n/provider";
 import { useAsync } from "../hooks";
 import { downloadCsv } from "../lib/csv";
 import { UsageSection } from "../components/UsageSection";
@@ -16,6 +17,7 @@ import { useView } from "../view";
 
 export function SourcesPage() {
   const { api, profile } = useAuth();
+  const { m, locale } = useI18n();
   const view = useView();
   const { bounds, offset } = view;
   const load = useMemo(
@@ -30,12 +32,13 @@ export function SourcesPage() {
     useMemo(
       () => [
         {
-          label: "导出 CSV",
+          label: m.common.exportCsv,
+          download: true,
           disabled: !data,
-          onClick: () => data && downloadCsv("Agent工具.csv", summaryRows(data)),
+          onClick: () => data && downloadCsv(m.sources.file, summaryRows(data, locale)),
         },
       ],
-      [data],
+      [data, locale, m],
     ),
   );
 
@@ -43,15 +46,11 @@ export function SourcesPage() {
     <>
       <PageHeader
         icon={<Bot size={22} strokeWidth={1.8} />}
-        title="Agent 工具"
-        subtitle={
-          profile.role === "admin"
-            ? "按来源汇总全员已推送用量"
-            : "按来源汇总你已推送的用量"
-        }
+        title={m.sources.title}
+        subtitle={profile.role === "admin" ? m.sources.all : m.sources.mine}
       />
       {!bounds ? (
-        <Empty>请选择完整的起止日期（结束不早于开始）</Empty>
+        <Empty>{m.range.incomplete}</Empty>
       ) : summary.error ? (
         <ErrorNote error={summary.error} onRetry={summary.reload} />
       ) : summary.loading || !data ? (
@@ -59,7 +58,7 @@ export function SourcesPage() {
       ) : (
         <>
           <DimensionCards
-            title="按 Agent 工具"
+            title={m.sources.card}
             kind="source"
             rows={data.by_source}
             mode={view.mode}

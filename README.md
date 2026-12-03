@@ -18,7 +18,7 @@
 
 ## 支持的来源
 
-码表扫的是本机目录，不代替各家官方仪表盘。**完整 35 个 Usage Source 名单、默认路径与口径见 [`CONTEXT.md`](CONTEXT.md)**。路径可在设置页填写绝对路径，也可用环境变量覆盖（设置页优先），详见 [`docs/adr/0005-configurable-source-paths.md`](docs/adr/0005-configurable-source-paths.md)。下表是摘要，不是完备清单。
+码表扫的是本机目录，不代替各家官方仪表盘。**完整 39 个 Usage Source 名单、默认路径与口径见 [`CONTEXT.md`](CONTEXT.md)**。路径可在设置页填写绝对路径，也可用环境变量覆盖（设置页优先），详见 [`docs/adr/0005-configurable-source-paths.md`](docs/adr/0005-configurable-source-paths.md)。下表是摘要，不是完备清单。
 
 | 来源 | 本机 Token | 本机费用 | 说明 |
 |------|:---:|:---:|------|
@@ -74,7 +74,7 @@
 
 ## 下载安装
 
-安装包由 GitHub Actions 打好后挂在 [Releases](https://github.com/qqzhangyanhua/mabiao/releases)。当前公开版是 **[v0.1.4](https://github.com/qqzhangyanhua/mabiao/releases/tag/v0.1.4)**。
+安装包由 GitHub Actions 打好后挂在 [Releases](https://github.com/qqzhangyanhua/mabiao/releases)。当前公开版是 **[v0.1.7](https://github.com/qqzhangyanhua/mabiao/releases/tag/v0.1.7)**。
 
 | 平台 | 产物 |
 |------|------|

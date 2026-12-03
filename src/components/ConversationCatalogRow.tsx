@@ -16,6 +16,7 @@ import { ResponseTimingCells } from "./SessionTableParts";
 import { SourceLabel } from "./SourceIcon";
 import type { ConversationCatalogRowProps } from "./type";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function ConversationCatalogRow({
   row,
@@ -33,7 +34,7 @@ export function ConversationCatalogRow({
     <tr
       className="clickable"
       tabIndex={0}
-      aria-label={`打开对话：${row.title}`}
+      aria-label={t("打开对话：{v0}", { v0: row.title })}
       onClick={() => onOpen(row)}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -64,14 +65,14 @@ export function ConversationCatalogRow({
         <SourceLabel source={row.source} fallback={conversationSourceLabel(row.source)} />
       </td>
       <td title={row.project}>{projectLabel(row.project)}</td>
-      <td>{row.model || "未标注"}</td>
+      <td>{row.model || t("未标注")}</td>
       <td>
         <span className="cell-bar">
           <i style={{ width: `${(row.total_tokens / maxTotal) * 100}%` }} />
         </span>
         <span className="cell-bar-label">{formatTokens(row.total_tokens)}</span>
       </td>
-      <td title={row.unpriced ? "部分轮次单价未配置" : undefined}>
+      <td title={row.unpriced ? t("部分轮次单价未配置") : undefined}>
         {row.total_tokens === 0 && row.cost == null ? "—" : formatCost(row.cost, row.unpriced)}
         {row.unpriced && (row.total_tokens > 0 || row.cost != null) ? (
           <span className="muted"> *</span>
@@ -86,7 +87,7 @@ export function ConversationCatalogRow({
               <span key={capability}>{capabilityLabel(capability)}</span>
             ))
           ) : (
-            <span>仅元数据</span>
+            <span>{t("仅元数据")}</span>
           )}
         </div>
       </td>
@@ -105,7 +106,7 @@ export function ConversationCatalogRow({
             </span>
           )}
           {searching && row.event_index_ready === false ? (
-            <span className="conversation-index-pending">正文索引未就绪，当前只搜标题</span>
+            <span className="conversation-index-pending">{t("正文索引未就绪，当前只搜标题")}</span>
           ) : null}
           {hasSummary ? (
             <Button
@@ -116,8 +117,7 @@ export function ConversationCatalogRow({
               }}
               onKeyDown={(event) => event.stopPropagation()}
             >
-              查看摘要
-            </Button>
+              {t("查看摘要")}</Button>
           ) : null}
           {row.generated_by_work_notes ? null : (
             <Button
@@ -128,8 +128,7 @@ export function ConversationCatalogRow({
               }}
               onKeyDown={(event) => event.stopPropagation()}
             >
-              生成摘要
-            </Button>
+              {t("生成摘要")}</Button>
           )}
         </div>
       </td>

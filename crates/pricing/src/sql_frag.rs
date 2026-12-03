@@ -49,6 +49,15 @@ pub fn one_hour_above_rate_sql(configured_above: &str, input_above: &str) -> Str
     rate_or_multiple(configured_above, input_above)
 }
 
+/// 缓存读取省钱 SQL 片段，与 `apply::cache_savings_usd` 同口径。
+pub fn cache_savings_sql(
+    cache_read_tokens: &str,
+    input_rate: &str,
+    cache_read_rate: &str,
+) -> String {
+    format!("(MAX({cache_read_tokens}, 0) * MAX(0.0, ({input_rate}) - ({cache_read_rate})))")
+}
+
 fn rate_or_multiple(configured: &str, fallback: &str) -> String {
     let multiplier = sql_f64(cache_create_1h_multiplier());
     format!("(CASE WHEN {configured} > 0 THEN {configured} ELSE {fallback} * {multiplier} END)")
@@ -122,6 +131,14 @@ mod tests {
             format!(
                 "(CASE WHEN configured_above > 0 THEN configured_above ELSE input_above * {multiplier} END)"
             )
+        );
+    }
+
+    #[test]
+    fn cache_savings_sql_clamps_tokens_and_rate_difference_at_zero() {
+        assert_eq!(
+            super::cache_savings_sql("r.cache_read_tokens", "pe.input", "pe.cache_read"),
+            "(MAX(r.cache_read_tokens, 0) * MAX(0.0, (pe.input) - (pe.cache_read)))"
         );
     }
 }

@@ -1,5 +1,5 @@
+use crate::user_files;
 use crate::{backup, clipboard, litellm, store, tray};
-use std::fs;
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use tauri::{Emitter, Manager};
@@ -28,10 +28,11 @@ pub async fn backup_data(app: tauri::AppHandle) -> Result<bool, String> {
             return Ok(false);
         };
         let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
-        let dest = base.join(format!("mabiao-{stamp}"));
         let state = app.state::<AppState>();
         let conn = state.lock_write()?;
-        backup::backup_to(&conn, &dest, &app_data_paths(&state))?;
+        user_files::write_backup_directory(&base, &format!("mabiao-{stamp}-"), |dest| {
+            backup::backup_to(&conn, dest, &app_data_paths(&state)).map(|_| ())
+        })?;
         Ok(true)
     })
     .await
@@ -96,7 +97,7 @@ pub async fn export_csv(default_name: String, content: String) -> Result<bool, S
                 // UTF-8 BOM 让 Excel 等工具正确识别中文，避免乱码。
                 let mut bytes = vec![0xEF, 0xBB, 0xBF];
                 bytes.extend_from_slice(content.as_bytes());
-                fs::write(&path, bytes).map_err(|e| e.to_string())?;
+                user_files::write_export(&path, &bytes, None)?;
                 Ok(true)
             }
             None => Ok(false),
@@ -116,7 +117,7 @@ pub async fn export_json(default_name: String, content: String) -> Result<bool, 
             .save_file();
         match path {
             Some(path) => {
-                fs::write(&path, content.as_bytes()).map_err(|e| e.to_string())?;
+                user_files::write_export(&path, content.as_bytes(), None)?;
                 Ok(true)
             }
             None => Ok(false),
@@ -170,11 +171,28 @@ pub async fn export_image(default_name: String, base64: String) -> Result<bool, 
                 let bytes = BASE64
                     .decode(base64.as_bytes())
                     .map_err(|e| e.to_string())?;
-                fs::write(&path, bytes).map_err(|e| e.to_string())?;
+                user_files::write_export(&path, &bytes, None)?;
                 Ok(true)
             }
             None => Ok(false),
         }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn export_markdown(default_name: String, content: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(path) = rfd::FileDialog::new()
+            .set_file_name(&default_name)
+            .add_filter("Markdown", &["md"])
+            .save_file()
+        else {
+            return Ok(false);
+        };
+        user_files::write_export(&path, content.as_bytes(), None)?;
+        Ok(true)
     })
     .await
     .map_err(|e| e.to_string())?

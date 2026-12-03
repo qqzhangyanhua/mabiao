@@ -5,6 +5,7 @@ import type {
   ConversationEventCapabilityStatus,
   ConversationEventKind,
 } from "../types";
+import { t } from "../i18n/index";
 
 export const EVENT_LABELS: Record<ConversationEventKind, string> = {
   message: "消息",
@@ -31,11 +32,11 @@ const CAPABILITY_STATUS_LABELS: Record<ConversationEventCapabilityStatus, string
 };
 
 export function actorLabel(actor: ConversationEventActor): string {
-  return ACTOR_LABELS[actor];
+  return t(ACTOR_LABELS[actor]);
 }
 
 export function capabilityStatusLabel(status: ConversationEventCapabilityStatus): string {
-  return CAPABILITY_STATUS_LABELS[status];
+  return t(CAPABILITY_STATUS_LABELS[status]);
 }
 
 export function hasEventDetails(details: unknown): boolean {
@@ -61,7 +62,7 @@ export function prettyDetails(details: unknown): string {
 
 export function formatAttachmentBytes(bytes: number | null): string {
   if (bytes === null) {
-    return "大小未知";
+    return t("大小未知");
   }
   if (bytes < 1024) {
     return `${bytes} B`;
@@ -78,12 +79,12 @@ export function formatAttachmentBytes(bytes: number | null): string {
 
 export function attachmentStatusText(attachment: ConversationAttachment): string {
   if (attachment.status === "missing") {
-    return "原附件已不存在";
+    return t("原附件已不存在");
   }
   if (attachment.status === "unsupported") {
-    return "无法在应用内加载";
+    return t("无法在应用内加载");
   }
-  return attachment.status === "embedded" ? "已嵌入" : "可用";
+  return attachment.status === "embedded" ? t("已嵌入") : t("可用");
 }
 
 export function attachmentSignature(attachment: ConversationAttachment): string {
@@ -137,17 +138,17 @@ export function isCompactionBoundary(event: ConversationEvent): boolean {
 
 export function compactionBoundaryLabel(event: ConversationEvent): string {
   const text = event.text?.trim();
-  return text ? text : "上下文已压缩";
+  return text ? text : t("上下文已压缩");
 }
 
 export function unadaptedGroupLabel(events: ConversationEvent[]): string {
   const names = [
     ...new Set(events.map((event) => event.name).filter((name): name is string => Boolean(name))),
   ];
-  const countLabel = `${events.length} 条尚未适配`;
+  const countLabel = t("{v0} 条尚未适配", { v0: events.length });
   if (names.length === 0) {
     return countLabel;
   }
   const shown = names.slice(0, 3).join(" / ");
-  return names.length > 3 ? `${countLabel} · ${shown} 等` : `${countLabel} · ${shown}`;
+  return names.length > 3 ? t("{v0} · {v1} 等", { v0: countLabel, v1: shown }) : `${countLabel} · ${shown}`;
 }

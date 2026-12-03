@@ -8,6 +8,7 @@ import {
   type QuotaAccountDto,
 } from "./quotaAccountMeta";
 import type { OfficialQuotaRow } from "../types";
+import { t } from "../i18n/index";
 
 export type QuotaCardItem = {
   key: string;
@@ -60,6 +61,15 @@ function providerRank(provider: string): number {
   return index >= 0 ? index : QUOTA_ACCOUNT_PROVIDER_ORDER.length;
 }
 
+const UUID_LABEL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Grok `user_id` 这类 UUID 不是给人看的账号名。 */
+function visibleQuotaAccountLabel(value: string | null | undefined): string | null {
+  const text = value?.trim() ?? "";
+  if (!text || UUID_LABEL.test(text)) return null;
+  return text;
+}
+
 /**
  * 把「官方额度快照行」与「已保存的额度账号」合并为统一的账号卡片列表：
  * - 每条已保存的额度账号占一张卡片（即使已停用或尚未拉取到窗口数据）
@@ -83,12 +93,15 @@ export function buildQuotaAccountCards(
     if (!builtin) continue;
     coveredAccountIds.add(account.id);
     const row = rowById.get(account.id) ?? null;
-    const subtitle = account.hint && account.hint !== account.name ? account.hint : null;
+    const providerLabel = officialQuotaProviderLabel(builtin);
+    const name = visibleQuotaAccountLabel(account.name);
+    const hint = visibleQuotaAccountLabel(t(account.hint));
+    const subtitle = hint && hint !== name ? hint : null;
     cards.push({
       key: account.id,
       provider: builtin,
-      providerLabel: officialQuotaProviderLabel(builtin),
-      title: account.name,
+      providerLabel,
+      title: name ?? providerLabel,
       subtitle,
       sourceLabel: accountSourceLabel(account.source, account.provider),
       isCurrent: Boolean(row?.is_active_local),
@@ -112,9 +125,9 @@ export function buildQuotaAccountCards(
       key: row.provider,
       provider: builtin,
       providerLabel,
-      title: row.account_label?.trim() || providerLabel,
-      subtitle: "本机当前登录",
-      sourceLabel: "自动检测",
+      title: visibleQuotaAccountLabel(row.account_label) ?? providerLabel,
+      subtitle: t("本机当前登录"),
+      sourceLabel: t("自动检测"),
       isCurrent: true,
       enabled: true,
       plan: row.plan,

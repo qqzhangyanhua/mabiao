@@ -19,6 +19,7 @@ const emptyTotals: OverviewDto = {
   reasoning_tokens: 0,
   session_count: 0,
   cost: null,
+  cache_savings_usd: null,
   unpriced: false,
   cost_breakdown: { input: null, output: null, cache_read: null, cache_creation: null },
   cost_sources: { native: null, user: null, snapshot: null, unpriced_records: 0 },

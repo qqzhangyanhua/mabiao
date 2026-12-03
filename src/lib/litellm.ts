@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { PriceSnapshotMeta } from "../types";
+import { t } from "../i18n/index";
 
 /**
  * LiteLLM 价目快照：内置一份随应用发布的默认价目，作为「用户单价 + 来源自带费用」之外的兜底，
@@ -25,10 +26,10 @@ export async function refreshSnapshot(): Promise<PriceSnapshotMeta> {
     response = await fetch(url, { cache: "no-store" });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`拉取上游价目失败（请检查网络）：${detail}`, { cause: error });
+    throw new Error(t("拉取上游价目失败（请检查网络）：{v0}", { v0: detail }), { cause: error });
   }
   if (!response.ok) {
-    throw new Error(`拉取上游价目失败：HTTP ${response.status}`);
+    throw new Error(t("拉取上游价目失败：HTTP {v0}", { v0: response.status }));
   }
   const raw = await response.text();
   return invoke<PriceSnapshotMeta>("refresh_price_snapshot", { raw });

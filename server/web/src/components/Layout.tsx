@@ -1,9 +1,11 @@
 import {
+  Bell,
   Bot,
   ChartColumn,
   Clock,
   Download,
   Folder,
+  Search,
   Moon,
   Settings,
   Sun,
@@ -11,32 +13,25 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { ApiError } from "../api/client";
 import { useAuth } from "../auth";
 import { useExportBar } from "../export-action";
-import { COST_MODE_LABEL, type CostMode } from "../lib/cost";
+import { useI18n } from "../i18n/provider";
+import type { Catalog } from "../i18n/catalog";
+import { translateError } from "../i18n/translate";
+import type { CostMode } from "../lib/cost";
 import { cn } from "../lib/cn";
 import type { Route } from "../lib/route";
 import type { RangePreset } from "../lib/range";
 import { useTheme } from "../theme";
 import { useHref, useView } from "../view";
 import { BackTrail } from "./BackLink";
+import { LocaleSwitch } from "./LocaleSwitch";
 import { OverflowMenu } from "./OverflowMenu";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Segmented } from "./ui/segmented";
-
-const PRESETS: { id: RangePreset; label: string }[] = [
-  { id: "7d", label: "近 7 天" },
-  { id: "30d", label: "近 30 天" },
-  { id: "month", label: "本月" },
-  { id: "custom", label: "自定义" },
-];
-
-const COST_OPTIONS = (Object.keys(COST_MODE_LABEL) as CostMode[]).map((id) => ({
-  id,
-  label: COST_MODE_LABEL[id],
-}));
 
 interface NavItem {
   label: string;
@@ -50,34 +45,45 @@ interface NavGroup {
   items: NavItem[];
 }
 
-function navGroups(route: Route, accountId: number, role: "admin" | "member"): NavGroup[] {
+function navGroups(
+  route: Route,
+  accountId: number,
+  role: "admin" | "member",
+  nav: Catalog["nav"],
+): NavGroup[] {
   const groups: NavGroup[] = [];
   if (role === "admin") {
     groups.push({
-      title: "分析",
+      title: nav.analysis,
       items: [
         {
-          label: "团队总览",
+          label: nav.overview,
           icon: Users,
           route: { page: "overview" },
           active: route.page === "overview",
         },
         {
-          label: "工作时间线",
+          label: nav.timeline,
           icon: Clock,
           route: { page: "timeline" },
           active: route.page === "timeline",
+        },
+        {
+          label: nav.sessions,
+          icon: Search,
+          route: { page: "sessions" },
+          active: route.page === "sessions",
         },
       ],
     });
   }
   groups.push({
-    title: role === "admin" ? "浏览" : "分析",
+    title: role === "admin" ? nav.browse : nav.analysis,
     items: [
       ...(role === "admin"
         ? [
             {
-              label: "成员",
+              label: nav.members,
               icon: UserRound,
               route: { page: "members" as const },
               active: route.page === "members",
@@ -85,26 +91,32 @@ function navGroups(route: Route, accountId: number, role: "admin" | "member"): N
           ]
         : [
             {
-              label: "工作时间线",
+              label: nav.timeline,
               icon: Clock,
               route: { page: "timeline" as const },
               active: route.page === "timeline",
             },
+            {
+              label: nav.sessions,
+              icon: Search,
+              route: { page: "sessions" as const },
+              active: route.page === "sessions",
+            },
           ]),
       {
-        label: "项目",
+        label: nav.projects,
         icon: Folder,
         route: { page: "projects" },
         active: route.page === "projects" || route.page === "project",
       },
       {
-        label: "Agent 工具",
+        label: nav.sources,
         icon: Bot,
         route: { page: "sources" },
         active: route.page === "sources",
       },
       {
-        label: "我的数据",
+        label: nav.mine,
         icon: ChartColumn,
         route: { page: "member", accountId },
         active: route.page === "member" && route.accountId === accountId,
@@ -113,13 +125,19 @@ function navGroups(route: Route, accountId: number, role: "admin" | "member"): N
   });
   if (role === "admin") {
     groups.push({
-      title: "管理",
+      title: nav.admin,
       items: [
         {
-          label: "价目",
+          label: nav.pricing,
           icon: Settings,
           route: { page: "pricing" },
           active: route.page === "pricing",
+        },
+        {
+          label: nav.alerts,
+          icon: Bell,
+          route: { page: "alerts" },
+          active: route.page === "alerts",
         },
       ],
     });
@@ -129,19 +147,34 @@ function navGroups(route: Route, accountId: number, role: "admin" | "member"): N
 
 function Sidebar({ route }: { route: Route }) {
   const { profile, logout } = useAuth();
+  const { m, locale } = useI18n();
+  const [logoutBusy, setLogoutBusy] = useState(false);
+  const [logoutError, setLogoutError] = useState<unknown>(null);
+
+  async function signOut() {
+    setLogoutBusy(true);
+    setLogoutError(null);
+    try {
+      await logout();
+    } catch (error) {
+      setLogoutError(error instanceof ApiError ? error : new ApiError(0, "logout_failed", ""));
+    } finally {
+      setLogoutBusy(false);
+    }
+  }
   const { theme, toggle } = useTheme();
   const href = useHref();
-  const groups = navGroups(route, profile.id, profile.role);
+  const groups = navGroups(route, profile.id, profile.role, m.nav);
 
   return (
     <aside className="flex w-full shrink-0 flex-col border-b border-sidebar-border bg-sidebar text-sidebar-foreground backdrop-blur-xl backdrop-saturate-150 md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0">
       <div className="flex items-center gap-3 px-5 py-5">
         <span className="bg-brand grid size-9 shrink-0 place-items-center rounded-xl text-sm font-semibold text-white shadow-[0_6px_18px_-6px_var(--primary)] ring-1 ring-white/25">
-          码
+          {m.brand.mark}
         </span>
         <div>
-          <div className="text-[15px] font-semibold text-white">码表</div>
-          <div className="text-[11px] text-sidebar-muted">团队</div>
+          <div className="text-[15px] font-semibold text-white">{m.brand.name}</div>
+          <div className="text-[11px] text-sidebar-muted">{m.brand.team}</div>
         </div>
       </div>
       <nav className="flex gap-3 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto md:overflow-x-hidden">
@@ -184,7 +217,7 @@ function Sidebar({ route }: { route: Route }) {
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium text-white">{profile.account}</div>
           <div className="text-xs text-sidebar-muted">
-            {profile.role === "admin" ? "管理员" : "成员"}
+            {profile.role === "admin" ? m.role.admin : m.role.member}
           </div>
         </div>
         <Button
@@ -192,7 +225,7 @@ function Sidebar({ route }: { route: Route }) {
           variant="ghost"
           size="icon"
           onClick={toggle}
-          aria-label={theme === "dark" ? "切换到浅色" : "切换到深色"}
+          aria-label={theme === "dark" ? m.nav.light : m.nav.dark}
           className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-white"
         >
           {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
@@ -201,12 +234,18 @@ function Sidebar({ route }: { route: Route }) {
           type="button"
           variant="outline"
           size="sm"
-          onClick={logout}
+          disabled={logoutBusy}
+          onClick={() => void signOut()}
           className="border-white/15 bg-white/8 text-sidebar-foreground hover:bg-white/15 hover:text-white"
         >
-          退出
+          {logoutBusy ? m.nav.loggingOut : m.nav.logout}
         </Button>
       </div>
+      {logoutError ? (
+        <p className="px-3 pb-2 text-sm" role="alert">
+          {translateError(logoutError, m, locale)}
+        </p>
+      ) : null}
     </aside>
   );
 }
@@ -214,31 +253,42 @@ function Sidebar({ route }: { route: Route }) {
 function TopBar({ hideRange }: { hideRange: boolean }) {
   const view = useView();
   const { actions } = useExportBar();
+  const { m } = useI18n();
   const [primary, ...secondary] = actions;
+  const presets: { id: RangePreset; label: string }[] = [
+    { id: "7d", label: m.range.d7 },
+    { id: "30d", label: m.range.d30 },
+    { id: "month", label: m.range.month },
+    { id: "custom", label: m.range.custom },
+  ];
+  const costOptions: { id: CostMode; label: string }[] = [
+    { id: "unified", label: m.cost.unified },
+    { id: "snapshot", label: m.cost.snapshot },
+  ];
   return (
     <div className="flex flex-wrap items-center gap-3 px-4 pt-4 md:px-8 md:pt-6">
       {!hideRange && (
         <div className="glass flex flex-wrap items-center gap-2 rounded-2xl p-1.5">
           <Segmented
-            label="时间范围"
+            label={m.range.group}
             value={view.preset}
             onChange={view.setPreset}
-            options={PRESETS}
+            options={presets}
             size="compact"
           />
           {view.preset === "custom" && (
             <div className="flex items-center gap-2 text-xs">
               <Input
                 type="date"
-                aria-label="开始日期"
+                aria-label={m.range.from}
                 value={view.custom.fromDay}
                 onChange={(e) => view.setCustom({ ...view.custom, fromDay: e.target.value })}
                 className="h-7 w-auto text-xs"
               />
-              <span className="text-muted-foreground">至</span>
+              <span className="text-muted-foreground">{m.range.until}</span>
               <Input
                 type="date"
-                aria-label="结束日期"
+                aria-label={m.range.to}
                 value={view.custom.toDay}
                 onChange={(e) => view.setCustom({ ...view.custom, toDay: e.target.value })}
                 className="h-7 w-auto text-xs"
@@ -247,15 +297,16 @@ function TopBar({ hideRange }: { hideRange: boolean }) {
           )}
           <span aria-hidden="true" className="hidden h-5 w-px bg-border sm:block" />
           <Segmented
-            label="费用口径"
+            label={m.cost.group}
             value={view.mode}
             onChange={view.setMode}
-            options={COST_OPTIONS}
+            options={costOptions}
             size="compact"
           />
         </div>
       )}
       <div className="ml-auto flex items-center gap-2">
+        <LocaleSwitch className="mr-1" />
         {primary && (
           <Button
             type="button"
@@ -265,7 +316,7 @@ function TopBar({ hideRange }: { hideRange: boolean }) {
             onClick={primary.onClick}
             className="h-9 rounded-xl px-4"
           >
-            {primary.label.startsWith("导出") && <Download size={15} aria-hidden="true" />}
+            {primary.download && <Download size={15} aria-hidden="true" />}
             {primary.label}
           </Button>
         )}
@@ -276,7 +327,11 @@ function TopBar({ hideRange }: { hideRange: boolean }) {
 }
 
 export function Layout({ route, children }: { route: Route; children: ReactNode }) {
-  const hideRange = route.page === "session" || route.page === "pricing";
+  const hideRange =
+    route.page === "session" ||
+    route.page === "sessions" ||
+    route.page === "alerts" ||
+    route.page === "pricing";
   return (
     <BackTrail route={route}>
       <div className="flex min-h-screen flex-col md:flex-row">

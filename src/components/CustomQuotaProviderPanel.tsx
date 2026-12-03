@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   BLANK_CUSTOM_QUOTA_DRAFT,
   needsAccessKeyId,
+  submittedLowBalanceThreshold,
   submittedSecret,
   type CustomQuotaDraft,
   type CustomQuotaPreset,
@@ -11,6 +12,7 @@ import { humanStatus } from "../lib/format";
 import type { OfficialQuotaDto } from "../types";
 import { CustomQuotaProviderForm, type CustomQuotaPresetDto } from "./CustomQuotaProviderForm";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 /**
  * 自定义提供商的命令契约。只有这个面板用得到，因此就近放在这里——
@@ -27,6 +29,7 @@ type CustomQuotaProviderDto = {
   /** 掩码串；没配密钥（多半是恢复备份后）为 null。永远拿不到明文。 */
   secret_mask: string | null;
   access_key_id_mask: string | null;
+  low_balance_threshold?: number | null;
 };
 
 type CustomQuotaPanelDto = {
@@ -43,6 +46,7 @@ type SaveCustomQuotaProvider = {
   enabled: boolean | null;
   secret: string | null;
   access_key_id: string | null;
+  low_balance_threshold?: number;
 };
 
 type SavedCustomQuotaDto = {
@@ -59,6 +63,8 @@ function draftFrom(provider: CustomQuotaProviderDto): CustomQuotaDraft {
     secret: "",
     accessKeyId: "",
     savedBaseUrl: provider.base_url,
+    lowBalanceThreshold:
+      provider.low_balance_threshold != null ? String(provider.low_balance_threshold) : "",
   };
 }
 
@@ -117,9 +123,11 @@ export function CustomQuotaProviderPanel({
       // 表单不带开关：null 表示「别动现在的状态」。启停走列表上那颗开关。
       enabled: null,
       secret: submittedSecret(current.secret),
-      access_key_id: needsAccessKeyId(current.preset)
-        ? submittedSecret(current.accessKeyId)
-        : null,
+      access_key_id: needsAccessKeyId(current.preset) ? submittedSecret(current.accessKeyId) : null,
+      low_balance_threshold: submittedLowBalanceThreshold(
+        current.preset,
+        current.lowBalanceThreshold,
+      ),
     };
     let savedId: string | null = null;
     void run(
@@ -164,13 +172,9 @@ export function CustomQuotaProviderPanel({
     <section className="panel" id="settings-custom-quota">
       <div className="panel-head">
         <div>
-          <h2>自定义提供商</h2>
+          <h2>{t("自定义提供商")}</h2>
           <p className="panel-note">
-            第三方中转站、聚合服务的余额。登记之后和内置账号并排出现在首页「官方额度」里。
-            关掉就不取数、不占首页与托盘、也不告警；名称、地址和密钥都留着，随时可以再打开。
-            自定义提供商不进首页「配置显示」——那里管的是「画不画」，这里管的是「取不取数」。
-            密钥单独存一份不进备份的文件，界面上始终掩码显示。
-          </p>
+            {t("第三方中转站、聚合服务的余额。登记之后和内置账号并排出现在首页「官方额度」里。 关掉就不取数、不占首页与托盘、也不告警；名称、地址和密钥都留着，随时可以再打开。 自定义提供商不进首页「配置显示」——那里管的是「画不画」，这里管的是「取不取数」。 密钥单独存一份不进备份的文件，界面上始终掩码显示。")}</p>
         </div>
         <div className="row-actions">
           <Button
@@ -181,15 +185,14 @@ export function CustomQuotaProviderPanel({
               setDraft({ ...BLANK_CUSTOM_QUOTA_DRAFT });
             }}
           >
-            新增
-          </Button>
+            {t("新增")}</Button>
         </div>
       </div>
 
       {error ? <p className="panel-note tone-danger">{error}</p> : null}
 
       {panel && panel.providers.length === 0 && draft == null ? (
-        <p className="panel-note">还没有登记任何自定义提供商。</p>
+        <p className="panel-note">{t("还没有登记任何自定义提供商。")}</p>
       ) : null}
 
       <ul className="custom-quota-list">
@@ -207,22 +210,20 @@ export function CustomQuotaProviderPanel({
                   ? [
                       provider.access_key_id_mask
                         ? `AccessKey ID ${provider.access_key_id_mask}`
-                        : "未配置 AccessKey ID",
+                        : t("未配置 AccessKey ID"),
                       provider.secret_mask
                         ? `Secret ${provider.secret_mask}`
-                        : "未配置 Secret Access Key",
+                        : t("未配置 Secret Access Key"),
                     ].join(" · ")
-                  : (provider.secret_mask ?? "未配置密钥，请重新填写")}
+                  : (provider.secret_mask ?? t("未配置密钥，请重新填写"))}
               </span>
               <div className="row-actions">
                 {pendingDeleteId === provider.id ? (
                   <>
                     <Button variant="danger" disabled={busy} onClick={() => remove(provider.id)}>
-                      确认删除
-                    </Button>
+                      {t("确认删除")}</Button>
                     <Button disabled={busy} onClick={() => setPendingDeleteId(null)}>
-                      取消
-                    </Button>
+                      {t("取消")}</Button>
                   </>
                 ) : (
                   <>
@@ -234,11 +235,11 @@ export function CustomQuotaProviderPanel({
                       ].join(" ")}
                       role="switch"
                       aria-checked={provider.enabled}
-                      aria-label={`启用「${provider.name}」`}
+                      aria-label={t("启用「{v0}」", { v0: provider.name })}
                       disabled={busy || draft != null}
                       onClick={() => toggleEnabled(provider)}
                     >
-                      {provider.enabled ? "已启用" : "已停用"}
+                      {provider.enabled ? t("已启用") : t("已停用")}
                     </button>
                     <Button
                       disabled={busy || draft != null}
@@ -247,20 +248,18 @@ export function CustomQuotaProviderPanel({
                         setDraft(draftFrom(provider));
                       }}
                     >
-                      编辑
-                    </Button>
+                      {t("编辑")}</Button>
                     <Button
                       variant="danger"
                       disabled={busy || draft != null}
                       onClick={() => setPendingDeleteId(provider.id)}
                     >
-                      删除
-                    </Button>
+                      {t("删除")}</Button>
                   </>
                 )}
               </div>
               {pendingDeleteId === provider.id ? (
-                <p className="panel-note tone-warn">首页那一行会一起消失，密钥也会被清掉。</p>
+                <p className="panel-note tone-warn">{t("首页那一行会一起消失，密钥也会被清掉。")}</p>
               ) : null}
             </div>
           </li>
@@ -285,5 +284,6 @@ export function CustomQuotaProviderPanel({
 }
 
 function presetLabel(presets: CustomQuotaPresetDto[], value: CustomQuotaPreset): string {
-  return presets.find((preset) => preset.value === value)?.label ?? value;
+  const label = presets.find((preset) => preset.value === value)?.label;
+  return label ? t(label) : value;
 }

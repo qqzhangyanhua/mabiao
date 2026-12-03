@@ -76,13 +76,13 @@
 2. 生命周期入口在 `official_quota/lifecycle.rs`：纯只读 `snapshot` / `snapshot_visible`（GUI `get_official_quota` 走读锁、`mabiao-quota` 默认走 `open_readonly`）在内存里叠加更新的本地 Claude statusline 捕获，不写 SQLite、不改告警状态、不弹通知；主动 `refresh_and_notify` / `refresh_target_*`（GUI、托盘 `sync_official_quota`、`mabiao-quota --refresh`）持久化结果与 Claude 捕获、评估一次阈值告警，并由 GUI 与托盘共同广播 `official-quota-updated`。
 3. 零配置取数只读各客户端已有登录态；默认客户端根由 `QuotaEnv` 内嵌的 `ScanEnv` 推导（含用户自定义扫描路径与环境变量），隔离 `profile_dir` 额度账号严格只读各自目录。额度账号的应用内授权（Codex PKCE、Copilot 设备码）只写应用密钥文件 `quota_account_secrets.json`，不进备份、不进推送；客户端文件、钥匙串和第三方数据库保持只读。见 ADR 0029。自定义提供商密钥是另一份被备份排除的文件。
 4. `official_quota.json` 是主窗口与托盘共享的官方额度可见性（`hidden_providers`）与告警配置唯一权威；修改走原子命令 `patch_official_quota_config`（`official_quota::patch_config`），前端不再把 `officialProviders` 写回 `localStorage`。
-5. `tray.rs::sync_official_quota` 在刷新、全量摄取后、每 5 分钟 stale 检查时走 `official_quota::refresh_and_notify`（受退避约束）并广播 `official-quota-updated`。最紧一档走 `official_quota::tightest_window`：无 `resets_at` 的自定义充值余额不参与；有重置时间的自定义预算窗参与。
-6. fixture 与 `QuotaEnv` 集成测试覆盖响应解析、只读纯度、托盘/CLI 同口径及配置原子更新。读 ADR 0008、0012、0013、0029。
+5. `tray.rs::sync_official_quota` 在刷新、全量摄取后、每 5 分钟 stale 检查时走 `official_quota::refresh_and_notify`（受退避约束）并广播 `official-quota-updated`。总览额度面板不再自己轮询。最紧一档走 `official_quota::tightest_window`：`kind == balance` 的纯余额，以及无 `resets_at` 的自定义窗口，都不参与；有重置时间的自定义预算窗参与。低余额提醒在 `official_quota/notify.rs`：跌破阈值报一次，余额回到阈值以上才清锁。菜单栏文字偏好在 `tray_prefs.json`，macOS 默认打开。
+6. fixture 与 `QuotaEnv` 集成测试覆盖响应解析、只读纯度、托盘/CLI 同口径及配置原子更新。读 ADR 0008、0012、0013、0029、0033。
 7. `cargo test quota` 绿。
 
 ## 对话记录
 
-1. 事件 `text`/`name` 进 `conversation_events`（ADR 0011）；目录搜索走 FTS 派生表（ADR 0014）。Codex / Trae / pi / omp 能按行重建的消息、工具结果、计划只存 `line_offset` + `text_hash`，读时回源文件取，对不上就整份解析；库内 `event_id` 存推导形态，直接读列要过 `restore_event_id`；倒排不存原文，写入方显式插入（ADR 0025）。`details` 按需读原文件。正文留在本机索引，备份与上传不含正文。上下文清单度量写入 `conversation_context_metrics`（条目名与数字，不含正文），备份时剔除，与 FTS 同等待遇；只对本轮重新解析过或还没有缓存行的会话重算（ADR 0022）。
+1. 事件 `text`/`name` 进 `conversation_events`（ADR 0011）；目录搜索走 FTS 派生表（ADR 0014）。Codex / Trae / pi / omp 能按行重建的消息、工具结果、计划只存 `line_offset` + `text_hash`，读时回源文件取，对不上就整份解析；库内 `event_id` 存推导形态，直接读列要过 `restore_event_id`；倒排不存原文，写入方显式插入（ADR 0025）。`details` 按需读原文件。正文留在本机索引，备份与上传不含正文。上下文清单度量写入 `conversation_context_metrics`（条目名与数字，不含正文），备份时剔除，与 FTS 同等待遇；只对本轮重新解析过或还没有缓存行的会话重算（ADR 0022）。Claude Code、Codex、OpenCode 没有首轮注入快照，清单不把磁盘文件写成已注入。会话体检 `get_session_checkup` 跟随目录筛选，只返回条目名、次数和定位。
 2. Cursor Agent transcript 走 `conversation/cursor.rs`，`source=cursor_agent`，与 `cursor_sessions`（ADR 0007）分区。
 3. 会话行注水只有 `conversation/hydrate.rs` 一条：源文件清单、消耗记录汇总、Cursor 会话补模型、工作纪要打标。目录页、正文搜索、单条详情共用它，别在某一条路上单独补一项。没有价目表时传 `None` 跳过消耗记录汇总。
 4. 目录刷新有两种：`refresh` 整份写事件（重建缓存、`ingest_all`）；`refresh_catalog` 只写会话行与文件清单，需整份解析的会话置 `event_index_dirty = 1`，不写事件、不动 `event_index_generation`，事件游标不推进、目录已见指纹照常推进（ADR 0027）。所有来源都是「源文件修订号不变就跳过」。`catalog_writes_events = true` 的来源（OpenCode 整库快照）库一变就整份解析全部会话，`refresh_catalog` 对它仍整份写事件、永不置脏，否则补建要为每个会话各读一遍整库；它的归一化输出变了改 `conversation/opencode.rs` 的 `INDEX_REVISION`。两者共用一套实现，别复制。
@@ -122,13 +122,20 @@
 6. 引擎清单只列 `which` 探测到的。探测只走设置页手动按钮（`which` + `--version`），启动时不 spawn。加引擎只改 `work_notes::engines` 的 profile 表，不改编排。
 7. 会落盘的引擎必须可识别：能钉 session id 就钉死，否则靠专用工作目录。识别后只从后续纪要输入剔除、在对话记录打「码表生成」标记；不从 token KPI 扣除，不删改用户会话文件。判定规则与落痕表都在 `work_notes/identity.rs`，对话记录只经 `work_notes::decorate_sessions` 取结果，不自己拼规则。
 
+## 只读命令行
+
+`src-tauri/src/cli/`。`mabiao` 无参数仍进图形界面。`mabiao --open main|today|conversation` 也进图形界面；再次启动把参数转给已经打开的窗口，不另起进程、不创建第二个托盘图标。quota、stats、search、export 与 `mabiao mcp` 只走 `store::open_readonly`，不读 `quota_account_secrets.json`、`custom_quota_credentials.json`、`remote_server_token.json`，不监听端口。`mabiao-quota` 保持 `official_quota::run_cli_in`。`push` 复用 `push::preview` / `push::run`。见 ADR 0034。
+
+1. 不改 `ADAPTER_VERSION`、`CONVERSATION_ADAPTER_VERSION`、`PROTOCOL_VERSION`，不改生成的展示身份。
+2. `cargo test cli` 绿。
+
 ## 推送协议
 
 `crates/push-protocol/`：推送的线上传输格式，桌面端与远程服务共用。它是传输格式，不是平行数据模型（ADR 0026、0017）。
 
 1. 只依赖 serde / sha2，不依赖 `mabiao`；桌面端把 `domain` 转换成它的类型，不反过来。
-2. 改了字段语义或删了字段就递增 `PROTOCOL_VERSION`；只加带 `#[serde(default)]` 的可选字段不用。
-3. 消耗记录指纹 `usage_fingerprint` 有钉死的期望值测试。改算法等于让历史指纹全部失配，必须同时递增 `FINGERPRINT_TAG`。
+2. 改了字段语义或删了字段就递增 `PROTOCOL_VERSION`；只加带 `#[serde(default)]` 的可选字段不用。消耗记录上的 `decode_ms` 和 `git_remote_url` 就是这种字段：空则省略，不进 `usage_fingerprint`。
+3. 消耗记录指纹 `usage_fingerprint` 有钉死的期望值测试。改算法等于让历史指纹全部失配，必须同时递增 `FINGERPRINT_TAG`。`decode_ms`、`git_remote_url`、1 小时缓存拆分都不进指纹。
 4. 服务端入口先调 `PushSessionRequest::validate`：版本检查，且只有 `injected` 层可带原文。
 5. 它不在 workspace 里，`src-tauri` 的命令不覆盖它，用 `AGENTS.md` 里 `--manifest-path crates/<crate>/Cargo.toml` 那三条。
 
@@ -140,7 +147,7 @@
 
 1. 只在用户显式发起时发送；成员自己打开的每日自动推送默认关，不复用本机摄取定时器。
 2. 不推：Cursor 账号用量、官方额度、代码量、全局指令。其它任何路径都不得把对话正文送出本机。
-3. 正文与注入原文推送前按内置规则打码；`injected` 层原文推送时现场读源快照，不落库；`on_disk_possible` 层只推条目、路径与体积。
+3. 正文与注入原文推送前按内置规则打码，并套用保存在 `push_redaction.json` 的一条自定义正则（加载失败则这次预览或推送失败）；`injected` 层原文推送时现场读源快照，不落库；`on_disk_possible` 层只推条目、路径与体积。
 4. 密码不落盘；token 单独存 0600 文件，不进备份。地址接受 http 与 https，其它协议拒绝。
 5. 线上格式在「推送协议」层；费用快照与定价来源用 `crates/pricing`（逐条 `price_usage`，批量用与它逐条等价的 `price_usage_cached`），不另写计价。
 6. 读 ADR 0026、0011、0025。
@@ -172,7 +179,7 @@
 设置页「远程服务」下的独立开关，**默认关**，开关在成员自己手里（ADR 0026）。
 
 1. 不复用本机摄取定时器：调度是 `spawn_auto_push` 自己的一条线程（启动后 90 秒首检，之后每小时），不挂托盘的 5 分钟刷新。线程醒来先读 `push_auto.json`，关着就直接返回。
-2. 编排只在 `auto::run_due`：算出该补的日历日 → 检查凭证 → `prepare`（先把本机摄取跑到最新）→ `push::run_with(.., automatic = true, ..)`。筛选、打码、整场跳过、推送历史全是手动推送那一套，不另写；自动推送不按来源筛，推全部来源，不弹预览。
+2. 编排只在 `auto::run_due`：算出该补的日历日 → 检查凭证 → `prepare`（先把本机摄取跑到最新）→ `push::run_with(.., automatic = true, ..)`。筛选、打码、整场跳过、推送历史全是手动推送那一套，不另写；自动推送不按来源筛，推全部来源，不弹预览。`excluded_prefixes` 只在 `automatic` 时生效：路径等于前缀，或以 `前缀/`、`前缀\` 开头的会话和消耗记录不进入发送集，也不挡 `pushed_through`。手动推送忽略这份前缀。
 3. 进度是单个游标 `pushed_through`（本机日历日，含）。只有「没有失败的会话、消耗记录没出错、登录没被拒」才推进；本机读不全而跳过的会话不挡进度。游标落后就一次补齐（最多 `MAX_CATCH_UP_DAYS` 天）。重新打开开关时游标清零，从昨天算起，关着的那些天不补。
 4. 未登录、过期、被拒：不联网、不记历史，设置页从 `auto::panel` 读到 `login_notice`。
 5. 与手动推送共用 `RunGuard`：正在推就让路，下个小时再看。
@@ -199,8 +206,8 @@
 
 1. 账号永远取自 token，body 里没有账号字段。会话键是 (账号, 设备, 来源, session_id)，同一个 `session_id` 在不同设备、成员、来源下是不同的行。
 2. 会话整场覆盖：同键再推就替换整条（变长、变短都一样），events 存 JSONB，不做增量合并。
-3. 消耗记录按 `usage_fingerprint` 去重（账号 + 设备 + 指纹唯一，`ON CONFLICT DO NOTHING`）。费用快照与定价来源按客户端发来的原样存，不改写；统一费用另算另存（见「团队价目与统一费用」）。一批里有一条非法就整批拒绝。
-4. 项目：优先按规范化 git remote 归并（去凭据、协议、端口、大小写、`.git`，凭据不入库），没有 remote 用目录名兜底，都没有则不挂项目。同一路径原先只有目录兜底、后来拿到 git remote 时，`projects::point_path_at` 把历史会话与用量一并改挂；已归到 git 项目的路径不降级，路径换了 remote 也只影响之后的推送，旧历史留在旧项目。原始路径保留在 `project_paths`。
+3. 消耗记录按 `usage_fingerprint` 去重（账号 + 设备 + 指纹唯一，`ON CONFLICT DO NOTHING`）。费用快照与定价来源按客户端发来的原样存，不改写；统一费用另算另存（见「团队价目与统一费用」）。`decode_ms` 为正才入库，重复指纹可以补上缺着的计时，不会把已有值清掉。一批里有一条非法就整批拒绝。
+4. 项目：优先按规范化 git remote 归并（去凭据、协议、端口、大小写、`.git`，凭据不入库）。会话带 `git_remote_url`，消耗记录也可以带，空则仍按目录兜底，都没有则不挂项目。同一路径原先只有目录兜底、后来拿到 git remote 时，`projects::point_path_at` 把历史会话与用量一并改挂；已归到 git 项目的路径不降级，路径换了 remote 也只影响之后的推送，旧历史留在旧项目。原始路径保留在 `project_paths`。
 5. 「最后推送时间」「已覆盖到哪天」由 `coverage.rs` 实时从数据算，不单独存，删除后自动跟着变。
 6. 删除：成员删自己的，管理员删任意的（走 `can_access`）；只删会话，不动消耗记录和项目。服务端不自动删任何东西；桌面端本机删除不得触发远端删除。
 7. 推送路由单独放宽 body 上限（`PUSH_BODY_LIMIT_BYTES`），消耗记录单批 ≤ `MAX_USAGE_RECORDS_PER_REQUEST`。
@@ -208,15 +215,15 @@
 
 ### 团队价目与统一费用（`server/src/team_pricing.rs`、`usage_query.rs`）
 
-接口：`GET /api/v1/admin/pricing`、`PUT /api/v1/admin/pricing/prices`、`DELETE /api/v1/admin/pricing/prices/{id}`、`POST /api/v1/admin/pricing/recompute`、`GET /api/v1/usage`。
+接口：`GET /api/v1/admin/pricing`、`PUT /api/v1/admin/pricing/prices`、`DELETE /api/v1/admin/pricing/prices/{id}`、`POST /api/v1/admin/pricing/recompute`、`POST /api/v1/admin/pricing/snapshot/refresh`、`GET /api/v1/usage`。
 
 1. 计价规则只在 `crates/pricing/`，服务端不另写：逐条一律走 `price_usage_cached`，不开签名模糊匹配（那是 Cursor 账号事件专用）。优先级：来源自带 `native_cost` > 团队价目精确匹配 > 按 model 兜底（团队价目或内置快照）> 未定价。改优先级先改那个 crate。
-2. 生效价表 = 团队价目 + 内置 LiteLLM 快照，拼法 `effective_table` 与桌面端 `litellm::merge` 同一规则（团队配了某模型的任意单价，该模型就不再引入快照兜底；按 ASCII 小写 model 名排除，与桌面端一致）。快照文件与桌面端共用 `src-tauri/assets/litellm_prices.json`（`include_str!`），所以 Docker 上下文要带它，不要在 `server/` 另放一份。
+2. 生效价表 = 团队价目 + LiteLLM 快照，拼法 `effective_table` 与桌面端 `litellm::merge` 同一规则（团队配了某模型的任意单价，该模型就不再引入快照兜底；按 ASCII 小写 model 名排除，与桌面端一致）。快照文件与桌面端共用 `src-tauri/assets/litellm_prices.json`（`include_str!`），所以 Docker 上下文要带它，不要在 `server/` 另放一份。库里没有 `price_snapshot` 行时直接用这份内置快照；管理员 `POST …/snapshot/refresh` 才把它写入那一行，之后计价用库里的这份，直到下次刷新。
 3. 统一费用存在 `usage_records.unified_cost` / `unified_pricing_source` / `unified_cost_source` 三列，**不覆盖**客户端的 `cost_snapshot` / `pricing_source`；查询接口两组并列返回。三列全空表示「没算过」。
-4. 什么时候算：推送消耗记录入库时算；管理员改 / 删团队价目时，在同一事务里重算同名模型（不分大小写）已入库的记录；`POST …/recompute` 全量重算（升级后内置快照变了时用）；`serve` 启动时补算「没算过」的旧数据。
+4. 什么时候算：推送消耗记录入库时算；管理员改 / 删团队价目时，在同一事务里重算同名模型（不分大小写）已入库的记录，并写 `team_price_saved` / `team_price_deleted` 审计；`POST …/snapshot/refresh` 在同一把排他锁里写入内置快照、全量重算，并写 `price_snapshot_refreshed`；`POST …/recompute` 全量重算（不额外记审计）；`serve` 启动时补算「没算过」的旧数据。团队价目含 `cache_creation_1h` 和各口径 `*_above_200k`，重算结果必须与 `crates/pricing` 一致。
 5. 推送消耗记录取咨询锁的共享锁，改价目与重算取排他锁（`lock_shared` / `lock_exclusive`）：重算期间进来的推送要等它提交，不会带着旧价目的结果落库后无人再算。新增写 `usage_records` 的路径要先取共享锁、用 `load_table` 读价表。
 6. 价目接口全是管理员专属（`AdminAccount`）。`GET /api/v1/usage` 走 `can_access`：成员只看自己、指定别人的 `account_id` 得 403，管理员默认看全体；`from` 含、`to` 不含，`totals` 是过滤条件下的全部合计、不受分页影响。
-7. 单价是每 token 的价格，范围 0 到 `MAX_PRICE_PER_TOKEN`，挡掉「每百万 token」误填。
+7. 接口单价是每 token 的价格，范围 0 到 `MAX_PRICE_PER_TOKEN`，挡掉把「每百万 token」直接当每 token 填。管理网页按每百万 token 输入，提交前除以 1_000_000。网页可在价目行里原地修改，并用 `#/pricing?model=` 预填未定价模型。项目列表对管理员补上当前区间没有用量、但仍然有效的项目，方便改名或合并。
 8. 收窄测试：`cargo test --manifest-path server/Cargo.toml --test pricing`。
 
 完成：fmt、clippy、`cargo test --manifest-path server/Cargo.toml` 三条绿。

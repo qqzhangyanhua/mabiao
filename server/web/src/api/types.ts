@@ -56,6 +56,48 @@ export interface SummaryResponse {
   by_source: Breakdown[];
   by_model: Breakdown[];
   by_project: Breakdown[];
+  /** 按接口拆分。旧响应可以不带。 */
+  by_provider?: Breakdown[];
+  /** 模型与接口的首字、解码、输出速度。旧响应可以不带。 */
+  timing?: TimingRow[];
+}
+
+export interface TimingRow {
+  group_name: string;
+  key: string;
+  ttft_mean: number | null;
+  ttft_p50: number | null;
+  ttft_p95: number | null;
+  decode_mean: number | null;
+  decode_p50: number | null;
+  decode_p95: number | null;
+  speed_mean: number | null;
+  speed_p50: number | null;
+  speed_p95: number | null;
+}
+
+export interface NoiseRow {
+  class: string;
+  kind: string;
+  label: string;
+  sessions: number;
+}
+
+export interface BudgetView {
+  id: number;
+  project_id: number | null;
+  monthly_usd: number;
+}
+
+export interface WebhookView {
+  id: number;
+  provider: string;
+  url: string;
+}
+
+export interface AlertSettings {
+  budgets: BudgetView[];
+  webhooks: WebhookView[];
 }
 
 export interface ResponseTiming {
@@ -247,6 +289,7 @@ export interface DeviceView {
   device_name: string;
   first_seen_at: string;
   last_seen_at: string;
+  revoked_at?: string;
 }
 
 export interface ToolStat {
@@ -272,6 +315,12 @@ export interface TeamPrice {
   output: number;
   cache_read: number;
   cache_creation: number;
+  cache_creation_1h?: number;
+  input_above_200k?: number;
+  output_above_200k?: number;
+  cache_read_above_200k?: number;
+  cache_creation_above_200k?: number;
+  cache_creation_1h_above_200k?: number;
   updated_at: string;
 }
 
@@ -330,4 +379,36 @@ export interface WorkTimelineResponse {
 export interface ApiErrorBody {
   code: string;
   message: string;
+  /** 比 `code` 更细的稳定原因。没有时网页退回 `code`。 */
+  reason?: string;
+}
+
+export interface LoginTokenView {
+  id: number;
+  created_at: string;
+  expires_at: string;
+  current: boolean;
+}
+
+export interface ServiceKeyView {
+  id: number;
+  name: string;
+  created_by: number;
+  created_at: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface CreatedServiceKey {
+  key: ServiceKeyView;
+  secret: string;
+}
+
+export interface AuditLogView {
+  id: number;
+  occurred_at: string;
+  action: string;
+  actor_account_id: number | null;
+  target: string;
+  client_address: string | null;
 }

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::{
     normalize_alert_thresholds, OfficialQuotaConfig, OfficialQuotaDto, OfficialQuotaFreshness,
+    OfficialQuotaRow, OfficialQuotaWindow,
 };
 use crate::official_quota::load_config;
 
@@ -15,6 +16,7 @@ pub const THRESHOLDS: [u32; 2] = [80, 100];
 pub enum QuotaAlertKind {
     Threshold,
     ResetSoon,
+    LowBalance,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,7 +28,20 @@ pub struct NotifyKey {
     pub notified: Vec<u32>,
     #[serde(default)]
     pub renew_reminded: bool,
+    /// 没有重置时间的百分比窗上次看到的用量，单位是千分之一百分点。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used_milli: Option<i64>,
+    /// 纯余额已经因为跌破阈值提醒过。余额回到阈值之上才清掉。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub low_balance_notified: bool,
 }
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// 用量下跌至少这么多（5 个百分点）才清空已通知档位。
+const REARM_DROP_MILLI: i64 = 5_000;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NotifyState {
@@ -59,6 +74,8 @@ pub struct QuotaAlert {
     pub threshold: u32,
     pub used_percent: f64,
     pub kind: QuotaAlertKind,
+    /// 低余额提醒里的剩余金额。百分比提醒不用。
+    pub remaining_amount: Option<f64>,
 }
 
 pub fn prepare_notifications(
@@ -86,31 +103,53 @@ pub fn prepare_notifications_with(
             continue;
         }
         for window in &row.windows {
-            let Some(percent) = window.used_percent else {
-                continue;
-            };
-            // 自定义提供商常常给不出重置时间（OpenAI 兼容计费就是这样）。
-            // 有百分比仍然走阈值档；去重键里重置时间为空，充值后再涨到
-            // 同一档不会二次提醒——已知缺陷，见 #81 / #88。
-            // 内置账号仍然要求重置时间：Cursor Auto 那种长期 100% 的窗口
-            // 没有周期，放行会在升级后把一堆陈年满格一次弹完。
             let resets_at = match window.resets_at.as_deref() {
                 Some(value) => value,
                 None if super::custom::is_custom_id(&row.provider) => "",
                 None => continue,
             };
-            let crossed = thresholds_to_notify_with(
-                percent,
-                existing(&next, &row.provider, &window.kind, resets_at),
-                &thresholds,
-            );
-            if let Some(highest) = crossed.iter().copied().max() {
+            note_low_balance(&mut next, &mut alerts, row, window, resets_at);
+            let Some(percent) = window.used_percent else {
+                continue;
+            };
+            // 自定义提供商常常给不出重置时间。有百分比仍然走阈值档。
+            // 没有重置时间时记住上次用量：一次性下跌至少 5 个点就清空已通知档，
+            // 下跌当次不补报仍满足的档，之后再跨过才重新提醒。
+            // 内置账号仍然要求重置时间：Cursor Auto 那种长期 100% 的窗口
+            // 没有周期，放行会在升级后把一堆陈年满格一次弹完。
+            let open_ended = window.resets_at.is_none();
+            let milli = percent_milli(percent);
+            let dropped = open_ended
+                && last_used_milli(&next, &row.provider, &window.kind, resets_at)
+                    .is_some_and(|last| last.saturating_sub(milli) >= REARM_DROP_MILLI);
+            let already = if dropped {
+                Vec::new()
+            } else {
+                existing(&next, &row.provider, &window.kind, resets_at).to_vec()
+            };
+            let crossed = thresholds_to_notify_with(percent, &already, &thresholds);
+            if dropped {
+                let still_met: Vec<u32> = thresholds
+                    .iter()
+                    .copied()
+                    .filter(|threshold| percent >= f64::from(*threshold))
+                    .collect();
+                replace_notified(
+                    &mut next,
+                    &row.provider,
+                    &window.kind,
+                    resets_at,
+                    &still_met,
+                    Some(milli),
+                );
+            } else if let Some(highest) = crossed.iter().copied().max() {
                 alerts.push(QuotaAlert {
                     provider: row.application.clone(),
                     label: window.label.clone(),
                     threshold: highest,
                     used_percent: percent,
                     kind: QuotaAlertKind::Threshold,
+                    remaining_amount: None,
                 });
                 upsert(
                     &mut next,
@@ -120,6 +159,11 @@ pub fn prepare_notifications_with(
                     &crossed,
                     false,
                 );
+                if open_ended {
+                    set_last_used_milli(&mut next, &row.provider, &window.kind, resets_at, milli);
+                }
+            } else if open_ended {
+                set_last_used_milli(&mut next, &row.provider, &window.kind, resets_at, milli);
             }
             if should_remind_reset(config, window.kind.as_str(), percent, resets_at, now)
                 && !renew_reminded(&next, &row.provider, &window.kind, resets_at)
@@ -130,6 +174,7 @@ pub fn prepare_notifications_with(
                     threshold: 0,
                     used_percent: percent,
                     kind: QuotaAlertKind::ResetSoon,
+                    remaining_amount: None,
                 });
                 upsert(&mut next, &row.provider, &window.kind, resets_at, &[], true);
             }
@@ -182,6 +227,126 @@ fn should_remind_reset(
     let remaining = reset - now;
     remaining > Duration::zero()
         && remaining <= Duration::hours(i64::from(config.reset_reminder_hours))
+}
+
+fn percent_milli(percent: f64) -> i64 {
+    (percent * 1000.0).round() as i64
+}
+
+fn note_low_balance(
+    state: &mut NotifyState,
+    alerts: &mut Vec<QuotaAlert>,
+    row: &OfficialQuotaRow,
+    window: &OfficialQuotaWindow,
+    resets_at: &str,
+) {
+    let (Some(remaining), Some(threshold)) =
+        (window.remaining_amount, window.low_balance_threshold)
+    else {
+        return;
+    };
+    let latched = low_balance_notified(state, &row.provider, &window.kind, resets_at);
+    if remaining < threshold && !latched {
+        alerts.push(QuotaAlert {
+            provider: row.application.clone(),
+            label: window.label.clone(),
+            threshold: 0,
+            used_percent: threshold,
+            kind: QuotaAlertKind::LowBalance,
+            remaining_amount: Some(remaining),
+        });
+        set_low_balance_notified(state, &row.provider, &window.kind, resets_at, true);
+    } else if remaining > threshold && latched {
+        set_low_balance_notified(state, &row.provider, &window.kind, resets_at, false);
+    }
+}
+
+fn last_used_milli(
+    state: &NotifyState,
+    provider: &str,
+    window_kind: &str,
+    resets_at: &str,
+) -> Option<i64> {
+    state
+        .entries
+        .iter()
+        .find(|entry| same_window(entry, provider, window_kind, resets_at))
+        .and_then(|entry| entry.last_used_milli)
+}
+
+fn low_balance_notified(
+    state: &NotifyState,
+    provider: &str,
+    window_kind: &str,
+    resets_at: &str,
+) -> bool {
+    state.entries.iter().any(|entry| {
+        same_window(entry, provider, window_kind, resets_at) && entry.low_balance_notified
+    })
+}
+
+fn set_last_used_milli(
+    state: &mut NotifyState,
+    provider: &str,
+    window_kind: &str,
+    resets_at: &str,
+    milli: i64,
+) {
+    entry_mut(state, provider, window_kind, resets_at).last_used_milli = Some(milli);
+}
+
+fn set_low_balance_notified(
+    state: &mut NotifyState,
+    provider: &str,
+    window_kind: &str,
+    resets_at: &str,
+    latched: bool,
+) {
+    entry_mut(state, provider, window_kind, resets_at).low_balance_notified = latched;
+}
+
+fn replace_notified(
+    state: &mut NotifyState,
+    provider: &str,
+    window_kind: &str,
+    resets_at: &str,
+    notified: &[u32],
+    milli: Option<i64>,
+) {
+    let entry = entry_mut(state, provider, window_kind, resets_at);
+    entry.notified = notified.to_vec();
+    if milli.is_some() {
+        entry.last_used_milli = milli;
+    }
+}
+
+fn same_window(entry: &NotifyKey, provider: &str, window_kind: &str, resets_at: &str) -> bool {
+    entry.provider == provider && entry.window_kind == window_kind && entry.resets_at == resets_at
+}
+
+fn entry_mut<'a>(
+    state: &'a mut NotifyState,
+    provider: &str,
+    window_kind: &str,
+    resets_at: &str,
+) -> &'a mut NotifyKey {
+    if let Some(index) = state
+        .entries
+        .iter()
+        .position(|entry| same_window(entry, provider, window_kind, resets_at))
+    {
+        return &mut state.entries[index];
+    }
+    state.entries.push(NotifyKey {
+        provider: provider.to_string(),
+        window_kind: window_kind.to_string(),
+        resets_at: resets_at.to_string(),
+        notified: Vec::new(),
+        renew_reminded: false,
+        last_used_milli: None,
+        low_balance_notified: false,
+    });
+    state.entries.last_mut().expect("刚推进去的通知键")
 }
 
 fn existing<'a>(
@@ -237,6 +402,8 @@ fn upsert(
             resets_at: resets_at.to_string(),
             notified: crossed.to_vec(),
             renew_reminded: renew,
+            last_used_milli: None,
+            low_balance_notified: false,
         });
     }
 }
@@ -246,6 +413,13 @@ pub fn format_alert_body(alert: &QuotaAlert) -> String {
         QuotaAlertKind::Threshold => format!(
             "{} {} 已达 {}%（当前 {:.0}%）",
             alert.provider, alert.label, alert.threshold, alert.used_percent
+        ),
+        QuotaAlertKind::LowBalance => format!(
+            "{} {} 余额已低于 {:.2}（剩余 {:.2}）",
+            alert.provider,
+            alert.label,
+            alert.used_percent,
+            alert.remaining_amount.unwrap_or(0.0)
         ),
         QuotaAlertKind::ResetSoon => format!(
             "{} {} 还剩 {:.0}% 没用，即将重置",

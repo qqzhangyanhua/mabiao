@@ -1,0 +1,40 @@
+{
+  "session_id": "sess-kiro-1",
+  "parent_session_id": null,
+  "cwd": "/work/kiro",
+  "title": "Inspect the Kiro session",
+  "created_at": 1760000000,
+  "session_state": {
+    "rts_model_state": { "model_info": { "model_id": "claude-sonnet-4" } },
+    "conversation_metadata": {
+      "user_turn_metadatas": [
+        {
+          "message_id": "m1",
+          "end_timestamp": 1760000001,
+          "inputTokens": 600,
+          "input_token_count": 600,
+          "output_token_count": 30,
+          "metering_usage": {
+            "credits": 12,
+            "cacheReadInputTokens": 200,
+            "cacheWriteInputTokens": 40
+          }
+        },
+        {
+          "message_id": "m1",
+          "end_timestamp": 1760000002,
+          "inputTokens": 9999,
+          "output_token_count": 9999,
+          "metering_usage": { "credits": 99 }
+        },
+        {
+          "message_id": "m2",
+          "end_timestamp": 1760000005,
+          "uncachedInputTokens": 80,
+          "output_token_count": 15,
+          "metering_usage": { "credits": 3, "cacheReadInputTokens": 10 }
+        }
+      ]
+    }
+  }
+}

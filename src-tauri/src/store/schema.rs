@@ -422,9 +422,10 @@ fn ensure_work_notes_tables(conn: &Connection) -> Result<(), String> {
             fingerprint TEXT NOT NULL,
             engine TEXT NOT NULL,
             model TEXT NOT NULL,
+            language TEXT NOT NULL DEFAULT 'zh-CN',
             summary TEXT NOT NULL,
             created_at TEXT NOT NULL,
-            PRIMARY KEY (source, session_id, fingerprint, engine, model)
+            PRIMARY KEY (source, session_id, fingerprint, engine, model, language)
         );
 
         CREATE TABLE IF NOT EXISTS summary_reports (
@@ -438,6 +439,7 @@ fn ensure_work_notes_tables(conn: &Connection) -> Result<(), String> {
             model TEXT NOT NULL,
             extra_instructions TEXT NOT NULL,
             session_set_hash TEXT NOT NULL,
+            language TEXT NOT NULL DEFAULT 'zh-CN',
             skipped_sparse INTEGER NOT NULL,
             session_count INTEGER NOT NULL,
             project_count INTEGER NOT NULL,
@@ -452,10 +454,8 @@ fn ensure_work_notes_tables(conn: &Connection) -> Result<(), String> {
             actual_output_tokens INTEGER NOT NULL DEFAULT 0,
             actual_cost REAL,
             actual_unpriced INTEGER NOT NULL DEFAULT 1,
-            UNIQUE (range_key, engine, model, extra_instructions, session_set_hash)
+            UNIQUE (range_key, engine, model, extra_instructions, session_set_hash, language)
         );
-        CREATE INDEX IF NOT EXISTS idx_summary_reports_latest
-            ON summary_reports(range_key, engine, model, created_at);
         "#,
     )
     .map_err(|e| e.to_string())?;
@@ -492,9 +492,108 @@ fn ensure_work_notes_tables(conn: &Connection) -> Result<(), String> {
         "actual_unpriced",
         "INTEGER NOT NULL DEFAULT 1",
     )?;
+    migrate_work_notes_language(conn)?;
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_summary_reports_latest
+            ON summary_reports(range_key, engine, model, created_at);",
+    )
+    .map_err(|e| e.to_string())?;
     // 连续快照历史图已撤下。当天建过这张表的库在启动时丢掉。
     conn.execute_batch("DROP TABLE IF EXISTS official_quota_history;")
         .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 输出语言进入两张缓存的复合键。SQLite 改不了已有主键和 UNIQUE，旧表整表重建。
+fn migrate_work_notes_language(conn: &Connection) -> Result<(), String> {
+    if !table_columns(conn, "summary_session_cache")?
+        .iter()
+        .any(|column| column == "language")
+    {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            r#"
+            DROP TABLE IF EXISTS summary_session_cache_v2;
+            CREATE TABLE summary_session_cache_v2 (
+                source TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                fingerprint TEXT NOT NULL,
+                engine TEXT NOT NULL,
+                model TEXT NOT NULL,
+                language TEXT NOT NULL DEFAULT 'zh-CN',
+                summary TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (source, session_id, fingerprint, engine, model, language)
+            );
+            INSERT INTO summary_session_cache_v2(
+                source, session_id, fingerprint, engine, model, language, summary, created_at
+            )
+            SELECT source, session_id, fingerprint, engine, model, 'zh-CN', summary, created_at
+            FROM summary_session_cache;
+            DROP TABLE summary_session_cache;
+            ALTER TABLE summary_session_cache_v2 RENAME TO summary_session_cache;
+            "#,
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    if !table_columns(conn, "summary_reports")?
+        .iter()
+        .any(|column| column == "language")
+    {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            r#"
+            DROP TABLE IF EXISTS summary_reports_v2;
+            CREATE TABLE summary_reports_v2 (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                range_key TEXT NOT NULL,
+                range_kind TEXT NOT NULL,
+                start_date TEXT NOT NULL,
+                end_date TEXT NOT NULL,
+                engine TEXT NOT NULL,
+                model TEXT NOT NULL,
+                extra_instructions TEXT NOT NULL,
+                session_set_hash TEXT NOT NULL,
+                language TEXT NOT NULL DEFAULT 'zh-CN',
+                skipped_sparse INTEGER NOT NULL,
+                session_count INTEGER NOT NULL,
+                project_count INTEGER NOT NULL,
+                active_days INTEGER NOT NULL,
+                total_tokens INTEGER NOT NULL,
+                headline TEXT NOT NULL,
+                entries_json TEXT NOT NULL,
+                closing TEXT NOT NULL,
+                failed_count INTEGER NOT NULL DEFAULT 0,
+                failures_json TEXT NOT NULL DEFAULT '[]',
+                actual_input_tokens INTEGER NOT NULL DEFAULT 0,
+                actual_output_tokens INTEGER NOT NULL DEFAULT 0,
+                actual_cost REAL,
+                actual_unpriced INTEGER NOT NULL DEFAULT 1,
+                UNIQUE (range_key, engine, model, extra_instructions, session_set_hash, language)
+            );
+            INSERT INTO summary_reports_v2(
+                id, created_at, range_key, range_kind, start_date, end_date, engine, model,
+                extra_instructions, session_set_hash, language, skipped_sparse, session_count,
+                project_count, active_days, total_tokens, headline, entries_json, closing,
+                failed_count, failures_json, actual_input_tokens, actual_output_tokens,
+                actual_cost, actual_unpriced
+            )
+            SELECT
+                id, created_at, range_key, range_kind, start_date, end_date, engine, model,
+                extra_instructions, session_set_hash, 'zh-CN', skipped_sparse, session_count,
+                project_count, active_days, total_tokens, headline, entries_json, closing,
+                failed_count, failures_json, actual_input_tokens, actual_output_tokens,
+                actual_cost, actual_unpriced
+            FROM summary_reports;
+            DROP TABLE summary_reports;
+            ALTER TABLE summary_reports_v2 RENAME TO summary_reports;
+            "#,
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 

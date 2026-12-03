@@ -20,6 +20,9 @@ pub fn load_context_item_content(
     item_id: &str,
 ) -> Result<ConversationContextItemContentDto, String> {
     let source = Source::parse(source).ok_or_else(|| "该来源没有注入快照".to_string())?;
+    if context_manifest::lacks_injection_snapshot(source) {
+        return Err(context_manifest::NO_INJECTION_SNAPSHOT.to_string());
+    }
     if !context_manifest::supported_source(source) {
         return Err("该来源没有注入快照".to_string());
     }

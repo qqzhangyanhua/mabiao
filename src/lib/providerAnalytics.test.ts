@@ -24,6 +24,7 @@ function makeRow(overrides: Partial<ProviderRow> & { provider: string }): Provid
     total_tokens: 1200,
     share: 0.5,
     cost: 1.5,
+    cache_savings_usd: null,
     unpriced: false,
     cache_hit_rate: null,
     ttft_ms: null,
@@ -44,7 +45,16 @@ describe("providerAnalytics helpers", () => {
       cache_hit_rate: 0.82,
       ttft_ms: 900,
       tokens_per_second: 72,
-      top_models: [{ name: "claude-sonnet-4", total_tokens: 5000, share: 1, cost: 4.2, unpriced: false }],
+      top_models: [
+        {
+          name: "claude-sonnet-4",
+          total_tokens: 5000,
+          share: 1,
+          cost: 4.2,
+          cache_savings_usd: null,
+          unpriced: false,
+        },
+      ],
       sources: ["claude"],
     }),
     makeRow({
@@ -55,7 +65,16 @@ describe("providerAnalytics helpers", () => {
       cache_hit_rate: 0.25,
       ttft_ms: 420,
       tokens_per_second: 110,
-      top_models: [{ name: "gpt-5", total_tokens: 3000, share: 1, cost: 2.1, unpriced: false }],
+      top_models: [
+        {
+          name: "gpt-5",
+          total_tokens: 3000,
+          share: 1,
+          cost: 2.1,
+          cache_savings_usd: null,
+          unpriced: false,
+        },
+      ],
       sources: ["opencode"],
     }),
     makeRow({

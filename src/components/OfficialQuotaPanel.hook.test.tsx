@@ -181,7 +181,7 @@ describe("OfficialQuotaPanel error disclosure and retry", () => {
     });
     expect(retryBtn.disabled).toBe(true);
     expect(codexHeadRefresh.disabled).toBe(true);
-    expect(claudeHeadRefresh.disabled).toBe(true);
+    expect(claudeHeadRefresh.disabled).toBe(false);
 
     pending.resolve(refreshed);
     await waitFor(() => {

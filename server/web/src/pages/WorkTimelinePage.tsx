@@ -7,6 +7,7 @@ import { PageHeader } from "../components/PageHeader";
 import { SourceIcon } from "../components/SourceIcon";
 import { WorkTimelineBoard } from "../components/WorkTimelineBoard";
 import { usePageExports } from "../export-action";
+import { useI18n } from "../i18n/provider";
 import { useAsync } from "../hooks";
 import { downloadCsv } from "../lib/csv";
 import { timelineRows } from "../lib/export";
@@ -16,6 +17,8 @@ import { useView } from "../view";
 
 export function WorkTimelinePage() {
   const { api, profile } = useAuth();
+  const { m, locale } = useI18n();
+  const t = m.timeline;
   const view = useView();
   const { bounds, offset, mode } = view;
   const [accountId, setAccountId] = useState<number | undefined>(
@@ -65,12 +68,13 @@ export function WorkTimelinePage() {
     useMemo(
       () => [
         {
-          label: "导出 CSV",
+          label: m.common.exportCsv,
+          download: true,
           disabled: !data || data.segment_count === 0,
-          onClick: () => data && downloadCsv("工作时间线.csv", timelineRows(data)),
+          onClick: () => data && downloadCsv(m.export.timeline.file, timelineRows(data, locale)),
         },
       ],
-      [data],
+      [data, locale, m],
     ),
   );
 
@@ -84,20 +88,20 @@ export function WorkTimelinePage() {
     <>
       <PageHeader
         icon={<Clock size={22} strokeWidth={1.8} />}
-        title="工作时间线"
-        subtitle="按本地日历日铺已推送会话的起止区间。Token 与费用只统计该场落在当天的消耗记录，不进本机 token KPI，也不画账号用量或代码量。"
+        title={t.title}
+        subtitle={t.subtitle}
       />
       <div className="glass flex w-fit max-w-full flex-wrap items-center gap-2 rounded-2xl p-1.5">
         {profile.role === "admin" && (
           <FilterSelect
             icon={<UserRound size={15} />}
-            label="成员"
+            label={t.member}
             value={accountId ?? ""}
             onChange={(event) =>
               setAccountId(event.target.value ? Number(event.target.value) : undefined)
             }
           >
-            <option value="">全部成员</option>
+            <option value="">{t.allMembers}</option>
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
                 {account.account}
@@ -107,13 +111,13 @@ export function WorkTimelinePage() {
         )}
         <FilterSelect
           icon={<Folder size={15} />}
-          label="项目"
+          label={t.project}
           value={projectId ?? ""}
           onChange={(event) =>
             setProjectId(event.target.value ? Number(event.target.value) : undefined)
           }
         >
-          <option value="">全部项目</option>
+          <option value="">{t.allProjects}</option>
           {(summary?.by_project ?? [])
             .filter((row) => row.id !== null)
             .map((row) => (
@@ -124,11 +128,11 @@ export function WorkTimelinePage() {
         </FilterSelect>
         <FilterSelect
           icon={source ? <SourceIcon source={source} size={15} /> : <Layers size={15} />}
-          label="来源"
+          label={t.source}
           value={source}
           onChange={(event) => setSource(event.target.value)}
         >
-          <option value="">全部来源</option>
+          <option value="">{t.allSources}</option>
           {(summary?.by_source ?? []).map((row) => (
             <option key={row.key} value={row.key}>
               {sourceLabel(row.key)}
@@ -137,7 +141,7 @@ export function WorkTimelinePage() {
         </FilterSelect>
       </div>
       {!bounds ? (
-        <Empty>请选择完整的起止日期（结束不早于开始）</Empty>
+        <Empty>{m.range.incomplete}</Empty>
       ) : timeline.error ? (
         <ErrorNote error={timeline.error} onRetry={timeline.reload} />
       ) : timeline.loading || !data ? (
@@ -148,7 +152,7 @@ export function WorkTimelinePage() {
             <span className="glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5">
               <Clock size={14} className="text-primary" aria-hidden="true" />
               <b className="font-semibold">{data.segment_count}</b>
-              <span className="text-muted-foreground">个片段</span>
+              <span className="text-muted-foreground">{t.segments}</span>
             </span>
             <span className="glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5">
               <Coins size={14} className="text-chart-4" aria-hidden="true" />
@@ -160,7 +164,7 @@ export function WorkTimelinePage() {
               <b className="font-semibold">{formatCost(cost)}</b>
             </span>
             {data.truncated ? (
-              <span className="text-xs text-warning">会话过多，只展示最早的 2000 场</span>
+              <span className="text-xs text-warning">{t.truncated}</span>
             ) : null}
           </div>
           <WorkTimelineBoard days={data.days} mode={mode} />

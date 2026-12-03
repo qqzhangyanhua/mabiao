@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "../../icons";
 import { consumeEscape } from "../../lib/escapeShortcut";
 import { Button } from "./Button";
+import { t } from "../../i18n/index";
 
 export type SideDrawerNavProps = {
   groupLabel: string;
@@ -28,11 +29,11 @@ export function SideDrawerToolbar({
     <div className="side-drawer-toolbar trend-session-toolbar">
       {extra}
       {nav ? (
-        <div className="side-drawer-nav" role="group" aria-label={nav.groupLabel}>
+        <div className="side-drawer-nav" role="group" aria-label={t(nav.groupLabel)}>
           <Button
             variant="icon"
-            aria-label={nav.prevLabel}
-            title={nav.prevLabel}
+            aria-label={t(nav.prevLabel)}
+            title={t(nav.prevLabel)}
             disabled={!nav.canPrev}
             onClick={nav.onPrev}
           >
@@ -40,8 +41,8 @@ export function SideDrawerToolbar({
           </Button>
           <Button
             variant="icon"
-            aria-label={nav.nextLabel}
-            title={nav.nextLabel}
+            aria-label={t(nav.nextLabel)}
+            title={t(nav.nextLabel)}
             disabled={!nav.canNext}
             onClick={nav.onNext}
           >
@@ -49,7 +50,7 @@ export function SideDrawerToolbar({
           </Button>
         </div>
       ) : null}
-      <Button variant="icon" aria-label={closeLabel} title="关闭 (Esc)" onClick={onClose}>
+      <Button variant="icon" aria-label={closeLabel} title={t("关闭 (Esc)")} onClick={onClose}>
         <Icon name="close" size={14} />
       </Button>
     </div>

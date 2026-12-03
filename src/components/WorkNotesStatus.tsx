@@ -1,5 +1,6 @@
 import { workNotesUsageCopy } from "../lib/workNotesCopy";
 import type { WorkNotesDto } from "../types";
+import { t } from "../i18n/index";
 
 export function WorkNotesProgress({
   status,
@@ -10,9 +11,9 @@ export function WorkNotesProgress({
   return (
     <div className="work-notes-progress-box" role="status" aria-live="polite">
       <div className="work-notes-progress-header">
-        <span className="work-notes-progress-title-meta">正在总结会话…</span>
+        <span className="work-notes-progress-title-meta">{t("正在总结会话…")}</span>
         <span className="work-notes-progress-count">
-          已完成 <strong>{status.done}</strong> / {status.total}
+          {t("已完成")} <strong>{status.done}</strong> / {status.total}
           <span className="work-notes-progress-pct">（{pct}%）</span>
         </span>
       </div>
@@ -25,7 +26,7 @@ export function WorkNotesProgress({
       {status.current_title ? (
         <p className="work-notes-progress-current">
           <span className="work-notes-progress-dot" aria-hidden="true" />
-          <span className="work-notes-progress-current-label">当前正在总结：</span>
+          <span className="work-notes-progress-current-label">{t("当前正在总结：")}</span>
           <span className="work-notes-progress-current-title">{status.current_title}</span>
         </p>
       ) : null}
@@ -36,7 +37,7 @@ export function WorkNotesProgress({
 export function WorkNotesFailures({ dto }: { dto: WorkNotesDto }) {
   return (
     <div className="work-notes-failures">
-      <p className="work-notes-failures-title">有 {dto.failed_count} 个会话总结失败</p>
+      <p className="work-notes-failures-title">{t("有")} {dto.failed_count} {t("个会话总结失败")}</p>
       {dto.failures.map((failure, index) => (
         <pre key={`${failure.title}-${index}`} className="work-notes-stderr">
           {failure.title ? `${failure.title}\n` : ""}

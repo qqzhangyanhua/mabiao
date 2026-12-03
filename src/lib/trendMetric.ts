@@ -4,6 +4,7 @@ import { chartClickDataIndex } from "./chartClick";
 import { chartPalette, formatBucket, type ChartTheme } from "./chartTheme";
 import { deltaPct, formatCompact, formatUsd, formatUsdCompact } from "./format";
 import { cacheTokens } from "./trendStats";
+import { t } from "../i18n/index";
 
 export const TREND_METRICS = [
   { value: "total", label: "总量" },
@@ -110,7 +111,11 @@ const METRIC_SERIES_NAME: Record<TrendMetric, string> = {
   cost: "费用",
 };
 
-function metricTooltip(points: SeriesPoint[], metric: TrendMetric) {
+function metricTooltip(
+  points: SeriesPoint[],
+  metric: TrendMetric,
+  previousSeries?: readonly { bucket: string; value: number | null }[],
+) {
   return (raw: unknown): string => {
     const items = Array.isArray(raw) ? raw : [raw];
     const index = chartClickDataIndex(items[0]);
@@ -120,38 +125,51 @@ function metricTooltip(points: SeriesPoint[], metric: TrendMetric) {
     }
     const lines = [
       formatBucket(point.bucket),
-      `总量 ${formatCompact(point.total_tokens)}`,
-      `输入 ${formatCompact(point.input_tokens)}`,
-      `输出 ${formatCompact(point.output_tokens)}`,
-      `缓存 ${formatCompact(cacheTokens(point))}`,
-      `推理 ${formatCompact(point.reasoning_tokens)}`,
+      t("总量 {v0}", { v0: formatCompact(point.total_tokens) }),
+      t("输入 {v0}", { v0: formatCompact(point.input_tokens) }),
+      t("输出 {v0}", { v0: formatCompact(point.output_tokens) }),
+      t("缓存 {v0}", { v0: formatCompact(cacheTokens(point)) }),
+      t("推理 {v0}", { v0: formatCompact(point.reasoning_tokens) }),
     ];
     if (metric === "cost") {
-      lines.push(`费用 ${formatUsd(point.cost, point.cost == null)}`);
+      lines.push(t("费用 {v0}", { v0: formatUsd(point.cost, point.cost == null) }));
+    }
+    const prev = index == null ? undefined : previousSeries?.[index];
+    if (prev) {
+      const formattedPrev =
+        prev.value == null
+          ? "—"
+          : metric === "cost"
+            ? formatUsd(prev.value, false)
+            : formatCompact(prev.value);
+      lines.push(t("上一周期 ({v0}) {v1}", { v0: formatBucket(prev.bucket), v1: formattedPrev }));
     }
     return lines.join("<br/>");
   };
 }
 
-/** 使用统计只画当前指标一条线。费用用 null 断开，0 画在 0。概览仍用 areaTrendOption。 */
+/** 使用统计画当前指标线，可选叠加紧邻上一等长周期虚线。费用用 null 断开，0 画在 0。 */
 export function metricTrendOption(
   points: SeriesPoint[],
   metric: TrendMetric,
   theme: ChartTheme = "dark",
+  previousSeries?: readonly { bucket: string; value: number | null }[],
 ): EChartsOption {
   const palette = chartPalette(theme);
   const name = METRIC_SERIES_NAME[metric];
   const showSymbol = points.length <= 48;
+  const hasPrevious = Boolean(previousSeries && previousSeries.length > 0);
+  const legendNames = hasPrevious ? [name, t("上一周期")] : [name];
   return {
     tooltip: {
       backgroundColor: palette.tooltipBg,
       borderColor: palette.tooltipBorder,
       textStyle: { color: palette.tooltipText, fontSize: 12 },
       trigger: "axis",
-      formatter: metricTooltip(points, metric),
+      formatter: metricTooltip(points, metric, previousSeries),
     },
     legend: {
-      data: [name],
+      data: legendNames,
       top: 0,
       right: 32,
       itemWidth: 10,
@@ -206,6 +224,22 @@ export function metricTrendOption(
           },
         },
       },
+      ...(previousSeries && previousSeries.length > 0
+        ? [
+            {
+              name: t("上一周期"),
+              type: "line" as const,
+              smooth: 0.35,
+              symbol: "circle",
+              symbolSize: 5,
+              showSymbol,
+              connectNulls: false,
+              data: previousSeries.map((item) => item.value),
+              lineStyle: { width: 1.8, type: "dashed" as const, color: palette.text },
+              itemStyle: { color: palette.text },
+            },
+          ]
+        : []),
     ],
   };
 }

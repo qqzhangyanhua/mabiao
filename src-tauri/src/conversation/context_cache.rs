@@ -56,6 +56,7 @@ pub(crate) fn load(
         .into_iter()
         .filter(|item| item.layer == ConversationContextLayer::Injected)
         .map(sanitize_item)
+        .map(strip_tool_names_for_detail)
         .collect();
     let incomplete_keys = incomplete_keys_json
         .as_deref()
@@ -206,6 +207,11 @@ fn sanitize_meta(meta: Option<Value>) -> Option<Value> {
     if let Some(count) = map.get("tool_count").and_then(Value::as_u64) {
         kept.insert("tool_count".into(), json!(count));
     }
+    // 工具名不是正文。留在度量行里，体检才能把 Cursor 的裸工具调用对上 MCP。
+    // 详情读缓存时再剥掉，界面仍只看到 tool_count。
+    if let Some(names) = tool_names(map.get("tools")) {
+        kept.insert("tools".into(), Value::Array(names));
+    }
     if let Some(error_type) = map.get("error_type").and_then(Value::as_str) {
         if !error_type.is_empty() {
             kept.insert("error_type".into(), json!(error_type));
@@ -216,6 +222,28 @@ fn sanitize_meta(meta: Option<Value>) -> Option<Value> {
     } else {
         Some(Value::Object(kept))
     }
+}
+
+fn tool_names(value: Option<&Value>) -> Option<Vec<Value>> {
+    let names: Vec<Value> = value?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .map(|name| json!(name))
+        .collect();
+    (!names.is_empty()).then_some(names)
+}
+
+fn strip_tool_names_for_detail(mut item: ConversationContextItem) -> ConversationContextItem {
+    let Some(Value::Object(map)) = item.meta.as_mut() else {
+        return item;
+    };
+    map.remove("tools");
+    if map.is_empty() {
+        item.meta = None;
+    }
+    item
 }
 
 fn nonempty(value: Option<String>) -> Option<String> {
@@ -230,4 +258,26 @@ fn home_from_cursor_source_file(source_file: &str) -> Option<std::path::PathBuf>
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use crate::domain::Source;
+
+    #[test]
+    fn claude_persist_does_not_write_metrics() {
+        let conn = crate::store::open_memory().unwrap();
+        let ids = BTreeSet::from(["s1".to_string()]);
+        super::persist_seen_sessions(&conn, Source::Claude, &ids, &ids, &BTreeSet::new()).unwrap();
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM conversation_context_metrics",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0);
+    }
 }

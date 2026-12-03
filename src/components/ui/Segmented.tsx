@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+
 export type SegmentedOption<T extends string> = {
   value: T;
   label: string;
@@ -17,7 +19,7 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="seg" role="radiogroup" aria-label={ariaLabel}>
+    <div className="seg" role="radiogroup" aria-label={t(ariaLabel)}>
       {options.map((option) => {
         const active = option.value === value;
         return (
@@ -30,7 +32,7 @@ export function Segmented<T extends string>({
             disabled={disabled}
             onClick={() => onChange(option.value)}
           >
-            {option.label}
+            {t(option.label)}
           </button>
         );
       })}

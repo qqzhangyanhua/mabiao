@@ -1,0 +1,193 @@
+use super::cli_support::{
+    self, code, open_db, refresh_codex, run, scratch, seed_catalog, seed_codex, seed_quota,
+    seed_usage, BODY_CANARY,
+};
+
+#[test]
+fn missing_db_returns_empty_json_and_creates_nothing() {
+    let scratch = scratch();
+    let env = &scratch.env;
+    for args in [
+        &["quota"][..],
+        &["stats"],
+        &["search"],
+        &["export", "daily"],
+    ] {
+        let (outcome, stdout, stderr) = run(args, env);
+        assert_eq!(code(outcome), 0, "{args:?} {stderr}");
+        serde_json::from_str::<serde_json::Value>(&stdout)
+            .unwrap_or_else(|error| panic!("{args:?} 不是 JSON: {error}\n{stdout}"));
+        assert!(!env.db.exists(), "{args:?}");
+    }
+    let (_, quota, _) = run(&["quota"], env);
+    let quota: serde_json::Value = serde_json::from_str(&quota).unwrap();
+    assert_eq!(quota["rows"], serde_json::json!([]));
+    let (_, stats, _) = run(&["stats"], env);
+    let stats: serde_json::Value = serde_json::from_str(&stats).unwrap();
+    assert_eq!(stats["usage"]["total_tokens"], 0);
+    assert_eq!(stats["cache_savings_usd"], serde_json::Value::Null);
+    assert_eq!(stats["timing"], serde_json::json!([]));
+    assert_eq!(stats["checkup"]["findings"], serde_json::json!([]));
+    let (_, search, _) = run(&["search"], env);
+    let search: serde_json::Value = serde_json::from_str(&search).unwrap();
+    assert_eq!(search["rows"], serde_json::json!([]));
+    assert_eq!(search["total"], 0);
+    let (_, daily, _) = run(&["export", "daily"], env);
+    let daily: serde_json::Value = serde_json::from_str(&daily).unwrap();
+    assert_eq!(daily["daily"], serde_json::json!([]));
+    assert!(daily["totals"]["totalTokens"].is_number());
+}
+
+#[test]
+fn quota_filters_by_provider_and_prints_a_compact_line() {
+    let scratch = scratch();
+    let conn = open_db(&scratch.env);
+    seed_quota(&conn);
+    drop(conn);
+
+    let (outcome, stdout, stderr) = run(&["quota", "--provider", "claude"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let dto: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(dto["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(dto["rows"][0]["provider"], "claude");
+    assert!(!stdout.contains("codex"));
+
+    let (outcome, stdout, stderr) = run(
+        &["quota", "--provider", "claude", "--compact"],
+        &scratch.env,
+    );
+    assert_eq!(code(outcome), 0, "{stderr}");
+    assert_eq!(stdout, "claude\t5h\t42\t2026-12-04T00:00:00Z\n");
+
+    let (outcome, stdout, _) = run(&["quota", "--provider", "Claude"], &scratch.env);
+    assert_eq!(code(outcome), 0);
+    let dto: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(dto["rows"], serde_json::json!([]));
+
+    let (outcome, _, stderr) = run(&["quota", "--refresh"], &scratch.env);
+    assert_eq!(code(outcome), 2);
+    assert!(stderr.contains("未知参数：--refresh"), "{stderr}");
+}
+
+#[test]
+fn stats_prints_usage_savings_timing_and_checkup() {
+    let scratch = scratch();
+    let conn = open_db(&scratch.env);
+    seed_usage(&conn, 100);
+    drop(conn);
+
+    let (outcome, stdout, stderr) = run(&["stats"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let dto: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(dto["usage"]["total_tokens"], 100);
+    assert!(dto.get("cache_savings_usd").is_some());
+    assert!(dto["timing"].as_array().unwrap().iter().any(|row| {
+        row["model"].as_str().unwrap_or("").contains("gpt-5.5")
+            && row["ttft_ms"]["sample_count"] == 1
+    }));
+    assert!(dto["checkup"]["findings"].is_array());
+
+    let (outcome, stdout, stderr) = run(&["stats", "--format", "table"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    for section in ["用量", "缓存省钱", "耗时", "体检", "total_tokens: 100"] {
+        assert!(stdout.contains(section), "{stdout}");
+    }
+}
+
+#[test]
+fn search_returns_catalog_metadata_and_not_event_text() {
+    let scratch = scratch();
+    let conn = open_db(&scratch.env);
+    seed_catalog(&conn);
+    drop(conn);
+
+    let (outcome, stdout, stderr) = run(&["search", "--query", "目录标题"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let dto: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(dto["total"], 1);
+    assert_eq!(dto["rows"][0]["title"], "目录标题甲");
+    assert_eq!(dto["rows"][0]["session_id"], "s-search");
+    assert!(!stdout.contains(BODY_CANARY), "{stdout}");
+
+    let (outcome, stdout, stderr) = run(
+        &["search", "--query", "BODY-CANARY", "--format", "table"],
+        &scratch.env,
+    );
+    assert_eq!(code(outcome), 0, "{stderr}");
+    assert!(stdout.starts_with("total: 0"), "{stdout}");
+    assert!(!stdout.contains(BODY_CANARY));
+}
+
+#[test]
+fn export_writes_daily_json_or_one_session() {
+    let scratch = scratch();
+    let conn = open_db(&scratch.env);
+    seed_usage(&conn, 80);
+    drop(conn);
+    let (outcome, stdout, stderr) = run(&["export", "daily"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let daily: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert!(daily["totals"]["totalTokens"].as_i64().unwrap() >= 80);
+
+    seed_codex(
+        &scratch.env.home,
+        "sess-1",
+        "USER-EXPORT-1",
+        "ASSISTANT-EXPORT-1",
+    );
+    refresh_codex(&scratch.env);
+    let (outcome, stdout, stderr) = run(
+        &[
+            "export",
+            "session",
+            "--source",
+            "codex",
+            "--session",
+            "sess-1",
+        ],
+        &scratch.env,
+    );
+    assert_eq!(code(outcome), 0, "{stderr}");
+    assert!(stdout.contains("USER-EXPORT-1"), "{stdout}");
+    assert!(!stdout.contains(cli_support::TOKEN_CANARY));
+
+    let (outcome, _, stderr) = run(
+        &[
+            "export",
+            "session",
+            "--source",
+            "codex",
+            "--session",
+            "missing",
+        ],
+        &scratch.env,
+    );
+    assert_eq!(code(outcome), 1);
+    assert!(!stderr.is_empty());
+}
+
+#[test]
+fn readonly_stats_see_the_committed_snapshot_while_a_writer_is_open() {
+    let scratch = scratch();
+    let conn = open_db(&scratch.env);
+    seed_usage(&conn, 100);
+    conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+    seed_usage(&conn, 999);
+
+    let (outcome, stdout, stderr) = run(&["stats"], &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let dto: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(dto["usage"]["total_tokens"], 100, "{stdout}");
+    assert!(!stdout.contains("1099") && !stdout.contains("999"));
+
+    let stdin = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mabiao_usage","arguments":{}}}"#;
+    let (outcome, stdout, stderr) =
+        cli_support::run_stdin(&["mcp"], &format!("{stdin}\n"), &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    let message: serde_json::Value = serde_json::from_str(stdout.lines().next().unwrap()).unwrap();
+    let text = message["result"]["content"][0]["text"].as_str().unwrap();
+    let inner: serde_json::Value = serde_json::from_str(text).unwrap();
+    assert_eq!(inner["usage"]["total_tokens"], 100, "{text}");
+    assert!(!text.contains("1099"));
+    conn.execute_batch("ROLLBACK").unwrap();
+}

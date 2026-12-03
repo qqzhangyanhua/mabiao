@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { paintNewsprintPoster } from "./newsprintPaint";
 import type { ReportPosterRenderProps } from "./posterStyleRegistry";
 import "./newsprintPoster.css";
+import { t } from "../i18n/index";
 
 /** `newsprint`：canvas 绘旧报号外。只消费共享 PosterViewModel。 */
 export function NewsprintPoster({
@@ -35,7 +36,7 @@ export function NewsprintPoster({
         ref={canvasRef}
         data-poster-canvas=""
         role="img"
-        aria-label={`${data.kicker} ${data.rangeLabel} ${data.totalTokensLabel}`}
+        aria-label={`${t(data.kicker)} ${data.rangeLabel} ${data.totalTokensLabel}`}
       />
     </article>
   );

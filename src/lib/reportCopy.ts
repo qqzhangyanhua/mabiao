@@ -1,4 +1,5 @@
 import type { PosterCursorAccount, PosterStat, PosterViewModel } from "../report/posterTypes";
+import { activeLocale, t } from "../i18n/runtime";
 import type { ReportDto, ReportInsight, ReportPeriodKind } from "../types";
 import { formatCompact, formatUsdAmount, projectLabel, sourceLabel } from "./format";
 import { CUSTOM_PERIOD_MAX_DAYS } from "./reportPeriod";
@@ -13,6 +14,8 @@ export type InsightCopy = {
 
 const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as const;
 const BAR_LABELS = ["一", "二", "三", "四", "五", "六", "日"] as const;
+const EN_BAR_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const SHARE_COLORS = [
   "#8b6cff",
   "#3b82f6",
@@ -23,37 +26,56 @@ const SHARE_COLORS = [
   "#64748b",
 ] as const;
 
+function englishDate(parts: { year: number; month: number; day: number }, withYear: boolean): string {
+  const month = EN_MONTHS[parts.month - 1] ?? "";
+  return withYear ? `${month} ${parts.day}, ${parts.year}` : `${month} ${parts.day}`;
+}
+
 export function periodRangeLabel(startDate: string, endDate: string): string {
   const start = parseDateParts(startDate);
   const end = parseDateParts(endDate);
   if (!start || !end) {
     return "";
   }
-  if (start.year === end.year) {
-    return `${start.year}年${start.month}月${start.day}日 – ${end.month}月${end.day}日`;
+  if (activeLocale() === "en") {
+    if (start.year === end.year) {
+      return `${englishDate(start, false)} – ${englishDate(end, false)}, ${start.year}`;
+    }
+    return `${englishDate(start, true)} – ${englishDate(end, true)}`;
   }
-  return `${start.year}年${start.month}月${start.day}日 – ${end.year}年${end.month}月${end.day}日`;
+  if (start.year === end.year) {
+    return t("{v0}年{v1}月{v2}日 – {v3}月{v4}日", { v0: start.year, v1: start.month, v2: start.day, v3: end.month, v4: end.day });
+  }
+  return t("{v0}年{v1}月{v2}日 – {v3}年{v4}月{v5}日", { v0: start.year, v1: start.month, v2: start.day, v3: end.year, v4: end.month, v5: end.day });
 }
 
 function periodPhrases(periodKind: ReportPeriodKind): {
   kicker: string;
   totalUnit: string;
-  burned: string;
+  burned: "week" | "month" | "custom";
 } {
   if (periodKind === "month") {
-    return { kicker: "码表 · 月报", totalUnit: "本月 token", burned: "这月" };
+    return { kicker: t("码表 · 月报"), totalUnit: t("本月 token"), burned: "month" };
   }
   if (periodKind === "custom") {
-    return { kicker: "码表 · 区间", totalUnit: "区间 token", burned: "这段时间" };
+    return { kicker: t("码表 · 区间"), totalUnit: t("区间 token"), burned: "custom" };
   }
-  return { kicker: REPORT_KICKER, totalUnit: REPORT_TOTAL_UNIT, burned: "这周" };
+  return { kicker: t(REPORT_KICKER), totalUnit: t(REPORT_TOTAL_UNIT), burned: "week" };
 }
 
 export function totalsComment(
   totalTokens: number,
   periodKind: ReportPeriodKind = "week",
 ): string {
-  return `你${periodPhrases(periodKind).burned}烧掉了 ${formatCompact(totalTokens)} token。`;
+  const tokens = formatCompact(totalTokens);
+  const burned = periodPhrases(periodKind).burned;
+  if (burned === "month") {
+    return t("你这月烧掉了 {tokens} token。", { tokens });
+  }
+  if (burned === "custom") {
+    return t("你这段时间烧掉了 {tokens} token。", { tokens });
+  }
+  return t("你这周烧掉了 {tokens} token。", { tokens });
 }
 
 export function periodStatusCopy(periodKind: ReportPeriodKind): {
@@ -64,30 +86,31 @@ export function periodStatusCopy(periodKind: ReportPeriodKind): {
 } {
   if (periodKind === "month") {
     return {
-      loading: "正在生成月报…",
-      failed: "月报加载失败",
-      help: "选已经结束的自然月。点一天即取该月；进行中的一个月不可选。",
-      emptyHint: "不会生成空海报。可以改日期，或往前切到更早的周期。",
+      loading: t("正在生成月报…"),
+      failed: t("月报加载失败"),
+      help: t("选已经结束的自然月。点一天即取该月；进行中的一个月不可选。"),
+      emptyHint: t("不会生成空海报。可以改日期，或往前切到更早的周期。"),
     };
   }
   if (periodKind === "custom") {
     return {
-      loading: "正在生成区间报告…",
-      failed: "区间报告加载失败",
-      help: `起止日都含在内，可选到今天。最长 ${CUSTOM_PERIOD_MAX_DAYS} 天。`,
-      emptyHint: "不会生成空海报。可以改起止日期。",
+      loading: t("正在生成区间报告…"),
+      failed: t("区间报告加载失败"),
+      help: t("起止日都含在内，可选到今天。最长 {days} 天。", { days: CUSTOM_PERIOD_MAX_DAYS }),
+      emptyHint: t("不会生成空海报。可以改起止日期。"),
     };
   }
   return {
-    loading: "正在生成周报…",
-    failed: "周报加载失败",
-    help: "选已经结束的自然周。点一天即取该周；进行中的一周不可选。",
-    emptyHint: "不会生成空海报。可以改日期，或往前切到更早的周期。",
+    loading: t("正在生成周报…"),
+    failed: t("周报加载失败"),
+    help: t("选已经结束的自然周。点一天即取该周；进行中的一周不可选。"),
+    emptyHint: t("不会生成空海报。可以改日期，或往前切到更早的周期。"),
   };
 }
 
 export function weekdayLabel(weekday: number): string {
-  return WEEKDAYS[weekday] ?? "";
+  const key = WEEKDAYS[weekday];
+  return key ? t(key) : "";
 }
 
 export function hourLabel(hour: number): string {
@@ -98,14 +121,14 @@ export function insightCopy(insight: ReportInsight): InsightCopy {
   switch (insight.kind) {
     case "night_share": {
       if (insight.night_tokens === 0) {
-        return { headline: "0%", comment: "这个周期没有在凌晨烧过 token。" };
+        return { headline: "0%", comment: t("这个周期没有在凌晨烧过 token。") };
       }
       if (insight.night_tokens === insight.total_tokens) {
-        return { headline: "100%", comment: "这个周期的 token 全是凌晨烧掉的。" };
+        return { headline: "100%", comment: t("这个周期的 token 全是凌晨烧掉的。") };
       }
       return {
         headline: `${insight.pct}%`,
-        comment: `你 ${insight.pct}% 的 token 是在凌晨烧的。`,
+        comment: t("你 {pct}% 的 token 是在凌晨烧的。", { pct: insight.pct }),
       };
     }
     case "peak_hours": {
@@ -113,18 +136,18 @@ export function insightCopy(insight: ReportInsight): InsightCopy {
       const end = hourLabel(insight.end_hour);
       return {
         headline: `${start} – ${end}`,
-        comment: `最活跃的时段是 ${start} 到 ${end}。`,
+        comment: t("最活跃的时段是 {start} 到 {end}。", { start, end }),
       };
     }
     case "busiest_day": {
       const day = weekdayLabel(insight.weekday);
-      return { headline: "最忙的一天", comment: day };
+      return { headline: t("最忙的一天"), comment: day };
     }
     case "top_session": {
-      const headline = insight.by === "cost" ? "最贵的一次" : "消耗最多的一次";
+      const headline = insight.by === "cost" ? t("最贵的一次") : t("消耗最多的一次");
       const amount = topSessionAmount(insight);
       const quantity =
-        insight.by === "cost" && insight.cost != null ? amount : `${amount} token`;
+        insight.by === "cost" && insight.cost != null ? amount : t("{amount} token", { amount });
       const project = topSessionProject(insight);
       return {
         headline,
@@ -207,13 +230,16 @@ function cursorAccountCopy(row: ReportDto["cursor_account"]): PosterCursorAccoun
   const tokensLabel = formatCompact(row.total_tokens);
   const costLabel = row.cost != null && row.cost > 0 ? formatUsdAmount(row.cost) : null;
   const named = namedModels(row.models);
-  const costPart = costLabel ? `（${costLabel}）` : "";
+  const costPart = costLabel ? t("（{cost}）", { cost: costLabel }) : "";
   return {
     tokensLabel,
     costLabel,
     modelsLabel: named.length > 0 ? named.join(" · ") : null,
-    note: "云端账号，不并入上方本机总量",
-    line: `Cursor 账号另有 ${tokensLabel} token${costPart}，云端口径，未并入上方。`,
+    note: t("云端账号，不并入上方本机总量"),
+    line: t("Cursor 账号另有 {tokens} token{cost}，云端口径，未并入上方。", {
+      tokens: tokensLabel,
+      cost: costPart,
+    }),
   };
 }
 
@@ -235,13 +261,16 @@ function namedModels(models: string[]): string[] {
 
 function modelRankLabel(count: number): string {
   if (count <= 1) {
-    return "模型";
+    return t("模型");
   }
-  return `模型 Top ${count}`;
+  return t("模型 Top {count}", { count });
 }
 
 function barLabel(dto: ReportDto, date: string, index: number): string {
   if (dto.period_kind === "week") {
+    if (activeLocale() === "en") {
+      return EN_BAR_LABELS[index] ?? "";
+    }
     return BAR_LABELS[index] ?? "";
   }
   const parts = parseDateParts(date);

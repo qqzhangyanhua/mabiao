@@ -3,6 +3,7 @@ import type { Breakdown } from "../api/types";
 import { sliceColor } from "../lib/chart";
 import { cn } from "../lib/cn";
 import { costOf, type CostMode } from "../lib/cost";
+import { useI18n } from "../i18n/provider";
 import { formatCost, formatPercent, formatTokens } from "../lib/format";
 import { panelClass } from "./ui/card";
 import { numCellClass, tableClass, thClass, theadRowClass, trClass } from "./ui/table";
@@ -27,6 +28,7 @@ function Composition({
   weight: (row: Breakdown) => number;
   colorOf: Map<string, string>;
 }) {
+  const { m } = useI18n();
   const total = rows.reduce((sum, row) => sum + weight(row), 0);
   if (total <= 0) return null;
   const top = rows.slice(0, 6);
@@ -39,11 +41,11 @@ function Composition({
       color: colorOf.get(row.key) ?? "var(--chart-1)",
     })),
     ...(rest > 0
-      ? [{ key: "__rest", label: "其他", value: rest, color: "var(--muted-foreground)" }]
+      ? [{ key: "__rest", label: m.overview.rest, value: rest, color: "var(--muted-foreground)" }]
       : []),
   ];
   return (
-    <div className="mb-3 flex h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label="占比">
+    <div className="mb-3 flex h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={m.overview.share}>
       {parts
         .filter((part) => part.value > 0)
         .map((part) => (
@@ -58,6 +60,8 @@ function Composition({
 }
 
 export function BreakdownTable({ title, rows, mode, linkOf, labelOf, markOf }: Props) {
+  const { m } = useI18n();
+  const o = m.overview;
   const [expanded, setExpanded] = useState(false);
   const sorted = [...rows].sort(
     (a, b) => costOf(b, mode) - costOf(a, mode) || b.total_tokens - a.total_tokens,
@@ -76,14 +80,14 @@ export function BreakdownTable({ title, rows, mode, linkOf, labelOf, markOf }: P
         <h3 className="text-sm font-medium">{title}</h3>
         <span className="truncate text-xs text-muted-foreground">
           {rows.length === 0
-            ? "0 项"
+            ? o.zeroItems
             : lead && total > 0
-              ? `${rows.length} 项 · ${nameOf(lead)} ${formatPercent(weight(lead) / total)}`
-              : `${rows.length} 项`}
+              ? o.lead(rows.length, nameOf(lead), formatPercent(weight(lead) / total))
+              : m.common.items(rows.length)}
         </span>
       </div>
       {rows.length === 0 ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">这段时间没有数据</p>
+        <p className="py-4 text-center text-sm text-muted-foreground">{m.common.noData}</p>
       ) : (
         <>
           <Composition rows={sorted} weight={weight} colorOf={colorOf} />
@@ -93,19 +97,19 @@ export function BreakdownTable({ title, rows, mode, linkOf, labelOf, markOf }: P
               <thead>
                 <tr className={theadRowClass}>
                   <th scope="col" className={`py-1 ${thClass}`}>
-                    名称
+                    {o.name}
                   </th>
                   <th scope="col" className={`py-1 ${numCellClass} ${thClass}`}>
-                    记录
+                    {o.records}
                   </th>
                   <th scope="col" className={`py-1 ${numCellClass} ${thClass}`}>
                     Token
                   </th>
                   <th scope="col" className={`py-1 ${numCellClass} ${thClass}`}>
-                    费用
+                    {o.cost}
                   </th>
                   <th scope="col" className={`w-28 py-1 pl-3 ${thClass}`}>
-                    占比
+                    {o.share}
                   </th>
                 </tr>
               </thead>
@@ -130,13 +134,13 @@ export function BreakdownTable({ title, rows, mode, linkOf, labelOf, markOf }: P
                       </th>
                       <td className={`py-1.5 ${numCellClass}`}>
                         {row.record_count}
-                        {row.session_count > 0 ? ` · ${row.session_count} 场` : ""}
+                        {row.session_count > 0 ? o.sessionSuffix(row.session_count) : ""}
                       </td>
                       <td className={`py-1.5 ${numCellClass}`}>{formatTokens(row.total_tokens)}</td>
                       <td className={`py-1.5 ${numCellClass}`}>
                         {formatCost(costOf(row, mode))}
                         {mode === "unified" && row.unpriced_count > 0 && (
-                          <span className="ml-1 text-warning" title={`${row.unpriced_count} 条未定价，费用偏低`}>
+                          <span className="ml-1 text-warning" title={o.unpricedTitle(row.unpriced_count)}>
                             *
                           </span>
                         )}
@@ -171,7 +175,7 @@ export function BreakdownTable({ title, rows, mode, linkOf, labelOf, markOf }: P
           onClick={() => setExpanded(!expanded)}
           className="mt-2 text-sm text-primary hover:underline"
         >
-          {expanded ? "收起" : `显示全部 ${rows.length} 项`}
+          {expanded ? o.collapse : o.showAll(rows.length)}
         </button>
       )}
     </section>

@@ -7,6 +7,7 @@ import type {
   PushSessionIssue,
   PushSessionKey,
 } from "../types";
+import { t } from "../i18n/index";
 
 export type PushPreset = "filter" | "yesterday" | "7d" | "30d";
 
@@ -23,11 +24,11 @@ export function filterHasRange(filter: Filter): boolean {
 
 export function pushPresetOptions(filter: Filter): { value: PushPreset; label: string }[] {
   const options: { value: PushPreset; label: string }[] = [
-    { value: "yesterday", label: "昨天" },
-    { value: "7d", label: "近 7 天" },
-    { value: "30d", label: "近 30 天" },
+    { value: "yesterday", label: t("昨天") },
+    { value: "7d", label: t("近 7 天") },
+    { value: "30d", label: t("近 30 天") },
   ];
-  return filterHasRange(filter) ? [{ value: "filter", label: "顶栏范围" }, ...options] : options;
+  return filterHasRange(filter) ? [{ value: "filter", label: t("顶栏范围") }, ...options] : options;
 }
 
 export function defaultPushPreset(filter: Filter): PushPreset {
@@ -68,36 +69,36 @@ export function formatBytes(bytes: number): string {
 
 /** 推完后的一句话总结。 */
 export function pushOutcomeSummary(outcome: PushOutcome): string {
-  const parts = [`已推送 ${outcome.sessions_succeeded} 场会话`];
+  const parts = [t("已推送 {v0} 场会话", { v0: outcome.sessions_succeeded })];
   if (outcome.sessions_unchanged > 0) {
-    parts.push(`${outcome.sessions_unchanged} 场无变化未重复推送`);
+    parts.push(t("{v0} 场无变化未重复推送", { v0: outcome.sessions_unchanged }));
   }
   if (outcome.failed.length > 0) {
-    parts.push(`${outcome.failed.length} 场失败`);
+    parts.push(t("{v0} 场失败", { v0: outcome.failed.length }));
   }
   if (outcome.skipped.length > 0) {
-    parts.push(`${outcome.skipped.length} 场跳过`);
+    parts.push(t("{v0} 场跳过", { v0: outcome.skipped.length }));
   }
   if (outcome.usage_error) {
-    parts.push("消耗记录失败");
+    parts.push(t("消耗记录失败"));
   } else {
-    parts.push(`消耗记录新增 ${outcome.usage_inserted} 条，已存在 ${outcome.usage_duplicates} 条`);
+    parts.push(t("消耗记录新增 {v0} 条，已存在 {v1} 条", { v0: outcome.usage_inserted, v1: outcome.usage_duplicates }));
     if (outcome.usage_unchanged > 0) {
-      parts.push(`${outcome.usage_unchanged} 条已推过未重复发送`);
+      parts.push(t("{v0} 条已推过未重复发送", { v0: outcome.usage_unchanged }));
     }
   }
   return parts.join("，");
 }
 
 export function pushHistoryLine(entry: PushHistoryEntry): string {
-  const parts = [entry.automatic ? "自动" : "手动", `成功 ${entry.sessions_succeeded}`];
+  const parts = [entry.automatic ? t("自动") : t("手动"), t("成功 {v0}", { v0: entry.sessions_succeeded })];
   if (entry.sessions_failed > 0) {
-    parts.push(`失败 ${entry.sessions_failed}`);
+    parts.push(t("失败 {v0}", { v0: entry.sessions_failed }));
   }
   if (entry.sessions_skipped > 0) {
-    parts.push(`跳过 ${entry.sessions_skipped}`);
+    parts.push(t("跳过 {v0}", { v0: entry.sessions_skipped }));
   }
-  parts.push(entry.usage_failed ? "消耗记录失败" : `消耗记录 +${entry.usage_inserted}`);
+  parts.push(entry.usage_failed ? t("消耗记录失败") : t("消耗记录 +{v0}", { v0: entry.usage_inserted }));
   return parts.join(" · ");
 }
 
@@ -105,10 +106,10 @@ export function pushHistoryLine(entry: PushHistoryEntry): string {
 export function autoPushProgressLine(auto: AutoPushDto): string | null {
   const parts: string[] = [];
   if (auto.pushed_through) {
-    parts.push(`已推送到 ${auto.pushed_through}`);
+    parts.push(t("已推送到 {v0}", { v0: auto.pushed_through }));
   }
   if (auto.last_attempt_at) {
-    parts.push(`最近一次尝试 ${new Date(auto.last_attempt_at).toLocaleString()}`);
+    parts.push(t("最近一次尝试 {v0}", { v0: new Date(auto.last_attempt_at).toLocaleString() }));
   }
   return parts.length > 0 ? parts.join("，") : null;
 }

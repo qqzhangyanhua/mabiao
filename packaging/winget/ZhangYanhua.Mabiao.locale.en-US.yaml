@@ -1,0 +1,9 @@
+PackageIdentifier: ZhangYanhua.Mabiao
+PackageVersion: 0.1.7
+PackageLocale: en-US
+Publisher: Zhang Yanhua
+PackageName: Mabiao
+License: MIT
+ShortDescription: Local usage statistics for AI coding tools
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

@@ -25,10 +25,12 @@ import {
   LazyProviderAnalytics,
   LazySettings,
   LazyTrend,
+  LazyReportDialog,
   LazyWorkTimeline,
   LazyWorkNotes,
 } from "./views/lazyViews";
 import { ViewFallback } from "./views/ViewFallback";
+import { t } from "./i18n/index";
 
 export default function App() {
   const data = useUsageData();
@@ -37,6 +39,7 @@ export default function App() {
   const onboarding = useOnboardingChecklist();
   const filterPresets = useFilterPresets();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [reportShareOpen, setReportShareOpen] = useState(false);
   const { view } = data;
   const detectedSources = data.diagnostics.filter((row) => row.detected).map((row) => row.source);
   useOfficialQuotaUpdates(data.setOfficialQuota);
@@ -49,7 +52,7 @@ export default function App() {
     },
     onToggleCommandPalette: () => setPaletteOpen((open) => !open),
     onRefresh: () => {
-      void data.runIngest("刷新");
+      void data.runIngest(t("刷新"));
     },
     onClearFilters: () => data.applyFilter(clearDimensionFilters(data.filter)),
   });
@@ -78,7 +81,7 @@ export default function App() {
           onPreset={data.applyPreset}
           onChange={data.applyFilter}
           onRangeBack={data.canGoBack ? data.popRange : undefined}
-          onRefresh={() => data.runIngest("刷新")}
+          onRefresh={() => data.runIngest(t("刷新"))}
           onApplyFilterPreset={data.applyFilterPreset}
           onSaveFilterPreset={filterPresets.savePreset}
           onDeleteFilterPreset={filterPresets.removePreset}
@@ -122,6 +125,7 @@ export default function App() {
                     onOpenScanPaths={data.openScanPathSettings}
                     onOpenBudgetSettings={data.openBudgetSettings}
                     onOpenOfficialQuotaSettings={data.openOfficialQuotaSettings}
+                    onOpenSettingsAnchor={data.openSettingsAnchor}
                     onOpenCursor={() => data.navigate("cursor")}
                     budgetStatus={data.budgetStatus}
                     onboardingDismissed={onboarding.dismissed}
@@ -169,7 +173,7 @@ export default function App() {
                     setGrain={data.setGrain}
                     theme={theme}
                     filter={data.filter}
-                    revision={String(data.sessionsRevision)}
+                    revision={`${data.sessionsRevision}-${data.pricingRevision}`}
                     onOpenConversation={(session) => data.openConversations(session)}
                     onError={data.reportError}
                   />
@@ -192,12 +196,12 @@ export default function App() {
                 ) : null}
                 {["model", "project"].includes(view) ? (
                   <LazyBreakdown
-                    title={view === "model" ? "按模型" : "按项目"}
+                    key={view}
+                    title={view === "model" ? t("按模型") : t("按项目")}
                     icon={view === "model" ? "model" : "project"}
+                    dimension={view === "model" ? "model" : "project"}
                     rows={data.breakdown}
-                    showVendorIcon={view === "model"}
-                    projectNames={view === "project"}
-                    filter={view === "project" ? data.filter : undefined}
+                    filter={data.filter}
                     revision={`${data.sessionsRevision}-${data.pricingRevision}`}
                     theme={theme}
                     onOpenConversation={(session) => data.openConversations(session)}
@@ -247,6 +251,7 @@ export default function App() {
                   <LazyWorkTimeline
                     key={data.worktimeNavigationKey}
                     initialDay={data.worktimeDay ?? parseWorktimeDay(window.location.hash)}
+                    revision={data.sessionsRevision + data.pricingRevision}
                     onSessionClick={(session) => data.openConversations(session)}
                   />
                 ) : null}
@@ -270,7 +275,7 @@ export default function App() {
                     onPurgeArchived={data.runPurgeArchived}
                     onSave={() => data.savePrices().catch(() => undefined)}
                     onScanPathsSaved={() => {
-                      void data.runIngest("刷新");
+                      void data.runIngest(t("刷新"));
                     }}
                     onPriceSnapshotChanged={() => {
                       void data.invalidatePricing().catch(data.reportError);
@@ -279,9 +284,9 @@ export default function App() {
                       void data.reloadAfterRestore().catch(() => undefined);
                     }}
                     onClearCursorAccountUsage={data.clearCursorAccountUsage}
-                    onSaveBudget={(monthlyUsd: number | null) =>
-                      data.saveBudget({ monthly_usd: monthlyUsd }).catch(() => undefined)
-                    }
+                    onSaveBudget={(config) => {
+                      void data.saveBudget(config).catch(() => undefined);
+                    }}
                     officialQuota={data.officialQuota}
                     onOfficialQuota={data.setOfficialQuota}
                     onQuotaError={data.reportError}
@@ -314,7 +319,7 @@ export default function App() {
         onNavigate={data.navigate}
         onOpenSettingsAnchor={data.openSettingsAnchor}
         onRefresh={() => {
-          void data.runIngest("刷新");
+          void data.runIngest(t("刷新"));
         }}
         onClearFilters={() => data.applyFilter(clearDimensionFilters(data.filter))}
         onRestoreOnboarding={() => {
@@ -330,7 +335,18 @@ export default function App() {
           }
         }}
         onOpenConversation={(session) => data.openConversations(session)}
+        onApplyRangePreset={data.applyPreset}
+        onSetThemeMode={setThemeMode}
+        onRefreshOfficialQuota={() => {
+          void data.refreshOfficialQuota().catch(data.reportError);
+        }}
+        onOpenReportShare={() => setReportShareOpen(true)}
       />
+      {reportShareOpen ? (
+        <Suspense fallback={null}>
+          <LazyReportDialog onClose={() => setReportShareOpen(false)} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

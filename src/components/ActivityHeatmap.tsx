@@ -10,14 +10,15 @@ import {
 import {
   heatmapGrid,
   heatmapMonthLabels,
+  heatmapWeekdayMarks,
   placeHeatmapTooltip,
   quantileCuts,
   tokenHeatmapLevel,
 } from "../lib/calendar";
 import { formatCompact, formatUsd } from "../lib/format";
 import type { SeriesPoint } from "../types";
+import { useI18n, t } from "../i18n/index";
 
-const WEEKDAY_MARKS = ["一", "", "三", "", "五", "", ""] as const;
 const LEVELS = [0, 1, 2, 3, 4] as const;
 
 type HoverTip = {
@@ -35,9 +36,9 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
   points: SeriesPoint[];
   range: { from: string; to: string };
   onDayClick?: (day: string) => void;
-}) {
+}) { const { locale } = useI18n();
   const weeks = useMemo(() => heatmapGrid(range.from, range.to), [range.from, range.to]);
-  const months = useMemo(() => heatmapMonthLabels(weeks), [weeks]);
+  const months = useMemo(() => heatmapMonthLabels(weeks), [weeks, locale]);
   const byDay = useMemo(() => new Map(points.map((point) => [point.bucket, point])), [points]);
   const cuts = useMemo(
     () => quantileCuts(points.map((point) => point.total_tokens).filter((value) => value > 0)),
@@ -49,10 +50,10 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
   const monthByWeek = useMemo(() => {
     const labels = new Map<number, string>();
     for (const month of months) {
-      labels.set(month.weekIndex, month.label);
+      labels.set(month.weekIndex, t(month.label));
     }
     return labels;
-  }, [months]);
+  }, [months, locale]);
 
   useLayoutEffect(() => {
     if (!hover) {
@@ -101,12 +102,12 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
           ))}
         </div>
         <div className="heatmap-weekdays" aria-hidden="true">
-          {WEEKDAY_MARKS.map((label, index) => (
+          {heatmapWeekdayMarks().map((label, index) => (
             <span key={`${label}-${index}`}>{label}</span>
           ))}
         </div>
         <div className="heatmap-grid" onMouseLeave={() => setHover(null)}>
-          {WEEKDAY_MARKS.map((_, row) =>
+          {heatmapWeekdayMarks().map((_, row) =>
             weeks.map((week) => {
               const cell = week.days[row];
               if (!cell) {
@@ -123,7 +124,7 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
                   key={cell.date}
                   type="button"
                   className={className}
-                  aria-label={`${cell.date} · ${formatCompact(tokens)} Token · 打开工作时间线`}
+                  aria-label={t("{v0} · {v1} Token · 打开工作时间线", { v0: cell.date, v1: formatCompact(tokens) })}
                   onMouseEnter={(event) => showTip(event, cell.date)}
                   onClick={() => onDayClick?.(cell.date)}
                 />
@@ -133,11 +134,11 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
         </div>
       </div>
       <div className="heatmap-legend" aria-hidden="true">
-        <span>少</span>
+        <span>{t("少")}</span>
         {LEVELS.map((level) => (
           <i key={level} className={`heat-cell heat-${level}`} />
         ))}
-        <span>多</span>
+        <span>{t("多")}</span>
       </div>
       {hover ? (
         <div

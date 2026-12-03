@@ -95,12 +95,16 @@ function stubServer(role: "admin" | "member", withPrice = false) {
             : json(401, { code: "invalid_credentials", message: "账号或密码错误" }),
         );
       }
+      if (url === "/api/v1/logout") return Promise.resolve(new Response(null, { status: 204 }));
       if (url === "/api/v1/me") return Promise.resolve(json(200, me));
       if (url.startsWith("/api/v1/usage/composition"))
         return Promise.resolve(json(200, EMPTY_COMPOSITION));
       if (url.startsWith("/api/v1/usage/summary")) return Promise.resolve(json(200, EMPTY_SUMMARY));
       if (url.startsWith("/api/v1/usage"))
         return Promise.resolve(json(200, { records: [], totals: EMPTY_SUMMARY.totals }));
+      if (url.startsWith("/api/v1/sessions/noise")) return Promise.resolve(json(200, []));
+      if (url.startsWith("/api/v1/sessions/export"))
+        return Promise.resolve(json(200, { sessions: [], total: 0 }));
       if (url.startsWith("/api/v1/sessions/behavior"))
         return Promise.resolve(json(200, EMPTY_BEHAVIOR));
       if (url.startsWith("/api/v1/sessions"))
@@ -117,6 +121,8 @@ function stubServer(role: "admin" | "member", withPrice = false) {
             truncated: false,
           }),
         );
+      if (url.startsWith("/api/v1/admin/budgets")) return Promise.resolve(json(200, []));
+      if (url.startsWith("/api/v1/admin/alerts")) return Promise.resolve(json(200, []));
       if (url === "/api/v1/admin/accounts") return Promise.resolve(json(200, ACCOUNTS));
       if (url === "/api/v1/admin/coverage") return Promise.resolve(json(200, COVERAGE));
       if (url === "/api/v1/admin/accounts/3/deactivate")
@@ -182,6 +188,8 @@ describe("登录", () => {
     expect(await screen.findByRole("heading", { name: "团队总览" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "成员" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "工作时间线" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "全部会话" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "预算告警" })).toBeTruthy();
     expect(
       requests.some((r) => r.startsWith("GET /api/v1/usage/summary?") && !r.includes("account_id")),
     ).toBe(true);
@@ -195,7 +203,9 @@ describe("登录", () => {
     expect(await screen.findByRole("heading", { name: /alice/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "团队总览" })).toBeNull();
     expect(screen.queryByRole("link", { name: "成员" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "预算告警" })).toBeNull();
     expect(screen.getByRole("link", { name: "工作时间线" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "全部会话" })).toBeTruthy();
     expect(requests.some((r) => r.includes("/usage/summary") && r.includes("account_id=2"))).toBe(
       true,
     );
@@ -220,6 +230,37 @@ describe("登录", () => {
     fireEvent.click(screen.getByRole("link", { name: "成员" }));
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/members\?range=7d/));
     expect(await screen.findByRole("heading", { name: "成员" })).toBeTruthy();
+  });
+
+  it("lets a member search their own sessions", async () => {
+    const requests = stubServer("member");
+    window.location.hash = "#/sessions";
+    render(<App />);
+    signIn();
+    expect(await screen.findByRole("heading", { name: "全部会话" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("关键词"), { target: { value: "适配器" } });
+    fireEvent.click(screen.getByRole("button", { name: "检索" }));
+    await waitFor(() => expect(requests.some((r) => r.includes("q="))).toBe(true));
+    expect(requests.some((r) => r.includes("/admin/"))).toBe(false);
+  });
+
+  it("lets an admin open budget alerts", async () => {
+    const requests = stubServer("admin");
+    window.location.hash = "#/alerts";
+    render(<App />);
+    signIn();
+    expect(await screen.findByRole("heading", { name: "预算告警" })).toBeTruthy();
+    expect(requests.some((r) => r.startsWith("GET /api/v1/admin/budgets"))).toBe(true);
+    expect(screen.getByRole("button", { name: "测试发送" })).toBeTruthy();
+  });
+
+  it("sends a member away from budget alerts", async () => {
+    const requests = stubServer("member");
+    window.location.hash = "#/alerts";
+    render(<App />);
+    signIn();
+    expect(await screen.findByRole("heading", { name: /alice/ })).toBeTruthy();
+    expect(requests.some((r) => r.includes("/admin/"))).toBe(false);
   });
 
   it("lets an admin open the work timeline", async () => {
@@ -257,6 +298,18 @@ describe("登录", () => {
     expect(screen.getByRole("link", { name: "价目" })).toBeTruthy();
   });
 
+  it("prefills the model from the hash and shows prices per million tokens", async () => {
+    stubServer("admin", true);
+    window.location.hash = "#/pricing?model=missing-model";
+    render(<App />);
+    signIn();
+    const model = await screen.findByLabelText<HTMLInputElement>("模型");
+    expect(model.value).toBe("missing-model");
+    const row = await screen.findByRole("row", { name: /gpt-x/ });
+    expect(row.textContent).toContain("1");
+    expect(row.textContent).toContain("2");
+  });
+
   it("a member who types the pricing URL is sent back to their own page", async () => {
     const requests = stubServer("member");
     window.location.hash = "#/pricing";
@@ -267,13 +320,14 @@ describe("登录", () => {
     expect(requests.some((r) => r.includes("/admin/pricing"))).toBe(false);
   });
 
-  it("logging out returns to the login page and drops the token", async () => {
-    stubServer("admin");
+  it("logging out revokes the server token before clearing the login", async () => {
+    const requests = stubServer("admin");
     render(<App />);
     signIn();
     fireEvent.click(await screen.findByRole("button", { name: "退出" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "登录" })).toBeTruthy());
     expect(sessionStorage.getItem("mabiao.token")).toBeNull();
+    expect(requests).toContain("POST /api/v1/logout");
   });
 });
 

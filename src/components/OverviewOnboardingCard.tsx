@@ -1,6 +1,7 @@
 import { Icon, type IconName } from "../icons";
 import type { OnboardingChecklistItem, OnboardingChecklistTone } from "../lib/onboardingChecklist";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 function toneIcon(tone: OnboardingChecklistTone): IconName {
   if (tone === "ok") {
@@ -22,18 +23,16 @@ export function OverviewOnboardingCard({
   onDismiss?: () => void;
 }) {
   return (
-    <article className="panel overview-onboarding-card" aria-label="快速上手检查">
+    <article className="panel overview-onboarding-card" aria-label={t("快速上手检查")}>
       <div className="overview-onboarding-head">
         <div className="overview-onboarding-title-wrap">
-          <strong className="overview-onboarding-title">快速上手检查</strong>
+          <strong className="overview-onboarding-title">{t("快速上手检查")}</strong>
           <span className="overview-onboarding-sub">
-            核对来源扫描、官方额度与费用定价状态，随时可在命令面板重新显示
-          </span>
+            {t("核对来源扫描、官方额度与费用定价状态，随时可在命令面板重新显示")}</span>
         </div>
         {onDismiss ? (
           <Button variant="text" className="overview-onboarding-dismiss" onClick={onDismiss}>
-            不再提示
-          </Button>
+            {t("不再提示")}</Button>
         ) : null}
       </div>
       <ul className="overview-onboarding-list">
@@ -42,7 +41,7 @@ export function OverviewOnboardingCard({
             <span className={`overview-onboarding-status is-${item.tone}`} aria-hidden="true">
               <Icon name={toneIcon(item.tone)} size={13} />
             </span>
-            <span className="overview-onboarding-label">{item.label}</span>
+            <span className="overview-onboarding-label">{t(item.label)}</span>
             <span className="overview-onboarding-summary">{item.summary}</span>
             <Button
               size="sm"

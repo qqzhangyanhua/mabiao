@@ -1,5 +1,6 @@
 import { Icon } from "../icons";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function RangeBackButton({
   disabled,
@@ -14,11 +15,10 @@ export function RangeBackButton({
       className="range-back-btn"
       disabled={disabled}
       onClick={onClick}
-      title="返回上一级时间范围"
-      aria-label="返回上一级时间范围"
+      title={t("返回上一级时间范围")}
+      aria-label={t("返回上一级时间范围")}
     >
       <Icon name="chevron" size={14} />
-      返回上一级
-    </Button>
+      {t("返回上一级")}</Button>
   );
 }

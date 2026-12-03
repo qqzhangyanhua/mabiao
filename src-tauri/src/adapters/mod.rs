@@ -6,10 +6,13 @@ pub(crate) mod buddy_jsonl;
 pub mod cherry;
 pub mod claude;
 pub mod cline;
+pub mod cline_ide;
 pub mod codebuddy;
 pub mod codebuddy_ide;
 pub mod codex;
+pub mod continue_dev;
 pub mod copilot;
+pub mod copilot_chat;
 pub mod crush;
 pub mod cursor;
 pub mod cursor_account;
@@ -24,6 +27,7 @@ pub mod grok;
 pub mod hermes;
 pub mod kilo;
 pub mod kimi;
+pub mod kiro;
 pub mod omp;
 pub mod openclaw;
 pub mod opencode;
@@ -506,6 +510,54 @@ const USAGE_ADAPTERS: &[UsageAdapter] = &[
         append_log: true,
         soft_parse_failure: false,
         coverage: "会话级 Token（ACP usage_update）",
+        detected: None,
+    },
+    UsageAdapter {
+        source: Source::ClineIde,
+        discover: cline_ide::discover,
+        sidecar_fingerprint: cline_ide::sidecar_fingerprint,
+        parse: cline_ide::parse,
+        prepare_dir: None,
+        prepare_file: None,
+        append_log: false,
+        soft_parse_failure: false,
+        coverage: "轮级 Token（input 不含 cache）",
+        detected: None,
+    },
+    UsageAdapter {
+        source: Source::ContinueDev,
+        discover: continue_dev::discover,
+        sidecar_fingerprint: empty_sidecar,
+        parse: continue_dev::parse,
+        prepare_dir: None,
+        prepare_file: None,
+        append_log: false,
+        soft_parse_failure: false,
+        coverage: "轮级 Token（input 不含 cache；无原生费用时走价格表）",
+        detected: None,
+    },
+    UsageAdapter {
+        source: Source::CopilotChat,
+        discover: copilot_chat::discover,
+        sidecar_fingerprint: empty_sidecar,
+        parse: copilot_chat::parse,
+        prepare_dir: None,
+        prepare_file: None,
+        append_log: false,
+        soft_parse_failure: false,
+        coverage: "轮级 Token（input 不含 cache；无原生费用时走价格表）",
+        detected: None,
+    },
+    UsageAdapter {
+        source: Source::Kiro,
+        discover: kiro::discover,
+        sidecar_fingerprint: kiro::sidecar_fingerprint,
+        parse: kiro::parse,
+        prepare_dir: None,
+        prepare_file: None,
+        append_log: false,
+        soft_parse_failure: false,
+        coverage: "轮级 Token（input 不含 cache；credits 不是美元）",
         detected: None,
     },
 ];

@@ -14,8 +14,9 @@ use crate::domain::Source;
 use crate::ingest::PathOverrides;
 
 use super::spec::{
-    claude_desktop_project_dirs, expand_crush_projects, expand_hermes_profiles, push_unique,
-    resolve_opencode_dbs, source_path_spec, DisplayRule, DynamicExpansion,
+    claude_desktop_project_dirs, copilot_chat_workspace_dirs, expand_crush_projects,
+    expand_hermes_profiles, push_unique, resolve_opencode_dbs, source_path_spec, DisplayRule,
+    DynamicExpansion,
 };
 use super::{load, ScanPathConfig};
 
@@ -338,6 +339,22 @@ impl ScanEnv {
             DynamicExpansion::CrushProjectsJson => {
                 let base_roots = overridden_roots.unwrap_or_else(|| self.default_roots(source));
                 expand_crush_projects(base_roots)
+            }
+            DynamicExpansion::CopilotChatSessions => {
+                if let Some(roots) = overridden_roots {
+                    spec.apply_leaves_to_roots(&roots)
+                } else {
+                    let mut dirs = Vec::new();
+                    for scan_home in self.scan_homes() {
+                        for dir in spec.default_static_scan_dirs_for_home(&scan_home) {
+                            push_unique(&mut dirs, dir);
+                        }
+                        for dir in copilot_chat_workspace_dirs(&scan_home) {
+                            push_unique(&mut dirs, dir);
+                        }
+                    }
+                    dirs
+                }
             }
             DynamicExpansion::None => {
                 if let Some(roots) = overridden_roots {

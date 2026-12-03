@@ -11,6 +11,7 @@ import { LegendRow } from "./Kpi";
 import { RangeBackButton } from "./RangeBackButton";
 import { GrainSwitch } from "./ui/GrainSwitch";
 import { VendorIcon } from "./VendorIcon";
+import { useI18n, t } from "../i18n/index";
 
 export function OverviewTrend({
   trend,
@@ -32,12 +33,12 @@ export function OverviewTrend({
   onRangeSelect?: (from: string, to: string) => void;
   onRangeBack?: () => void;
   onModelClick?: (model: string) => void;
-}) {
+}) { const { locale } = useI18n();
   const last = trend[trend.length - 1];
   const modelItems = modelSlices(models);
   const tokenTotal = formatCompact(totalTokens);
-  const trendOption = useMemo(() => areaTrendOption(trend, theme), [trend, theme]);
-  const modelOption = useMemo(() => donutOption(modelItems, theme), [modelItems, theme]);
+  const trendOption = useMemo(() => areaTrendOption(trend, theme), [trend, theme, locale]);
+  const modelOption = useMemo(() => donutOption(modelItems, theme), [modelItems, theme, locale]);
 
   function selectTrendPoint(params: unknown) {
     const index = chartClickDataIndex(params);
@@ -63,7 +64,7 @@ export function OverviewTrend({
     <section className="dash-mid">
       <article className="panel trend-panel">
         <div className="panel-head">
-          <h2>Token 使用趋势</h2>
+          <h2>{t("Token 使用趋势")}</h2>
           <div className="panel-head-actions">
             {onRangeBack ? <RangeBackButton onClick={onRangeBack} /> : null}
             <GrainSwitch value={grain} onChange={onGrain} />
@@ -73,7 +74,7 @@ export function OverviewTrend({
           <ExportableChart
             option={trendOption}
             style={{ height: "100%", width: "100%" }}
-            filename="总览趋势图"
+            filename={t("总览趋势图")}
             onEvents={{ click: selectTrendPoint }}
           />
         </div>
@@ -81,21 +82,21 @@ export function OverviewTrend({
       <div className="dash-side">
         <div className="current-strip">
           <div className="cs-main">
-            <span className="cs-label">当前 Token 使用量</span>
+            <span className="cs-label">{t("当前 Token 使用量")}</span>
             <strong className="cs-value">{formatCompact(last?.total_tokens ?? 0)}</strong>
           </div>
           <div className="cs-split">
             <span>
-              输入 <em>{formatCompact(last?.input_tokens ?? 0)}</em>
+              {t("输入")} <em>{formatCompact(last?.input_tokens ?? 0)}</em>
             </span>
             <span>
-              输出 <em>{formatCompact(last?.output_tokens ?? 0)}</em>
+              {t("输出")} <em>{formatCompact(last?.output_tokens ?? 0)}</em>
             </span>
           </div>
         </div>
         <article className="panel">
           <div className="panel-head">
-            <h2>模型使用分布</h2>
+            <h2>{t("模型使用分布")}</h2>
           </div>
           <div className="donut-wrap">
             <DonutChart
@@ -116,7 +117,7 @@ export function OverviewTrend({
                   key={item.name}
                   color={item.color}
                   icon={<VendorIcon name={item.name} size={16} />}
-                  label={item.name}
+                  label={item.name === MODEL_OTHER_SLICE ? t(item.name) : item.name}
                   value={`${((item.value / Math.max(totalTokens, 1)) * 100).toFixed(1)}%`}
                   extra={formatCompact(item.value)}
                   onClick={

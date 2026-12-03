@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { humanStatus } from "../lib/format";
 import type { ConversationIndexProgressDto } from "../types";
+import { t } from "../i18n/index";
 
 const POLL_MS = 2000;
 
@@ -65,10 +66,9 @@ export function ConversationIndexPanel() {
     <section className="panel" id="settings-conversation-index">
       <div className="panel-head">
         <div>
-          <h2>对话索引</h2>
+          <h2>{t("对话索引")}</h2>
           <p className="panel-note">
-            按会话在后台补建事件索引。未就绪的会话仍可打开，只是会走整份解析。搜索会读本机会话正文，数据仍留在本机，不进备份、不上传。
-          </p>
+            {t("按会话在后台补建事件索引。未就绪的会话仍可打开，只是会走整份解析。搜索会读本机会话正文，数据仍留在本机，不进备份、不上传。")}</p>
         </div>
       </div>
       {error ? (
@@ -79,14 +79,14 @@ export function ConversationIndexPanel() {
         <div className="settings-rows">
           <div className="settings-row">
             <div className="settings-row-copy">
-              <h3>{complete ? "已就绪" : "补建中"}</h3>
+              <h3>{complete ? t("已就绪") : t("补建中")}</h3>
               <p>
-                已索引 {indexed} / {total}
+                {t("已索引")} {indexed} / {total}
                 {progress && (progress.index_bytes ?? 0) > 0
-                  ? ` · 对话索引占用 ${formatIndexBytes(progress.index_bytes ?? 0)}`
+                  ? t(" · 对话索引占用 {v0}", { v0: formatIndexBytes(progress.index_bytes ?? 0) })
                   : complete
                     ? null
-                    : " · 对话索引占用待就绪后统计"}
+                    : t(" · 对话索引占用待就绪后统计")}
               </p>
             </div>
             <div className="budget-bar" aria-hidden="true">

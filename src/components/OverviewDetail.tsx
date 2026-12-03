@@ -9,6 +9,7 @@ import { LegendRow } from "./Kpi";
 import { SourceIcon } from "./SourceIcon";
 import { Button } from "./ui/Button";
 import { ModelLabel } from "./VendorIcon";
+import { useI18n, t } from "../i18n/index";
 
 export function OverviewDetail({
   data,
@@ -26,15 +27,15 @@ export function OverviewDetail({
   onOpenConversations: () => void;
   onProjectClick?: (project: string) => void;
   onSessionClick?: (session: { id: string; source: string }) => void;
-}) {
+}) { const { locale } = useI18n();
   const palette = chartPalette(theme);
   const tokenItems = useMemo(
     () => [
-      { name: "输入 Token", value: data.input_tokens, color: palette.input },
-      { name: "输出 Token", value: data.output_tokens, color: palette.output },
-      { name: "缓存读", value: data.cache_read_tokens, color: palette.cacheRead },
-      { name: "缓存写", value: data.cache_creation_tokens, color: palette.cacheCreation },
-      { name: "推理 Token", value: data.reasoning_tokens, color: palette.reasoning },
+      { name: t("输入 Token"), value: data.input_tokens, color: palette.input },
+      { name: t("输出 Token"), value: data.output_tokens, color: palette.output },
+      { name: t("缓存读"), value: data.cache_read_tokens, color: palette.cacheRead },
+      { name: t("缓存写"), value: data.cache_creation_tokens, color: palette.cacheCreation },
+      { name: t("推理 Token"), value: data.reasoning_tokens, color: palette.reasoning },
     ],
     [
       data.input_tokens,
@@ -46,10 +47,10 @@ export function OverviewDetail({
       palette.output,
       palette.cacheRead,
       palette.cacheCreation,
-      palette.reasoning,
+      palette.reasoning, locale,
     ],
   );
-  const tokenOption = useMemo(() => donutOption(tokenItems, theme), [tokenItems, theme]);
+  const tokenOption = useMemo(() => donutOption(tokenItems, theme), [tokenItems, theme, locale]);
 
   const recent = useMemo(
     () => [...sessions].sort((a, b) => b.ended_at.localeCompare(a.ended_at)).slice(0, 8),
@@ -66,7 +67,7 @@ export function OverviewDetail({
     <section className="dash-bottom">
       <article className="panel">
         <div className="panel-head">
-          <h2>Token 使用统计</h2>
+          <h2>{t("Token 使用统计")}</h2>
         </div>
         <div className="donut-wrap">
           <DonutChart option={tokenOption} centerValue={tokenTotal} />
@@ -85,8 +86,8 @@ export function OverviewDetail({
       </article>
       <article className="panel">
         <div className="panel-head">
-          <h2>Top 5 项目</h2>
-          <span className="muted">按 Token 使用量</span>
+          <h2>{t("Top 5 项目")}</h2>
+          <span className="muted">{t("按 Token 使用量")}</span>
         </div>
         <ol className="rank-list">
           {topProjects.map((row, index) => (
@@ -95,7 +96,7 @@ export function OverviewDetail({
               <button
                 type="button"
                 className="rank-name rank-link"
-                title={`筛选项目 ${projectLabel(row.name)}`}
+                title={t("筛选项目 {v0}", { v0: projectLabel(row.name) })}
                 onClick={() => onProjectClick?.(row.name)}
               >
                 {projectLabel(row.name)}
@@ -108,17 +109,16 @@ export function OverviewDetail({
           ))}
           {topProjects.length === 0 ? (
             <li className="empty">
-              <EmptyState compact icon="project" title="暂无项目数据" />
+              <EmptyState compact icon="project" title={t("暂无项目数据")} />
             </li>
           ) : null}
         </ol>
       </article>
       <article className="panel">
         <div className="panel-head">
-          <h2>最近会话</h2>
+          <h2>{t("最近会话")}</h2>
           <Button variant="text" onClick={onOpenConversations}>
-            查看全部
-          </Button>
+            {t("查看全部")}</Button>
         </div>
         <ul className="session-list">
           {recent.map((row) => (
@@ -146,7 +146,7 @@ export function OverviewDetail({
           ))}
           {recent.length === 0 ? (
             <li className="empty">
-              <EmptyState compact icon="sessions" title="暂无会话" />
+              <EmptyState compact icon="sessions" title={t("暂无会话")} />
             </li>
           ) : null}
         </ul>

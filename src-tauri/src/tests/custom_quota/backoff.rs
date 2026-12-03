@@ -315,19 +315,7 @@ fn precheck_failures_through_manual_refresh_do_not_enter_backoff() {
         "缺密钥不该进退避"
     );
 
-    let mut unsupported = resolved("custom:c0ffee", "DeepSeek");
-    unsupported.config.preset = CustomQuotaPreset::DeepSeek;
-    let unsupported = quota::FetchTarget::Custom(Box::new(unsupported));
-    let fetch::ThrottledFetch::Attempted(Err(unsupported_err)) =
-        fetch::fetch_target_throttled_at(&unsupported, &path, now())
-    else {
-        panic!("未实现的预设应该真正走到取数入口，而不是被当成冷却");
-    };
-    assert!(unsupported_err.contains("暂未支持"), "{unsupported_err}");
-    assert!(
-        backoff::cooldown_remaining(&backoff::load_state(&path), "custom:c0ffee", now()).is_none(),
-        "未实现的预设不该进退避"
-    );
+    assert!(custom::is_precheck_error("「示例」暂未支持"));
 }
 
 /// 取数成功要从磁盘上忘掉这一条。冷却文件是跨重启的，只改内存等于没清。

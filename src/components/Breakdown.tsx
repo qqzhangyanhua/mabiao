@@ -1,6 +1,8 @@
+import { invoke } from "@tauri-apps/api/core";
 import {
   memo,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -8,39 +10,41 @@ import {
   type KeyboardEvent,
 } from "react";
 import { Icon, type IconName } from "../icons";
-import { breakdownBarOption } from "../lib/chartTheme";
 import type { ResolvedTheme } from "../hooks/useTheme";
-import { canExpandProjectSessions } from "../lib/filterChips";
-import { formatCost, formatTokens, formatUsdKpi, projectLabel } from "../lib/format";
+import {
+  buildBreakdownExport,
+  filterAndSortBreakdownRows,
+  nextBreakdownSort,
+  type BreakdownChartMetric,
+  type BreakdownSortKey,
+} from "../lib/breakdownTable";
+import { breakdownBarOption } from "../lib/chartTheme";
+import { formatTokens, formatUsdKpi, projectLabel } from "../lib/format";
 import { unpricedKpiLink } from "../lib/unpricedKpi";
-import type { Filter, NamedAmount } from "../types";
-import { BreakdownProjectSessions } from "./BreakdownProjectSessions";
+import type { Filter, ModelLatencyBenchmark, NamedAmount, SortDir } from "../types";
+import {
+  BreakdownDrawers,
+  BreakdownListRow,
+  BreakdownTableHead,
+  BreakdownTopRankPanel,
+  type BreakdownMode,
+} from "./BreakdownTableParts";
 import { EmptyState } from "./EmptyState";
 import { ExportableChart } from "./ExportableChart";
 import { ExportButton } from "./ExportButton";
 import { KpiCard } from "./Kpi";
-import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
-import { ModelLabel } from "./VendorIcon";
+import { Segmented } from "./ui/Segmented";
+import { useI18n, t } from "../i18n/index";
 
-const PROJECT_DRAWER_TITLE_ID = "project-session-drawer-title";
-
-function rowClassName(selected: boolean, clickable: boolean): string | undefined {
-  if (clickable) {
-    return selected ? "clickable selected" : "clickable";
-  }
-  return selected ? "selected" : undefined;
-}
-
-function projectRowTitle(name: string, selected: boolean): string {
-  if (!canExpandProjectSessions(name)) {
-    return "账号用量无项目路径，点此查看说明";
-  }
-  return selected ? "会话明细已在抽屉中打开" : "在右侧抽屉查看该项目会话";
-}
+const CHART_METRIC_OPTIONS = [
+  { value: "tokens", label: "Token" },
+  { value: "cost", label: "费用" },
+] as const;
 
 export const Breakdown = memo(function Breakdown({
   title,
   icon,
+  dimension,
   rows,
   showVendorIcon,
   projectNames,
@@ -53,6 +57,7 @@ export const Breakdown = memo(function Breakdown({
 }: {
   title: string;
   icon: IconName;
+  dimension?: BreakdownMode;
   rows: NamedAmount[];
   showVendorIcon?: boolean;
   projectNames?: boolean;
@@ -62,185 +67,272 @@ export const Breakdown = memo(function Breakdown({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onOpenUnpricedDiagnosis?: () => void;
   onError?: (error: unknown) => void;
-}) {
-  const [selectedProject, setSelectedProject] = useState<string | null>(null);
+}) { const { locale } = useI18n();
+  const mode: BreakdownMode = dimension ?? (projectNames ? "project" : "model");
+  const isModelView = mode === "model";
+  const isProjectView = mode === "project";
+  const showVendorBadge = showVendorIcon ?? isModelView;
+
+  const [seenMode, setSeenMode] = useState<BreakdownMode>(mode);
+  const [chartMetric, setChartMetric] = useState<BreakdownChartMetric>("tokens");
+  const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState<BreakdownSortKey>("total_tokens");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [selectedItem, setSelectedItem] = useState<string | null>(null);
+  const [benchmarks, setBenchmarks] = useState<ModelLatencyBenchmark[]>([]);
   const drawerBodyRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   const pendingFocusRef = useRef<string | null>(null);
+  const latencyGenRef = useRef(0);
+
+  if (seenMode !== mode) {
+    setSeenMode(mode);
+    setChartMetric("tokens");
+    setSearch("");
+    setSortBy("total_tokens");
+    setSortDir("desc");
+    setSelectedItem(null);
+  }
+
   const label = useCallback(
-    (row: NamedAmount): string => (projectNames ? projectLabel(row.name) : row.name),
-    [projectNames],
+    (row: NamedAmount): string => (isProjectView ? projectLabel(row.name) : row.name),
+    [isProjectView],
+  );
+
+  useEffect(() => {
+    if (!isModelView || !filter) {
+      latencyGenRef.current += 1;
+      return;
+    }
+    const generation = ++latencyGenRef.current;
+    invoke<ModelLatencyBenchmark[]>("get_model_latency_benchmarks", { filter })
+      .then((next) => {
+        if (generation === latencyGenRef.current) {
+          setBenchmarks(next);
+        }
+      })
+      .catch((error: unknown) => {
+        if (generation === latencyGenRef.current) {
+          onError?.(error);
+        }
+      });
+    return () => {
+      latencyGenRef.current += 1;
+    };
+  }, [isModelView, filter, revision, onError]);
+
+  const latencyByModel = useMemo(() => {
+    const map = new Map<string, ModelLatencyBenchmark>();
+    for (const item of benchmarks) {
+      map.set(item.model, item);
+    }
+    return map;
+  }, [benchmarks]);
+
+  const visibleRows = useMemo(
+    () => filterAndSortBreakdownRows(rows, search, isProjectView, sortBy, sortDir),
+    [rows, search, isProjectView, sortBy, sortDir],
   );
 
   const option = useMemo(() => {
-    const labels = rows.map(label).reverse();
-    const values = rows.map((row) => row.total_tokens).reverse();
-    return breakdownBarOption(labels, values, theme);
-  }, [rows, label, theme]);
+    const labels = visibleRows.map(label).reverse();
+    const values = visibleRows
+      .map((row) => (chartMetric === "cost" ? (row.cost ?? 0) : row.total_tokens))
+      .reverse();
+    return breakdownBarOption(labels, values, theme, chartMetric);
+  }, [visibleRows, label, theme, chartMetric]);
 
   const stats = useMemo(() => {
     const totalTokens = rows.reduce((sum, row) => sum + row.total_tokens, 0);
     const unpricedCount = rows.filter((row) => row.unpriced).length;
     const totalCost = rows.reduce((sum, row) => sum + (row.cost ?? 0), 0);
     const hasCost = rows.some((row) => row.cost != null);
-    return { totalTokens, unpricedCount, totalCost, hasCost };
+    const totalCacheSavings = rows.reduce((sum, row) => sum + (row.cache_savings_usd ?? 0), 0);
+    const hasCacheSavings = rows.some((row) => row.cache_savings_usd != null);
+    return { totalTokens, unpricedCount, totalCost, hasCost, totalCacheSavings, hasCacheSavings };
   }, [rows]);
 
   const costKpi = formatUsdKpi(stats.hasCost ? stats.totalCost : null, !stats.hasCost);
+  const savingsKpi = formatUsdKpi(
+    stats.hasCacheSavings ? stats.totalCacheSavings : null,
+    !stats.hasCacheSavings,
+  );
   const top = rows.slice(0, 6);
   const maxTotal = Math.max(1, ...rows.map((row) => row.total_tokens));
   const unpricedLink =
     onOpenUnpricedDiagnosis != null ? unpricedKpiLink(stats.unpricedCount) : null;
-  const selectedProjectIndex =
-    projectNames && filter && selectedProject
-      ? rows.findIndex((row) => row.name === selectedProject)
+
+  const canOpenDrawer = Boolean(filter);
+  const selectedIndex =
+    canOpenDrawer && selectedItem
+      ? visibleRows.findIndex((row) => row.name === selectedItem)
       : -1;
-  const selectedProjectName = selectedProjectIndex >= 0 ? rows[selectedProjectIndex].name : null;
-  const prevProject = selectedProjectIndex > 0 ? rows[selectedProjectIndex - 1].name : null;
-  const nextProject =
-    selectedProjectIndex >= 0 && selectedProjectIndex < rows.length - 1
-      ? rows[selectedProjectIndex + 1].name
+  const selectedRow =
+    selectedIndex >= 0
+      ? visibleRows[selectedIndex]
+      : canOpenDrawer && selectedItem
+        ? (rows.find((row) => row.name === selectedItem) ?? null)
+        : null;
+  const prevItem = selectedIndex > 0 ? visibleRows[selectedIndex - 1].name : null;
+  const nextItem =
+    selectedIndex >= 0 && selectedIndex < visibleRows.length - 1
+      ? visibleRows[selectedIndex + 1].name
       : null;
 
-  function selectProject(name: string) {
+  function selectRow(name: string) {
     pendingFocusRef.current = null;
-    if (name !== selectedProjectName && drawerBodyRef.current) {
+    if (name !== selectedRow?.name && drawerBodyRef.current) {
       drawerBodyRef.current.scrollTop = 0;
     }
-    setSelectedProject(name);
+    setSelectedItem(name);
   }
 
-  function closeProjectDrawer() {
-    if (selectedProjectName) {
-      pendingFocusRef.current = selectedProjectName;
+  function closeDrawer() {
+    if (selectedRow) {
+      pendingFocusRef.current = selectedRow.name;
     }
-    setSelectedProject(null);
+    setSelectedItem(null);
   }
 
   useLayoutEffect(() => {
     const target = pendingFocusRef.current;
-    if (!target || selectedProjectName != null) {
+    if (!target || selectedRow != null) {
       return;
     }
     rowRefs.current.get(target)?.focus();
     pendingFocusRef.current = null;
   });
 
-  function onProjectRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>, name: string) {
+  function toggleSort(column: BreakdownSortKey) {
+    const next = nextBreakdownSort(sortBy, sortDir, column);
+    setSortBy(next.sortBy);
+    setSortDir(next.sortDir);
+  }
+
+  function onRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>, name: string) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      selectProject(name);
+      selectRow(name);
     }
   }
 
+  const exportData = useMemo(
+    () => buildBreakdownExport(visibleRows, isModelView, latencyByModel),
+    [visibleRows, isModelView, latencyByModel, locale],
+  );
+
   return (
     <div className="stack">
-      <section className="kpi-row">
-        <KpiCard icon={icon} tone="purple" label="覆盖条目" value={formatTokens(rows.length)} />
+      <section className={isModelView ? "kpi-row" : "kpi-row kpi-row-4"}>
+        <KpiCard icon={icon} tone="purple" label={t("覆盖条目")} value={formatTokens(rows.length)} />
         <KpiCard
           icon="tokens"
           tone="cyan"
-          label="合计 Token"
+          label={t("合计 Token")}
           value={formatTokens(stats.totalTokens)}
         />
         <KpiCard
           icon="cost"
           tone="orange"
-          label="合计费用"
+          label={t("合计费用")}
           value={costKpi.value}
           title={costKpi.title}
         />
+        {isModelView ? (
+          <KpiCard
+            icon="share"
+            tone="cyan"
+            label={t("缓存省钱估算")}
+            value={savingsKpi.value}
+            title={savingsKpi.title}
+          />
+        ) : null}
         <KpiCard
           icon="filter"
           tone="blue"
-          label="单价未配置"
-          value={`${stats.unpricedCount} 项`}
-          hint={unpricedLink?.hint}
+          label={t("单价未配置")}
+          value={t("{v0} 项", { v0: stats.unpricedCount })}
+          hint={unpricedLink?.hint ? t(unpricedLink.hint) : undefined}
           actionLabel={unpricedLink?.actionLabel}
           onClick={unpricedLink ? onOpenUnpricedDiagnosis : undefined}
         />
       </section>
 
-      {top.length > 0 ? (
-        <div className="panel">
-          <div className="panel-head">
-            <h2>Top {top.length}</h2>
-            <span className="muted">按 Token 用量排序</span>
-          </div>
-          <ol className="rank-list">
-            {top.map((row, index) => (
-              <li key={row.name}>
-                <span className="rank">{index + 1}</span>
-                <span className="rank-name" title={row.name}>
-                  {showVendorIcon ? (
-                    <ModelLabel name={row.name} fallback={label(row)} />
-                  ) : (
-                    label(row)
-                  )}
-                </span>
-                <span className="rank-bar">
-                  <i style={{ width: `${(row.total_tokens / maxTotal) * 100}%` }} />
-                </span>
-                <span className="rank-val">{formatTokens(row.total_tokens)}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      ) : null}
+      <BreakdownTopRankPanel
+        top={top}
+        maxTotal={maxTotal}
+        showVendorBadge={showVendorBadge}
+        label={label}
+      />
 
       <div className="panel">
         <div className="panel-head">
           <div>
             <h2>{title}</h2>
-            {projectNames ? (
-              <p className="panel-note">Cursor 为账号用量，无项目路径，单独成一行。</p>
+            {isProjectView ? (
+              <p className="panel-note">{t("Cursor 为账号用量，无项目路径，单独成一行。")}</p>
             ) : null}
           </div>
-        </div>
-        <ExportableChart option={option} style={{ height: 360 }} filename={`${title}图`} />
-      </div>
-      <div className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>明细列表</h2>
-          </div>
-          <ExportButton
-            filename={title}
-            headers={["名称", "占比", "Token", "费用"]}
-            rows={rows.map((row) => [
-              projectNames ? projectLabel(row.name) : row.name,
-              `${(row.share * 100).toFixed(1)}%`,
-              row.total_tokens,
-              row.cost ?? "",
-            ])}
-            ccusageFilter={filter}
+          <Segmented
+            value={chartMetric}
+            options={CHART_METRIC_OPTIONS}
+            ariaLabel={t("切换分布图指标")}
+            onChange={setChartMetric}
           />
         </div>
-        {projectNames && rows.length > 0 ? (
+        <ExportableChart option={option} style={{ height: 360 }} filename={t("{v0}图", { v0: title })} />
+      </div>
+
+      <div className="panel breakdown-detail-panel">
+        <div className="panel-head provider-table-head">
+          <div>
+            <h2>{t("明细列表")}</h2>
+            {visibleRows.length !== rows.length ? (
+              <p className="panel-note">
+                {t("已筛出")} {visibleRows.length} / {rows.length} {t("项")}</p>
+            ) : null}
+          </div>
+          <div className="provider-table-tools">
+            <label className="search-field provider-search">
+              <Icon name="search" size={14} />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={isProjectView ? t("搜项目路径或名称…") : t("搜模型名称…")}
+                aria-label={isProjectView ? t("搜索项目") : t("搜索模型")}
+              />
+            </label>
+            <ExportButton
+              filename={title}
+              headers={exportData.headers}
+              rows={exportData.rows}
+              ccusageFilter={filter}
+            />
+          </div>
+        </div>
+        {isProjectView && visibleRows.length > 0 ? (
           <p className="session-below-bridge" role="note">
             <Icon name="chevron" size={14} className="flip" />
-            点下面一行，在右侧抽屉查看该项目的全部会话
-          </p>
+            {t("点下面一行，在右侧抽屉查看该项目的全部会话")}</p>
+        ) : isModelView && filter && visibleRows.length > 0 ? (
+          <p className="session-below-bridge" role="note">
+            <Icon name="chevron" size={14} className="flip" />
+            {t("点下面一行，在右侧抽屉查看该模型的会话与调用明细")}</p>
         ) : null}
         <div className="table-scroll">
           <table>
-            <thead>
-              <tr>
-                <th>名称</th>
-                <th>占比</th>
-                <th>Token</th>
-                <th>费用</th>
-              </tr>
-            </thead>
+            <BreakdownTableHead mode={mode} sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} />
             <tbody>
-              {rows.map((row) => (
+              {visibleRows.map((row) => (
                 <BreakdownListRow
                   key={row.name}
                   row={row}
-                  projectNames={projectNames}
-                  showVendorIcon={showVendorIcon}
+                  mode={mode}
+                  showVendorBadge={showVendorBadge}
                   filter={filter}
-                  selectedProjectName={selectedProjectName}
+                  latency={isModelView ? latencyByModel.get(row.name) : undefined}
+                  selectedName={selectedRow?.name ?? null}
                   rowRef={(node) => {
                     if (node) {
                       rowRefs.current.set(row.name, node);
@@ -248,14 +340,21 @@ export const Breakdown = memo(function Breakdown({
                       rowRefs.current.delete(row.name);
                     }
                   }}
-                  onSelectProject={selectProject}
-                  onProjectRowKeyDown={onProjectRowKeyDown}
+                  onSelectRow={selectRow}
+                  onRowKeyDown={onRowKeyDown}
                 />
               ))}
-              {rows.length === 0 ? (
+              {visibleRows.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="analytics-empty">
-                    <EmptyState icon={icon} title="当前筛选条件下暂无数据" />
+                  <td colSpan={isModelView ? 7 : 4} className="analytics-empty">
+                    <EmptyState
+                      icon={icon}
+                      title={
+                        rows.length > 0 && search.trim()
+                          ? t("未找到匹配的条目")
+                          : t("当前筛选条件下暂无数据")
+                      }
+                    />
                   </td>
                 </tr>
               ) : null}
@@ -263,113 +362,22 @@ export const Breakdown = memo(function Breakdown({
           </table>
         </div>
       </div>
-      {projectNames && filter && selectedProjectName ? (
-        <SideDrawer
-          titleId={PROJECT_DRAWER_TITLE_ID}
-          backdropTestId="project-session-backdrop"
-          onClose={closeProjectDrawer}
-        >
-          <BreakdownProjectSessions
-            titleId={PROJECT_DRAWER_TITLE_ID}
-            bodyRef={drawerBodyRef}
-            headerActions={
-              <SideDrawerToolbar
-                nav={
-                  rows.length > 1
-                    ? {
-                        groupLabel: "切换项目",
-                        prevLabel: "上一项目",
-                        nextLabel: "下一项目",
-                        canPrev: prevProject != null,
-                        canNext: nextProject != null,
-                        onPrev: () => {
-                          if (prevProject) {
-                            selectProject(prevProject);
-                          }
-                        },
-                        onNext: () => {
-                          if (nextProject) {
-                            selectProject(nextProject);
-                          }
-                        },
-                      }
-                    : undefined
-                }
-                closeLabel="关闭项目会话"
-                onClose={closeProjectDrawer}
-              />
-            }
-            filter={filter}
-            project={selectedProjectName}
-            revision={revision ?? ""}
-            onOpenConversation={onOpenConversation}
-            onError={onError}
-          />
-        </SideDrawer>
-      ) : null}
+
+      <BreakdownDrawers
+        mode={mode}
+        filter={filter}
+        selectedRow={selectedRow}
+        visibleCount={visibleRows.length}
+        prevItem={prevItem}
+        nextItem={nextItem}
+        latency={selectedRow && isModelView ? latencyByModel.get(selectedRow.name) : undefined}
+        drawerBodyRef={drawerBodyRef}
+        revision={revision ?? ""}
+        onSelectRow={selectRow}
+        onClose={closeDrawer}
+        onOpenConversation={onOpenConversation}
+        onError={onError}
+      />
     </div>
   );
 });
-
-function BreakdownListRow({
-  row,
-  projectNames,
-  showVendorIcon,
-  filter,
-  selectedProjectName,
-  rowRef,
-  onSelectProject,
-  onProjectRowKeyDown,
-}: {
-  row: NamedAmount;
-  projectNames?: boolean;
-  showVendorIcon?: boolean;
-  filter?: Filter;
-  selectedProjectName: string | null;
-  rowRef?: (node: HTMLTableRowElement | null) => void;
-  onSelectProject: (name: string) => void;
-  onProjectRowKeyDown: (event: KeyboardEvent<HTMLTableRowElement>, name: string) => void;
-}) {
-  const displayName = projectNames ? projectLabel(row.name) : row.name;
-  const projectClickable = Boolean(projectNames && filter);
-  const selected = projectClickable && selectedProjectName === row.name;
-  const nameCell = showVendorIcon ? (
-    <ModelLabel name={row.name} fallback={displayName} />
-  ) : (
-    displayName
-  );
-  return (
-    <tr
-      ref={projectClickable ? rowRef : undefined}
-      className={rowClassName(selected, projectClickable)}
-      tabIndex={projectClickable ? 0 : undefined}
-      aria-expanded={projectClickable ? selected : undefined}
-      aria-selected={projectClickable ? selected : undefined}
-      title={projectClickable ? projectRowTitle(row.name, selected) : undefined}
-      onClick={projectClickable ? () => onSelectProject(row.name) : undefined}
-      onKeyDown={projectClickable ? (event) => onProjectRowKeyDown(event, row.name) : undefined}
-    >
-      <td title={row.name}>
-        {projectClickable ? (
-          <span className="breakdown-expand-toggle">
-            <Icon name="chevron" size={12} className="breakdown-expand-caret" />
-            {nameCell}
-          </span>
-        ) : (
-          nameCell
-        )}
-      </td>
-      <td>
-        <span className="cell-bar">
-          <i style={{ width: `${row.share * 100}%` }} />
-        </span>
-        <span className="cell-bar-label">{(row.share * 100).toFixed(1)}%</span>
-      </td>
-      <td>{formatTokens(row.total_tokens)}</td>
-      <td>
-        {formatCost(row.cost, row.unpriced)}
-        {row.unpriced ? " · 单价未配置" : ""}
-      </td>
-    </tr>
-  );
-}

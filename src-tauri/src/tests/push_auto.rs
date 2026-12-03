@@ -1,11 +1,11 @@
 //! 每日自动推送（ADR 0026）：默认关、补推区间、只在干净推完后推进进度、未登录不推并提示。
 
 use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
-use push_protocol::{ApiErrorCode, PushSessionRequest};
+use push_protocol::{ApiErrorCode, PushSessionRequest, PushUsageRequest};
 
 use super::push::{login_reply, refreshed, seed_codex, session_ok, usage_ok, usage_row, Harness};
 use crate::push::auto::{self, AutoPushState, AutoPushStatus, MAX_CATCH_UP_DAYS};
-use crate::push::{history, PushEnv};
+use crate::push::{self, history, PushEnv, PushRunInput};
 use crate::remote_server::SessionState;
 use crate::test_support::http_stub::{api_error, serve, Stub};
 use crate::test_support::*;
@@ -410,4 +410,102 @@ fn panel_has_no_login_notice_when_off_or_logged_in() {
     auto::set_enabled(&state_path, true).unwrap();
     let on = auto::panel(&state_path, &h.remote, now);
     assert!(on.enabled && on.login_notice.is_none());
+}
+
+#[test]
+fn path_prefix_matches_the_directory_and_not_a_longer_name() {
+    assert!(auto::project_excluded("/w/a", &["/w/a".into()]));
+    assert!(auto::project_excluded("/w/a/sub", &["/w/a".into()]));
+    assert!(auto::project_excluded(
+        "C:\\w\\a\\sub",
+        &["C:\\w\\a".into()]
+    ));
+    assert!(!auto::project_excluded("/w/ab", &["/w/a".into()]));
+    assert!(!auto::project_excluded("/W/a", &["/w/a".into()]));
+    assert!(!auto::project_excluded(
+        "/w/a",
+        &["/".into(), "a".into(), "".into()]
+    ));
+    assert!(auto::set_exclusions(std::path::Path::new("/nope"), &["/".into()]).is_err());
+    assert!(auto::project_excluded(
+        "/Users/me/secret",
+        &["/Users/me/secret/".into()]
+    ));
+    assert!(auto::project_excluded(
+        "/Users/me/secret/child",
+        &["/Users/me/secret/".into()]
+    ));
+    assert!(auto::project_excluded("C:\\work\\app", &["C:/work".into()]));
+    assert!(!auto::project_excluded("C:\\work\\app", &["C:/".into()]));
+    assert!(auto::set_exclusions(std::path::Path::new("/nope"), &["C:/".into()]).is_err());
+}
+
+#[test]
+fn auto_push_omits_excluded_projects_and_manual_push_does_not() {
+    let temp = tempfile::tempdir().unwrap();
+    let h = Harness::new(temp.path(), seeded(temp.path()));
+    let stub = serve(vec![
+        login_reply(),
+        session_ok("d9"),
+        usage_ok(1, 0),
+        session_ok("d9"),
+        usage_ok(1, 0),
+    ]);
+    h.login(&stub);
+    let state_path = h.dir_path().join("push_auto.json");
+    auto::set_enabled(&state_path, true).unwrap();
+    auto::set_exclusions(&state_path, &["/w/a".into(), "/w/a".into()]).unwrap();
+    assert_eq!(auto::load(&state_path).excluded_prefixes, vec!["/w/a"]);
+
+    let status = run_due(&h, &state_path, "2026-10-10T08:00:00Z", &stub);
+    let AutoPushStatus::Pushed(outcome) = status else {
+        panic!("排除后仍应记一次干净的自动推送");
+    };
+    assert_eq!(outcome.sessions_succeeded, 0);
+    assert_eq!(outcome.usage_inserted, 0);
+    let captured = stub.captured.lock().unwrap();
+    assert!(
+        captured
+            .iter()
+            .all(|item| !item.request_line.contains("/api/v1/push/")),
+        "被排除的会话和消耗记录不离开本机"
+    );
+    drop(captured);
+    assert_eq!(
+        auto::load(&state_path).pushed_through.as_deref(),
+        Some("2026-10-09")
+    );
+
+    let env = PushEnv {
+        conns: &h.conns,
+        home: &h.home,
+        prices: &h.prices,
+        remote: &h.remote,
+        history: &h.history,
+        now: at("2026-10-10T08:00:00Z"),
+    };
+    let manual = push::run(
+        &env,
+        &PushRunInput {
+            range: auto::range_for_days(&utc(), day("2026-10-09"), day("2026-10-09")),
+            include_usage: true,
+            exclude_project_prefixes: vec!["/w/a".into()],
+            ..Default::default()
+        },
+        &|_| {},
+    )
+    .unwrap();
+    assert_eq!(manual.sessions_succeeded, 1);
+    assert_eq!(manual.usage_inserted, 1);
+    let captured = stub.captured.lock().unwrap();
+    let usage: Vec<PushUsageRequest> = captured
+        .iter()
+        .filter(|item| item.request_line.contains("/api/v1/push/usage"))
+        .map(|item| serde_json::from_str(&item.body).unwrap())
+        .collect();
+    assert_eq!(usage.len(), 1);
+    assert!(usage[0]
+        .records
+        .iter()
+        .any(|record| record.project == "/w/a"));
 }

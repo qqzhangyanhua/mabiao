@@ -40,6 +40,7 @@ function point(bucket: string): SeriesPoint {
     cache_creation_tokens: 0,
     reasoning_tokens: 10,
     cost: null,
+    cache_savings_usd: null,
   };
 }
 

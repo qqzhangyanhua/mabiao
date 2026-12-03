@@ -1,3 +1,4 @@
+import { SessionCommitAttribution } from "./CommitAttribution";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import {
@@ -24,10 +25,12 @@ import { EmptyState } from "./EmptyState";
 import type { ConversationExportFormat } from "./type";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
+import { t } from "../i18n/index";
 
 const DETAIL_TABS: { value: ConversationDetailTab; label: string }[] = [
   { value: "events", label: "完整事件" },
   { value: "usage", label: "用量明细" },
+  { value: "attribution", label: "产出归因" },
 ];
 const BEHAVIOR_TAB: { value: ConversationDetailTab; label: string } = {
   value: "behavior",
@@ -51,6 +54,7 @@ export function ConversationDetailView({
   parentAvailable,
   expandedRelationshipIds,
   matchFocus,
+  contextFocusKey: contextFocusKeyProp = null,
   usageIdentity,
   exportFormat,
   exportStatus,
@@ -82,6 +86,7 @@ export function ConversationDetailView({
     snippet: string | null;
     query: string;
   } | null;
+  contextFocusKey?: string | null;
   usageIdentity: string;
   exportFormat: ConversationExportFormat | null;
   exportStatus: string | null;
@@ -99,7 +104,7 @@ export function ConversationDetailView({
 }) {
   const [usageIdentitySeen, setUsageIdentitySeen] = useState("");
   const [usageTotal, setUsageTotal] = useState<number | null>(null);
-  const [contextFocusKey, setContextFocusKey] = useState<string | null>(null);
+  const [contextFocusKey, setContextFocusKey] = useState<string | null>(contextFocusKeyProp);
   const [category, setCategory] = useState<ConversationEventCategory>("all");
   const [filteredTotal, setFilteredTotal] = useState<number | null>(null);
   const [focusSession, setFocusSession] = useState(`${session.source}:${session.session_id}`);
@@ -112,9 +117,11 @@ export function ConversationDetailView({
   }
   if (focusSession !== sessionKey) {
     setFocusSession(sessionKey);
-    setContextFocusKey(null);
+    setContextFocusKey(contextFocusKeyProp);
     setCategory("all");
     setFilteredTotal(null);
+  } else if (contextFocusKeyProp && contextFocusKeyProp !== contextFocusKey) {
+    setContextFocusKey(contextFocusKeyProp);
   }
 
   const eventSearch = useConversationEventSearch({
@@ -185,6 +192,7 @@ export function ConversationDetailView({
         exportStatus={exportStatus}
         exportError={exportError}
         exportDisabled={!detailFileAvailable || !detail}
+        rawExportUnavailable={detail?.raw_export_unavailable}
         onBack={onBack}
         onExport={onExport}
         onSummarize={onSummarize}
@@ -197,18 +205,18 @@ export function ConversationDetailView({
             value={detailTab}
             options={detail?.cursor_behavior ? [...DETAIL_TABS, BEHAVIOR_TAB] : DETAIL_TABS}
             disabled={detailLoading || Boolean(detailError)}
-            ariaLabel="对话详情视图"
+            ariaLabel={t("对话详情视图")}
             onChange={onTabChange}
           />
-          {detail ? (
+          {detail && detailTab !== "attribution" ? (
             <span className="muted">
               {detailTab === "events"
                 ? formatEventCountLabel(detail.event_count, category, filteredTotal)
                 : detailTab === "behavior"
-                  ? "Cursor 行为聚合"
+                  ? t("Cursor 行为聚合")
                   : usageTotal === null
-                    ? "用量明细"
-                    : `${usageTotal} 条记录`}
+                    ? t("用量明细")
+                    : t("{v0} 条记录", { v0: usageTotal })}
             </span>
           ) : null}
         </div>
@@ -218,15 +226,15 @@ export function ConversationDetailView({
             <div>
               <strong>
                 {session.source === "cursor_agent"
-                  ? "缺少 Cursor transcript，对话正文不可读取"
-                  : "原文件已删除，详情不可继续读取"}
+                  ? t("缺少 Cursor transcript，对话正文不可读取")
+                  : t("原文件已删除，详情不可继续读取")}
               </strong>
               <span>
                 {session.source === "cursor_agent"
-                  ? "仍可查看确定性关联的用量、行为统计与会话状态。"
+                  ? t("仍可查看确定性关联的用量、行为统计与会话状态。")
                   : detail
-                    ? "当前显示的是已加载快照；文件恢复后将自动更新。"
-                    : "仍可查看目录元数据；文件恢复后将自动读取详情。"}
+                    ? t("当前显示的是已加载快照；文件恢复后将自动更新。")
+                    : t("仍可查看目录元数据；文件恢复后将自动读取详情。")}
               </span>
             </div>
           </div>
@@ -243,25 +251,27 @@ export function ConversationDetailView({
           <div className="conversation-detail-notice" role="status">
             <Icon name="alertTriangle" size={16} />
             <div>
-              <strong>暂时无法检查最新内容</strong>
-              <span>{pollError}；后台将继续重试。</span>
+              <strong>{t("暂时无法检查最新内容")}</strong>
+              <span>{pollError}{t("；后台将继续重试。")}</span>
             </div>
           </div>
         ) : null}
         {detailLoading ? (
-          <EmptyState icon="chat" title="正在读取原始会话…" />
+          <EmptyState icon="chat" title={t("正在读取原始会话…")} />
         ) : detailError ? (
           <div className="conversation-load-error" role="alert">
             <EmptyState
               icon="alertTriangle"
               tone="warn"
-              title="无法读取对话详情"
+              title={t("无法读取对话详情")}
               hint={detailError}
             />
-            <Button onClick={onRetry}>重新读取</Button>
+            <Button onClick={onRetry}>{t("重新读取")}</Button>
           </div>
         ) : detail ? (
-          detailTab === "usage" ? (
+          detailTab === "attribution" ? (
+            <SessionCommitAttribution key={sessionKey} source={session.source} sessionId={session.session_id} />
+          ) : detailTab === "usage" ? (
             <ConversationUsageTable
               key={usageIdentity}
               source={session.source}
@@ -281,7 +291,7 @@ export function ConversationDetailView({
                 >
                   <Icon name="alertTriangle" size={14} />
                   <span>
-                    {AGENT_CAPABILITY_MESSAGES[detail.agent_relations.capability_status]}
+                    {t(AGENT_CAPABILITY_MESSAGES[detail.agent_relations.capability_status])}
                   </span>
                 </div>
               ) : null}

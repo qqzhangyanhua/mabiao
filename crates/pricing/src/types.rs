@@ -98,6 +98,8 @@ pub struct DerivedCost {
     pub unpriced: bool,
     pub source_native: bool,
     pub cost_source: CostSource,
+    #[serde(default)]
+    pub cache_savings_usd: Option<f64>,
 }
 
 impl DerivedCost {

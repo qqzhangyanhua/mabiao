@@ -30,6 +30,7 @@ import { SortArrow } from "./SessionTableParts";
 import { GrainSwitch } from "./ui/GrainSwitch";
 import { Segmented } from "./ui/Segmented";
 import { ModelLabel, VendorIcon } from "./VendorIcon";
+import { t } from "../i18n/index";
 
 const TREND_METRIC_OPTIONS = [
   { value: "tokens", label: "Token" },
@@ -67,16 +68,15 @@ export function ProviderTrendPanel({
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>接口趋势</h2>
+          <h2>{t("接口趋势")}</h2>
           <p className="panel-note">
-            按时间比较各接口消耗变化，支持切换 Token 与费用口径。
-          </p>
+            {t("按时间比较各接口消耗变化，支持切换 Token 与费用口径。")}</p>
         </div>
         <div className="provider-trend-controls">
           <Segmented
             value={metric}
             options={TREND_METRIC_OPTIONS}
-            ariaLabel="趋势指标"
+            ariaLabel={t("趋势指标")}
             onChange={setMetric}
           />
           <GrainSwitch value={grain} onChange={setGrain} />
@@ -93,9 +93,9 @@ export function ProviderTrendPanel({
                   aria-hidden
                 />
                 {!item.isOther ? (
-                  <VendorIcon name={item.provider || item.label} size={14} />
+                  <VendorIcon name={item.provider || t(item.label)} size={14} />
                 ) : null}
-                <span>{item.label}</span>
+                <span>{t(item.label)}</span>
                 {item.channel ? (
                   <span className={`channel-badge ${item.channel} is-compact`}>
                     {providerChannelLabel(item.channel)}
@@ -107,7 +107,7 @@ export function ProviderTrendPanel({
           <ExportableChart
             option={option}
             style={{ height: 260 }}
-            filename={metric === "cost" ? "接口费用趋势图" : "接口Token趋势图"}
+            filename={metric === "cost" ? t("接口费用趋势图") : t("接口Token趋势图")}
           />
         </>
       ) : (
@@ -116,8 +116,8 @@ export function ProviderTrendPanel({
             icon="trend"
             title={
               trend.length > 0 && metric === "cost"
-                ? "当前筛选范围内暂无可统计的费用趋势"
-                : "当前筛选条件下暂无趋势数据"
+                ? t("当前筛选范围内暂无可统计的费用趋势")
+                : t("当前筛选条件下暂无趋势数据")
             }
           />
         </div>
@@ -136,10 +136,10 @@ export function ProviderChannelStrip({
   onToggle: (channel: ProviderChannelSummary["channel"]) => void;
 }) {
   return (
-    <section className="panel provider-channel-panel" aria-label="官方与中转渠道占比">
+    <section className="panel provider-channel-panel" aria-label={t("官方与中转渠道占比")}>
       <div className="provider-channel-head">
-        <h2>官方 vs 中转占比</h2>
-        <span className="muted">点击下方卡片可快速按渠道筛选接口</span>
+        <h2>{t("官方 vs 中转占比")}</h2>
+        <span className="muted">{t("点击下方卡片可快速按渠道筛选接口")}</span>
       </div>
       <div className="provider-channel-bar" role="presentation">
         {channels.map((item) => (
@@ -174,8 +174,7 @@ export function ProviderChannelStrip({
                 </span>
                 <span>{formatUsd(item.cost, item.unpriced)}</span>
                 <span>
-                  {item.provider_count} 接口 · {formatTokens(item.call_count)} 次
-                </span>
+                  {item.provider_count} {t("接口 ·")} {formatTokens(item.call_count)} {t("次")}</span>
               </div>
             </button>
           );
@@ -199,47 +198,47 @@ export function ProviderTableHead({
       <tr>
         <th>
           <button type="button" className="sort-th" onClick={() => onSort("display_name")}>
-            <span>接口</span>
+            <span>{t("接口")}</span>
             <SortArrow active={sortBy === "display_name"} dir={sortDir} />
           </button>
         </th>
-        <th>渠道</th>
+        <th>{t("渠道")}</th>
         <th className="num-col">
           <button type="button" className="sort-th" onClick={() => onSort("call_count")}>
-            <span>调用数</span>
+            <span>{t("调用数")}</span>
             <SortArrow active={sortBy === "call_count"} dir={sortDir} />
           </button>
         </th>
         <th>
           <button type="button" className="sort-th" onClick={() => onSort("total_tokens")}>
-            <span>Token / 占比</span>
+            <span>{t("Token / 占比")}</span>
             <SortArrow active={sortBy === "total_tokens"} dir={sortDir} />
           </button>
         </th>
         <th
           className="num-col"
-          title="缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算"
+          title={t("缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算")}
         >
           <button type="button" className="sort-th" onClick={() => onSort("cache_hit_rate")}>
-            <span>缓存命中</span>
+            <span>{t("缓存命中")}</span>
             <SortArrow active={sortBy === "cache_hit_rate"} dir={sortDir} />
           </button>
         </th>
         <th scope="col" className="timing-col-head num-col" title={RESPONSE_TIMING_HEADER_HINT}>
           <button type="button" className="sort-th" onClick={() => onSort("tokens_per_second")}>
-            <span>速度</span>
+            <span>{t("速度")}</span>
             <SortArrow active={sortBy === "tokens_per_second"} dir={sortDir} />
           </button>
         </th>
         <th scope="col" className="timing-col-head num-col" title={RESPONSE_TIMING_HEADER_HINT}>
           <button type="button" className="sort-th" onClick={() => onSort("ttft_ms")}>
-            <span>首字</span>
+            <span>{t("首字")}</span>
             <SortArrow active={sortBy === "ttft_ms"} dir={sortDir} />
           </button>
         </th>
         <th className="num-col">
           <button type="button" className="sort-th" onClick={() => onSort("cost")}>
-            <span>费用</span>
+            <span>{t("费用")}</span>
             <SortArrow active={sortBy === "cost"} dir={sortDir} />
           </button>
         </th>
@@ -272,7 +271,7 @@ export function ProviderTableRow({
       tabIndex={0}
       aria-selected={selected}
       aria-expanded={selected}
-      title={selected ? "接口详情已在抽屉中打开" : "在右侧抽屉查看该接口的模型分布与明细调用"}
+      title={selected ? t("接口详情已在抽屉中打开") : t("在右侧抽屉查看该接口的模型分布与明细调用")}
       onClick={onSelect}
       onKeyDown={onKeyDown}
     >
@@ -283,8 +282,7 @@ export function ProviderTableRow({
             <ModelLabel name={row.provider || row.display_name} fallback={row.display_name} />
           </span>
           <small className="provider-row-sub">
-            {row.model_count} 模型 · {row.source_count} 来源
-          </small>
+            {row.model_count} {t("模型 ·")} {row.source_count} {t("来源")}</small>
         </div>
       </td>
       <td>
@@ -307,7 +305,7 @@ export function ProviderTableRow({
       <td className="timing-col num-col">{formatTtft(row.ttft_ms)}</td>
       <td className="num-col">
         {formatUsd(row.cost, row.unpriced)}
-        {row.unpriced ? <span className="muted"> · 未定价</span> : null}
+        {row.unpriced ? <span className="muted"> {t("· 未定价")}</span> : null}
       </td>
     </tr>
   );

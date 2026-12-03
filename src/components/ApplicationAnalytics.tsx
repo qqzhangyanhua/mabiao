@@ -4,28 +4,31 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
 } from "react";
 import { Icon } from "../icons";
-import { applicationStackedTrendOption, modelPalette } from "../lib/chartTheme";
 import type { ResolvedTheme } from "../hooks/useTheme";
+import { applicationStackedTrendOption, modelPalette } from "../lib/chartTheme";
+import { applicationEfficiencyTable, applicationProjectMatrixTable } from "../lib/exportRows";
 import {
   formatCacheHitRate,
   formatCompact,
   formatPercent,
   formatTokens,
-  projectLabel,
+  formatUsdAmount,
+  formatUsdCompact,
 } from "../lib/format";
-import { applicationEfficiencyTable, applicationProjectMatrixTable } from "../lib/exportRows";
 import type { ApplicationAnalyticsDto, Filter, Grain } from "../types";
+import { ApplicationProjectMatrixSection } from "./ApplicationAnalyticsParts";
+import { CommitAttributionSummary } from "./CommitAttribution";
 import { EmptyState } from "./EmptyState";
-import { ExportButton } from "./ExportButton";
 import { ExportableChart } from "./ExportableChart";
+import { ExportButton } from "./ExportButton";
 import { LowCacheHitSessions } from "./LowCacheHitSessions";
 import { SourceLabel } from "./SourceIcon";
 import { GrainSwitch } from "./ui/GrainSwitch";
 import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
+import { useI18n, t } from "../i18n/index";
 
 const LOW_CACHE_DRAWER_TITLE_ID = "low-cache-hit-drawer-title";
 
@@ -40,6 +43,7 @@ const emptyAnalytics: ApplicationAnalyticsDto = {
     cache_hit_rate: null,
     average_session_tokens: null,
     reasoning_share: null,
+    cache_savings_usd: null,
   },
   by_application: [],
   trend: [],
@@ -64,7 +68,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
   revision: string;
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
-}) {
+}) { const { locale } = useI18n();
   const data = analytics ?? emptyAnalytics;
   const [selectedSource, setSelectedSource] = useState<string | null>(null);
   const drawerBodyRef = useRef<HTMLDivElement>(null);
@@ -103,52 +107,54 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
     rowRefs.current.get(target)?.focus();
     pendingFocusRef.current = null;
   });
+
   const option = useMemo(
     () => applicationStackedTrendOption(data.trend, data.by_application, theme),
     [data.trend, data.by_application, theme],
   );
-  const maxProjectCell = Math.max(
-    0,
-    ...data.projects.flatMap((row) =>
-      data.by_application.map((application) => row.values[application.source] ?? 0),
-    ),
-  );
-  const efficiencyExport = applicationEfficiencyTable(data);
-  const matrixExport = applicationProjectMatrixTable(data);
+  const efficiencyExport = useMemo(() => applicationEfficiencyTable(data), [data, locale]);
+  const matrixExport = useMemo(() => applicationProjectMatrixTable(data), [data, locale]);
 
   return (
     <div className="stack application-analytics">
+      <CommitAttributionSummary key={JSON.stringify([filter, revision])} filter={filter} />
       <section className="efficiency-cards">
         <article className="efficiency-card tone-purple">
           <span className="efficiency-label">
-            <Icon name="tokens" size={14} /> 缓存命中率
-          </span>
+            <Icon name="tokens" size={14} /> {t("缓存命中率")}</span>
           <strong>{formatCacheHitRate(data.summary.cache_hit_rate)}</strong>
-          <small>缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算</small>
+          <small>{t("缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算")}</small>
         </article>
         <article className="efficiency-card tone-cyan">
           <span className="efficiency-label">
-            <Icon name="sessions" size={14} /> 平均会话 Token
-          </span>
+            <Icon name="share" size={14} /> {t("缓存省钱估算")}</span>
+          <strong>
+            {data.summary.cache_savings_usd != null
+              ? formatUsdCompact(data.summary.cache_savings_usd, false)
+              : "—"}
+          </strong>
+          <small>{t("按已定价记录的输入与缓存读单价差估算")}</small>
+        </article>
+        <article className="efficiency-card tone-cyan">
+          <span className="efficiency-label">
+            <Icon name="sessions" size={14} /> {t("平均会话 Token")}</span>
           <strong>{formatAverage(data.summary.average_session_tokens)}</strong>
-          <small>{formatTokens(data.summary.session_count)} 个去重会话</small>
+          <small>{formatTokens(data.summary.session_count)} {t("个去重会话")}</small>
         </article>
         <article className="efficiency-card tone-orange">
           <span className="efficiency-label">
-            <Icon name="trend" size={14} /> 推理占比
-          </span>
+            <Icon name="trend" size={14} /> {t("推理占比")}</span>
           <strong>{formatPercent(data.summary.reasoning_share)}</strong>
-          <small>推理 Token ÷ 总 Token</small>
+          <small>{t("推理 Token ÷ 总 Token")}</small>
         </article>
       </section>
 
       <section className="panel">
         <div className="panel-head">
           <div>
-            <h2>来源趋势堆叠图</h2>
+            <h2>{t("来源趋势堆叠图")}</h2>
             <p className="panel-note">
-              查看各来源在总 Token 中的时间分布。Cursor 为账号用量，不计入上方本机效率卡片。
-            </p>
+              {t("查看各来源在总 Token 中的时间分布。Cursor 为账号用量，不计入上方本机效率卡片。")}</p>
           </div>
           <GrainSwitch value={grain} onChange={setGrain} />
         </div>
@@ -174,11 +180,11 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
                 </span>
               ))}
             </div>
-            <ExportableChart option={option} style={{ height: 360 }} filename="来源趋势图" />
+            <ExportableChart option={option} style={{ height: 360 }} filename={t("来源趋势图")} />
           </>
         ) : (
           <div className="analytics-empty">
-            <EmptyState icon="trend" title="当前筛选条件下暂无趋势数据" />
+            <EmptyState icon="trend" title={t("当前筛选条件下暂无趋势数据")} />
           </div>
         )}
       </section>
@@ -186,14 +192,12 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
       <section className="panel">
         <div className="panel-head">
           <div>
-            <h2>来源效率明细</h2>
+            <h2>{t("来源效率明细")}</h2>
             <p className="panel-note">
-              按来源比较缓存复用、单会话规模与推理开销。Cursor
-              会话数按账号事件计，不能下钻到对话记录。
-            </p>
+              {t("按来源比较缓存复用、单会话规模与推理开销。Cursor 会话数按账号事件计，不能下钻到对话记录。")}</p>
           </div>
           <ExportButton
-            filename="来源效率"
+            filename={t("来源效率")}
             headers={efficiencyExport.headers}
             rows={efficiencyExport.rows}
           />
@@ -201,19 +205,19 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
         {data.by_application.length > 0 ? (
           <p className="session-below-bridge" role="note">
             <Icon name="chevron" size={14} className="flip" />
-            点下面一行，在右侧抽屉查看该来源命中率最低的会话
-          </p>
+            {t("点下面一行，在右侧抽屉查看该来源命中率最低的会话")}</p>
         ) : null}
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th>来源</th>
-                <th>总 Token</th>
-                <th>会话数</th>
-                <th>平均会话 Token</th>
-                <th>缓存命中率</th>
-                <th>推理占比</th>
+                <th>{t("来源")}</th>
+                <th>{t("总 Token")}</th>
+                <th>{t("会话数")}</th>
+                <th>{t("平均会话 Token")}</th>
+                <th>{t("缓存命中率")}</th>
+                <th>{t("缓存省钱")}</th>
+                <th>{t("推理占比")}</th>
               </tr>
             </thead>
             <tbody>
@@ -226,6 +230,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
                   sessionCount={row.metrics.session_count}
                   averageSessionTokens={row.metrics.average_session_tokens}
                   cacheHitRate={row.metrics.cache_hit_rate}
+                  cacheSavingsUsd={row.metrics.cache_savings_usd ?? null}
                   reasoningShare={row.metrics.reasoning_share}
                   selected={selected?.source === row.source}
                   rowRef={(node) => {
@@ -240,8 +245,8 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
               ))}
               {data.by_application.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="analytics-empty">
-                    <EmptyState icon="source" title="暂无来源数据" />
+                  <td colSpan={7} className="analytics-empty">
+                    <EmptyState icon="source" title={t("暂无来源数据")} />
                   </td>
                 </tr>
               ) : null}
@@ -250,73 +255,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
         </div>
       </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>来源 × 项目交叉统计</h2>
-            <p className="panel-note">
-              行按项目总 Token 排序，颜色越深表示该来源在项目中的消耗越高。
-            </p>
-          </div>
-          <ExportButton
-            filename="来源项目交叉"
-            headers={matrixExport.headers}
-            rows={matrixExport.rows}
-          />
-        </div>
-        <div className="table-scroll cross-table-wrap">
-          <table className="cross-table">
-            <thead>
-              <tr>
-                <th className="sticky-col">项目</th>
-                {data.by_application.map((application) => (
-                  <th key={application.source}>
-                    <SourceLabel
-                      source={application.source}
-                      fallback={application.application}
-                      size={14}
-                    />
-                  </th>
-                ))}
-                <th>总计</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.projects.map((row) => (
-                <tr key={row.project}>
-                  <td className="sticky-col" title={row.project}>
-                    {projectLabel(row.project)}
-                  </td>
-                  {data.by_application.map((application) => {
-                    const value = row.values[application.source] ?? 0;
-                    const intensity = maxProjectCell > 0 ? value / maxProjectCell : 0;
-                    return (
-                      <td
-                        key={application.source}
-                        className={value > 0 ? "matrix-cell active" : "matrix-cell"}
-                        style={{ "--matrix-alpha": 0.08 + intensity * 0.44 } as CSSProperties}
-                        title={`${row.project} · ${application.application}: ${formatTokens(value)} Token`}
-                      >
-                        {value > 0 ? formatCompact(value) : "—"}
-                      </td>
-                    );
-                  })}
-                  <td>
-                    <strong>{formatCompact(row.total_tokens)}</strong>
-                  </td>
-                </tr>
-              ))}
-              {data.projects.length === 0 ? (
-                <tr>
-                  <td colSpan={data.by_application.length + 2} className="analytics-empty">
-                    <EmptyState icon="project" title="暂无项目交叉数据" />
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <ApplicationProjectMatrixSection data={data} matrixExport={matrixExport} />
 
       {selected ? (
         <SideDrawer
@@ -332,9 +271,9 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
                 nav={
                   data.by_application.length > 1
                     ? {
-                        groupLabel: "切换来源",
-                        prevLabel: "上一来源",
-                        nextLabel: "下一来源",
+                        groupLabel: t("切换来源"),
+                        prevLabel: t("上一来源"),
+                        nextLabel: t("下一来源"),
                         canPrev: prevSource != null,
                         canNext: nextSource != null,
                         onPrev: () => {
@@ -350,7 +289,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
                       }
                     : undefined
                 }
-                closeLabel="关闭低命中会话"
+                closeLabel={t("关闭低命中会话")}
                 onClose={closeSourceDrawer}
               />
             }
@@ -374,6 +313,7 @@ function EfficiencyRow({
   sessionCount,
   averageSessionTokens,
   cacheHitRate,
+  cacheSavingsUsd,
   reasoningShare,
   selected,
   rowRef,
@@ -385,6 +325,7 @@ function EfficiencyRow({
   sessionCount: number;
   averageSessionTokens: number | null;
   cacheHitRate: number | null;
+  cacheSavingsUsd: number | null;
   reasoningShare: number | null;
   selected: boolean;
   rowRef?: (node: HTMLTableRowElement | null) => void;
@@ -403,7 +344,7 @@ function EfficiencyRow({
       tabIndex={0}
       aria-selected={selected}
       aria-expanded={selected}
-      title={selected ? "低命中会话已在抽屉中打开" : "在右侧抽屉查看该来源命中率最低的会话"}
+      title={selected ? t("低命中会话已在抽屉中打开") : t("在右侧抽屉查看该来源命中率最低的会话")}
       onClick={onSelect}
       onKeyDown={onKeyDown}
     >
@@ -420,6 +361,9 @@ function EfficiencyRow({
       <td>{formatAverage(averageSessionTokens)}</td>
       <td className={cacheHitRate == null ? "muted" : undefined}>
         {formatCacheHitRate(cacheHitRate)}
+      </td>
+      <td className={cacheSavingsUsd == null ? "muted" : undefined}>
+        {cacheSavingsUsd != null ? formatUsdAmount(cacheSavingsUsd) : "—"}
       </td>
       <td>{formatPercent(reasoningShare)}</td>
     </tr>

@@ -1,5 +1,6 @@
 import type { WorkNotesPosterRenderProps } from "./posterStyleRegistry";
 import "./duskBriefPoster.css";
+import { t } from "../i18n/index";
 
 /** `dusk-brief`：暮色简报、金线分栏、条目随内容撑高。 */
 export function DuskBriefPoster({
@@ -10,14 +11,14 @@ export function DuskBriefPoster({
   return (
     <article ref={posterRef} id={posterId} className="db-poster">
       <header className="db-mast">
-        <p className="db-kicker">{data.kicker}</p>
+        <p className="db-kicker">{t(data.kicker)}</p>
         <p className="db-range">{data.rangeLabel}</p>
       </header>
       <ul className="db-metrics">
         {data.metrics.map((metric) => (
           <li key={metric.id}>
             <span className="db-metric-value">{metric.value}</span>
-            <span className="db-metric-label">{metric.label}</span>
+            <span className="db-metric-label">{t(metric.label)}</span>
           </li>
         ))}
       </ul>

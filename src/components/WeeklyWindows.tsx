@@ -3,6 +3,7 @@ import { formatCompact, formatUsd, weeklyCountLabel } from "../lib/format";
 import type { WeeklyWindowDto } from "../types";
 import { EmptyState } from "./EmptyState";
 import { SourceIcon } from "./SourceIcon";
+import { useI18n, t } from "../i18n/index";
 
 export const WeeklyWindows = memo(function WeeklyWindows({
   windows,
@@ -10,11 +11,11 @@ export const WeeklyWindows = memo(function WeeklyWindows({
 }: {
   windows: WeeklyWindowDto[];
   windowDays: number;
-}) {
+}) { useI18n();
   const maxTokens = Math.max(1, ...windows.map((w) => w.total_tokens));
 
   if (windows.length === 0) {
-    return <EmptyState compact icon="clock" title={`最近 ${windowDays} 天没有用量记录`} />;
+    return <EmptyState compact icon="clock" title={t("最近 {v0} 天没有用量记录", { v0: windowDays })} />;
   }
 
   return (
@@ -47,7 +48,7 @@ function WeeklyRow({ window, maxTokens }: { window: WeeklyWindowDto; maxTokens: 
           <i style={{ width: `${progress}%` }} />
         </div>
         <div className="weekly-list-meta muted">
-          日均 {dailyAvgTokens} Token{dailyAvgCost ? ` · 日均 ${dailyAvgCost}` : ""} ·{" "}
+          {t("日均")} {dailyAvgTokens} Token{dailyAvgCost ? t(" · 日均 {v0}", { v0: dailyAvgCost }) : ""} ·{" "}
           {weeklyCountLabel(window.source, window.session_count)}
         </div>
       </div>

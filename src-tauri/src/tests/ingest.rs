@@ -1584,7 +1584,7 @@ fn write_all_source_fixtures_covers_every_registered_source() {
     write_all_source_fixtures(home);
     let overrides = ingest::PathOverrides::new();
 
-    assert_eq!(Source::ALL.len(), 35);
+    assert_eq!(Source::ALL.len(), 39);
     let opencode_fixture = fixture("opencode.json");
     assert!(
         !opencode_fixture.contains("zhangyanhua") && !opencode_fixture.contains("/Users/"),
@@ -1721,6 +1721,18 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
     const WINDSURF_FILES: u64 = 1;
     const WINDSURF_RECORDS: usize = 1;
     const WINDSURF_TOKENS: i64 = 470;
+    const CLINE_IDE_FILES: u64 = 1;
+    const CLINE_IDE_RECORDS: usize = 2;
+    const CLINE_IDE_TOKENS: i64 = 1820;
+    const CONTINUE_FILES: u64 = 1;
+    const CONTINUE_RECORDS: usize = 2;
+    const CONTINUE_TOKENS: i64 = 1060;
+    const COPILOT_CHAT_FILES: u64 = 1;
+    const COPILOT_CHAT_RECORDS: usize = 2;
+    const COPILOT_CHAT_TOKENS: i64 = 1085;
+    const KIRO_FILES: u64 = 1;
+    const KIRO_RECORDS: usize = 2;
+    const KIRO_TOKENS: i64 = 735;
 
     let opencode = first
         .sources
@@ -1847,6 +1859,26 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
         .iter()
         .find(|entry| entry.source == Source::Windsurf.as_str())
         .unwrap();
+    let cline_ide = first
+        .sources
+        .iter()
+        .find(|entry| entry.source == Source::ClineIde.as_str())
+        .unwrap();
+    let continue_dev = first
+        .sources
+        .iter()
+        .find(|entry| entry.source == Source::ContinueDev.as_str())
+        .unwrap();
+    let copilot_chat = first
+        .sources
+        .iter()
+        .find(|entry| entry.source == Source::CopilotChat.as_str())
+        .unwrap();
+    let kiro = first
+        .sources
+        .iter()
+        .find(|entry| entry.source == Source::Kiro.as_str())
+        .unwrap();
     assert_eq!(opencode.files_parsed, OPENCODE_FILES);
     assert_eq!(opencode.records_written, OPENCODE_RECORDS as u64);
     assert_eq!(cursor_agent.files_parsed, CURSOR_AGENT_FILES);
@@ -1897,6 +1929,14 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
     assert_eq!(warp.records_written, WARP_RECORDS as u64);
     assert_eq!(windsurf.files_parsed, WINDSURF_FILES);
     assert_eq!(windsurf.records_written, WINDSURF_RECORDS as u64);
+    assert_eq!(cline_ide.files_parsed, CLINE_IDE_FILES);
+    assert_eq!(cline_ide.records_written, CLINE_IDE_RECORDS as u64);
+    assert_eq!(continue_dev.files_parsed, CONTINUE_FILES);
+    assert_eq!(continue_dev.records_written, CONTINUE_RECORDS as u64);
+    assert_eq!(copilot_chat.files_parsed, COPILOT_CHAT_FILES);
+    assert_eq!(copilot_chat.records_written, COPILOT_CHAT_RECORDS as u64);
+    assert_eq!(kiro.files_parsed, KIRO_FILES);
+    assert_eq!(kiro.records_written, KIRO_RECORDS as u64);
 
     let opencode_rows: Vec<_> = stored
         .iter()
@@ -1998,6 +2038,22 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
         .iter()
         .filter(|record| record.source == Source::Windsurf)
         .collect();
+    let cline_ide_rows: Vec<_> = stored
+        .iter()
+        .filter(|record| record.source == Source::ClineIde)
+        .collect();
+    let continue_rows: Vec<_> = stored
+        .iter()
+        .filter(|record| record.source == Source::ContinueDev)
+        .collect();
+    let copilot_chat_rows: Vec<_> = stored
+        .iter()
+        .filter(|record| record.source == Source::CopilotChat)
+        .collect();
+    let kiro_rows: Vec<_> = stored
+        .iter()
+        .filter(|record| record.source == Source::Kiro)
+        .collect();
     assert_eq!(opencode_rows.len(), OPENCODE_RECORDS);
     assert_eq!(cursor_agent_rows.len(), CURSOR_AGENT_RECORDS);
     assert_eq!(omp_rows.len(), OMP_RECORDS);
@@ -2023,6 +2079,10 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
     assert_eq!(aider_rows.len(), AIDER_RECORDS);
     assert_eq!(warp_rows.len(), WARP_RECORDS);
     assert_eq!(windsurf_rows.len(), WINDSURF_RECORDS);
+    assert_eq!(cline_ide_rows.len(), CLINE_IDE_RECORDS);
+    assert_eq!(continue_rows.len(), CONTINUE_RECORDS);
+    assert_eq!(copilot_chat_rows.len(), COPILOT_CHAT_RECORDS);
+    assert_eq!(kiro_rows.len(), KIRO_RECORDS);
     assert_eq!(
         opencode_rows
             .iter()
@@ -2198,6 +2258,34 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
             .sum::<i64>(),
         WINDSURF_TOKENS
     );
+    assert_eq!(
+        cline_ide_rows
+            .iter()
+            .map(|record| record.total_tokens)
+            .sum::<i64>(),
+        CLINE_IDE_TOKENS
+    );
+    assert_eq!(
+        continue_rows
+            .iter()
+            .map(|record| record.total_tokens)
+            .sum::<i64>(),
+        CONTINUE_TOKENS
+    );
+    assert_eq!(
+        copilot_chat_rows
+            .iter()
+            .map(|record| record.total_tokens)
+            .sum::<i64>(),
+        COPILOT_CHAT_TOKENS
+    );
+    assert_eq!(
+        kiro_rows
+            .iter()
+            .map(|record| record.total_tokens)
+            .sum::<i64>(),
+        KIRO_TOKENS
+    );
 
     let files = PREV_FILES
         + OPENCODE_FILES
@@ -2225,6 +2313,10 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
         + AIDER_FILES
         + WARP_FILES
         + WINDSURF_FILES
+        + CLINE_IDE_FILES
+        + CONTINUE_FILES
+        + COPILOT_CHAT_FILES
+        + KIRO_FILES
         + QWEN_CHAT_FILES;
     let records = PREV_RECORDS
         + OPENCODE_RECORDS
@@ -2252,6 +2344,10 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
         + AIDER_RECORDS
         + WARP_RECORDS
         + WINDSURF_RECORDS
+        + CLINE_IDE_RECORDS
+        + CONTINUE_RECORDS
+        + COPILOT_CHAT_RECORDS
+        + KIRO_RECORDS
         + QWEN_CHAT_RECORDS;
     let tokens = PREV_TOKENS
         + OPENCODE_TOKENS
@@ -2279,6 +2375,10 @@ fn ingest_all_fixtures_is_stable_on_refresh() {
         + AIDER_TOKENS
         + WARP_TOKENS
         + WINDSURF_TOKENS
+        + CLINE_IDE_TOKENS
+        + CONTINUE_TOKENS
+        + COPILOT_CHAT_TOKENS
+        + KIRO_TOKENS
         + QWEN_CHAT_TOKENS;
     assert_eq!(first.files_parsed, files);
     assert_eq!(first.records_written, records as u64);
@@ -2359,14 +2459,14 @@ fn all_source_ingest_report_matches_behavior_baseline() {
     let report = ingest::ingest_all_with_overrides(&conn, home, &overrides).unwrap();
     let stored = store::load_all(&conn).unwrap();
 
-    assert_eq!(report.files_seen, 36);
+    assert_eq!(report.files_seen, 40);
     assert_eq!(report.files_skipped, 0);
-    assert_eq!(report.files_parsed, 36);
+    assert_eq!(report.files_parsed, 40);
     assert_eq!(report.files_failed, 0);
-    assert_eq!(report.records_written, 61);
+    assert_eq!(report.records_written, 69);
     assert_eq!(report.records_archived, 0);
-    assert_eq!(stored.len(), 61);
-    assert_eq!(stored.iter().map(|r| r.total_tokens).sum::<i64>(), 676881);
+    assert_eq!(stored.len(), 69);
+    assert_eq!(stored.iter().map(|r| r.total_tokens).sum::<i64>(), 681581);
     assert!(
         report.issues.is_empty(),
         "全来源夹具首次摄取不应产生诊断问题：{:?}",
@@ -2401,6 +2501,10 @@ fn all_source_ingest_report_matches_behavior_baseline() {
             | Source::Trae
             | Source::Roo
             | Source::Kilo
+            | Source::ClineIde
+            | Source::ContinueDev
+            | Source::CopilotChat
+            | Source::Kiro
             | Source::Amp
             | Source::Zed
             | Source::Cherry
@@ -3169,6 +3273,43 @@ fn usage_adapter_table_covers_every_registered_source_once() {
         "WINDSURF_ACP_HOME"
     );
     assert_eq!(windsurf.coverage, "会话级 Token（ACP usage_update）");
+    let cline_ide = usage_adapter(Source::ClineIde);
+    assert!(!cline_ide.append_log);
+    assert_eq!(
+        crate::scan_paths::source_path_spec(Source::ClineIde).path_env,
+        "CLINE_IDE_TASKS_DIR"
+    );
+    assert_eq!(cline_ide.coverage, "轮级 Token（input 不含 cache）");
+    let continue_dev = usage_adapter(Source::ContinueDev);
+    assert!(!continue_dev.append_log);
+    assert_eq!(
+        crate::scan_paths::source_path_spec(Source::ContinueDev).path_env,
+        "CONTINUE_GLOBAL_DIR"
+    );
+    assert_eq!(
+        continue_dev.coverage,
+        "轮级 Token（input 不含 cache；无原生费用时走价格表）"
+    );
+    let copilot_chat = usage_adapter(Source::CopilotChat);
+    assert!(!copilot_chat.append_log);
+    assert_eq!(
+        crate::scan_paths::source_path_spec(Source::CopilotChat).path_env,
+        "COPILOT_CHAT_DIR"
+    );
+    assert_eq!(
+        copilot_chat.coverage,
+        "轮级 Token（input 不含 cache；无原生费用时走价格表）"
+    );
+    let kiro = usage_adapter(Source::Kiro);
+    assert!(!kiro.append_log);
+    assert_eq!(
+        crate::scan_paths::source_path_spec(Source::Kiro).path_env,
+        "KIRO_HOME"
+    );
+    assert_eq!(
+        kiro.coverage,
+        "轮级 Token（input 不含 cache；credits 不是美元）"
+    );
 }
 
 #[test]

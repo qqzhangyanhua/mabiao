@@ -9,6 +9,8 @@ import {
   requiresSecretReentry,
   secretPlaceholder,
   storedKeyReusable,
+  isBalancePreset,
+  submittedLowBalanceThreshold,
   submittedSecret,
   type CustomQuotaDraft,
 } from "./customQuotaDraft";
@@ -30,6 +32,7 @@ describe("fetchInputsOf", () => {
     // 名称是纯展示标签，不参与取数。为它清掉「读到 $19」只会让用户以为哪里出错了。
     expect(fetchInputsOf(draft({ name: "老板的中转" }))).toBe(fetchInputsOf(draft()));
     expect(fetchInputsOf(draft({ id: "custom:a3f9c1" }))).toBe(fetchInputsOf(draft()));
+    expect(fetchInputsOf(draft({ lowBalanceThreshold: "8" }))).toBe(fetchInputsOf(draft()));
   });
 
   it("地址 / 类型 / 密钥一改就作废", () => {
@@ -204,6 +207,16 @@ describe("requiresSecretReentry", () => {
         }),
       ),
     ).toBe(true);
+  });
+});
+
+describe("submittedLowBalanceThreshold", () => {
+  it("只有纯余额预设提交这个数，空串用来清空", () => {
+    expect(isBalancePreset("deepseek")).toBe(true);
+    expect(isBalancePreset("openai_compatible")).toBe(false);
+    expect(submittedLowBalanceThreshold("deepseek", "8")).toBe(8);
+    expect(submittedLowBalanceThreshold("deepseek", "")).toBe(0);
+    expect(submittedLowBalanceThreshold("openai_compatible", "8")).toBeUndefined();
   });
 });
 

@@ -6,6 +6,7 @@
 
 mod backoff;
 mod backup;
+mod balance_presets;
 mod enabled;
 mod litellm_proxy;
 mod newapi;
@@ -36,6 +37,7 @@ fn provider(id: &str, name: &str) -> CustomQuotaProvider {
         preset: CustomQuotaPreset::OpenAiCompatible,
         base_url: "https://relay.example.com".to_string(),
         enabled: true,
+        low_balance_threshold: None,
     }
 }
 

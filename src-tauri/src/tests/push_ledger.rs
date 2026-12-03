@@ -19,6 +19,7 @@ fn input(force: bool) -> PushRunInput {
         only: Vec::new(),
         include_usage: false,
         force,
+        exclude_project_prefixes: Vec::new(),
     }
 }
 

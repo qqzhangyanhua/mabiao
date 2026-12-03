@@ -1,6 +1,6 @@
 # 来源覆盖扩展路线图（历史 probe）
 
-> **这不是现状表。** 当前已适配 35 个 Usage Source，完整名单与口径见 [`CONTEXT.md`](../CONTEXT.md)。
+> **这不是现状表。** 当前已适配 39 个 Usage Source，完整名单与口径见 [`CONTEXT.md`](../CONTEXT.md)。
 >
 > 本文保留 2026-09-02 对本机 `~` 的一次性 probe 与当时的优先级判断。开头提到的 OpenClaw / Zed / Windsurf / Roo / Kilo 等「还没有覆盖」是当时的结论，其后的进度更新已把多数项标成已实现。新来源请按 `docs/agent-layers.md` 的 Adapter 节做，不要把本页当待办清单。
 >
@@ -19,6 +19,8 @@
 > **进度更新（2026-10-18）**：**CodeBuddy IDE**（`CodeBuddyExtension/Data/**/history/**/messages/*.json` 的累计 `statsSnapshot`）已作为独立 Usage Source 接入，品牌复用 CodeBuddy。
 > **进度更新（2026-10-18）**：**Crush**（`projects.json` 指向的各项目 `crush.db`）已作为独立 Usage Source 接入。
 > **进度更新（2026-10-18）**：**Aider**（只读用户 `--analytics-log` JSONL）已作为独立 Usage Source 接入，见「已实现」小节。
+>
+> **进度更新（2026-12-03）**：**Cline IDE**（`globalStorage/saoudrizwan.claude-dev/tasks`，复用扩展任务解析，与 Cline CLI 分开）、**Continue**（`~/.continue/sessions`）、**GitHub Copilot Chat**（`emptyWindowChatSessions` 与已存在的 `workspaceStorage/*/chatSessions`，与 Copilot CLI 分开）、**Kiro**（`~/.kiro/sessions` 的 CLI json/jsonl）已作为 Usage Source 与对话记录接入。Cline IDE / Copilot Chat 复用已有品牌；Continue 与 Kiro 是新品牌。不递增全局适配器版本。下文 Tier 1 里 Cline 扩展不再待接入。
 
 **排序方法论**：以「实现成本 / 数据形态可行性」（ROI）为主轴排序，而不是先按业务重要性或竞品对齐程度排。数据形态越接近「结构化字段」越优先；需要逆向 Electron LevelDB/IndexedDB 的一律放到不投入档。
 

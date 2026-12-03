@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AccountView, CoverageView, SummaryResponse } from "../api/types";
-import { memberRows, summaryRows, timelineRows } from "./export";
+import type { SessionListItem } from "../api/types";
+import { memberRows, sessionRows, sessionsAsJson, summaryRows, timelineRows, toMarkdown } from "./export";
+import { formatDateTime } from "./format";
 
 const row = (key: string, unified: number, snapshot: number) => ({
   key,
@@ -91,8 +93,8 @@ describe("timelineRows", () => {
       "codex",
       "mabiao",
       "gpt-5",
-      "2026-03-01T09:00:00Z",
-      "2026-03-01T10:00:00Z",
+      formatDateTime("2026-03-01T09:00:00Z"),
+      formatDateTime("2026-03-01T10:00:00Z"),
       40,
       0.2,
       9,
@@ -126,7 +128,55 @@ describe("memberRows", () => {
     expect(memberRows(accounts, coverage)).toEqual([
       ["账号", "角色", "状态", "设备数", "最后推送时间", "已覆盖到"],
       ["root", "管理员", "正常", 0, null, null],
-      ["alice", "成员", "已停用", 2, "2026-03-02T00:00:00Z", "2026-03-01"],
+      ["alice", "成员", "已停用", 2, formatDateTime("2026-03-02T00:00:00Z"), "2026-03-01"],
     ]);
+  });
+
+  it("uses English headers and a different timestamp shape", () => {
+    const accounts: AccountView[] = [
+      { id: 1, account: "root", role: "admin", active: true, created_at: "", deactivated_at: null },
+    ];
+    const rows = memberRows(accounts, [], "en");
+    expect(rows[0]).toEqual(["Account", "Role", "Status", "Devices", "Last push", "Covered through"]);
+    expect(rows[1]?.[1]).toBe("Admin");
+    const stamped = formatDateTime("2026-03-02T00:00:00Z", "en");
+    expect(stamped).not.toBe(formatDateTime("2026-03-02T00:00:00Z", "zh-CN"));
+    expect(stamped).toMatch(/\d{2}\/\d{2}\/2026/);
+  });
+});
+
+const session: SessionListItem = {
+  id: 1,
+  account_id: 2,
+  account: "alice",
+  device_name: "mbp",
+  source: "codex",
+  session_id: "s-1",
+  title: "改登录",
+  project: "/w/mabiao",
+  project_id: 3,
+  project_name: "mabiao",
+  model: "gpt-5",
+  started_at: "2026-03-01T09:00:00Z",
+  ended_at: "2026-03-01T10:00:00Z",
+  event_count: 4,
+  generated_by_work_notes: false,
+  pushed_at: "2026-03-01T11:00:00Z",
+};
+
+describe("session exports", () => {
+  it("localizes csv, json, and markdown headers", () => {
+    const zh = sessionRows([session]);
+    const en = sessionRows([session], "en");
+    expect(zh[0]?.[0]).toBe("成员");
+    expect(en[0]?.[0]).toBe("Member");
+    expect(en[0]).toContain("Started");
+    expect(en[1]?.[6]).toBe(formatDateTime(session.started_at, "en"));
+    const json = sessionsAsJson([session], "en");
+    expect(json).toContain('"Member"');
+    expect(json).not.toContain("成员");
+    const markdown = toMarkdown(en);
+    expect(markdown.startsWith("| Member |")).toBe(true);
+    expect(markdown).toContain("| --- |");
   });
 });

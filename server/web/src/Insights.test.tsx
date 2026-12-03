@@ -112,6 +112,9 @@ function stub(role: "admin" | "member") {
       if (url.startsWith("/api/v1/usage")) {
         return Promise.resolve(json(200, { records: [RECORD], totals: SUMMARY.totals }));
       }
+      if (url.startsWith("/api/v1/sessions/noise")) return Promise.resolve(json(200, []));
+      if (url.startsWith("/api/v1/sessions/export"))
+        return Promise.resolve(json(200, { sessions: [], total: 0 }));
       if (url.startsWith("/api/v1/sessions/behavior")) return Promise.resolve(json(200, BEHAVIOR));
       if (url.startsWith("/api/v1/sessions")) return Promise.resolve(json(200, { sessions: [], total: 0 }));
       if (/\/api\/v1\/accounts\/\d+\/devices$/.test(url)) return Promise.resolve(json(200, DEVICES));
@@ -180,7 +183,9 @@ describe("消耗明细、设备与行为", () => {
     );
     const link = await screen.findByRole("link", { name: /2026-03-02/ });
     expect(link.getAttribute("href")).toContain("#/session/41");
-    expect(screen.getByRole("link", { name: "去价目" }).getAttribute("href")).toContain("#/pricing");
+    const pricingHref = screen.getByRole("link", { name: "去价目" }).getAttribute("href") ?? "";
+    expect(pricingHref).toContain("#/pricing");
+    expect(pricingHref).toContain("model=missing-model");
   });
 
   it("lists a member's devices by last seen and hides the device id", async () => {

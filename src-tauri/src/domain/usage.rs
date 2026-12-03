@@ -40,10 +40,14 @@ pub enum Source {
     Aider,
     Warp,
     Windsurf,
+    ClineIde,
+    ContinueDev,
+    CopilotChat,
+    Kiro,
 }
 
 impl Source {
-    pub const ALL: [Source; 35] = [
+    pub const ALL: [Source; 39] = [
         Source::Codex,
         Source::Claude,
         Source::Pi,
@@ -79,6 +83,10 @@ impl Source {
         Source::Aider,
         Source::Warp,
         Source::Windsurf,
+        Source::ClineIde,
+        Source::ContinueDev,
+        Source::CopilotChat,
+        Source::Kiro,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -118,6 +126,10 @@ impl Source {
             Source::Aider => "aider",
             Source::Warp => "warp",
             Source::Windsurf => "windsurf",
+            Source::ClineIde => "cline_ide",
+            Source::ContinueDev => "continue_dev",
+            Source::CopilotChat => "copilot_chat",
+            Source::Kiro => "kiro",
         }
     }
 
@@ -158,6 +170,10 @@ impl Source {
             Source::Aider => "Aider",
             Source::Warp => "Warp",
             Source::Windsurf => "Windsurf",
+            Source::ClineIde => "Cline IDE",
+            Source::ContinueDev => "Continue",
+            Source::CopilotChat => "GitHub Copilot Chat",
+            Source::Kiro => "Kiro",
         }
     }
 
@@ -199,6 +215,10 @@ impl Source {
             Source::Aider => Brand::Aider,
             Source::Warp => Brand::Warp,
             Source::Windsurf => Brand::Windsurf,
+            Source::ClineIde => Brand::Cline,
+            Source::ContinueDev => Brand::Continue,
+            Source::CopilotChat => Brand::Copilot,
+            Source::Kiro => Brand::Kiro,
         }
     }
 
@@ -240,6 +260,10 @@ impl Source {
             Source::Aider => None,
             Source::Warp => None,
             Source::Windsurf => None,
+            Source::ClineIde => None,
+            Source::ContinueDev => None,
+            Source::CopilotChat => None,
+            Source::Kiro => None,
         }
     }
 
@@ -286,6 +310,10 @@ impl Source {
             "aider" => Some(Source::Aider),
             "warp" => Some(Source::Warp),
             "windsurf" => Some(Source::Windsurf),
+            "cline_ide" => Some(Source::ClineIde),
+            "continue_dev" => Some(Source::ContinueDev),
+            "copilot_chat" => Some(Source::CopilotChat),
+            "kiro" => Some(Source::Kiro),
             _ => None,
         }
     }
@@ -337,6 +365,61 @@ pub struct CallLatencyMetrics {
 pub struct SessionLatencyMetrics {
     pub ttft_ms: Option<f64>,
     pub tokens_per_second: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct LatencyQuantiles {
+    pub sample_count: u32,
+    pub mean: Option<f64>,
+    pub median: Option<f64>,
+    pub p95: Option<f64>,
+}
+
+pub fn summarize_latency_quantiles(mut samples: Vec<f64>) -> LatencyQuantiles {
+    samples.retain(|value| value.is_finite());
+    if samples.is_empty() {
+        return LatencyQuantiles::default();
+    }
+    samples.sort_by(|a, b| a.total_cmp(b));
+    let n = samples.len();
+    let mean = samples.iter().sum::<f64>() / n as f64;
+    let quantile = |q: f64| -> f64 {
+        let pos = q * (n - 1) as f64;
+        let lo = pos.floor() as usize;
+        let hi = pos.ceil() as usize;
+        let frac = pos - lo as f64;
+        samples[lo] + (samples[hi] - samples[lo]) * frac
+    };
+    LatencyQuantiles {
+        sample_count: u32::try_from(n).unwrap_or(u32::MAX),
+        mean: Some(mean),
+        median: Some(quantile(0.5)),
+        p95: Some(quantile(0.95)),
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct ModelLatencyAccumulator {
+    ttft: Vec<f64>,
+    speed: Vec<f64>,
+}
+
+impl ModelLatencyAccumulator {
+    pub(crate) fn add(&mut self, call: CallLatencyMetrics) {
+        if let Some(ms) = call.ttft_ms {
+            self.ttft.push(ms as f64);
+        }
+        if let Some(tps) = call.tokens_per_second {
+            self.speed.push(tps);
+        }
+    }
+
+    pub(crate) fn finish(self) -> (LatencyQuantiles, LatencyQuantiles) {
+        (
+            summarize_latency_quantiles(self.ttft),
+            summarize_latency_quantiles(self.speed),
+        )
+    }
 }
 
 #[derive(Default)]

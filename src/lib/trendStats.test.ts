@@ -26,6 +26,7 @@ function point(
     cache_creation_tokens: extras.cache_creation_tokens ?? 0,
     reasoning_tokens: extras.reasoning_tokens ?? 0,
     cost: extras.cost ?? null,
+    cache_savings_usd: null,
   };
 }
 
@@ -35,10 +36,13 @@ describe("summarizeTrend", () => {
       totalTokens: 0,
       hasCost: false,
       totalCost: 0,
+      hasCacheSavings: false,
+      totalCacheSavings: 0,
       bucketAvg: 0,
       peak: null,
       sparkTokens: [],
       sparkCost: [],
+      sparkCacheSavings: [],
       maxTotal: 1,
     });
   });

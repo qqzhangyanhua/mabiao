@@ -3,6 +3,7 @@ import { DailyBarChart } from "./DailyBarChart";
 import type { ReportPosterRenderProps } from "./posterStyleRegistry";
 import { ShareBar } from "./ShareBar";
 import "./lightGlassPoster.css";
+import { t } from "../i18n/index";
 
 function LightGlassDecor() {
   return (
@@ -43,7 +44,7 @@ export function LightGlassPoster({
   return (
     <article ref={posterRef} id={posterId} className="lg-poster">
       <LightGlassDecor />
-      <p className="lg-kicker">{data.kicker}</p>
+      <p className="lg-kicker">{t(data.kicker)}</p>
       <p className="lg-range">{data.rangeLabel}</p>
       <section className="lg-hero">
         <p className="lg-total">{data.totalTokensLabel}</p>
@@ -59,13 +60,13 @@ export function LightGlassPoster({
       ) : null}
       {data.days.length > 0 ? (
         <section className="lg-card">
-          <h2 className="lg-card-title">按天节奏</h2>
+          <h2 className="lg-card-title">{t("按天节奏")}</h2>
           <DailyBarChart days={data.days} />
         </section>
       ) : null}
       {data.sources.length > 0 ? (
         <section className="lg-card">
-          <h2 className="lg-card-title">来源占比</h2>
+          <h2 className="lg-card-title">{t("来源占比")}</h2>
           <ShareBar sources={data.sources} />
         </section>
       ) : null}
@@ -82,8 +83,8 @@ export function LightGlassPoster({
       {data.stats.length > 0 ? (
         <ul className="lg-stats">
           {data.stats.map((stat) => (
-            <li key={stat.label}>
-              <span className="lg-stat-label">{stat.label}</span>
+            <li key={t(stat.label)}>
+              <span className="lg-stat-label">{t(stat.label)}</span>
               <span className="lg-stat-value">{stat.value}</span>
             </li>
           ))}

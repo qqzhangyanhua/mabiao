@@ -74,7 +74,7 @@ Dimensions, default paths, and limits: [`CONTEXT.md`](CONTEXT.md).
 
 ## Install
 
-GitHub Actions attaches installers to [Releases](https://github.com/qqzhangyanhua/mabiao/releases). The current public release is **[v0.1.4](https://github.com/qqzhangyanhua/mabiao/releases/tag/v0.1.4)**.
+GitHub Actions attaches installers to [Releases](https://github.com/qqzhangyanhua/mabiao/releases). The current public release is **[v0.1.7](https://github.com/qqzhangyanhua/mabiao/releases/tag/v0.1.7)**.
 
 | Platform | Artifact |
 |------|------|

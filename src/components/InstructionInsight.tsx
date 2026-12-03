@@ -1,6 +1,7 @@
 import { formatBytes, formatClock, formatCompact } from "../lib/format";
 import type { InstructionImbalance, InstructionInvestment } from "../types";
 import { SourceLabel } from "./SourceIcon";
+import { t } from "../i18n/index";
 
 export function InstructionInsight({
   investments,
@@ -13,8 +14,8 @@ export function InstructionInsight({
     <section className="panel instruction-insight">
       <div className="panel-head">
         <div>
-          <h2>投入与用量</h2>
-          <p className="panel-note">对照已加载指令的字节数和本机用量。久未修改不是问题。</p>
+          <h2>{t("投入与用量")}</h2>
+          <p className="panel-note">{t("对照已加载指令的字节数和本机用量。久未修改不是问题。")}</p>
         </div>
       </div>
       <ul className="instruction-insight-list">
@@ -32,7 +33,7 @@ export function InstructionInsight({
       {imbalances.length > 0 ? (
         <ul className="instruction-insight-imbalances">
           {imbalances.map((item) => (
-            <li key={item.source}>{item.note}</li>
+            <li key={item.source}>{t(item.note)}</li>
           ))}
         </ul>
       ) : null}

@@ -1,49 +1,50 @@
 import type { SessionListItem } from "../api/types";
+import { useI18n } from "../i18n/provider";
 import { formatDateTime, formatTokensPerSecond, formatTtft } from "../lib/format";
 import { useHref } from "../view";
 import { SourceBadge } from "./SourceBadge";
 import { Badge } from "./ui/badge";
 import { numCellClass, tableClass, thClass, theadRowClass, trClass } from "./ui/table";
 
-const TIMING_HINT = "会话内有有效估算的调用取平均值，缺少对应数据时显示 —";
-
 export function SessionTable({ sessions }: { sessions: SessionListItem[] }) {
   const href = useHref();
+  const { m, locale } = useI18n();
+  const s = m.sessions;
   if (sessions.length === 0) {
-    return <p className="py-6 text-center text-sm text-muted-foreground">这段时间没有推送过会话</p>;
+    return <p className="py-6 text-center text-sm text-muted-foreground">{s.tableEmpty}</p>;
   }
   return (
     <div className="overflow-x-auto">
       <table className={tableClass}>
-        <caption className="sr-only">会话目录</caption>
+        <caption className="sr-only">{s.caption}</caption>
         <thead>
           <tr className={theadRowClass}>
             <th scope="col" className={`py-1 ${thClass}`}>
-              标题
+              {s.titleCol}
             </th>
             <th scope="col" className={`py-1 ${thClass}`}>
-              来源
+              {s.source}
             </th>
             <th scope="col" className={`py-1 ${thClass}`}>
-              项目
+              {s.project}
             </th>
             <th scope="col" className={`py-1 ${thClass}`}>
-              模型
+              {s.model}
             </th>
             <th scope="col" className={`py-1 ${thClass}`}>
-              设备
+              {s.device}
             </th>
             <th scope="col" className={`py-1 ${thClass}`}>
-              结束时间
+              {s.ended}
             </th>
             <th scope="col" className={`py-1 ${numCellClass} ${thClass}`}>
-              事件
+              {s.events}
             </th>
-            <th scope="col" className={`py-1 ${numCellClass} ${thClass}`} title={TIMING_HINT}>
-              速度
+            <th scope="col" className={`py-1 ${numCellClass} ${thClass}`} title={s.timingHint}>
+              {s.speed}
             </th>
-            <th scope="col" className={`py-1 ${numCellClass} ${thClass}`} title={TIMING_HINT}>
-              首字
+            <th scope="col" className={`py-1 ${numCellClass} ${thClass}`} title={s.timingHint}>
+              {s.ttft}
             </th>
           </tr>
         </thead>
@@ -55,11 +56,11 @@ export function SessionTable({ sessions }: { sessions: SessionListItem[] }) {
                   href={href({ page: "session", sessionId: s.id })}
                   className="text-primary hover:underline"
                 >
-                  {s.title || "（无标题）"}
+                  {s.title || m.common.untitled}
                 </a>
                 {s.generated_by_work_notes && (
                   <Badge variant="secondary" className="ml-2">
-                    码表生成
+                    {m.common.generated}
                   </Badge>
                 )}
               </td>
@@ -73,7 +74,7 @@ export function SessionTable({ sessions }: { sessions: SessionListItem[] }) {
                 {s.model}
               </td>
               <td className="py-1.5 pr-2">{s.device_name}</td>
-              <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{formatDateTime(s.ended_at)}</td>
+              <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{formatDateTime(s.ended_at, locale)}</td>
               <td className={`py-1.5 ${numCellClass}`}>{s.event_count}</td>
               <td className={`whitespace-nowrap py-1.5 ${numCellClass}`}>{formatTokensPerSecond(s.tokens_per_second)}</td>
               <td className={`whitespace-nowrap py-1.5 ${numCellClass}`}>{formatTtft(s.ttft_ms)}</td>

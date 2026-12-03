@@ -150,6 +150,20 @@ pub(super) fn parse(
                         &normalize_tool_result_details(item),
                         include_deferred_content,
                     )),
+                    "thinking" => {
+                        let text = optional_text(item, &["thinking", "text"]);
+                        if text.is_some() {
+                            events.push(semantic_event(
+                                index,
+                                EventKind::Plan,
+                                &timestamp,
+                                Some(EventActor::Assistant),
+                                None,
+                                text,
+                                item.clone(),
+                            ));
+                        }
+                    }
                     _ => {}
                 }
             }

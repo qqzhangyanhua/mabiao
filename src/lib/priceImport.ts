@@ -1,5 +1,6 @@
 import type { PriceEntry } from "../types";
 import { matchObservedModel, presetToPriceEntry, type PricePreset } from "./pricePresets";
+import { t } from "../i18n/index";
 
 export type PriceImportResult = {
   additions: PriceEntry[];
@@ -33,12 +34,12 @@ export function mergePricePresets(
     return {
       additions,
       skipped,
-      message: `已添加 ${additions.length} 条${skipped > 0 ? `，跳过 ${skipped} 条已存在` : ""}，别忘了点保存`,
+      message: t("已添加 {v0} 条{v1}，别忘了点保存", { v0: additions.length, v1: skipped > 0 ? `，跳过 ${skipped} 条已存在` : "" }),
     };
   }
   return {
     additions: [],
     skipped,
-    message: `未添加新条目（${skipped} 条已存在于当前单价表）`,
+    message: t("未添加新条目（{v0} 条已存在于当前单价表）", { v0: skipped }),
   };
 }

@@ -5,6 +5,7 @@ import { consumeEscape } from "../lib/escapeShortcut";
 import { workNotesEngineLabel } from "../lib/workNotesPreference";
 import type { ConversationSessionRow } from "../types";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function ConversationSummaryViewDialog({
   session,
@@ -84,18 +85,18 @@ export function ConversationSummaryViewDialog({
       >
         <header>
           <div>
-            <h3 id={titleId}>工作纪要摘要</h3>
+            <h3 id={titleId}>{t("工作纪要摘要")}</h3>
             <p className="conversation-summary-session" title={session.title}>
               {session.title}
             </p>
           </div>
-          <Button variant="icon" onClick={onClose} aria-label="关闭工作纪要摘要">
+          <Button variant="icon" onClick={onClose} aria-label={t("关闭工作纪要摘要")}>
             <Icon name="close" size={15} />
           </Button>
         </header>
         <div className="conversation-summary-body">
           {summaries.length === 0 ? (
-            <p className="conversation-summary-help">这条会话还没有摘要。</p>
+            <p className="conversation-summary-help">{t("这条会话还没有摘要。")}</p>
           ) : (
             summaries.map((item) => (
               <div
@@ -113,7 +114,7 @@ export function ConversationSummaryViewDialog({
         </div>
         <footer>
           <div className="conversation-summary-actions">
-            <Button onClick={onClose}>关闭</Button>
+            <Button onClick={onClose}>{t("关闭")}</Button>
           </div>
         </footer>
       </div>

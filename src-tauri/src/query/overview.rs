@@ -50,7 +50,8 @@ pub(super) fn overview_installed(
             SUM({ROLLUP_COST_CACHE_CREATION_EXPR}),
             SUM(CASE WHEN ({ROLLUP_COST_SOURCE_EXPR}) = 'native' THEN ({ROLLUP_COST_EXPR}) END),
             SUM(CASE WHEN ({ROLLUP_COST_SOURCE_EXPR}) = 'user' THEN ({ROLLUP_COST_EXPR}) END),
-            SUM(CASE WHEN ({ROLLUP_COST_SOURCE_EXPR}) = 'snapshot' THEN ({ROLLUP_COST_EXPR}) END)
+            SUM(CASE WHEN ({ROLLUP_COST_SOURCE_EXPR}) = 'snapshot' THEN ({ROLLUP_COST_EXPR}) END),
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR})
         FROM ({}) d
         {ROLLUP_PRICE_JOINS}",
         inner.sql,
@@ -66,6 +67,7 @@ pub(super) fn overview_installed(
             reasoning_tokens: row.get(5)?,
             session_count: row.get(6)?,
             cost: row.get(7)?,
+            cache_savings_usd: row.get(16)?,
             unpriced: unpriced_records > 0,
             cost_breakdown: OverviewCostBreakdown {
                 input: row.get(9)?,

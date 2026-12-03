@@ -67,6 +67,7 @@ describe("areaTrendOption tooltip", () => {
         cache_creation_tokens: 0,
         reasoning_tokens: 0,
         cost: 94_502.41,
+        cache_savings_usd: null,
       },
       {
         bucket: "2026-08-02",
@@ -77,6 +78,7 @@ describe("areaTrendOption tooltip", () => {
         cache_creation_tokens: 0,
         reasoning_tokens: 0,
         cost: 0.0031,
+        cache_savings_usd: null,
       },
     ]);
     const tooltip = option.tooltip;

@@ -2,6 +2,7 @@ import { projectLabel } from "../lib/format";
 import type { InstructionOverlapHint } from "../types";
 import { EmptyState } from "./EmptyState";
 import { Select } from "./ui/Select";
+import { t } from "../i18n/index";
 
 export function InstructionOverlap({
   selectedProject,
@@ -18,14 +19,14 @@ export function InstructionOverlap({
     <section className="panel instruction-overlap">
       <div className="panel-head">
         <div>
-          <h2>与项目规则交叉</h2>
-          <p className="panel-note">两侧出现相同关键词并不等于已经冲突，请对照原文自行判断。</p>
+          <h2>{t("与项目规则交叉")}</h2>
+          <p className="panel-note">{t("两侧出现相同关键词并不等于已经冲突，请对照原文自行判断。")}</p>
         </div>
         {projects.length > 0 ? (
           <Select
             value={selectedProject ?? ""}
             options={projects.map((path) => ({ value: path, label: projectLabel(path) }))}
-            ariaLabel="比对项目"
+            ariaLabel={t("比对项目")}
             align="right"
             onChange={onProjectChange}
           />
@@ -34,14 +35,14 @@ export function InstructionOverlap({
       {projects.length === 0 ? (
         <EmptyState
           compact
-          title="没有可比对的项目"
-          hint="有消耗记录且目录还在的项目会出现在这里。"
+          title={t("没有可比对的项目")}
+          hint={t("有消耗记录且目录还在的项目会出现在这里。")}
         />
       ) : hints.length === 0 ? (
         <EmptyState
           compact
-          title="没有共现关键词"
-          hint="中文词按连续三字以上匹配，英文词至少四个字母。共现不等于已经冲突。"
+          title={t("没有共现关键词")}
+          hint={t("中文词按连续三字以上匹配，并滤掉常见虚词；英文词至少四个字母。共现不等于已经冲突。")}
         />
       ) : (
         <ul className="instruction-overlap-list">
@@ -51,8 +52,7 @@ export function InstructionOverlap({
               className="instruction-overlap-item"
             >
               <p className="instruction-overlap-keyword">
-                两侧都提到了「{hint.keyword}」，请自行判断是否相互制约。
-              </p>
+                {t("两侧都提到了「")}{hint.keyword}{t("」，请自行判断是否相互制约。")}</p>
               <div className="instruction-overlap-pair">
                 <blockquote>
                   <span>

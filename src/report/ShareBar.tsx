@@ -1,12 +1,13 @@
 import type { PosterSourceSlice } from "./posterTypes";
+import { t } from "../i18n/index";
 
 export function ShareBar({ sources }: { sources: PosterSourceSlice[] }) {
   return (
     <div>
-      <div className="rp-share" role="img" aria-label="来源占比">
+      <div className="rp-share" role="img" aria-label={t("来源占比")}>
         {sources.map((source) => (
           <span
-            key={source.label}
+            key={t(source.label)}
             className="rp-share-seg"
             style={{ width: `${source.pct}%`, background: source.color }}
           />
@@ -14,9 +15,9 @@ export function ShareBar({ sources }: { sources: PosterSourceSlice[] }) {
       </div>
       <ul className="rp-share-legend">
         {sources.map((source) => (
-          <li key={source.label}>
+          <li key={t(source.label)}>
             <i className="rp-swatch" style={{ background: source.color }} />
-            {source.label} {source.pct}%
+            {t(source.label)} {source.pct}%
           </li>
         ))}
       </ul>

@@ -214,6 +214,7 @@ fn saving_a_litellm_proxy_provider_joins_official_quota() {
             enabled: None,
             secret: Some("sk-virt-123456".to_string()),
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();
@@ -278,6 +279,7 @@ fn a_disabled_litellm_proxy_keeps_config_and_takes_no_row() {
             enabled: Some(false),
             secret: Some("sk-virt-123456".to_string()),
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();

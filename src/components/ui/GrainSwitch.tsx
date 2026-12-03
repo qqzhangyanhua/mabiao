@@ -1,5 +1,6 @@
 import type { Grain } from "../../types";
 import { Segmented } from "./Segmented";
+import { t } from "../../i18n/index";
 
 const GRAIN_OPTIONS = [
   { value: "hour", label: "按时" },
@@ -44,7 +45,7 @@ export function GrainSwitch({
       value={value}
       options={GRAIN_OPTIONS}
       disabled={disabled}
-      ariaLabel="时间粒度"
+      ariaLabel={t("时间粒度")}
       onChange={onChange}
     />
   );

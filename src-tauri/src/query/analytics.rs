@@ -6,7 +6,7 @@ use crate::billing_window;
 use crate::cursor_account;
 use crate::domain::{
     cache_hit_rate, ApplicationAnalyticsDto, ApplicationEfficiency, ApplicationTrendPoint,
-    EfficiencyMetrics, Filter, LowCacheHitSessionRow, LowCacheHitSessionsDto,
+    EfficiencyMetrics, Filter, LowCacheHitSessionRow, LowCacheHitSessionsDto, PriceTable,
     ProjectApplicationRow, Source,
 };
 use crate::rollup_source::rollup_source;
@@ -14,11 +14,22 @@ use crate::rollup_split::rollup_plan;
 
 use super::sql::*;
 
+#[cfg(test)]
 pub fn application_analytics(
     conn: &Connection,
     filter: &Filter,
     grain: &str,
 ) -> Result<ApplicationAnalyticsDto, String> {
+    application_analytics_with_prices(conn, filter, &PriceTable::default(), grain)
+}
+
+pub fn application_analytics_with_prices(
+    conn: &Connection,
+    filter: &Filter,
+    prices: &PriceTable,
+    grain: &str,
+) -> Result<ApplicationAnalyticsDto, String> {
+    install_prices(conn, prices)?;
     // 四组聚合先物化同一工厂子查询，切分时明细只扫一遍。
     // COUNT(DISTINCT session) 在 UNION ALL 之后计算，跨 partial 边界只计一次。
     let inner = rollup_source(
@@ -30,7 +41,7 @@ pub fn application_analytics(
         ),
         filter,
     );
-    conn.execute("DROP TABLE IF EXISTS application_analytics_src", [])
+    conn.execute("DROP TABLE IF EXISTS temp.application_analytics_src", [])
         .map_err(|e| e.to_string())?;
     conn.execute(
         &format!(
@@ -40,18 +51,37 @@ pub fn application_analytics(
         params_from_iter(inner.params.iter()),
     )
     .map_err(|e| e.to_string())?;
+    let result = query_application_analytics(conn, filter, prices, grain);
+    let cleanup = conn
+        .execute("DROP TABLE temp.application_analytics_src", [])
+        .map_err(|error| error.to_string());
+    let result = result?;
+    cleanup?;
+    Ok(result)
+}
+
+fn query_application_analytics(
+    conn: &Connection,
+    filter: &Filter,
+    prices: &PriceTable,
+    grain: &str,
+) -> Result<ApplicationAnalyticsDto, String> {
     let bucket = bucket_expr(grain);
 
-    let summary_sql = "SELECT
+    let summary_sql = format!(
+        "SELECT
             COALESCE(SUM(d.total_tokens), 0),
             COALESCE(SUM(d.input_tokens), 0),
             COALESCE(SUM(d.cache_read_tokens), 0),
             COALESCE(SUM(d.cache_creation_tokens), 0),
             COALESCE(SUM(d.reasoning_tokens), 0),
-            COUNT(DISTINCT d.source || char(31) || d.session_id)
-        FROM application_analytics_src d";
-    let (total, input, cache_read, cache_creation, reasoning, session_count) = conn
-        .query_row(summary_sql, [], |row| {
+            COUNT(DISTINCT d.source || char(31) || d.session_id),
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR})
+        FROM application_analytics_src d
+        {ROLLUP_PRICE_JOINS}"
+    );
+    let (total, input, cache_read, cache_creation, reasoning, session_count, cache_savings_usd) =
+        conn.query_row(&summary_sql, [], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
                 row.get::<_, i64>(1)?,
@@ -59,6 +89,7 @@ pub fn application_analytics(
                 row.get::<_, i64>(3)?,
                 row.get::<_, i64>(4)?,
                 row.get::<_, i64>(5)?,
+                row.get::<_, Option<f64>>(6)?,
             ))
         })
         .map_err(|e| e.to_string())?;
@@ -72,18 +103,23 @@ pub fn application_analytics(
             Some(total as f64 / session_count as f64)
         },
         reasoning_share: ratio(reasoning, total),
+        cache_savings_usd,
     };
 
-    let app_sql = "SELECT d.source,
+    let app_sql = format!(
+        "SELECT d.source,
             SUM(d.total_tokens),
             SUM(d.input_tokens),
             SUM(d.cache_read_tokens),
             SUM(d.cache_creation_tokens),
             SUM(d.reasoning_tokens),
-            COUNT(DISTINCT d.session_id)
+            COUNT(DISTINCT d.session_id),
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR})
         FROM application_analytics_src d
-        GROUP BY d.source";
-    let mut stmt = conn.prepare(app_sql).map_err(|e| e.to_string())?;
+        {ROLLUP_PRICE_JOINS}
+        GROUP BY d.source"
+    );
+    let mut stmt = conn.prepare(&app_sql).map_err(|e| e.to_string())?;
     let app_rows = stmt
         .query_map([], |row| {
             Ok((
@@ -94,6 +130,7 @@ pub fn application_analytics(
                 row.get::<_, i64>(4)?,
                 row.get::<_, i64>(5)?,
                 row.get::<_, i64>(6)?,
+                row.get::<_, Option<f64>>(7)?,
             ))
         })
         .map_err(|e| e.to_string())?
@@ -102,7 +139,16 @@ pub fn application_analytics(
     let mut by_application: Vec<ApplicationEfficiency> = app_rows
         .into_iter()
         .filter_map(
-            |(source, total, input, cache_read, cache_creation, reasoning, session_count)| {
+            |(
+                source,
+                total,
+                input,
+                cache_read,
+                cache_creation,
+                reasoning,
+                session_count,
+                cache_savings_usd,
+            )| {
                 let parsed = Source::parse(&source)?;
                 Some(ApplicationEfficiency {
                     source,
@@ -117,6 +163,7 @@ pub fn application_analytics(
                             Some(total as f64 / session_count as f64)
                         },
                         reasoning_share: ratio(reasoning, total),
+                        cache_savings_usd,
                     },
                 })
             },
@@ -208,7 +255,7 @@ pub fn application_analytics(
     };
     let events = cursor_account::events_for_application_analytics(conn, filter)?;
     Ok(crate::cursor_overlay::attach_cursor_application(
-        dto, &events, grain,
+        dto, &events, prices, grain,
     ))
 }
 

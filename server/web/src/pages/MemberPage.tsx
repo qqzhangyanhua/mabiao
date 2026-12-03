@@ -1,3 +1,4 @@
+import { AccountSecurity } from "./AccountSecurity";
 import { ChartColumn } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "../auth";
@@ -16,6 +17,7 @@ import { SummaryView } from "../components/SummaryView";
 import { TablePager } from "../components/TablePager";
 import { UsageSection } from "../components/UsageSection";
 import { usePageExports } from "../export-action";
+import { useI18n } from "../i18n/provider";
 import { useAsync } from "../hooks";
 import { downloadCsv } from "../lib/csv";
 import { sessionRows, summaryRows } from "../lib/export";
@@ -26,6 +28,7 @@ const PAGE_SIZE = 50;
 
 export function MemberPage({ accountId }: { accountId: number }) {
   const { api, profile } = useAuth();
+  const { m, locale } = useI18n();
   const view = useView();
   const { bounds, offset } = view;
   const [page, setPage] = useState(0);
@@ -42,9 +45,9 @@ export function MemberPage({ accountId }: { accountId: number }) {
   const loadName = useCallback(
     async () =>
       profile.role === "admin"
-        ? ((await api.accounts()).find((a) => a.id === accountId)?.account ?? `账号 ${accountId}`)
+        ? ((await api.accounts()).find((a) => a.id === accountId)?.account ?? m.members.fallbackName(accountId))
         : profile.account,
-    [api, profile, accountId],
+    [api, profile, accountId, m],
   );
   const name = useAsync(loadName);
 
@@ -69,26 +72,29 @@ export function MemberPage({ accountId }: { accountId: number }) {
   );
   const sessions = useAsync(loadSessions);
 
-  const title = name.data ?? "成员";
+  const title = name.data ?? m.members.title;
   const pageCount = sessions.data ? Math.max(1, Math.ceil(sessions.data.total / PAGE_SIZE)) : 1;
 
   usePageExports(
     useMemo(
       () => [
         {
-          label: "导出汇总 CSV",
+          label: m.members.summaryCsv,
+          download: true,
           disabled: !summary.data,
           onClick: () =>
-            summary.data && downloadCsv(`${title}-汇总.csv`, summaryRows(summary.data)),
+            summary.data && downloadCsv(m.members.summaryFile(title), summaryRows(summary.data, locale)),
         },
         {
-          label: "导出本页会话 CSV",
+          label: m.members.sessionsCsv,
+          download: true,
           disabled: !sessions.data,
           onClick: () =>
-            sessions.data && downloadCsv(`${title}-会话.csv`, sessionRows(sessions.data.sessions)),
+            sessions.data &&
+            downloadCsv(m.members.sessionsFile(title), sessionRows(sessions.data.sessions, locale)),
         },
       ],
-      [summary.data, sessions.data, title],
+      [summary.data, sessions.data, title, locale, m],
     ),
   );
 
@@ -103,14 +109,15 @@ export function MemberPage({ accountId }: { accountId: number }) {
           <>
             {title}
             {accountId === profile.id && (
-              <span className="ml-2 text-sm font-normal text-muted-foreground">（我）</span>
+              <span className="ml-2 text-sm font-normal text-muted-foreground">{m.common.me}</span>
             )}
           </>
         }
-        subtitle="该成员已推送的消耗记录与会话"
+        subtitle={m.members.pushed}
       />
+      {accountId === profile.id ? <AccountSecurity /> : null}
       {!bounds ? (
-        <Empty>请选择完整的起止日期（结束不早于开始）</Empty>
+        <Empty>{m.range.incomplete}</Empty>
       ) : summary.error ? (
         <ErrorNote error={summary.error} onRetry={summary.reload} />
       ) : summary.loading || !summary.data ? (
@@ -149,7 +156,7 @@ export function MemberPage({ accountId }: { accountId: number }) {
           )}
 
           <SessionListSection
-            title={<>会话{sessions.data ? `（共 ${sessions.data.total} 场）` : ""}</>}
+            title={m.members.sessionTitle(sessions.data ? sessions.data.total : null)}
             generated={generated}
             onGeneratedChange={(value) => {
               setPage(0);

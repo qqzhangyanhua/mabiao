@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Icon } from "../icons";
 import { consumeEscape } from "../lib/escapeShortcut";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function ConversationImageDialog({
   name,
@@ -77,7 +78,7 @@ export function ConversationImageDialog({
       >
         <header>
           <h3 id={titleId}>{name}</h3>
-          <Button variant="icon" onClick={onClose} aria-label="关闭图片预览">
+          <Button variant="icon" onClick={onClose} aria-label={t("关闭图片预览")}>
             <Icon name="close" size={15} />
           </Button>
         </header>

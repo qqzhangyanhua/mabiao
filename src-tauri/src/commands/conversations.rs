@@ -2,11 +2,12 @@ use crate::{conversation, ingest, staged, user_files};
 use tauri::Manager;
 
 use crate::domain::{
-    ConversationAttachmentContentDto, ConversationContextItemContentDto, ConversationDetailDto,
-    ConversationDetailStateDto, ConversationEventAnchor, ConversationEventCategory,
-    ConversationEventContentDto, ConversationEventPage, ConversationEventSearchHit,
-    ConversationExportFormat, ConversationIndexProgressDto, ConversationPage, ConversationQuery,
-    ConversationUsagePage,
+    ConversationAttachmentContentDto, ConversationCatalogExportRow,
+    ConversationContextItemContentDto, ConversationDetailDto, ConversationDetailStateDto,
+    ConversationEventAnchor, ConversationEventCategory, ConversationEventContentDto,
+    ConversationEventPage, ConversationEventSearchHit, ConversationExportFormat,
+    ConversationIndexProgressDto, ConversationPage, ConversationQuery, ConversationUsagePage,
+    SessionCheckupReport,
 };
 use crate::AppState;
 
@@ -23,6 +24,37 @@ pub async fn get_conversation_sessions_page(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_conversation_catalog_export(
+    app: tauri::AppHandle,
+    query: ConversationQuery,
+) -> Result<Vec<ConversationCatalogExportRow>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.lock_read()?;
+        let prices = state.effective_prices();
+        conversation::catalog_export_rows(&conn, &query, &prices)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_session_checkup(
+    app: tauri::AppHandle,
+    query: ConversationQuery,
+) -> Result<SessionCheckupReport, String> {
+    let home = ingest::default_home();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.lock_read()?;
+        let prices = state.effective_prices();
+        conversation::run_session_checkup(&conn, &home, &prices, &query)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -270,13 +302,13 @@ pub async fn export_conversation(
             let conn = state.lock_read()?;
             conversation::export_default_name(&conn, &home, &source, &session_id, format)?
         };
-        let (label, extensions): (&str, &[&str]) = match format {
-            ConversationExportFormat::Markdown => ("Markdown", &["md"]),
-            ConversationExportFormat::Json => ("Raw JSON", &["jsonl"]),
-        };
+        let extension = std::path::Path::new(&default_name)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .ok_or("导出文件名缺少扩展名")?;
         let path = rfd::FileDialog::new()
             .set_file_name(&default_name)
-            .add_filter(label, extensions)
+            .add_filter(extension.to_ascii_uppercase(), &[extension])
             .save_file();
         match path {
             Some(path) => {

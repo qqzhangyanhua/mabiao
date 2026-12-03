@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
 
-use crate::domain::WriteUserFileResult;
+use crate::domain::{InstructionBackupEntry, WriteUserFileResult};
 
 const BACKUP_KEEP: usize = 5;
 const INSTRUCTION_BACKUP_DIR: &str = "instruction-backups";
@@ -58,12 +58,65 @@ pub fn write_quota_auth_file(
     )
 }
 
-pub fn observe_mtime(path: &Path) -> Result<Option<String>, String> {
-    if !path.exists() {
-        return Ok(None);
+pub(crate) fn write_claude_hook(
+    scan_env: &crate::scan_paths::ScanEnv,
+    data_dir: &Path,
+    path: &Path,
+    content: &[u8],
+    expected_mtime: Option<&str>,
+) -> Result<WriteUserFileResult, String> {
+    if !path.is_absolute()
+        || path != scan_env.claude_hook_settings_path()
+        || path
+            .components()
+            .any(|part| part == std::path::Component::ParentDir)
+    {
+        return Err("该路径不在 Claude 钩子可写名单中".into());
     }
-    let metadata = fs::metadata(path).map_err(|error| format!("读取目标文件状态失败：{error}"))?;
-    Ok(mtime_rfc3339(&metadata))
+    write_protected(
+        scan_env.home(),
+        data_dir,
+        path,
+        content,
+        expected_mtime,
+        "claude-hook-backups",
+        true,
+    )
+}
+
+pub fn observe_mtime(path: &Path) -> Result<Option<String>, String> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => mtime_rfc3339(&metadata)
+            .map(Some)
+            .ok_or_else(|| "无法读取目标文件修改时间".to_string()),
+        Ok(_) => Err("目标路径必须是普通文件".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("读取目标文件状态失败：{error}")),
+    }
+}
+
+/// 原生目录对话框授权的全新备份目录。备份文件只在这个新目录中构建。
+pub(crate) fn write_backup_directory(
+    parent: &Path,
+    prefix: &str,
+    write_contents: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    if !parent.is_absolute() || !parent.is_dir() || !is_plain_name(prefix) {
+        return Err("备份目标必须是绝对目录路径".into());
+    }
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(prefix);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o700));
+    }
+    let directory = builder
+        .tempdir_in(parent)
+        .map_err(|error| format!("创建备份目录失败：{error}"))?;
+    write_contents(directory.path())?;
+    let _ = directory.keep();
+    Ok(())
 }
 
 pub fn write_export(
@@ -89,33 +142,27 @@ pub fn write_export_with(
     if expected_mtime.is_some() {
         return Err("导出目标已存在，请选择新文件名".into());
     }
-    let tmp = temporary_path(path)?;
-    let write_result = (|| {
-        let mut file =
-            fs::File::create(&tmp).map_err(|error| format!("写入临时文件失败：{error}"))?;
-        write_contents(&mut file)?;
-        file.flush()
-            .map_err(|error| format!("写入临时文件失败：{error}"))
-    })();
-    if let Err(error) = write_result {
-        let _ = fs::remove_file(&tmp);
-        return Err(error);
-    }
-    let result = fs::hard_link(&tmp, path);
-    let _ = fs::remove_file(&tmp);
-    match result {
-        Ok(()) => {
-            let meta = fs::metadata(path).map_err(|e| format!("写入后读取失败：{e}"))?;
-            Ok(WriteUserFileResult {
-                modified_at: mtime_rfc3339(&meta),
-                byte_size: meta.len(),
-            })
+    let parent = path.parent().ok_or("导出目标缺少父目录")?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)
+        .map_err(|error| format!("创建临时导出文件失败：{error}"))?;
+    write_contents(tmp.as_file_mut())?;
+    tmp.as_file()
+        .sync_all()
+        .map_err(|error| format!("写入临时文件失败：{error}"))?;
+    let file = tmp.persist_noclobber(path).map_err(|error| {
+        if error.error.kind() == std::io::ErrorKind::AlreadyExists {
+            "导出目标已存在，请选择新文件名".to_string()
+        } else {
+            format!("创建导出文件失败：{}", error.error)
         }
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            Err("导出目标已存在，请选择新文件名".to_string())
-        }
-        Err(error) => Err(format!("创建导出文件失败：{error}")),
-    }
+    })?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("写入后读取失败：{e}"))?;
+    Ok(WriteUserFileResult {
+        modified_at: mtime_rfc3339(&meta),
+        byte_size: meta.len(),
+    })
 }
 
 fn write_protected(
@@ -127,15 +174,15 @@ fn write_protected(
     backup_dir: &str,
     private: bool,
 ) -> Result<WriteUserFileResult, String> {
-    let exists = path.is_file();
-    let current_mtime = if exists { observe_mtime(path)? } else { None };
+    let current_mtime = observe_mtime(path)?;
+    let exists = current_mtime.is_some();
     if current_mtime.as_deref() != expected_mtime {
         return Err("该文件在外部被修改过".into());
     }
     if exists {
         backup_original(data_dir, home, path, backup_dir, private)?;
     }
-    atomic_write(path, content, private)?;
+    atomic_write(path, content, private, expected_mtime)?;
     let meta = fs::metadata(path).map_err(|e| format!("写入后读取失败：{e}"))?;
     Ok(WriteUserFileResult {
         modified_at: mtime_rfc3339(&meta),
@@ -172,15 +219,148 @@ pub fn is_allowed(home: &Path, path: &Path) -> bool {
         [".gemini", "GEMINI.md"] => true,
         [".grok", name] if is_grok_home_instruction(name) => true,
         [".grok", "rules", name] if is_plain_name(name) && name.ends_with(".md") => true,
+        [".pi", "agent", "AGENTS.md"] | [".pi", "agent", "AGENTS.override.md"] => true,
+        [".config", "opencode", "AGENTS.md"] => true,
+        [".dsh", "AGENTS.md"] | [".qwen", "QWEN.md"] | [".factory", "AGENTS.md"] => true,
+        [".copilot", "copilot-instructions.md"] => true,
+        [".copilot", "instructions", name]
+            if is_plain_name(name) && name.ends_with(".instructions.md") =>
+        {
+            true
+        }
+        [".cline", "rules", name]
+        | ["Documents", "Cline", "Rules", name]
+        | ["Cline", "Rules", name]
+        | [".roo", "rules", name]
+        | [".kilocode", "rules", name]
+        | [".trae", "user_rules", name]
+            if is_markdown_instruction_name(name) =>
+        {
+            true
+        }
+        [".roo", dir, name] if is_roo_mode_rules_dir(dir) && is_markdown_instruction_name(name) => {
+            true
+        }
+        [".trae", "user_rules"] | [".trae", "user_rules.md"] => true,
+        [".config", "zed", "AGENTS.md"] | ["AppData", "Roaming", "Zed", "AGENTS.md"] => true,
+        [".codeium", "windsurf", "memories", "global_rules.md"] => true,
+        [".omp", "agent", "AGENTS.md"] | [".config", "goose", ".goosehints"] => true,
         _ => false,
     }
+}
+
+pub(crate) fn is_markdown_instruction_name(name: &str) -> bool {
+    is_plain_name(name)
+        && !name.starts_with('.')
+        && (name.ends_with(".md") || name.ends_with(".markdown"))
+}
+
+pub(crate) fn is_roo_mode_rules_dir(name: &str) -> bool {
+    let Some(slug) = name.strip_prefix("rules-") else {
+        return false;
+    };
+    !slug.is_empty()
+        && slug.len() <= 40
+        && slug
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
+}
+
+pub fn list_instruction_backups(
+    home: &Path,
+    data_dir: &Path,
+    path: &Path,
+) -> Result<Vec<InstructionBackupEntry>, String> {
+    if !is_allowed(home, path) {
+        return Err("该路径不在可写名单中".into());
+    }
+    let dir = backup_dir_for(data_dir, home, path, INSTRUCTION_BACKUP_DIR);
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut files = fs::read_dir(&dir)
+        .map_err(|error| format!("读取备份目录失败：{error}"))?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_str()?.to_string();
+            if !is_backup_id(&name) {
+                return None;
+            }
+            let meta = entry.metadata().ok()?;
+            if !meta.is_file() {
+                return None;
+            }
+            Some(InstructionBackupEntry {
+                id: name,
+                byte_size: meta.len(),
+                created_at: mtime_rfc3339(&meta),
+            })
+        })
+        .collect::<Vec<_>>();
+    files.sort_by(|a, b| b.id.cmp(&a.id));
+    files.truncate(BACKUP_KEEP);
+    Ok(files)
+}
+
+pub fn read_instruction_backup(
+    home: &Path,
+    data_dir: &Path,
+    path: &Path,
+    backup_id: &str,
+) -> Result<String, String> {
+    let file = instruction_backup_file(home, data_dir, path, backup_id)?;
+    let bytes = fs::read(&file).map_err(|error| format!("读取备份失败：{error}"))?;
+    String::from_utf8(bytes).map_err(|_| "备份不是文本".to_string())
+}
+
+pub fn rollback_instruction(
+    home: &Path,
+    data_dir: &Path,
+    path: &Path,
+    backup_id: &str,
+    expected_mtime: Option<&str>,
+) -> Result<WriteUserFileResult, String> {
+    let content = read_instruction_backup(home, data_dir, path, backup_id)?;
+    write(home, data_dir, path, &content, expected_mtime)
+}
+
+fn instruction_backup_file(
+    home: &Path,
+    data_dir: &Path,
+    path: &Path,
+    backup_id: &str,
+) -> Result<PathBuf, String> {
+    if !is_allowed(home, path) {
+        return Err("该路径不在可写名单中".into());
+    }
+    if !is_backup_id(backup_id) {
+        return Err("备份不存在".into());
+    }
+    let dir = backup_dir_for(data_dir, home, path, INSTRUCTION_BACKUP_DIR);
+    let file = dir.join(backup_id);
+    if file.parent() != Some(dir.as_path()) || !file.is_file() {
+        return Err("备份不存在".into());
+    }
+    Ok(file)
+}
+
+fn is_backup_id(id: &str) -> bool {
+    let Some(stem) = id.strip_suffix(".bak") else {
+        return false;
+    };
+    is_plain_name(id)
+        && !stem.is_empty()
+        && stem.len() <= 64
+        && stem
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '.' || ch == '-')
 }
 
 fn is_allowed_export(path: &Path) -> bool {
     path.is_absolute()
         && matches!(
             path.extension().and_then(|extension| extension.to_str()),
-            Some("md" | "jsonl")
+            Some("md" | "json" | "jsonl" | "ndjson" | "csv" | "png")
         )
 }
 
@@ -254,21 +434,42 @@ fn prune_backups(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn atomic_write(path: &Path, content: &[u8], private: bool) -> Result<(), String> {
+fn atomic_write(
+    path: &Path,
+    content: &[u8],
+    private: bool,
+    expected_mtime: Option<&str>,
+) -> Result<(), String> {
     let tmp = temporary_path(path)?;
-    let write_result =
-        write_new_file(&tmp, content, private).map_err(|e| format!("写入临时文件失败：{e}"));
-    if write_result.is_err() {
-        let _ = fs::remove_file(&tmp);
-        return write_result;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-    match fs::rename(&tmp, path) {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            let _ = fs::remove_file(&tmp);
-            Err(format!("替换目标文件失败：{error}"))
+    #[cfg(not(unix))]
+    let _ = private;
+    let mut file = options
+        .open(&tmp)
+        .map_err(|e| format!("创建临时文件失败：{e}"))?;
+    let result = (|| {
+        file.write_all(content)
+            .and_then(|_| file.sync_all())
+            .map_err(|e| format!("写入临时文件失败：{e}"))?;
+        drop(file);
+        if observe_mtime(path)?.as_deref() != expected_mtime {
+            return Err("该文件在外部被修改过".to_string());
         }
-    }
+        if expected_mtime.is_some() {
+            fs::rename(&tmp, path)
+        } else {
+            fs::hard_link(&tmp, path)
+        }
+        .map_err(|e| format!("保存目标文件失败：{e}"))
+    })();
+    let _ = fs::remove_file(&tmp);
+    result
 }
 
 fn write_new_file(path: &Path, content: &[u8], private: bool) -> std::io::Result<()> {

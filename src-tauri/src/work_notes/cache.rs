@@ -13,7 +13,8 @@ const MAX_HISTORY_PAGE_SIZE: u32 = 100;
 const NOTES_COLUMNS: &str =
     "range_kind, start_date, end_date, extra_instructions, skipped_sparse, \
      session_count, project_count, active_days, total_tokens, headline, entries_json, closing, \
-     failed_count, failures_json, actual_input_tokens, actual_output_tokens, actual_cost, actual_unpriced";
+     failed_count, failures_json, actual_input_tokens, actual_output_tokens, actual_cost, actual_unpriced, \
+     language";
 
 pub fn session_fingerprint(
     conn: &Connection,
@@ -56,6 +57,7 @@ pub struct SessionCacheKey<'a> {
     pub fingerprint: &'a str,
     pub engine: &'a str,
     pub model: &'a str,
+    pub language: &'a str,
 }
 
 pub fn load_session_summary(
@@ -64,13 +66,15 @@ pub fn load_session_summary(
 ) -> Result<Option<String>, String> {
     conn.query_row(
         "SELECT summary FROM summary_session_cache
-         WHERE source = ?1 AND session_id = ?2 AND fingerprint = ?3 AND engine = ?4 AND model = ?5",
+         WHERE source = ?1 AND session_id = ?2 AND fingerprint = ?3 AND engine = ?4 AND model = ?5
+           AND language = ?6",
         params![
             key.source,
             key.session_id,
             key.fingerprint,
             key.engine,
-            key.model
+            key.model,
+            key.language
         ],
         |row| row.get(0),
     )
@@ -86,9 +90,9 @@ pub fn store_session_summary(
 ) -> Result<(), String> {
     conn.execute(
         "INSERT INTO summary_session_cache(
-            source, session_id, fingerprint, engine, model, summary, created_at
-         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT(source, session_id, fingerprint, engine, model)
+            source, session_id, fingerprint, engine, model, language, summary, created_at
+         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(source, session_id, fingerprint, engine, model, language)
          DO UPDATE SET summary = excluded.summary, created_at = excluded.created_at",
         params![
             key.source,
@@ -96,6 +100,7 @@ pub fn store_session_summary(
             key.fingerprint,
             key.engine,
             key.model,
+            key.language,
             summary,
             created_at
         ],
@@ -111,14 +116,22 @@ pub fn load_exact_notes(
     model: &str,
     extra: &str,
     session_set_hash: &str,
+    language: &str,
 ) -> Result<Option<WorkNotesDto>, String> {
     conn.query_row(
         &format!(
             "SELECT {NOTES_COLUMNS} FROM summary_reports
              WHERE range_key = ?1 AND engine = ?2 AND model = ?3
-               AND extra_instructions = ?4 AND session_set_hash = ?5"
+               AND extra_instructions = ?4 AND session_set_hash = ?5 AND language = ?6"
         ),
-        params![range_key(range), engine, model, extra, session_set_hash],
+        params![
+            range_key(range),
+            engine,
+            model,
+            extra,
+            session_set_hash,
+            language
+        ],
         notes_from_row,
     )
     .optional()
@@ -130,20 +143,22 @@ pub fn load_latest_notes(
     range: &ResolvedRange,
     engine: &str,
     model: &str,
+    language: &str,
 ) -> Result<Option<WorkNotesDto>, String> {
     conn.query_row(
         &format!(
             "SELECT {NOTES_COLUMNS} FROM summary_reports
-             WHERE range_key = ?1 AND engine = ?2 AND model = ?3
+             WHERE range_key = ?1 AND engine = ?2 AND model = ?3 AND language = ?4
              ORDER BY created_at DESC, id DESC LIMIT 1"
         ),
-        params![range_key(range), engine, model],
+        params![range_key(range), engine, model, language],
         notes_from_row,
     )
     .optional()
     .map_err(|error| error.to_string())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn store_notes(
     conn: &Connection,
     dto: &WorkNotesDto,
@@ -151,6 +166,7 @@ pub fn store_notes(
     model: &str,
     extra: &str,
     session_set_hash: &str,
+    language: &str,
     created_at: &str,
 ) -> Result<(), String> {
     let entries_json = serde_json::to_string(&dto.entries).map_err(|error| error.to_string())?;
@@ -159,12 +175,12 @@ pub fn store_notes(
     conn.execute(
         "INSERT INTO summary_reports(
             created_at, range_key, range_kind, start_date, end_date, engine, model,
-            extra_instructions, session_set_hash, skipped_sparse, session_count,
+            extra_instructions, session_set_hash, language, skipped_sparse, session_count,
             project_count, active_days, total_tokens, headline, entries_json, closing,
             failed_count, failures_json, actual_input_tokens, actual_output_tokens,
             actual_cost, actual_unpriced
-         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)
-         ON CONFLICT(range_key, engine, model, extra_instructions, session_set_hash)
+         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)
+         ON CONFLICT(range_key, engine, model, extra_instructions, session_set_hash, language)
          DO UPDATE SET
             created_at = excluded.created_at,
             end_date = excluded.end_date,
@@ -192,6 +208,7 @@ pub fn store_notes(
             model,
             extra,
             session_set_hash,
+            language,
             dto.skipped_sparse,
             dto.session_count,
             dto.project_count,
@@ -318,6 +335,7 @@ fn notes_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkNotesDto> {
             )
         })?;
     let actual_unpriced: i64 = row.get(17)?;
+    let language: String = row.get(18)?;
     Ok(WorkNotesDto {
         range_kind: kind,
         start_date: row.get(1)?,
@@ -338,6 +356,7 @@ fn notes_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkNotesDto> {
         actual_output_tokens: row.get(15)?,
         actual_cost: row.get(16)?,
         actual_unpriced: actual_unpriced != 0,
+        language,
     })
 }
 

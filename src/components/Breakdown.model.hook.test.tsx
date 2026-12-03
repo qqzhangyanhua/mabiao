@@ -1,0 +1,388 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { EChartsOption } from "echarts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  Filter,
+  ModelLatencyBenchmark,
+  NamedAmount,
+  SessionPage,
+  UsageCallPage,
+} from "../types";
+import { Breakdown } from "./Breakdown";
+
+const invokeMock = vi.fn<(cmd: string, args?: unknown) => Promise<unknown>>();
+const chartSink = vi.hoisted(() => ({
+  lastOption: undefined as EChartsOption | undefined,
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (cmd: string, args?: unknown) => invokeMock(cmd, args),
+}));
+
+vi.mock("../lib/echarts", () => ({
+  ReactECharts: ({ option }: { option: EChartsOption }) => {
+    chartSink.lastOption = option;
+    const series = Array.isArray(option.series) ? option.series[0] : option.series;
+    const data = series && "data" in series ? series.data : null;
+    return <div data-testid="breakdown-chart">{JSON.stringify(data)}</div>;
+  },
+}));
+
+const BASE_FILTER: Filter = {
+  from: "2026-08-01T00:00:00.000Z",
+  to: "2026-08-07T23:59:59.999Z",
+  sources: [],
+  models: [],
+  projects: [],
+  providers: [],
+};
+
+const MODEL_ROWS: NamedAmount[] = [
+  {
+    name: "claude-sonnet-4",
+    total_tokens: 600,
+    share: 0.6,
+    cost: 2.5,
+    cache_savings_usd: 0.8,
+    unpriced: false,
+  },
+  {
+    name: "deepseek-v4",
+    total_tokens: 300,
+    share: 0.3,
+    cost: 6.0,
+    cache_savings_usd: 0.1,
+    unpriced: false,
+  },
+  {
+    name: "silent-model",
+    total_tokens: 100,
+    share: 0.1,
+    cost: null,
+    cache_savings_usd: null,
+    unpriced: true,
+  },
+];
+
+const LATENCY_BENCHMARKS: ModelLatencyBenchmark[] = [
+  {
+    model: "claude-sonnet-4",
+    ttft_ms: { sample_count: 4, median: 320, p95: 1400, mean: 510 },
+    tokens_per_second: { sample_count: 4, median: 85, p95: 120, mean: 92 },
+  },
+  {
+    model: "deepseek-v4",
+    ttft_ms: { sample_count: 2, median: 450, p95: 600, mean: 525 },
+    tokens_per_second: { sample_count: 0, median: null, p95: null, mean: null },
+  },
+  {
+    model: "silent-model",
+    ttft_ms: { sample_count: 0, median: null, p95: null, mean: null },
+    tokens_per_second: { sample_count: 0, median: null, p95: null, mean: null },
+  },
+];
+
+function modelSessionPage(model: string): SessionPage {
+  return {
+    total: 1,
+    total_tokens: 240,
+    last_ended: "2026-08-05T10:00:00.000Z",
+    rows: [
+      {
+        session_id: `sess-${model}`,
+        source: "claude",
+        project: "/work/mabiao",
+        model,
+        total_tokens: 240,
+        started_at: "2026-08-05T09:00:00.000Z",
+        ended_at: "2026-08-05T10:00:00.000Z",
+        source_file: `/tmp/${model}.jsonl`,
+        cost: 1.2,
+        unpriced: false,
+        ttft_ms: 320,
+        tokens_per_second: 85,
+      },
+    ],
+  };
+}
+
+function modelCallPage(model: string): UsageCallPage {
+  return {
+    total: 1,
+    rows: [
+      {
+        occurred_at: "2026-08-05T09:30:00.000Z",
+        source: "claude",
+        model,
+        provider: "anthropic",
+        project: "/work/mabiao",
+        session_id: `sess-${model}`,
+        input_tokens: 150,
+        output_tokens: 90,
+        cache_read_tokens: 50,
+        cache_creation_tokens: 0,
+        reasoning_tokens: 0,
+        total_tokens: 290,
+        cost: 0.6,
+        unpriced: false,
+        ttft_ms: 320,
+        tokens_per_second: 85,
+      },
+    ],
+  };
+}
+
+function modelTableRow(name: string): HTMLTableRowElement {
+  const table = document.querySelector(".breakdown-detail-panel table");
+  if (!table) {
+    throw new Error("missing breakdown table");
+  }
+  const row = within(table as HTMLElement)
+    .getAllByText(name)
+    .map((node) => node.closest("tr"))
+    .find((node): node is HTMLTableRowElement => node instanceof HTMLTableRowElement);
+  if (!row) {
+    throw new Error(`missing model row ${name}`);
+  }
+  return row;
+}
+
+describe("按模型耗时分位数、抽屉下钻与拆分表排序检索", () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    chartSink.lastOption = undefined;
+    invokeMock.mockImplementation((cmd, args) => {
+      if (cmd === "get_model_latency_benchmarks") {
+        return Promise.resolve(LATENCY_BENCHMARKS);
+      }
+      if (cmd === "get_sessions_page") {
+        const model =
+          (args as { filter?: Filter } | undefined)?.filter?.models?.[0] ?? "claude-sonnet-4";
+        return Promise.resolve(modelSessionPage(model));
+      }
+      if (cmd === "get_usage_calls_page") {
+        const model =
+          (args as { filter?: Filter } | undefined)?.filter?.models?.[0] ?? "claude-sonnet-4";
+        return Promise.resolve(modelCallPage(model));
+      }
+      if (cmd === "get_ccusage_daily_json") {
+        return Promise.resolve('{"daily":[],"totals":{}}');
+      }
+      if (cmd === "export_json") {
+        return Promise.resolve(true);
+      }
+      return Promise.resolve({ rows: [], total: 0 });
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("displays TTFT and TPS median/P95/mean with placeholder for zero-sample models", async () => {
+    render(
+      <Breakdown
+        title="按模型"
+        icon="model"
+        rows={MODEL_ROWS}
+        showVendorIcon
+        filter={BASE_FILTER}
+        revision="r1"
+        theme="dark"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("get_model_latency_benchmarks", {
+        filter: BASE_FILTER,
+      });
+    });
+
+    const sonnetRow = await waitFor(() => {
+      const row = modelTableRow("claude-sonnet-4");
+      expect(row.textContent).toContain("≈320ms / ≈1.4s / ≈510ms");
+      return row;
+    });
+    expect(sonnetRow.textContent).toContain("≈85 / ≈120 / ≈92 tok/s");
+    expect(sonnetRow.textContent).toContain("(4次)");
+
+    const silentRow = modelTableRow("silent-model");
+    expect(silentRow.textContent).not.toContain("0ms");
+    expect(silentRow.textContent).not.toContain("0 tok/s");
+    expect(within(silentRow).getAllByText("—").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("supports keyword instant filter, Token/cost/share header sort, and chart metric switch", async () => {
+    render(
+      <Breakdown
+        title="按模型"
+        icon="model"
+        rows={MODEL_ROWS}
+        showVendorIcon
+        filter={BASE_FILTER}
+        revision="r1"
+        theme="dark"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("get_model_latency_benchmarks", {
+        filter: BASE_FILTER,
+      });
+    });
+
+    // 默认按 Token 倒序，柱状图底部到顶部反转对应 [100, 300, 600]
+    expect(screen.getByTestId("breakdown-chart").textContent).toBe("[100,300,600]");
+
+    // 切换柱状图指标到「费用」
+    fireEvent.click(screen.getByRole("radio", { name: "费用" }));
+    expect(screen.getByTestId("breakdown-chart").textContent).toBe("[0,6,2.5]");
+
+    // 点击表头「费用」按费用降序排列（deepseek-v4 $6.0 > claude-sonnet-4 $2.5 > silent-model null）
+    fireEvent.click(screen.getByRole("button", { name: /费用/ }));
+    const tbody = document.querySelector(".breakdown-detail-panel tbody") as HTMLElement;
+    const orderedAfterCostDesc = within(tbody)
+      .getAllByRole("row")
+      .map((row) => row.textContent ?? "");
+    expect(orderedAfterCostDesc[0]).toContain("deepseek-v4");
+    expect(orderedAfterCostDesc[1]).toContain("claude-sonnet-4");
+    expect(orderedAfterCostDesc[2]).toContain("silent-model");
+
+    // 点击表头「占比」切换排序
+    fireEvent.click(screen.getByRole("button", { name: /占比/ }));
+    fireEvent.click(screen.getByRole("button", { name: /占比/ }));
+    const orderedAfterShareAsc = within(tbody)
+      .getAllByRole("row")
+      .map((row) => row.textContent ?? "");
+    expect(orderedAfterShareAsc[0]).toContain("silent-model");
+
+    // 关键词即时过滤
+    const searchInput = screen.getByRole("searchbox", { name: "搜索模型" });
+    fireEvent.change(searchInput, { target: { value: "deepseek" } });
+    expect(within(tbody).getAllByRole("row")).toHaveLength(1);
+    expect(within(tbody).getByText("deepseek-v4")).toBeTruthy();
+  });
+
+  it("opens right-side drawer on model row click with sessions, call details, and ccusage JSON export", async () => {
+    const onOpenConversation = vi.fn();
+    render(
+      <Breakdown
+        title="按模型"
+        icon="model"
+        rows={MODEL_ROWS}
+        showVendorIcon
+        filter={BASE_FILTER}
+        revision="r1"
+        theme="dark"
+        onOpenConversation={onOpenConversation}
+      />,
+    );
+
+    const sonnetRow = modelTableRow("claude-sonnet-4");
+    fireEvent.click(sonnetRow);
+
+    const drawer = await screen.findByRole("dialog", { name: "claude-sonnet-4" });
+    expect(drawer.getAttribute("aria-modal")).toBe("true");
+    expect(await within(drawer).findByText("sess-claude-sonnet-4")).toBeTruthy();
+    expect(await within(drawer).findByText("anthropic")).toBeTruthy();
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith(
+        "get_sessions_page",
+        expect.objectContaining({
+          filter: { ...BASE_FILTER, models: ["claude-sonnet-4"] },
+        }),
+      );
+      expect(invokeMock).toHaveBeenCalledWith(
+        "get_usage_calls_page",
+        expect.objectContaining({
+          filter: { ...BASE_FILTER, models: ["claude-sonnet-4"] },
+        }),
+      );
+    });
+
+    // 在抽屉内导出日报兼容 JSON（ccusage daily）
+    fireEvent.click(within(drawer).getByRole("button", { name: "导出 ccusage" }));
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("get_ccusage_daily_json", {
+        filter: { ...BASE_FILTER, models: ["claude-sonnet-4"] },
+      });
+      expect(invokeMock).toHaveBeenCalledWith(
+        "export_json",
+        expect.objectContaining({
+          defaultName: "claude-sonnet-4-ccusage-daily.json",
+        }),
+      );
+    });
+
+    // 点击会话行跳转对话详情
+    fireEvent.click(within(drawer).getByRole("row", { name: /打开对话记录.*sess-claude-sonnet-4/ }));
+    expect(onOpenConversation).toHaveBeenCalledWith({
+      id: "sess-claude-sonnet-4",
+      source: "claude",
+    });
+
+    // 切到下一模型（deepseek-v4）
+    fireEvent.click(within(drawer).getByRole("button", { name: "下一模型" }));
+    expect(await screen.findByRole("dialog", { name: "deepseek-v4" })).toBeTruthy();
+    expect(await screen.findByText("sess-deepseek-v4")).toBeTruthy();
+
+    // 关闭抽屉并还原焦点
+    fireEvent.click(screen.getByTestId("model-detail-backdrop"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(modelTableRow("deepseek-v4"));
+  });
+
+  it("keeps cache savings KPI scoped to model view and resets search/drawer state when switching to project view", async () => {
+    const { rerender } = render(
+      <Breakdown
+        title="按模型"
+        icon="model"
+        dimension="model"
+        rows={MODEL_ROWS}
+        filter={BASE_FILTER}
+        revision="r1"
+        theme="dark"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("get_model_latency_benchmarks", {
+        filter: BASE_FILTER,
+      });
+    });
+    expect(screen.getByText("缓存省钱估算")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "搜索模型" }), {
+      target: { value: "claude" },
+    });
+    fireEvent.click(modelTableRow("claude-sonnet-4"));
+    expect(await screen.findByRole("dialog", { name: "claude-sonnet-4" })).toBeTruthy();
+
+    rerender(
+      <Breakdown
+        title="按项目"
+        icon="project"
+        dimension="project"
+        rows={[
+          {
+            name: "/work/mabiao",
+            total_tokens: 500,
+            share: 1,
+            cost: 1.2,
+            cache_savings_usd: null,
+            unpriced: false,
+          },
+        ]}
+        filter={BASE_FILTER}
+        revision="r1"
+        theme="dark"
+      />,
+    );
+
+    expect(screen.queryByText("缓存省钱估算")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "搜索项目" }).value).toBe("");
+    expect(screen.getAllByText("mabiao").length).toBeGreaterThan(0);
+  });
+});

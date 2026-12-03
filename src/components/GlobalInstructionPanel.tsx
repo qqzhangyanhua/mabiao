@@ -19,11 +19,13 @@ import {
 } from "../lib/instructionAccess";
 import { InstructionCheckup } from "./InstructionCheckup";
 import { InstructionClaudeMemory } from "./InstructionClaudeMemory";
+import { InstructionCompare } from "./InstructionCompare";
 import { InstructionEditor } from "./InstructionEditor";
 import { InstructionInsight } from "./InstructionInsight";
 import { InstructionOverlap } from "./InstructionOverlap";
 import { SourceLabel } from "./SourceIcon";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 const STATUS_LABEL: Record<InstructionLoadStatus, string> = {
   loaded: "已加载",
@@ -116,13 +118,12 @@ export function GlobalInstructionPanel() {
   return (
     <div className="stack instruction-panel">
       <div className="instruction-toolbar">
-        <p className="muted">每次进入或切回应用时重新读盘，不缓存。</p>
+        <p className="muted">{t("每次进入或切回应用时重新读盘，不缓存。")}</p>
         <Button type="button" variant="ghost" disabled={busy} onClick={() => load(true)}>
-          重新读取
-        </Button>
+          {t("重新读取")}</Button>
       </div>
-      {error ? <EmptyState tone="warn" title="读取失败" hint={error} /> : null}
-      {actionError ? <EmptyState tone="warn" title="无法打开" hint={actionError} /> : null}
+      {error ? <EmptyState tone="warn" title={t("读取失败")} hint={error} /> : null}
+      {actionError ? <EmptyState tone="warn" title={t("无法打开")} hint={actionError} /> : null}
       {data ? <InstructionCheckup findings={data.findings} /> : null}
       {data ? <InstructionClaudeMemory repos={data.claude_memories} /> : null}
       {data ? (
@@ -136,10 +137,11 @@ export function GlobalInstructionPanel() {
           onProjectChange={(project) => load(false, project)}
         />
       ) : null}
+      {data ? <InstructionCompare diffs={data.cross_tool} /> : null}
       {!error && !files.length && !busy ? (
         <EmptyState
-          title="尚未发现全局指令"
-          hint="已覆盖全部已支持来源。未创建与无机制不是同一回事。"
+          title={t("尚未发现全局指令")}
+          hint={t("已覆盖全部已支持来源。未创建与无机制不是同一回事。")}
         />
       ) : null}
       {data
@@ -170,10 +172,9 @@ export function GlobalInstructionPanel() {
         <section className="panel instruction-idle">
           <div className="panel-head">
             <div>
-              <h2>未创建 / 无机制</h2>
+              <h2>{t("未创建 / 无机制")}</h2>
               <p className="panel-note">
-                没有已加载或被屏蔽的指令。展开后仍可查看路径或创建白名单内的文件。
-              </p>
+                {t("没有已加载或被屏蔽的指令。展开后仍可查看路径或创建白名单内的文件。")}</p>
             </div>
           </div>
           {data.sources.filter(isIdleSource).map((row) => {
@@ -331,16 +332,16 @@ function InstructionRow({
             {showsLoadBadge(file) || showsEvidenceBadge(file) ? (
               <span className="instruction-badges">
                 {showsLoadBadge(file) ? (
-                  <em className="instruction-status">{STATUS_LABEL[file.load_status]}</em>
+                  <em className="instruction-status">{t(STATUS_LABEL[file.load_status])}</em>
                 ) : null}
                 {showsEvidenceBadge(file) ? (
-                  <em className="instruction-evidence">{EVIDENCE_LABEL[file.evidence]}</em>
+                  <em className="instruction-evidence">{t(EVIDENCE_LABEL[file.evidence])}</em>
                 ) : null}
               </span>
             ) : null}
           </div>
           <div className="instruction-row-meta">
-            <span>{file.kind === "directory" ? "目录" : formatBytes(file.byte_size)}</span>
+            <span>{file.kind === "directory" ? t("目录") : formatBytes(file.byte_size)}</span>
             <span>{formatClock(file.modified_at)}</span>
           </div>
           {file.note ? <p className="instruction-note">{file.note}</p> : null}
@@ -348,8 +349,7 @@ function InstructionRow({
         <div className="instruction-row-action">
           {canOpenInstruction(file) ? (
             <Button type="button" variant="ghost" size="sm" onClick={onOpenExternal}>
-              在外部打开
-            </Button>
+              {t("在外部打开")}</Button>
           ) : null}
         </div>
       </div>
@@ -358,20 +358,42 @@ function InstructionRow({
           {file.error ? <p className="instruction-error">{file.error}</p> : null}
           {file.action === "cursor_settings" ? (
             <Button type="button" variant="ghost" onClick={onCursorSettings}>
-              在 Cursor 中打开设置
-            </Button>
+              {t("在 Cursor 中打开设置")}</Button>
           ) : null}
           {file.load_status === "locally_invisible" ? (
-            <p className="muted">内容在账号服务端，本机无法展示。</p>
+            <p className="muted">{t("内容在账号服务端，本机无法展示。")}</p>
           ) : null}
           {file.evidence === "no_mechanism" ? (
-            <p className="muted">该来源没有用户级全局指令机制，不必按路径去创建文件。</p>
+            <p className="muted">{t("该来源没有用户级全局指令机制，不必按路径去创建文件。")}</p>
           ) : null}
-          {canEditInstruction(file) ? (
-            <InstructionEditor file={file} draft={draft} onDraft={onDraft} onSaved={onSaved} />
-          ) : null}
+          <InstructionBody
+            file={file}
+            draft={draft}
+            onDraft={onDraft}
+            onSaved={onSaved}
+          />
         </div>
       ) : null}
     </li>
   );
+}
+
+function InstructionBody({
+  file,
+  draft,
+  onDraft,
+  onSaved,
+}: {
+  file: GlobalInstructionFile;
+  draft: string;
+  onDraft: (value: string) => void;
+  onSaved: () => void;
+}) {
+  if (canEditInstruction(file)) {
+    return <InstructionEditor file={file} draft={draft} onDraft={onDraft} onSaved={onSaved} />;
+  }
+  if (!file.content) {
+    return null;
+  }
+  return <pre aria-label={t("{v0} 只读正文", { v0: file.display_path })}>{file.content}</pre>;
 }

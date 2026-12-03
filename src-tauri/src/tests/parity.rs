@@ -20,6 +20,7 @@ fn sql_queries_match_in_memory_aggregates() {
     assert_eq!(sql_ov.session_count, mem_ov.session_count);
     assert_eq!(sql_ov.unpriced, mem_ov.unpriced);
     assert_opt_f64_eq(sql_ov.cost, mem_ov.cost);
+    assert_opt_f64_eq(sql_ov.cache_savings_usd, mem_ov.cache_savings_usd);
     assert_overview_cost_split_eq(&sql_ov, &mem_ov, "overview");
 
     // 未定价诊断：全库、不接筛选，逐字段对照
@@ -83,13 +84,22 @@ fn sql_queries_match_in_memory_aggregates() {
             assert!((s.share - m.share).abs() < 1e-9);
             assert_eq!(s.unpriced, m.unpriced);
             assert_opt_f64_eq(s.cost, m.cost);
+            assert_opt_f64_eq(s.cache_savings_usd, m.cache_savings_usd);
         }
     }
 
-    // application_analytics（DTO 整体相等）
-    let sql_aa = query::application_analytics(&conn, &Filter::default(), "day").unwrap();
-    let mem_aa = aggregate::application_analytics(&records, &Filter::default(), "day");
+    // application_analytics（含价目缓存省钱估算，DTO 整体相等）
+    let sql_aa =
+        query::application_analytics_with_prices(&conn, &Filter::default(), &prices, "day")
+            .unwrap();
+    let mem_aa =
+        aggregate::application_analytics_with_prices(&records, &Filter::default(), &prices, "day");
     assert_eq!(sql_aa, mem_aa);
+
+    // model_latency_benchmarks
+    let sql_mlb = query::model_latency_benchmarks(&conn, &Filter::default()).unwrap();
+    let mem_mlb = aggregate::model_latency_benchmarks(&records, &Filter::default());
+    assert_eq!(sql_mlb, mem_mlb);
 
     // top_sessions
     let sql_top = query::top_sessions(&conn, &Filter::default(), &prices, 10).unwrap();
@@ -312,6 +322,7 @@ fn assert_overview_parity(
         (None, None) => {}
         (x, y) => panic!("{label} cost Option 不一致：{x:?} vs {y:?}"),
     }
+    assert_opt_f64_eq(sql.cache_savings_usd, mem.cache_savings_usd);
     assert_overview_cost_split_eq(&sql, &mem, label);
     sql
 }
@@ -448,6 +459,7 @@ fn assert_trend_parity(
             (None, None) => {}
             (x, y) => panic!("{label} {} cost Option 不一致：{x:?} vs {y:?}", s.bucket),
         }
+        assert_opt_f64_eq(s.cache_savings_usd, m.cache_savings_usd);
     }
     sql
 }
@@ -642,6 +654,7 @@ fn assert_breakdown_parity(
                 s.name
             ),
         }
+        assert_opt_f64_eq(s.cache_savings_usd, m.cache_savings_usd);
     }
     sql
 }
@@ -1325,4 +1338,263 @@ fn top_sessions_and_sessions_page_match_memory_across_rollup_window_shapes() {
     );
     assert_eq!(not_ready_page.total, split_page.total);
     assert_eq!(not_ready_page.total_tokens, split_page.total_tokens);
+}
+
+#[test]
+fn cache_savings_parity_covers_higher_equal_lower_rates_and_ignores_unpriced() {
+    use crate::domain::{PriceEntry, PriceOrigin, PriceTable, Source};
+
+    let conn = store::open_memory().unwrap();
+    let mut r_higher = rec(
+        "2026-08-02T10:00:00Z",
+        Source::Claude,
+        "m-higher",
+        "anthropic",
+        "/proj/a",
+        "cs-1",
+        200,
+    );
+    r_higher.input_tokens = 100;
+    r_higher.cache_read_tokens = 100; // savings: 100 * (0.003 - 0.0003) = 0.27
+
+    let mut r_native = rec(
+        "2026-08-03T10:00:00Z",
+        Source::Claude,
+        "m-higher",
+        "anthropic",
+        "/proj/a",
+        "cs-2",
+        100,
+    );
+    r_native.input_tokens = 50;
+    r_native.cache_read_tokens = 50; // savings: 50 * 0.0027 = 0.135
+    r_native.native_cost = Some(0.5);
+
+    let mut r_equal = rec(
+        "2026-08-03T12:00:00Z",
+        Source::Codex,
+        "m-equal",
+        "openai",
+        "/proj/a",
+        "cs-3",
+        100,
+    );
+    r_equal.input_tokens = 20;
+    r_equal.cache_read_tokens = 80; // savings: 0.0
+
+    let mut r_lower = rec(
+        "2026-08-04T10:00:00Z",
+        Source::Codex,
+        "m-lower",
+        "openai",
+        "/proj/b",
+        "cs-4",
+        100,
+    );
+    r_lower.input_tokens = 20;
+    r_lower.cache_read_tokens = 80; // cache_read > input => clamped 0.0
+
+    let mut r_unpriced = rec(
+        "2026-08-05T10:00:00Z",
+        Source::Gemini,
+        "m-unpriced",
+        "google",
+        "/proj/b",
+        "cs-5",
+        500,
+    );
+    r_unpriced.input_tokens = 100;
+    r_unpriced.cache_read_tokens = 400; // unpriced => ignored (None)
+
+    let records = vec![r_higher, r_native, r_equal, r_lower, r_unpriced];
+    store::insert_records(&conn, &records).unwrap();
+    store::backfill_rollup(&conn).unwrap();
+
+    let prices = PriceTable {
+        prices: vec![
+            PriceEntry {
+                model: "m-higher".into(),
+                provider: None,
+                input: 0.003,
+                output: 0.015,
+                cache_read: 0.0003,
+                origin: PriceOrigin::Snapshot,
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "m-equal".into(),
+                provider: None,
+                input: 0.002,
+                output: 0.008,
+                cache_read: 0.002,
+                origin: PriceOrigin::User,
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "m-lower".into(),
+                provider: None,
+                input: 0.001,
+                output: 0.004,
+                cache_read: 0.0015,
+                origin: PriceOrigin::User,
+                ..Default::default()
+            },
+        ],
+    };
+
+    for ready in [1, 0] {
+        conn.execute("UPDATE rollup_state SET ready = ?1 WHERE id = 1", [ready])
+            .unwrap();
+        let filter = Filter {
+            from: Some("2026-08-02T09:00:00Z".into()),
+            to: Some("2026-08-05T18:00:00Z".into()),
+            ..Filter::default()
+        };
+        let sql_ov = query::overview(&conn, &filter, &prices).unwrap();
+        let mem_ov = aggregate::overview(&records, &filter, &prices);
+        assert_opt_f64_eq(sql_ov.cache_savings_usd, Some(0.405));
+        assert_opt_f64_eq(sql_ov.cache_savings_usd, mem_ov.cache_savings_usd);
+
+        let sql_tr = query::trend(&conn, &filter, &prices, "day").unwrap();
+        let mem_tr = aggregate::trend(&records, &filter, &prices, "day");
+        for (s, m) in sql_tr.iter().zip(mem_tr.iter()) {
+            assert_opt_f64_eq(s.cache_savings_usd, m.cache_savings_usd);
+        }
+        let aug5 = sql_tr.iter().find(|p| p.bucket == "2026-08-05").unwrap();
+        assert_eq!(aug5.cache_savings_usd, None, "纯未定价日应为 None");
+
+        let sql_models = query::breakdown(&conn, &filter, &prices, "model").unwrap();
+        let mem_models = aggregate::by_name(&records, &filter, &prices, |r| r.model.clone());
+        for (s, m) in sql_models.iter().zip(mem_models.iter()) {
+            assert_opt_f64_eq(s.cache_savings_usd, m.cache_savings_usd);
+        }
+        let equal_row = sql_models.iter().find(|r| r.name == "m-equal").unwrap();
+        assert_eq!(equal_row.cache_savings_usd, Some(0.0));
+        let lower_row = sql_models.iter().find(|r| r.name == "m-lower").unwrap();
+        assert_eq!(lower_row.cache_savings_usd, Some(0.0));
+        let unpriced_row = sql_models.iter().find(|r| r.name == "m-unpriced").unwrap();
+        assert_eq!(unpriced_row.cache_savings_usd, None);
+
+        let sql_aa =
+            query::application_analytics_with_prices(&conn, &filter, &prices, "day").unwrap();
+        let mem_aa =
+            aggregate::application_analytics_with_prices(&records, &filter, &prices, "day");
+        assert_opt_f64_eq(sql_aa.summary.cache_savings_usd, Some(0.405));
+        assert_opt_f64_eq(
+            sql_aa.summary.cache_savings_usd,
+            mem_aa.summary.cache_savings_usd,
+        );
+        for (s, m) in sql_aa
+            .by_application
+            .iter()
+            .zip(mem_aa.by_application.iter())
+        {
+            assert_opt_f64_eq(s.metrics.cache_savings_usd, m.metrics.cache_savings_usd);
+        }
+
+        let sql_pa = query::provider_analytics(&conn, &filter, &prices, "day").unwrap();
+        assert_opt_f64_eq(sql_pa.summary.cache_savings_usd, mem_ov.cache_savings_usd);
+        let mem_providers = aggregate::by_name(&records, &filter, &prices, |r| r.provider.clone());
+        for prov_row in &sql_pa.by_provider {
+            let mem_prov = mem_providers
+                .iter()
+                .find(|m| m.name == prov_row.display_name)
+                .unwrap();
+            assert_opt_f64_eq(prov_row.cache_savings_usd, mem_prov.cache_savings_usd);
+
+            let prov_filter = Filter {
+                providers: vec![prov_row.provider.clone()],
+                ..filter.clone()
+            };
+            let mem_top_models =
+                aggregate::by_name(&records, &prov_filter, &prices, |r| r.model.clone());
+            for (s_model, m_model) in prov_row.top_models.iter().zip(mem_top_models.iter()) {
+                assert_opt_f64_eq(s_model.cache_savings_usd, m_model.cache_savings_usd);
+            }
+        }
+        let google = sql_pa
+            .by_provider
+            .iter()
+            .find(|r| r.provider == "google")
+            .unwrap();
+        assert_eq!(google.cache_savings_usd, None);
+    }
+}
+
+#[test]
+fn model_latency_benchmarks_match_in_memory_quantiles_and_skip_missing_samples() {
+    use crate::domain::Source;
+
+    let conn = store::open_memory().unwrap();
+    let make = |idx: usize,
+                model: &str,
+                output_tokens: i64,
+                ttft_ms: Option<i64>,
+                decode_ms: Option<i64>| {
+        let mut r = rec(
+            &format!("2026-08-06T10:{idx:02}:00Z"),
+            Source::Dsh,
+            model,
+            "official",
+            "/proj",
+            &format!("lat-{idx}"),
+            output_tokens + 50,
+        );
+        r.input_tokens = 50;
+        r.output_tokens = output_tokens;
+        r.ttft_ms = ttft_ms;
+        r.decode_ms = decode_ms;
+        r
+    };
+
+    // fast-model：5 条有效样本 + 1 条缺失样本（不得当 0 计入！）
+    // ttft 样本: [100, 200, 300, 400, 1000] -> mean=400, median=300, p95=400 + 0.8*(1000-400)=880
+    // tps 样本:  [100, 150, 200, 250, 500]  -> mean=240, median=200, p95=250 + 0.8*(500-250)=450
+    let records = vec![
+        make(1, "fast-model", 100, Some(100), Some(1000)),
+        make(2, "fast-model", 150, Some(200), Some(1000)),
+        make(3, "fast-model", 200, Some(300), Some(1000)),
+        make(4, "fast-model", 250, Some(400), Some(1000)),
+        make(5, "fast-model", 500, Some(1000), Some(1000)),
+        make(6, "fast-model", 300, None, None),
+        // guardrail-model：只有有效首字（500ms），输出太短（50 < 100）无有效速度样本
+        make(7, "guardrail-model", 50, Some(500), Some(1000)),
+        // silent-model：全无耗时样本 -> sample_count=0, 全 None
+        make(8, "silent-model", 400, None, None),
+    ];
+    store::insert_records(&conn, &records).unwrap();
+    store::backfill_rollup(&conn).unwrap();
+
+    let sql = query::model_latency_benchmarks(&conn, &Filter::default()).unwrap();
+    let mem = aggregate::model_latency_benchmarks(&records, &Filter::default());
+    assert_eq!(sql, mem);
+
+    let fast = sql.iter().find(|row| row.model == "fast-model").unwrap();
+    assert_eq!(fast.ttft_ms.sample_count, 5);
+    assert_opt_f64_eq(fast.ttft_ms.mean, Some(400.0));
+    assert_opt_f64_eq(fast.ttft_ms.median, Some(300.0));
+    assert_opt_f64_eq(fast.ttft_ms.p95, Some(880.0));
+    assert_eq!(fast.tokens_per_second.sample_count, 5);
+    assert_opt_f64_eq(fast.tokens_per_second.mean, Some(240.0));
+    assert_opt_f64_eq(fast.tokens_per_second.median, Some(200.0));
+    assert_opt_f64_eq(fast.tokens_per_second.p95, Some(450.0));
+
+    let guard = sql
+        .iter()
+        .find(|row| row.model == "guardrail-model")
+        .unwrap();
+    assert_eq!(guard.ttft_ms.sample_count, 1);
+    assert_opt_f64_eq(guard.ttft_ms.median, Some(500.0));
+    assert_eq!(guard.tokens_per_second.sample_count, 0);
+    assert_eq!(guard.tokens_per_second.median, None);
+    assert_eq!(guard.tokens_per_second.p95, None);
+    assert_eq!(guard.tokens_per_second.mean, None);
+
+    let silent = sql.iter().find(|row| row.model == "silent-model").unwrap();
+    assert_eq!(silent.ttft_ms.sample_count, 0);
+    assert_eq!(silent.ttft_ms.mean, None);
+    assert_eq!(silent.ttft_ms.median, None);
+    assert_eq!(silent.ttft_ms.p95, None);
+    assert_eq!(silent.tokens_per_second.sample_count, 0);
+    assert_eq!(silent.tokens_per_second.mean, None);
 }

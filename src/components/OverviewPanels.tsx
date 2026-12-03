@@ -17,6 +17,7 @@ import { OfficialQuotaPanel } from "./OfficialQuotaPanel";
 import { OverviewDetail } from "./OverviewDetail";
 import { OverviewTrend } from "./OverviewTrend";
 import { WeeklyWindows } from "./WeeklyWindows";
+import { t } from "../i18n/index";
 
 export function OverviewPanels({
   showOfficial,
@@ -44,6 +45,7 @@ export function OverviewPanels({
   theme,
   onOfficialQuota,
   onQuotaError,
+  onOpenQuotaSettings,
   onOpenCursor,
   onModelClick,
   onGrain,
@@ -79,6 +81,7 @@ export function OverviewPanels({
   theme: ResolvedTheme;
   onOfficialQuota: (value: OfficialQuotaDto) => void;
   onQuotaError: (error: unknown) => void;
+  onOpenQuotaSettings?: (anchor: string) => void;
   onOpenCursor: () => void;
   onModelClick?: (model: string) => void;
   onGrain: (grain: Grain) => void;
@@ -92,7 +95,12 @@ export function OverviewPanels({
   return (
     <>
       {showOfficial ? (
-        <OfficialQuotaPanel data={officialQuota} onQuota={onOfficialQuota} onError={onQuotaError} />
+        <OfficialQuotaPanel
+          data={officialQuota}
+          onQuota={onOfficialQuota}
+          onError={onQuotaError}
+          onOpenSettings={onOpenQuotaSettings}
+        />
       ) : null}
       {showCursorAccount ? (
         <CursorOverviewPanel
@@ -104,15 +112,14 @@ export function OverviewPanels({
       {showBilling ? (
         <CollapsibleSection
           sectionId="billing"
-          title="本机估算窗口（5 小时）"
+          title={t("本机估算窗口（5 小时）")}
           className="panel billing-panel"
           extra={
             <span className="muted">
-              按本机消耗记录时间戳估计，与官方额度不是同一口径 · 始终展示最近窗口，不受时间范围筛选影响
-            </span>
+              {t("按本机消耗记录时间戳估计，与官方额度不是同一口径 · 始终展示最近窗口，不受时间范围筛选影响")}</span>
           }
           collapsedSummary={
-            activeWindows > 0 ? `${activeWindows} 个进行中窗口` : "当前没有进行中的窗口"
+            activeWindows > 0 ? t("{v0} 个进行中窗口", { v0: activeWindows }) : t("当前没有进行中的窗口")
           }
         >
           <BillingWindows data={billing} />
@@ -121,15 +128,13 @@ export function OverviewPanels({
       {showWeekly ? (
         <CollapsibleSection
           sectionId="weekly"
-          title={`${weeklyDays} 天滚动用量`}
+          title={t("{v0} 天滚动用量", { v0: weeklyDays })}
           className="panel weekly-panel"
           extra={
             <span className="muted">
-              本机滚动 {weeklyDays}×24h，不是厂商周重置；Cursor 来自账号用量，费用按价目 /
-              LiteLLM 估算，与官方额度不是同一口径
-            </span>
+              {t("本机滚动")} {weeklyDays}{t("×24h，不是厂商周重置；Cursor 来自账号用量，费用按价目 / LiteLLM 估算，与官方额度不是同一口径")}</span>
           }
-          collapsedSummary={`${weeklyCount} 个 ${weeklyDays} 天窗口`}
+          collapsedSummary={t("{v0} 个 {v1} 天窗口", { v0: weeklyCount, v1: weeklyDays })}
         >
           <WeeklyWindows windows={billing?.weekly ?? []} windowDays={weeklyDays} />
         </CollapsibleSection>
@@ -137,9 +142,9 @@ export function OverviewPanels({
       {showTrend ? (
         <CollapsibleSection
           sectionId="trend"
-          title="趋势与模型"
+          title={t("趋势与模型")}
           className="collapsible-trend"
-          collapsedSummary={`趋势 ${trend.length} 点 · 模型 ${models.length} 个`}
+          collapsedSummary={t("趋势 {v0} 点 · 模型 {v1} 个", { v0: trend.length, v1: models.length })}
         >
           <OverviewTrend
             trend={trend}
@@ -157,16 +162,16 @@ export function OverviewPanels({
       {showHeatmap ? (
         <CollapsibleSection
           sectionId="heatmap"
-          title="活跃热力图"
+          title={t("活跃热力图")}
           className="panel heatmap-panel"
           extra={
             <span className="muted">
               {heatmap.some((point) => point.total_tokens > 0)
-                ? "近 53 周 · 按日 Token · 点击打开当天时间线"
-                : "近 53 周暂无 Token"}
+                ? t("近 53 周 · 按日 Token · 点击打开当天时间线")
+                : t("近 53 周暂无 Token")}
             </span>
           }
-          collapsedSummary={`${heatmapWeeks} 周热力图`}
+          collapsedSummary={t("{v0} 周热力图", { v0: heatmapWeeks })}
         >
           <ActivityHeatmap points={heatmap} range={heatmapRange} onDayClick={onOpenWorktime} />
         </CollapsibleSection>
@@ -174,9 +179,9 @@ export function OverviewPanels({
       {showDetail ? (
         <CollapsibleSection
           sectionId="detail"
-          title="明细"
+          title={t("明细")}
           className="collapsible-detail"
-          collapsedSummary="Token 统计 · Top 项目 · 最近会话"
+          collapsedSummary={t("Token 统计 · Top 项目 · 最近会话")}
         >
           <OverviewDetail
             data={data}

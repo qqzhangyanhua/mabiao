@@ -5,6 +5,7 @@ import type {
   WorkNotesSessionSummary,
 } from "../types";
 import { sourceLabel, formatClock, projectLabel, relativeTime } from "./format";
+import { t } from "../i18n/index";
 
 const CAPABILITY_LABELS: Record<string, string> = {
   messages: "基础正文",
@@ -13,7 +14,7 @@ const CAPABILITY_LABELS: Record<string, string> = {
 };
 
 export function capabilityLabel(capability: string): string {
-  return CAPABILITY_LABELS[capability] ?? capability;
+  return t(CAPABILITY_LABELS[capability]) ?? capability;
 }
 
 export function conversationSourceLabel(source: string): string {
@@ -58,11 +59,11 @@ export function conversationQueryFromFilter(
 }
 
 export function conversationStatusLabel(status: string): string {
-  return status === "experimental" ? "实验性" : status;
+  return status === "experimental" ? t("实验性") : status;
 }
 
 export function workNotesGeneratedLabel(): string {
-  return "码表生成";
+  return t("码表生成");
 }
 
 export function conversationWorkNotesSummaries(
@@ -79,7 +80,7 @@ export function conversationWorkNotesSnippet(
 }
 
 export function conversationFileUnavailableLabel(source: string): string {
-  return source === "cursor_agent" ? "缺少 transcript" : "原文件已删除";
+  return source === "cursor_agent" ? t("缺少 transcript") : t("原文件已删除");
 }
 
 export function conversationSessionTime(
@@ -115,7 +116,7 @@ export function conversationDetailSummary(session: ConversationSessionRow): stri
   const parts = [
     conversationSourceLabel(session.source),
     projectLabel(session.project),
-    session.model || "未标注",
+    session.model || t("未标注"),
   ];
   if (time) {
     parts.push(relativeTime(time));

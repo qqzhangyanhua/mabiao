@@ -1,5 +1,6 @@
 import { POSTER_FRAME_HEIGHT, offsetPackedY, splitFrameExtra } from "./posterFrame";
 import { posterNarrativeLines, type PosterViewModel } from "./posterTypes";
+import { t } from "../i18n/index";
 
 export const INK_WASH_WIDTH = 720;
 export const INK_WASH_SCALE = 2;
@@ -132,7 +133,7 @@ export function layoutInkWashPoster(data: PosterViewModel, measure: TextMeasure)
   const smallFont = inkKai(500, 14);
   const sourceLines: { y: number; text: string }[] = [];
   if (data.sources.length > 0) {
-    const line = `来源占比：${data.sources.map((source) => `${source.label} ${source.pct}%`).join(" · ")}`;
+    const line = t("来源占比：{v0}", { v0: data.sources.map((source) => `${t(source.label)} ${source.pct}%`).join(" · ") });
     y.sources = cursor;
     for (const text of wrapText(measure, smallFont, line, CONTENT_W)) {
       sourceLines.push({ y: cursor, text });
@@ -143,7 +144,7 @@ export function layoutInkWashPoster(data: PosterViewModel, measure: TextMeasure)
 
   const statLines: { y: number; text: string }[] = [];
   if (data.stats.length > 0) {
-    const line = data.stats.map((stat) => `${stat.label} ${stat.value}`).join("  |  ");
+    const line = data.stats.map((stat) => `${t(stat.label)} ${stat.value}`).join("  |  ");
     y.stats = cursor;
     for (const text of wrapText(measure, smallFont, line, CONTENT_W)) {
       statLines.push({ y: cursor, text });

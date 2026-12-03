@@ -141,6 +141,7 @@ fn saving_a_newapi_provider_joins_official_quota_with_parsed_windows() {
             enabled: None,
             secret: Some("sk-relay-123456".to_string()),
             access_key_id: None,
+            low_balance_threshold: None,
         },
     )
     .unwrap();

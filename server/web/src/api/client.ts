@@ -1,5 +1,10 @@
 import type {
   AccountView,
+  AuditLogView,
+  CreatedServiceKey,
+  LoginTokenView,
+  Role,
+  ServiceKeyView,
   AdminProject,
   ApiErrorBody,
   BehaviorReport,
@@ -15,6 +20,10 @@ import type {
   SessionListResponse,
   SetTeamPriceResponse,
   SummaryResponse,
+  AlertSettings,
+  NoiseRow,
+  WebhookView,
+  BudgetView,
   UsageComposition,
   UsageResponse,
   WorkTimelineResponse,
@@ -28,10 +37,18 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly reason?: string,
   ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+/** 网页自己抛出的失败。带上稳定 code，文案由当前语言映射；服务端 `ApiError` 原样留下。 */
+export function clientFailure(code: string, caught: unknown): ApiError {
+  if (caught instanceof ApiError) return caught;
+  const message = caught instanceof Error ? caught.message : "";
+  return new ApiError(0, code, message);
 }
 
 export interface ScopeParams {
@@ -41,6 +58,14 @@ export interface ScopeParams {
   from?: string;
   /** RFC 3339，不含。 */
   to?: string;
+}
+
+export type SummaryGrain = "hour" | "day" | "week" | "month";
+
+export interface SessionFilters {
+  q?: string;
+  source?: string;
+  model?: string;
 }
 
 export function toQueryString(
@@ -57,19 +82,42 @@ export function toQueryString(
 export interface Api {
   login(account: string, password: string): Promise<LoginResponse>;
   me(): Promise<AccountView>;
+  logout(): Promise<void>;
+  changePassword(accountId: number, current: string, next: string): Promise<void>;
+  loginTokens(accountId: number): Promise<LoginTokenView[]>;
+  revokeToken(accountId: number, tokenId: number): Promise<void>;
+  revokeDevice(accountId: number, deviceId: string): Promise<void>;
+  reactivate(accountId: number): Promise<AccountView>;
+  setRole(accountId: number, role: Role): Promise<AccountView>;
+  resetPassword(accountId: number, password: string): Promise<AccountView>;
+  serviceKeys(): Promise<ServiceKeyView[]>;
+  createServiceKey(name: string, expiresAt: string | null): Promise<CreatedServiceKey>;
+  revokeServiceKey(id: number): Promise<void>;
+  auditLogs(before?: number): Promise<AuditLogView[]>;
   accounts(): Promise<AccountView[]>;
   createMember(account: string, password: string): Promise<AccountView>;
   deactivate(accountId: number): Promise<AccountView>;
   devices(accountId: number): Promise<DeviceView[]>;
   coverage(): Promise<CoverageView[]>;
-  summary(scope: ScopeParams, tzOffsetMinutes: number): Promise<SummaryResponse>;
+  summary(
+    scope: ScopeParams,
+    tzOffsetMinutes: number,
+    grain?: SummaryGrain,
+  ): Promise<SummaryResponse>;
   /** `generatedByWorkNotes`：`true` 只看「码表生成」的，`false` 排除它们，不传不过滤。 */
   sessions(
     scope: ScopeParams,
     limit: number,
     offset: number,
     generatedByWorkNotes?: boolean,
+    filters?: SessionFilters,
   ): Promise<SessionListResponse>;
+  exportSessions(filters?: SessionFilters): Promise<SessionListResponse>;
+  noise(scope: ScopeParams): Promise<NoiseRow[]>;
+  alertSettings(): Promise<AlertSettings>;
+  saveBudget(monthlyUsd: number, projectId?: number): Promise<BudgetView>;
+  saveWebhook(provider: string, url: string): Promise<WebhookView>;
+  testAlert(provider: string, url: string, projectId?: number): Promise<{ budget: unknown; weekly: unknown }>;
   sessionDetail(id: number): Promise<SessionDetail>;
   deleteSession(id: number): Promise<void>;
   project(id: number, scope: ScopeParams, tzOffsetMinutes: number): Promise<ProjectDetail>;
@@ -93,9 +141,16 @@ export interface Api {
     output: number;
     cache_read: number;
     cache_creation: number;
+    cache_creation_1h?: number;
+    input_above_200k?: number;
+    output_above_200k?: number;
+    cache_read_above_200k?: number;
+    cache_creation_above_200k?: number;
+    cache_creation_1h_above_200k?: number;
   }): Promise<SetTeamPriceResponse>;
   deletePrice(id: number): Promise<RecomputeResponse>;
   recomputePricing(): Promise<RecomputeResponse>;
+  refreshPriceSnapshot(): Promise<RecomputeResponse & { snapshot: PricingOverview["snapshot"] }>;
 }
 
 export interface ApiOptions {
@@ -116,6 +171,7 @@ async function errorOf(response: Response): Promise<ApiError> {
     response.status,
     body.code ?? "unknown",
     body.message ?? `请求失败（HTTP ${response.status}）`,
+    body.reason,
   );
 }
 
@@ -160,6 +216,12 @@ export function createApi(options: ApiOptions): Api {
     source: scope.source,
   });
 
+  const filterQuery = (filters?: SessionFilters) => ({
+    q: filters?.q?.trim() || undefined,
+    source: filters?.source?.trim() || undefined,
+    model: filters?.model?.trim() || undefined,
+  });
+
   return {
     login: (account, password) =>
       request(
@@ -169,18 +231,36 @@ export function createApi(options: ApiOptions): Api {
         false,
       ),
     me: () => request("GET", "/api/v1/me"),
+    logout: () => request("POST", "/api/v1/logout"),
+    changePassword: (id, current, next) => request("PUT", `/api/v1/accounts/${id}/password`, {
+      current_password: current, new_password: next,
+    }),
+    loginTokens: (id) => request("GET", `/api/v1/accounts/${id}/tokens`),
+    revokeToken: (id, tokenId) => request("DELETE", `/api/v1/accounts/${id}/tokens/${tokenId}`),
+    revokeDevice: (id, deviceId) => request("DELETE", `/api/v1/accounts/${id}/devices/${encodeURIComponent(deviceId)}`),
+    reactivate: (id) => request("POST", `/api/v1/admin/accounts/${id}/reactivate`),
+    setRole: (id, role) => request("PUT", `/api/v1/admin/accounts/${id}/role`, { role }),
+    resetPassword: (id, password) => request("PUT", `/api/v1/admin/accounts/${id}/password`, { password }),
+    serviceKeys: () => request("GET", "/api/v1/admin/service-keys"),
+    createServiceKey: (name, expiresAt) => request("POST", "/api/v1/admin/service-keys", { name, expires_at: expiresAt }),
+    revokeServiceKey: (id) => request("DELETE", `/api/v1/admin/service-keys/${id}`),
+    auditLogs: (before) => request("GET", `/api/v1/admin/audit-logs${toQueryString({ before })}`),
     accounts: () => request("GET", "/api/v1/admin/accounts"),
     createMember: (account, password) =>
       request("POST", "/api/v1/admin/accounts", { account, password }),
     deactivate: (accountId) => request("POST", `/api/v1/admin/accounts/${accountId}/deactivate`),
     devices: (accountId) => request("GET", `/api/v1/accounts/${accountId}/devices`),
     coverage: () => request("GET", "/api/v1/admin/coverage"),
-    summary: (scope, tzOffsetMinutes) =>
+    summary: (scope, tzOffsetMinutes, grain) =>
       request(
         "GET",
-        `/api/v1/usage/summary${toQueryString({ ...scopeQuery(scope), tz_offset_minutes: tzOffsetMinutes })}`,
+        `/api/v1/usage/summary${toQueryString({
+          ...scopeQuery(scope),
+          tz_offset_minutes: tzOffsetMinutes,
+          grain,
+        })}`,
       ),
-    sessions: (scope, limit, offset, generatedByWorkNotes) =>
+    sessions: (scope, limit, offset, generatedByWorkNotes, filters) =>
       request(
         "GET",
         `/api/v1/sessions${toQueryString({
@@ -188,8 +268,32 @@ export function createApi(options: ApiOptions): Api {
           limit,
           offset,
           generated_by_work_notes: generatedByWorkNotes,
+          ...filterQuery(filters),
         })}`,
       ),
+    exportSessions: (filters) =>
+      request("GET", `/api/v1/sessions/export${toQueryString(filterQuery(filters))}`),
+    noise: (scope) => request("GET", `/api/v1/sessions/noise${toQueryString(scopeQuery(scope))}`),
+    alertSettings: async () => {
+      const [budgets, webhooks] = await Promise.all([
+        request<BudgetView[]>("GET", "/api/v1/admin/budgets"),
+        request<WebhookView[]>("GET", "/api/v1/admin/alerts/webhooks"),
+      ]);
+      return { budgets, webhooks };
+    },
+    saveBudget: (monthlyUsd, projectId) =>
+      request("PUT", "/api/v1/admin/budgets", {
+        monthly_usd: monthlyUsd,
+        project_id: projectId ?? null,
+      }),
+    saveWebhook: (provider, url) =>
+      request("POST", "/api/v1/admin/alerts/webhooks", { provider, url }),
+    testAlert: (provider, url, projectId) =>
+      request("POST", "/api/v1/admin/alerts/test", {
+        provider,
+        url,
+        project_id: projectId ?? null,
+      }),
     sessionDetail: (id) => request("GET", `/api/v1/sessions/${id}`),
     deleteSession: (id) => request("DELETE", `/api/v1/sessions/${id}`),
     project: (id, scope, tzOffsetMinutes) =>
@@ -227,5 +331,6 @@ export function createApi(options: ApiOptions): Api {
     setPrice: (body) => request("PUT", "/api/v1/admin/pricing/prices", body),
     deletePrice: (id) => request("DELETE", `/api/v1/admin/pricing/prices/${id}`),
     recomputePricing: () => request("POST", "/api/v1/admin/pricing/recompute"),
+    refreshPriceSnapshot: () => request("POST", "/api/v1/admin/pricing/snapshot/refresh"),
   };
 }

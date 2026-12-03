@@ -191,6 +191,23 @@
   overflow: auto;
 }
 
+.tray-spend {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px 6px;
+}
+
+.tray-spend-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.tray-spend .billing-bar {
+  height: 4px;
+}
+
 .tray-quota-app {
   box-sizing: border-box;
   width: 100%;
@@ -363,4 +380,3 @@
 .cursor-session-table .session-id-cell .mono {
   max-width: 360px;
 }
-

@@ -25,6 +25,7 @@ import { EmptyState } from "./EmptyState";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { ResponseTimingCells, ResponseTimingHeaders, SessionIdCell } from "./SessionTableParts";
 import { ModelLabel } from "./VendorIcon";
+import { t } from "../i18n/index";
 
 const emptyDto: LowCacheHitSessionsDto = {
   source: "",
@@ -107,17 +108,17 @@ export function LowCacheHitSessions({
     <section className="side-drawer-content" aria-busy={loading}>
       <header className="side-drawer-head">
         <div className="side-drawer-head-top">
-          <h2 id={titleId}>{label ? `${label} · 低缓存命中会话` : "低缓存命中会话"}</h2>
+          <h2 id={titleId}>{label ? t("{v0} · 低缓存命中会话", { v0: label }) : t("低缓存命中会话")}</h2>
           {headerActions}
         </div>
         <div className="side-drawer-head-meta">
           <p className="panel-note">
             {source
-              ? `${label} 当前筛选范围内命中率最低的 ${LOW_CACHE_HIT_LIMIT} 条。点行打开对话记录。只在同一来源内比较。`
-              : "点上来源效率明细的一行，列出该来源命中率最低的会话。"}
+              ? t("{v0} 当前筛选范围内命中率最低的 {v1} 条。点行打开对话记录。只在同一来源内比较。", { v0: label ?? "", v1: LOW_CACHE_HIT_LIMIT })
+              : t("点上来源效率明细的一行，列出该来源命中率最低的会话。")}
           </p>
           {computable && !loading ? (
-            <span className="side-drawer-summary muted">共 {formatTokens(rows.length)} 条</span>
+            <span className="side-drawer-summary muted">{t("共")} {formatTokens(rows.length)} {t("条")}</span>
           ) : null}
         </div>
       </header>
@@ -129,13 +130,13 @@ export function LowCacheHitSessions({
           <table>
             <thead>
               <tr>
-                <th>会话</th>
-                <th>项目</th>
-                <th>模型</th>
-                <th>缓存命中率</th>
-                <th>总 Token</th>
+                <th>{t("会话")}</th>
+                <th>{t("项目")}</th>
+                <th>{t("模型")}</th>
+                <th>{t("缓存命中率")}</th>
+                <th>{t("总 Token")}</th>
                 <ResponseTimingHeaders averaged />
-                <th className="session-metric-range">最近活动</th>
+                <th className="session-metric-range">{t("最近活动")}</th>
               </tr>
             </thead>
             <tbody>
@@ -150,7 +151,7 @@ export function LowCacheHitSessions({
                 <tr>
                   <td colSpan={8} className="analytics-empty">
                     {loading && source ? (
-                      <EmptyState icon="sessions" title="正在读取低命中会话…" />
+                      <EmptyState icon="sessions" title={t("正在读取低命中会话…")} />
                     ) : (
                       <EmptyState icon="sessions" title={emptyTitle} hint={emptyHint} />
                     )}
@@ -192,9 +193,9 @@ function LowCacheHitRow({
     <tr
       className={canOpen ? "clickable" : undefined}
       tabIndex={canOpen ? 0 : undefined}
-      title={canOpen ? SESSION_ENTRY_COPY.openConversationRowTitle : undefined}
+      title={canOpen ? t(SESSION_ENTRY_COPY.openConversationRowTitle) : undefined}
       aria-label={
-        canOpen ? `${SESSION_ENTRY_COPY.openConversationRow}：${row.session_id}` : undefined
+        canOpen ? `${t(SESSION_ENTRY_COPY.openConversationRow)}：${row.session_id}` : undefined
       }
       onClick={canOpen ? open : undefined}
       onKeyDown={canOpen ? onKeyDown : undefined}
@@ -202,7 +203,7 @@ function LowCacheHitRow({
       <td>
         <div className="cell-stack">
           <SessionIdCell sessionId={row.session_id} />
-          {canOpen ? <span className="muted">{SESSION_ENTRY_COPY.openConversationRow}</span> : null}
+          {canOpen ? <span className="muted">{t(SESSION_ENTRY_COPY.openConversationRow)}</span> : null}
         </div>
       </td>
       <td className="session-metric-clip" title={row.project}>

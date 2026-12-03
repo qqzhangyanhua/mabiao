@@ -110,6 +110,14 @@ describe("createApi", () => {
     expect(fetchFn.mock.calls[0]![0]).toBe(
       "/api/v1/sessions?project_id=4&limit=50&offset=0&generated_by_work_notes=false",
     );
+    await api.sessions({}, 50, 0, undefined, { q: "适配器", source: "codex", model: "slow" });
+    expect(fetchFn.mock.calls[1]![0]).toBe(
+      "/api/v1/sessions?source=codex&limit=50&offset=0&q=%E9%80%82%E9%85%8D%E5%99%A8&model=slow",
+    );
+    await api.summary({ from: "2026-03-01T00:00:00.000Z" }, 0, "week");
+    expect(fetchFn.mock.calls[2]![0]).toBe(
+      "/api/v1/usage/summary?from=2026-03-01T00%3A00%3A00.000Z&tz_offset_minutes=0&grain=week",
+    );
   });
 
   it("calls the usage and pricing endpoints", async () => {

@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 use crate::domain::OfficialQuotaHookDto;
 use crate::official_quota::QuotaEnv;
-use crate::scan_paths::ScanEnv;
+use crate::{scan_paths::ScanEnv, user_files};
 
 pub fn default_settings_path() -> PathBuf {
     default_settings_path_in(&ScanEnv::capture_for_home(&crate::ingest::default_home()))
@@ -19,8 +19,18 @@ pub fn preview_in(env: &QuotaEnv, command: &str) -> OfficialQuotaHookDto {
     preview(&env.claude_hook_settings_path(), command)
 }
 
-pub fn apply_in(env: &QuotaEnv, command: &str) -> Result<OfficialQuotaHookDto, String> {
-    apply(&env.claude_hook_settings_path(), command)
+pub fn apply_in(
+    env: &QuotaEnv,
+    command: &str,
+    settings_path: &str,
+    expected_mtime: Option<&str>,
+) -> Result<OfficialQuotaHookDto, String> {
+    let path = env.claude_hook_settings_path();
+    if path != Path::new(settings_path) {
+        return Err("Claude 设置路径已变更，请重新打开设置".into());
+    }
+    let data_dir = env.paths.config.parent().ok_or("缺少应用数据目录")?;
+    apply(&env.scan_env, data_dir, &path, command, expected_mtime)
 }
 
 pub fn hook_command() -> String {
@@ -32,15 +42,21 @@ pub fn preview(settings_path: &Path, command: &str) -> OfficialQuotaHookDto {
     inspect(settings_path, command)
 }
 
-pub fn apply(settings_path: &Path, command: &str) -> Result<OfficialQuotaHookDto, String> {
+pub(crate) fn apply(
+    scan_env: &ScanEnv,
+    data_dir: &Path,
+    settings_path: &Path,
+    command: &str,
+    expected_mtime: Option<&str>,
+) -> Result<OfficialQuotaHookDto, String> {
+    if user_files::observe_mtime(settings_path)?.as_deref() != expected_mtime {
+        return Err("Claude 设置在外部被修改过，请重新打开设置".into());
+    }
     let preview = inspect(settings_path, command);
-    if preview.conflict {
+    if preview.conflict || preview.already_configured {
         return Ok(preview);
     }
-    if preview.already_configured {
-        return Ok(preview);
-    }
-    let mut root = if settings_path.exists() {
+    let mut root: Value = if expected_mtime.is_some() {
         let text =
             fs::read_to_string(settings_path).map_err(|e| format!("读取 Claude 设置失败：{e}"))?;
         if text.trim().is_empty() {
@@ -54,6 +70,9 @@ pub fn apply(settings_path: &Path, command: &str) -> Result<OfficialQuotaHookDto
     let Some(object) = root.as_object_mut() else {
         return Err("Claude 设置根节点必须是对象".to_string());
     };
+    if object.contains_key("statusLine") {
+        return Err("Claude 设置已有 statusLine，请手动合并钩子配置".into());
+    }
     object.insert(
         "statusLine".to_string(),
         json!({
@@ -61,17 +80,17 @@ pub fn apply(settings_path: &Path, command: &str) -> Result<OfficialQuotaHookDto
             "command": command
         }),
     );
-    if let Some(parent) = settings_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    fs::write(
+    let content = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?
+    );
+    user_files::write_claude_hook(
+        scan_env,
+        data_dir,
         settings_path,
-        format!(
-            "{}\n",
-            serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?
-        ),
-    )
-    .map_err(|e| format!("写入 Claude 设置失败：{e}"))?;
+        content.as_bytes(),
+        expected_mtime,
+    )?;
     Ok(inspect(settings_path, command))
 }
 
@@ -83,10 +102,12 @@ fn inspect(settings_path: &Path, command: &str) -> OfficialQuotaHookDto {
         }
     }))
     .unwrap_or_else(|_| command.to_string());
+    let modified_at = user_files::observe_mtime(settings_path).ok().flatten();
     let existing = read_status_line(settings_path);
     let already_configured = existing.as_deref() == Some(command);
     let conflict = matches!(&existing, Some(value) if value != command);
     OfficialQuotaHookDto {
+        modified_at,
         settings_path: settings_path.display().to_string(),
         command: command.to_string(),
         snippet,

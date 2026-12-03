@@ -27,5 +27,7 @@ COPY --from=web /web/dist /usr/share/mabiao/web
 ENV MABIAO_WEB_DIR=/usr/share/mabiao/web
 USER mabiao
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["mabiao-server", "health"]
 ENTRYPOINT ["mabiao-server"]
 CMD ["serve"]

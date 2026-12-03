@@ -15,6 +15,7 @@ import {
   type TimelineViewport,
 } from "../lib/workTimeline";
 import { SourceIcon } from "./SourceIcon";
+import { t } from "../i18n/index";
 
 const PREVIEW_PROJECTS = 4;
 
@@ -72,7 +73,7 @@ export function WorkTimelineControls({
         type="button"
         className={`worktime-chip${active ? " is-active" : ""}${linked ? " is-linked" : ""}`}
         aria-pressed={active}
-        aria-label={`${isSource ? "来源" : "项目"}：${label}（${count}）`}
+        aria-label={`${isSource ? t("来源") : t("项目")}：${label}（${count}）`}
         title={isSource ? undefined : value || label}
         onClick={() => onToggleFilter(kind, value)}
         onMouseEnter={() => onHighlight({ kind, value })}
@@ -104,13 +105,12 @@ export function WorkTimelineControls({
           </span>
           {isFiltered ? (
             <span className="worktime-filter-status">
-              <span>{`当前显示 ${filteredCount} / ${totalCount} 个片段`}</span>
+              <span>{t("当前显示 {v0} / {v1} 个片段", { v0: filteredCount, v1: totalCount })}</span>
               <button type="button" className="text-btn worktime-clear-btn" onClick={onClearFilter}>
-                清除筛选
-              </button>
+                {t("清除筛选")}</button>
             </span>
           ) : (
-            <span className="worktime-toolbar-hint">拖拽标尺框选 · ⌘/Ctrl + 滚轮缩放</span>
+            <span className="worktime-toolbar-hint">{t("拖拽标尺框选 · ⌘/Ctrl + 滚轮缩放")}</span>
           )}
         </div>
         <div className="worktime-zoom-actions">
@@ -119,8 +119,8 @@ export function WorkTimelineControls({
             className="ghost-btn ghost-btn-sm"
             onClick={() => onViewportChange((prev) => panViewport(prev, -panStep))}
             disabled={!canPanLeft}
-            aria-label="向左平移"
-            title="向左平移"
+            aria-label={t("向左平移")}
+            title={t("向左平移")}
           >
             <Icon name="chevron" size={12} />
           </button>
@@ -129,8 +129,8 @@ export function WorkTimelineControls({
             className="ghost-btn ghost-btn-sm"
             onClick={() => onViewportChange((prev) => panViewport(prev, panStep))}
             disabled={!canPanRight}
-            aria-label="向右平移"
-            title="向右平移"
+            aria-label={t("向右平移")}
+            title={t("向右平移")}
           >
             <Icon name="chevron" size={12} className="flip" />
           </button>
@@ -139,41 +139,38 @@ export function WorkTimelineControls({
             className="ghost-btn ghost-btn-sm"
             onClick={() => onViewportChange((prev) => zoomViewport(prev, 2))}
             disabled={isFullDay}
-            aria-label="缩小"
+            aria-label={t("缩小")}
           >
-            缩小
-          </button>
+            {t("缩小")}</button>
           <button
             type="button"
             className="ghost-btn ghost-btn-sm"
             onClick={() => onViewportChange((prev) => zoomViewport(prev, 0.5))}
             disabled={!canZoomIn}
-            aria-label="放大"
+            aria-label={t("放大")}
           >
-            放大
-          </button>
+            {t("放大")}</button>
           <button
             type="button"
             className="ghost-btn ghost-btn-sm"
             onClick={() => onViewportChange(() => FULL_DAY_VIEWPORT)}
             disabled={isFullDay}
-            aria-label="重置全天"
+            aria-label={t("重置全天")}
           >
-            重置全天
-          </button>
+            {t("重置全天")}</button>
         </div>
       </div>
       {facets.sources.length > 0 && (
-        <div className="worktime-facet-group" role="group" aria-label="来源">
-          <span className="worktime-facet-label">来源</span>
+        <div className="worktime-facet-group" role="group" aria-label={t("来源")}>
+          <span className="worktime-facet-label">{t("来源")}</span>
           <div className="worktime-chip-list">
             {facets.sources.map((facet) => renderChip("source", facet, sourceLabel(facet.value)))}
           </div>
         </div>
       )}
       {facets.projects.length > 0 && (
-        <div className="worktime-facet-group" role="group" aria-label="项目">
-          <span className="worktime-facet-label">项目</span>
+        <div className="worktime-facet-group" role="group" aria-label={t("项目")}>
+          <span className="worktime-facet-label">{t("项目")}</span>
           <div className="worktime-projects">
             <div className="worktime-chip-list">
               {visibleProjects.map(renderProject)}
@@ -185,7 +182,7 @@ export function WorkTimelineControls({
                   aria-controls={extraProjectsId}
                   onClick={() => setExpanded(!expanded)}
                 >
-                  {expanded ? "收起项目" : `更多项目 (${extraProjects.length})`}
+                  {expanded ? t("收起项目") : t("更多项目 ({v0})", { v0: extraProjects.length })}
                   <Icon name="chevron" size={11} />
                 </button>
               )}

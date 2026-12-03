@@ -33,6 +33,13 @@ fn png_to_rgba_rejects_invalid_bytes() {
 }
 
 #[test]
+fn clipboard_write_failure_points_at_save_png() {
+    let err = crate::clipboard::clipboard_write_failure("busy");
+    assert!(err.contains("另存 PNG"), "{err}");
+    assert!(err.contains("busy"), "{err}");
+}
+
+#[test]
 fn copy_png_base64_rejects_invalid_base64() {
     let err = crate::clipboard::copy_png_base64("@@@").expect_err("invalid base64");
     assert!(err.contains("无法解码"), "{err}");

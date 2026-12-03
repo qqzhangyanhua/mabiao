@@ -28,6 +28,7 @@ import type {
 import { ConversationImageDialog } from "./ConversationImageDialog";
 import { Spinner } from "./Spinner";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 type ObjectUrlEntry = { signature: string; url: string };
 
@@ -182,7 +183,7 @@ export function ConversationEventItem({
   }
 
   const compaction = isCompactionBoundary(event);
-  const label = compaction ? "压缩边界" : EVENT_LABELS[event.kind];
+  const label = compaction ? t("压缩边界") : t(EVENT_LABELS[event.kind]);
   const showDetails =
     event.kind === "unadapted" ||
     ((event.kind === "plan" || event.kind === "tool_call" || event.kind === "tool_result") &&
@@ -216,19 +217,18 @@ export function ConversationEventItem({
             {event.occurred_at ? (
               <time dateTime={event.occurred_at}>{formatClock(event.occurred_at)}</time>
             ) : (
-              <span className="conversation-event-missing-time">时间缺失</span>
+              <span className="conversation-event-missing-time">{t("时间缺失")}</span>
             )}
           </header>
         ) : null}
         <div className="conversation-event-content">
           {highlighted && highlightSnippet ? (
             <p className="conversation-event-match-snippet">
-              命中：
-              <HighlightedSnippet text={highlightSnippet} query={highlightQuery ?? ""} />
+              {t("命中：")}<HighlightedSnippet text={highlightSnippet} query={highlightQuery ?? ""} />
             </p>
           ) : null}
           {event.kind === "unadapted" ? (
-            <span className="conversation-unadapted-state">尚未适配</span>
+            <span className="conversation-unadapted-state">{t("尚未适配")}</span>
           ) : showCapabilityStatus ? (
             <span className="conversation-capability-status">
               {capabilityStatusLabel(event.capability_status)}
@@ -267,15 +267,14 @@ export function ConversationEventItem({
           ) : null}
           {isDeferred ? (
             <div className="conversation-deferred" aria-live="polite">
-              <span>仅显示前部内容</span>
+              <span>{t("仅显示前部内容")}</span>
               <Button
                 variant="text"
                 onClick={() => void loadFullEvent()}
                 disabled={eventLoads[event.event_id] === "loading"}
               >
                 {eventLoads[event.event_id] === "loading" ? <Spinner size={12} /> : null}
-                加载全文
-              </Button>
+                {t("加载全文")}</Button>
               {eventLoads[event.event_id] === "error" ? (
                 <span className="conversation-inline-error" role="alert">
                   {eventErrors[event.event_id]}
@@ -285,12 +284,12 @@ export function ConversationEventItem({
           ) : null}
           {showDetails ? (
             <details className="conversation-event-details">
-              <summary>{event.kind === "unadapted" ? "查看原始事件" : "查看详细数据"}</summary>
+              <summary>{event.kind === "unadapted" ? t("查看原始事件") : t("查看详细数据")}</summary>
               <pre>{prettyDetails(event.details)}</pre>
             </details>
           ) : null}
           {event.attachments.length > 0 ? (
-            <div className="conversation-attachments" aria-label="附件">
+            <div className="conversation-attachments" aria-label={t("附件")}>
               {event.attachments.map((attachment) => {
                 const signature = attachmentSignature(attachment);
                 const requestKey = attachmentRequestKey(attachment);
@@ -308,7 +307,7 @@ export function ConversationEventItem({
                       <strong>{attachment.name}</strong>
                       <code>{attachment.original_path || "—"}</code>
                       <div className="conversation-attachment-meta">
-                        <span>{attachment.media_type || "未知类型"}</span>
+                        <span>{attachment.media_type || t("未知类型")}</span>
                         <span>{formatAttachmentBytes(attachment.size_bytes)}</span>
                         <span className={`attachment-status status-${attachment.status}`}>
                           {attachmentStatusText(attachment)}
@@ -320,8 +319,7 @@ export function ConversationEventItem({
                             {thumbnailErrors[requestKey]}
                           </span>
                           <Button variant="text" onClick={() => void loadThumbnail(attachment, true)}>
-                            重试缩略图
-                          </Button>
+                            {t("重试缩略图")}</Button>
                         </div>
                       ) : null}
                       {imageState === "error" ? (
@@ -337,7 +335,7 @@ export function ConversationEventItem({
                           className="conversation-image-thumb"
                           onClick={() => void loadImage(attachment)}
                           disabled={imageState === "loading"}
-                          aria-label={`查看原图：${attachment.name}`}
+                          aria-label={t("查看原图：{v0}", { v0: attachment.name })}
                         >
                           <img src={thumbnailUrl} alt="" />
                           {imageState === "loading" ? (
@@ -349,7 +347,7 @@ export function ConversationEventItem({
                       ) : (
                         <div
                           className="conversation-image-placeholder"
-                          aria-label={thumbnailState === "error" ? undefined : "正在生成缩略图"}
+                          aria-label={thumbnailState === "error" ? undefined : t("正在生成缩略图")}
                           aria-hidden={thumbnailState === "error" || undefined}
                         >
                           {thumbnailState === "loading" ? (
@@ -370,7 +368,7 @@ export function ConversationEventItem({
           !event.actor &&
           !event.name &&
           event.attachments.length === 0 ? (
-            <span className="muted">无附加内容</span>
+            <span className="muted">{t("无附加内容")}</span>
           ) : null}
         </div>
       </article>

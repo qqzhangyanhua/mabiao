@@ -5,9 +5,13 @@ pub mod backup;
 pub mod billing_window;
 pub mod budget;
 pub(crate) mod ccusage_export;
+pub mod cli;
 pub mod clipboard;
 mod commands;
+pub(crate) mod commit_attribution;
 pub mod conversation;
+mod conversation_maintenance;
+use conversation_maintenance::spawn_conversation_fts_maintenance;
 pub mod cost;
 pub mod cursor_account;
 pub mod cursor_credentials;
@@ -33,6 +37,7 @@ pub mod rollup_source;
 pub mod rollup_split;
 pub mod scan_paths;
 pub mod session_files;
+pub mod shell;
 pub(crate) mod source_sqlite;
 pub(crate) mod staged;
 pub mod store;
@@ -299,55 +304,17 @@ fn migrate_conversation_cache(conn: &rusqlite::Connection) -> Result<(), String>
     transaction.commit().map_err(|error| error.to_string())
 }
 
-/// 对话派生缓存的持续维护（ADR 0024）。
-///
-/// 用 `AtomicBool` 防重入：摄取、重建缓存、补建结束、启动后迁移都可能触发它，但同一时刻
-/// 只跑一个。先在读锁下问 `conversation_fts_needs_optimize`——只读一行维护表，开销为零；
-/// 需要时才拿写锁做倒排整份重灌 + 条件 `VACUUM` + 实测占用。
-fn spawn_conversation_fts_maintenance(app: &tauri::AppHandle) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static RUNNING: AtomicBool = AtomicBool::new(false);
-    if RUNNING.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let state = app.state::<AppState>();
-        let needs = {
-            let Ok(conn) = state.lock_read() else {
-                return;
-            };
-            store::conversation_fts_needs_optimize(&conn).unwrap_or(false)
-        };
-        if !needs {
-            return;
-        }
-        let Ok(conn) = state.lock_write() else {
-            return;
-        };
-        // 再查一次：等锁期间可能已有别的路径做了。
-        if !store::conversation_fts_needs_optimize(&conn).unwrap_or(false) {
-            return;
-        }
-        if let Err(error) = store::compact_conversation_fts(&conn) {
-            eprintln!("对话正文索引整理失败：{error}");
-            return;
-        }
-        if store::database_vacuum_is_due(&conn).unwrap_or(false) {
-            if let Err(error) = store::vacuum(&conn) {
-                eprintln!("对话派生缓存整理后回收磁盘空间失败：{error}");
-            }
-        }
-        let bytes = store::measure_conversation_index_bytes(&conn);
-        if let Err(error) = store::store_conversation_index_bytes(&conn, bytes) {
-            eprintln!("对话索引占用记录失败：{error}");
-        }
-    });
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 单实例必须在打开数据库和创建托盘之前生效。第二个图形进程在插件初始化时退出。
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            shell::focus_existing(app, &args);
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = cache_dir();
@@ -377,7 +344,10 @@ pub fn run() {
                 staged: staged::StagedState::default(),
                 pending_tray_navigation: tray::PendingTrayNavigation::default(),
             });
+            shell::apply_startup(app.handle());
             tray::setup(app.handle()).map_err(std::io::Error::other)?;
+            shell::restore_main(app.handle());
+            shell::spawn_update_check(app.handle());
             spawn_rollup_backfill(app.handle());
             staged::spawn_startup_fallback(app.handle());
             commands::spawn_auto_push(app.handle());
@@ -388,13 +358,23 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
                 if window.label() == tray_popup::LABEL {
                     api.prevent_close();
                     let _ = window.hide();
+                    return;
+                }
+                if window.label() == "main" {
+                    shell::remember(window);
                 }
             }
+            tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
+                if window.label() == "main" =>
+            {
+                shell::remember(window);
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             commands::ping,
@@ -415,6 +395,7 @@ pub fn run() {
             commands::get_trend,
             commands::get_ccusage_daily_json,
             commands::get_application_analytics,
+            commands::get_model_latency_benchmarks,
             commands::get_provider_analytics,
             commands::get_low_cache_hit_sessions,
             commands::get_breakdown,
@@ -428,8 +409,13 @@ pub fn run() {
             commands::save_price_table,
             commands::get_budget_status,
             commands::save_budget,
+            commands::get_tray_label_prefs,
+            commands::save_tray_label_prefs,
             commands::get_global_instructions,
             commands::write_global_instruction,
+            commands::list_global_instruction_backups,
+            commands::read_global_instruction_backup,
+            commands::rollback_global_instruction,
             commands::open_global_instruction,
             commands::open_cursor_instruction_settings,
             commands::get_official_quota,
@@ -487,7 +473,13 @@ pub fn run() {
             commands::get_push_history,
             commands::get_auto_push,
             commands::set_auto_push,
+            commands::set_auto_push_exclusions,
+            commands::get_push_redaction,
+            commands::preview_push_redaction,
+            commands::set_push_redaction,
             commands::get_scan_path_config,
+            commands::get_network_config,
+            commands::save_network_config,
             commands::detect_source_presence,
             commands::save_scan_path_config,
             commands::pick_directory,
@@ -498,6 +490,8 @@ pub fn run() {
             commands::get_cursor_sessions_page,
             commands::get_cursor_session_detail,
             commands::get_conversation_sessions_page,
+            commands::get_conversation_catalog_export,
+            commands::get_session_checkup,
             commands::get_conversation_tool_names,
             commands::get_conversation_detail,
             commands::get_conversation_events,
@@ -510,6 +504,8 @@ pub fn run() {
             commands::get_conversation_attachment,
             commands::get_conversation_attachment_thumbnail,
             commands::export_conversation,
+            commands::get_session_commit_attribution,
+            commands::get_commit_attribution_summary,
             commands::refresh_cursor_account_usage,
             commands::get_cursor_account_usage,
             commands::get_cursor_account_events_page,
@@ -518,7 +514,12 @@ pub fn run() {
             commands::clear_cursor_account_usage,
             commands::export_csv,
             commands::export_json,
+            commands::export_markdown,
             commands::copy_image_to_clipboard,
+            shell::get_shell_prefs,
+            shell::set_shell_prefs,
+            shell::check_for_update,
+            shell::last_update_check,
             commands::export_image,
             commands::backup_data,
             commands::restore_data,

@@ -55,6 +55,8 @@ fn record(
         cache_creation_1h_tokens: None,
         ttft_ms: None,
         tokens_per_second: None,
+        decode_ms: None,
+        git_remote_url: None,
     }
 }
 

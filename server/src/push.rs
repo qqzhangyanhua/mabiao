@@ -14,7 +14,7 @@ use crate::auth::AuthedAccount;
 use crate::error::{ApiJson, AppError};
 use crate::sessions::parse_timestamp;
 use crate::usage::PreparedUsage;
-use crate::{devices, projects, sessions, team_pricing, usage, AppState};
+use crate::{audit, devices, projects, sessions, team_pricing, usage, AppState};
 
 /// 单次请求里最多多少条消耗记录。客户端按会话分批，超了说明客户端有问题。
 pub const MAX_USAGE_RECORDS_PER_REQUEST: usize = 5000;
@@ -73,7 +73,25 @@ fn check_usage_record(record: &UsageRecordPayload) -> Result<(), AppError> {
     {
         return Err(AppError::invalid("输出速度超出有效范围"));
     }
+    if record.decode_ms.is_some_and(|ms| ms <= 0) {
+        return Err(AppError::invalid("解码耗时必须为正"));
+    }
+    if record
+        .git_remote_url
+        .as_deref()
+        .is_some_and(|remote| remote.chars().count() > 2048)
+    {
+        return Err(AppError::invalid("git remote 最多 2048 个字符"));
+    }
     Ok(())
+}
+
+fn usage_remote(record: &UsageRecordPayload) -> Option<&str> {
+    record
+        .git_remote_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
 }
 
 /// 推一场会话。账号取自 token，不取自请求体：成员只能写进自己名下。
@@ -134,17 +152,18 @@ pub async fn push_usage(
     let table = team_pricing::load_table(&mut tx).await?;
     let device_pk = devices::upsert(&mut *tx, caller.id, &request.device).await?;
 
-    // 消耗记录只带目录，没有 remote；同一路径只解析一次。
-    let mut project_by_path: HashMap<&str, Option<i64>> = HashMap::new();
+    // 同一路径加同一 remote 只解析一次。remote 为空时仍按目录兜底。
+    let mut project_by_key: HashMap<String, Option<i64>> = HashMap::new();
     let mut prepared = Vec::with_capacity(request.records.len());
     for (record, occurred_at) in request.records.iter().zip(occurred_at) {
-        let project_id = match project_by_path.get(record.project.as_str()) {
-            Some(known) => *known,
-            None => {
-                let resolved = projects::resolve(&mut tx, device_pk, &record.project, None).await?;
-                project_by_path.insert(&record.project, resolved);
-                resolved
-            }
+        let remote = usage_remote(record);
+        let key = format!("{}\n{}", record.project, remote.unwrap_or(""));
+        let project_id = if let Some(known) = project_by_key.get(&key) {
+            *known
+        } else {
+            let resolved = projects::resolve(&mut tx, device_pk, &record.project, remote).await?;
+            project_by_key.insert(key, resolved);
+            resolved
         };
         prepared.push(PreparedUsage {
             record,
@@ -175,7 +194,19 @@ pub async fn delete_session(
     if !caller.can_access(owner) {
         return Err(AppError::forbidden("只能删除自己推送的会话"));
     }
-    sessions::delete(&state.pool, id).await?;
+    let mut tx = state.pool.begin().await?;
+    if !sessions::delete(&mut *tx, id).await? {
+        return Err(AppError::not_found("会话不存在"));
+    }
+    audit::record(
+        &mut *tx,
+        "session_deleted",
+        Some(caller.id),
+        &id.to_string(),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

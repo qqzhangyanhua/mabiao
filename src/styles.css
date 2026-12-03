@@ -18,6 +18,7 @@
 @import "./styles/views/provider.css";
 @import "./styles/shared/tones.css";
 @import "./styles/views/work-timeline.css";
+@import "./styles/views/work-timeline-week.css";
 @import "./styles/views/work-timeline-controls.css";
 @import "./styles/views/settings-extra.css";
 @import "./styles/views/official-quota.css";
@@ -28,6 +29,7 @@
 @import "./styles/views/remote-server.css";
 @import "./styles/views/quota-tray.css";
 @import "./styles/views/conversation-catalog.css";
+@import "./styles/views/conversation-checkup.css";
 @import "./styles/views/conversation-work-notes.css";
 @import "./styles/views/conversation-push.css";
 @import "./styles/views/conversation-timeline.css";

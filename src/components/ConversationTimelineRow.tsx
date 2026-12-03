@@ -12,6 +12,7 @@ import { ConversationEventItem } from "./ConversationEventItem";
 import { ConversationUnadaptedGroup } from "./ConversationUnadaptedGroup";
 import { Spinner } from "./Spinner";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function TimelineVirtualRow({
   rowKey,
@@ -137,11 +138,11 @@ export function TimelineRowView({
         <span className="muted">
           {busy
             ? earlier
-              ? "正在加载更早的事件"
-              : "正在加载更新的事件"
+              ? t("正在加载更早的事件")
+              : t("正在加载更新的事件")
             : earlier
-              ? "上滑继续看更早的事件"
-              : "下滑继续看更新的事件"}
+              ? t("上滑继续看更早的事件")
+              : t("下滑继续看更新的事件")}
         </span>
         {pageError ? (
           <Button
@@ -149,8 +150,7 @@ export function TimelineRowView({
             disabled={loadingEarlier || loadingLater}
             onClick={() => onRevealAdjacent(earlier ? "earlier" : "later")}
           >
-            重试
-          </Button>
+            {t("重试")}</Button>
         ) : null}
       </div>
     );

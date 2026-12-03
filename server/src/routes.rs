@@ -5,29 +5,30 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
-use push_protocol::{check_protocol_version, LoginRequest, LoginResponse, RemoteRole};
+use push_protocol::RemoteRole;
 use tower_http::services::ServeDir;
 
 use crate::api::{
-    AccountView, CreateMemberRequest, PricingOverview, RecomputeResponse, SessionListQuery,
-    SessionListResponse, SetTeamPriceRequest, SetTeamPriceResponse, SnapshotMetaView, SummaryQuery,
+    AccountView, CreateMemberRequest, PricingOverview, RecomputeResponse, RefreshSnapshotResponse,
+    SessionListQuery, SessionListResponse, SetTeamPriceRequest, SetTeamPriceResponse, SummaryQuery,
 };
 use crate::api_detail::{
     MergeProjectRequest, MergeProjectResponse, ProjectDetailResponse, RenameProjectRequest,
     SessionDetailView,
 };
-use crate::auth::{AdminAccount, AuthedAccount};
+use crate::auth::{AdminAccount, AggregateReader, AuthedAccount};
 use crate::coverage::{self, MemberCoverage};
 use crate::devices::{self, DeviceRow};
 use crate::error::{ApiJson, ApiQuery, AppError};
 use crate::project_admin::{self, ProjectListRow, ProjectRow};
 use crate::scope::Scope;
-use crate::sessions::{self, SessionFilter};
-use crate::summary::{self, Summary};
+use crate::session_http;
+use crate::sessions;
+use crate::summary::{self, Grain, Summary};
 use crate::team_pricing;
 use crate::usage_query;
 use crate::work_timeline::{self, WorkTimelineQuery, WorkTimelineResponse};
-use crate::{accounts, analytics, password, push, tokens, AppState};
+use crate::{account_routes, accounts, analytics, audit, login, price_snapshot, push, AppState};
 
 /// 注意：这里没有注册 / 自助开户的路由，账号只能由管理员接口或服务端命令行创建。
 pub fn router(state: AppState) -> Router {
@@ -39,16 +40,13 @@ pub fn router(state: AppState) -> Router {
 
     Router::new()
         .route("/healthz", get(healthz))
-        .route("/api/v1/login", post(login))
+        .route("/api/v1/login", post(login::login))
+        .merge(account_routes::routes())
         .route("/api/v1/me", get(me))
         .route("/api/v1/accounts/{id}/devices", get(account_devices))
         .route(
             "/api/v1/admin/accounts",
             get(admin_list_accounts).post(admin_create_member),
-        )
-        .route(
-            "/api/v1/admin/accounts/{id}/deactivate",
-            post(admin_deactivate_account),
         )
         .route(
             "/api/v1/sessions/{id}",
@@ -69,6 +67,10 @@ pub fn router(state: AppState) -> Router {
             delete(admin_delete_price),
         )
         .route("/api/v1/admin/pricing/recompute", post(admin_recompute))
+        .route(
+            "/api/v1/admin/pricing/snapshot/refresh",
+            post(admin_refresh_snapshot),
+        )
         .route("/api/v1/usage", get(analytics::usage_list))
         .route(
             "/api/v1/usage/composition",
@@ -78,7 +80,29 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/sessions/behavior",
             get(analytics::session_behavior),
         )
+        .route("/api/v1/sessions/noise", get(session_http::noise))
+        .route("/api/v1/sessions/export", get(session_http::export_list))
+        .route(
+            "/api/v1/sessions/{id}/export",
+            get(session_http::export_one),
+        )
         .route("/api/v1/usage/summary", get(usage_summary))
+        .route(
+            "/api/v1/admin/budgets",
+            get(crate::alerts::http_list_budgets).put(crate::alerts::http_put_budget),
+        )
+        .route(
+            "/api/v1/admin/alerts/webhooks",
+            get(crate::alerts::http_list_webhooks).post(crate::alerts::http_post_webhook),
+        )
+        .route(
+            "/api/v1/admin/alerts/webhooks/{id}",
+            delete(crate::alerts::http_delete_webhook),
+        )
+        .route(
+            "/api/v1/admin/alerts/test",
+            post(crate::alerts::http_test_alert),
+        )
         .route("/api/v1/work-timeline", get(work_timeline))
         .route("/api/v1/sessions", get(session_list))
         .merge(push_routes)
@@ -96,37 +120,6 @@ pub fn router_with_web(state: AppState, web_dir: PathBuf) -> Router {
 async fn healthz(State(state): State<AppState>) -> Result<&'static str, AppError> {
     sqlx::query("SELECT 1").execute(&state.pool).await?;
     Ok("ok")
-}
-
-async fn login(
-    State(state): State<AppState>,
-    ApiJson(request): ApiJson<LoginRequest>,
-) -> Result<Json<LoginResponse>, AppError> {
-    check_protocol_version(request.protocol_version)?;
-
-    let found = accounts::find_by_name(&state.pool, &request.account)
-        .await?
-        .filter(|row| row.active);
-
-    let verified = match &found {
-        Some(row) => password::verify_async(&request.password, &row.password_hash).await?,
-        None => {
-            password::verify_against_dummy_async(&request.password).await?;
-            false
-        }
-    };
-    let row = match (found, verified) {
-        (Some(row), true) => row,
-        _ => return Err(AppError::invalid_credentials()),
-    };
-
-    let (token, expires_at) = tokens::issue(&state.pool, row.id).await?;
-    Ok(Json(LoginResponse {
-        token,
-        expires_at: expires_at.to_rfc3339(),
-        role: row.role(),
-        account: row.account,
-    }))
 }
 
 async fn me(
@@ -148,7 +141,7 @@ async fn account_devices(
         return Err(AppError::forbidden("只能查看自己的数据"));
     }
     if accounts::get(&state.pool, account_id).await?.is_none() {
-        return Err(AppError::not_found("账号不存在"));
+        return Err(AppError::not_found("账号不存在").with_reason("account_not_found"));
     }
     Ok(Json(devices::list(&state.pool, account_id).await?))
 }
@@ -163,31 +156,18 @@ async fn admin_list_accounts(
 
 async fn admin_create_member(
     State(state): State<AppState>,
-    _admin: AdminAccount,
+    AdminAccount(admin): AdminAccount,
     ApiJson(request): ApiJson<CreateMemberRequest>,
 ) -> Result<(StatusCode, Json<AccountView>), AppError> {
-    let row = accounts::create(
+    let row = accounts::create_with_actor(
         &state.pool,
         &request.account,
         &request.password,
         RemoteRole::Member,
+        Some(admin.id),
     )
     .await?;
     Ok((StatusCode::CREATED, Json(row.into())))
-}
-
-async fn admin_deactivate_account(
-    State(state): State<AppState>,
-    AdminAccount(admin): AdminAccount,
-    Path(account_id): Path<i64>,
-) -> Result<Json<AccountView>, AppError> {
-    if admin.id == account_id {
-        return Err(AppError::conflict("不能停用自己"));
-    }
-    let row = accounts::deactivate(&state.pool, account_id)
-        .await?
-        .ok_or_else(|| AppError::not_found("账号不存在"))?;
-    Ok(Json(row.into()))
 }
 
 async fn admin_coverage(
@@ -202,15 +182,8 @@ async fn admin_pricing(
     _admin: AdminAccount,
 ) -> Result<Json<PricingOverview>, AppError> {
     let prices = team_pricing::list(&state.pool).await?;
-    let snapshot = team_pricing::builtin_snapshot();
-    Ok(Json(PricingOverview {
-        prices,
-        snapshot: SnapshotMetaView {
-            as_of: snapshot.as_of.clone(),
-            source: snapshot.source.clone(),
-            count: snapshot.entries.len(),
-        },
-    }))
+    let snapshot = price_snapshot::current_meta(&state.pool).await?;
+    Ok(Json(PricingOverview { prices, snapshot }))
 }
 
 /// 新增或原地修改一条团队价目，并立刻重算同名模型已入库的消耗记录。
@@ -226,6 +199,14 @@ async fn admin_set_price(
     let table = team_pricing::load_table(&mut tx).await?;
     let recomputed =
         team_pricing::recompute(&mut tx, &table, team_pricing::Scope::Model(&row.model)).await?;
+    audit::record(
+        &mut *tx,
+        "team_price_saved",
+        Some(admin.id),
+        &price_target(&row.model, row.provider.as_deref()),
+        None,
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(SetTeamPriceResponse {
         price: row,
@@ -236,7 +217,7 @@ async fn admin_set_price(
 /// 删掉一条团队价目：该模型若没有别的团队价目，会重新回落到内置快照。
 async fn admin_delete_price(
     State(state): State<AppState>,
-    _admin: AdminAccount,
+    AdminAccount(admin): AdminAccount,
     Path(id): Path<i64>,
 ) -> Result<Json<RecomputeResponse>, AppError> {
     let mut tx = state.pool.begin().await?;
@@ -247,6 +228,7 @@ async fn admin_delete_price(
     let table = team_pricing::load_table(&mut tx).await?;
     let recomputed =
         team_pricing::recompute(&mut tx, &table, team_pricing::Scope::Model(&model)).await?;
+    audit::record(&mut *tx, "team_price_deleted", Some(admin.id), &model, None).await?;
     tx.commit().await?;
     Ok(Json(RecomputeResponse { recomputed }))
 }
@@ -258,6 +240,38 @@ async fn admin_recompute(
 ) -> Result<Json<RecomputeResponse>, AppError> {
     let recomputed = team_pricing::recompute_locked(&state.pool, team_pricing::Scope::All).await?;
     Ok(Json(RecomputeResponse { recomputed }))
+}
+
+/// 把当前二进制里的内置快照写入库，并在同一把排他锁里全量重算。
+async fn admin_refresh_snapshot(
+    State(state): State<AppState>,
+    AdminAccount(admin): AdminAccount,
+) -> Result<Json<RefreshSnapshotResponse>, AppError> {
+    let mut tx = state.pool.begin().await?;
+    team_pricing::lock_exclusive(&mut tx).await?;
+    let snapshot = price_snapshot::store_builtin(&mut tx, admin.id).await?;
+    let table = team_pricing::load_table(&mut tx).await?;
+    let recomputed = team_pricing::recompute(&mut tx, &table, team_pricing::Scope::All).await?;
+    audit::record(
+        &mut *tx,
+        "price_snapshot_refreshed",
+        Some(admin.id),
+        &snapshot.as_of,
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(RefreshSnapshotResponse {
+        recomputed,
+        snapshot,
+    }))
+}
+
+fn price_target(model: &str, provider: Option<&str>) -> String {
+    match provider {
+        Some(provider) => format!("{model} ({provider})"),
+        None => model.to_string(),
+    }
 }
 
 pub(crate) fn parse_paging(
@@ -289,12 +303,15 @@ fn parse_tz_offset(requested: Option<i32>) -> Result<i32, AppError> {
 /// 网页的团队总览与成员页：按天、人、来源、模型、项目拆分，范围规则同 `usage_list`。
 async fn usage_summary(
     State(state): State<AppState>,
-    caller: AuthedAccount,
+    caller: AggregateReader,
     ApiQuery(query): ApiQuery<SummaryQuery>,
 ) -> Result<Json<Summary>, AppError> {
-    let scope = Scope::resolve(&state.pool, &caller, query.scope_input()).await?;
+    let scope = caller.scope(&state, query.scope_input()).await?;
     let tz_offset = parse_tz_offset(query.tz_offset_minutes)?;
-    Ok(Json(summary::build(&state.pool, &scope, tz_offset).await?))
+    let grain = Grain::parse(query.grain.as_deref())?;
+    Ok(Json(
+        summary::build(&state.pool, &scope, tz_offset, grain).await?,
+    ))
 }
 
 /// 工作时间线：已推送会话按重叠裁到本地日历日，挂上当天消耗。聚合在服务端做。
@@ -322,10 +339,7 @@ async fn session_list(
 ) -> Result<Json<SessionListResponse>, AppError> {
     let scope = Scope::resolve(&state.pool, &caller, query.scope_input()).await?;
     let (limit, offset) = parse_paging(query.limit, query.offset)?;
-    let filter = SessionFilter {
-        scope,
-        generated_by_work_notes: query.generated_by_work_notes,
-    };
+    let filter = session_http::session_filter(scope, &query)?;
     let sessions = sessions::list(&state.pool, &filter, limit, offset).await?;
     let total = sessions::count(&state.pool, &filter).await?;
     Ok(Json(SessionListResponse { sessions, total }))
@@ -376,7 +390,8 @@ async fn project_detail(
     )
     .await?;
     let tz_offset = parse_tz_offset(query.tz_offset_minutes)?;
-    let summary = summary::build(&state.pool, &scope, tz_offset).await?;
+    let grain = Grain::parse(query.grain.as_deref())?;
+    let summary = summary::build(&state.pool, &scope, tz_offset, grain).await?;
     Ok(Json(ProjectDetailResponse { project, summary }))
 }
 
@@ -389,23 +404,36 @@ async fn admin_projects(
 
 async fn admin_rename_project(
     State(state): State<AppState>,
-    _admin: AdminAccount,
+    AdminAccount(admin): AdminAccount,
     Path(id): Path<i64>,
     ApiJson(request): ApiJson<RenameProjectRequest>,
 ) -> Result<Json<ProjectRow>, AppError> {
     let name = project_admin::normalize_name(&request.name)?;
-    Ok(Json(project_admin::rename(&state.pool, id, &name).await?))
+    let mut tx = state.pool.begin().await?;
+    let project = project_admin::rename(&mut tx, id, &name).await?;
+    audit::record(
+        &mut *tx,
+        "project_renamed",
+        Some(admin.id),
+        &id.to_string(),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(project))
 }
 
 /// 把 `{id}` 并进 `into_project_id`：历史会话、消耗记录改挂目标，之后的推送也归到目标。
 async fn admin_merge_project(
     State(state): State<AppState>,
-    _admin: AdminAccount,
+    AdminAccount(admin): AdminAccount,
     Path(id): Path<i64>,
     ApiJson(request): ApiJson<MergeProjectRequest>,
 ) -> Result<Json<MergeProjectResponse>, AppError> {
     let mut tx = state.pool.begin().await?;
     let outcome = project_admin::merge(&mut tx, id, request.into_project_id).await?;
+    let target = format!("{id} -> {}", request.into_project_id);
+    audit::record(&mut *tx, "project_merged", Some(admin.id), &target, None).await?;
     tx.commit().await?;
     Ok(Json(MergeProjectResponse {
         project: outcome.target,

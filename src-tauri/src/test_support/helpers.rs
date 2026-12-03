@@ -328,6 +328,39 @@ pub fn write_all_source_fixtures(home: &std::path::Path) {
         fixture("roo.history_item.json"),
     )
     .unwrap();
+    let cline_ide =
+        home.join(".config/Code/User/globalStorage/saoudrizwan.claude-dev/tasks/task-cline-ide-1");
+    std::fs::create_dir_all(&cline_ide).unwrap();
+    std::fs::write(
+        cline_ide.join("ui_messages.json"),
+        fixture("cline_ide.ui_messages.json"),
+    )
+    .unwrap();
+    std::fs::write(
+        cline_ide.join("api_conversation_history.json"),
+        fixture("cline_ide.api_conversation_history.json"),
+    )
+    .unwrap();
+    std::fs::write(
+        cline_ide.join("history_item.json"),
+        fixture("cline_ide.history_item.json"),
+    )
+    .unwrap();
+    let continue_session = home.join(".continue/sessions/sess-continue-1.json");
+    std::fs::create_dir_all(continue_session.parent().unwrap()).unwrap();
+    std::fs::write(&continue_session, fixture("continue.session.json")).unwrap();
+    let copilot_chat = home
+        .join(".config/Code/User/globalStorage/emptyWindowChatSessions/sess-copilot-chat-1.jsonl");
+    std::fs::create_dir_all(copilot_chat.parent().unwrap()).unwrap();
+    std::fs::write(&copilot_chat, fixture("copilot-chat.jsonl")).unwrap();
+    let kiro = home.join(".kiro/sessions/cli");
+    std::fs::create_dir_all(&kiro).unwrap();
+    std::fs::write(kiro.join("sess-kiro-1.json"), fixture("kiro.session.json")).unwrap();
+    std::fs::write(
+        kiro.join("sess-kiro-1.jsonl"),
+        fixture("kiro.session.jsonl"),
+    )
+    .unwrap();
 }
 
 fn write_opencode_fixture_db(home: &std::path::Path) {

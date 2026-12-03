@@ -2,9 +2,46 @@ use serde::{Deserialize, Serialize};
 
 use super::brand::Brand;
 
-/// 用户配置的月度预算（美元），持久化在独立文件里，与单价表分开管理。
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+/// 用户配置的预算（美元）。存储和比较始终是美元；展示币种只影响界面。
+/// 旧文件只有 `monthly_usd`，其余字段缺省。
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct BudgetConfig {
+    pub monthly_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekly_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sub_budgets: Vec<SubBudget>,
+    /// 空表示 50 / 80 / 100。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alert_percents: Vec<u32>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub warn_month_end_overrun: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_symbol: Option<String>,
+    /// 大于 0 时，界面把美元乘上它。不参与阈值比较。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_fx: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BudgetScope {
+    Source,
+    Project,
+}
+
+/// 某一来源或某一个项目自己的上限。没填的周期不参与那一档。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubBudget {
+    pub scope: BudgetScope,
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekly_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub monthly_usd: Option<f64>,
 }
 
@@ -148,6 +185,13 @@ pub struct OfficialQuotaWindow {
     /// ISO 4217 代码，例如 `USD`。取不到时留空，界面只显示数字。
     #[serde(default)]
     pub currency: Option<String>,
+    /// 纯余额口径的剩余金额。不拿它冒充已用，否则进度条会画反。
+    /// 缺字段的旧窗口 JSON 仍能解析；没有剩余时不写回。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining_amount: Option<f64>,
+    /// 自定义提供商的低余额阈值。只在读出行之后盖到内存窗口上，不写入 sqlite。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_balance_threshold: Option<f64>,
     /// 按最近两次官方快照估计的撞线。读 DTO 时现算，不作为官方快照的一部分写入。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exhaust: Option<QuotaExhaustDto>,
@@ -279,6 +323,7 @@ pub struct OfficialQuotaDto {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OfficialQuotaHookDto {
+    pub modified_at: Option<String>,
     pub settings_path: String,
     pub command: String,
     pub snippet: String,

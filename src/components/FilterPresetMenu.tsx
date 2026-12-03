@@ -13,18 +13,19 @@ import {
 } from "../lib/filterPresets";
 import type { Filter } from "../types";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 function failureMessage(reason: SaveFilterPresetFailureReason | undefined): string {
   switch (reason) {
     case "invalid_custom_range":
-      return "请先应用有效的自定义起止日期";
+      return t("请先应用有效的自定义起止日期");
     case "limit_reached":
-      return `已达 ${MAX_FILTER_PRESETS} 条上限，请先删除或同名覆盖`;
+      return t("已达 {v0} 条上限，请先删除或同名覆盖", { v0: MAX_FILTER_PRESETS });
     case "invalid_preset":
-      return "当前时间范围暂不支持保存";
+      return t("当前时间范围暂不支持保存");
     case "empty_name":
     default:
-      return "请输入筛选预设名称";
+      return t("请输入筛选预设名称");
   }
 }
 
@@ -77,8 +78,8 @@ export function FilterPresetMenu({
     setError(null);
   }
 
-  const triggerLabel = matched ? matched.name : "筛选预设";
-  const triggerAriaLabel = matched ? `筛选预设：${matched.name}` : "筛选预设";
+  const triggerLabel = matched ? matched.name : t("筛选预设");
+  const triggerAriaLabel = matched ? t("筛选预设：{v0}", { v0: matched.name }) : t("筛选预设");
 
   return (
     <div className="filter-preset-menu" ref={rootRef}>
@@ -95,23 +96,23 @@ export function FilterPresetMenu({
         aria-expanded={open}
         aria-label={triggerAriaLabel}
         data-active={matched ? "true" : "false"}
-        title={matched ? `当前筛选预设：${matched.name}` : "保存或切换筛选预设"}
+        title={matched ? t("当前筛选预设：{v0}", { v0: matched.name }) : t("保存或切换筛选预设")}
       >
         <Icon name="bookmark" size={14} />
         <span className="chip-range">{triggerLabel}</span>
         <Icon name="chevron" size={12} className={open ? "select-caret open" : "select-caret"} />
       </button>
       {open ? (
-        <div className="filter-preset-panel" role="dialog" aria-label="筛选预设" style={panelStyle}>
+        <div className="filter-preset-panel" role="dialog" aria-label={t("筛选预设")} style={panelStyle}>
           <div className="filter-preset-head">
-            <span className="filter-preset-title">筛选预设</span>
+            <span className="filter-preset-title">{t("筛选预设")}</span>
             <span className="filter-preset-count">
               {presets.length}/{MAX_FILTER_PRESETS}
             </span>
           </div>
           <div className="filter-preset-list">
             {presets.length === 0 ? (
-              <div className="filter-preset-empty">暂无已保存预设</div>
+              <div className="filter-preset-empty">{t("暂无已保存预设")}</div>
             ) : (
               presets.map((item) => {
                 const isActive = matched?.id === item.id;
@@ -137,8 +138,8 @@ export function FilterPresetMenu({
                       type="button"
                       className="filter-preset-delete"
                       disabled={disabled}
-                      aria-label={`删除预设 ${item.name}`}
-                      title="删除预设"
+                      aria-label={t("删除预设 {v0}", { v0: item.name })}
+                      title={t("删除预设")}
                       onClick={() => {
                         onDelete(item.id);
                         setError(null);
@@ -156,8 +157,8 @@ export function FilterPresetMenu({
               <input
                 className="filter-preset-input"
                 type="text"
-                placeholder="为当前筛选命名…"
-                aria-label="筛选预设名称"
+                placeholder={t("为当前筛选命名…")}
+                aria-label={t("筛选预设名称")}
                 value={name}
                 disabled={disabled}
                 onChange={(event) => {
@@ -166,7 +167,7 @@ export function FilterPresetMenu({
                 }}
               />
               <Button variant="accent" size="sm" type="submit" disabled={!canSubmit}>
-                {willOverwrite ? "覆盖" : "保存"}
+                {willOverwrite ? t("覆盖") : t("保存")}
               </Button>
             </form>
             {error ? (
@@ -174,11 +175,10 @@ export function FilterPresetMenu({
                 {error}
               </div>
             ) : willOverwrite ? (
-              <div className="filter-preset-feedback">将覆盖同名预设</div>
+              <div className="filter-preset-feedback">{t("将覆盖同名预设")}</div>
             ) : atLimit ? (
               <div className="filter-preset-feedback">
-                已达 {MAX_FILTER_PRESETS} 条上限，可同名覆盖或先删除
-              </div>
+                {t("已达")} {MAX_FILTER_PRESETS} {t("条上限，可同名覆盖或先删除")}</div>
             ) : null}
           </div>
         </div>

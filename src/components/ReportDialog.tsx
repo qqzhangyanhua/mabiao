@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
+import { exportImage } from "../lib/exportFile";
 import { copyReportImage } from "../lib/copyReportImage";
 import { consumeEscape } from "../lib/escapeShortcut";
 import { humanStatus } from "../lib/format";
@@ -28,6 +29,7 @@ import { Spinner } from "./Spinner";
 import { Button } from "./ui/Button";
 import { DatePicker } from "./ui/DatePicker";
 import { Segmented } from "./ui/Segmented";
+import { t } from "../i18n/index";
 
 type CopyStatus = { tone: "ok" | "error"; text: string };
 
@@ -51,7 +53,8 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
   const [weekDto, setWeekDto] = useState<ReportDto | null>(null);
   const [weekError, setWeekError] = useState<string | null>(null);
   const [weekLoading, setWeekLoading] = useState(true);
-  const [copying, setCopying] = useState(false);
+  const [imageAction, setImageAction] = useState<"copy" | "save" | null>(null);
+  const copying = imageAction !== null;
   const [copyStatus, setCopyStatus] = useState<CopyStatus | null>(null);
 
   useEffect(() => {
@@ -61,7 +64,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 切周期时先置 loading，避免沿用上一周海报
     setWeekLoading(true);
     setWeekError(null);
-    setCopying(false);
+    setImageAction(null);
     setCopyStatus(null);
     void invoke<ReportDto>("get_report", {
       period: reportPeriodPayload(periodKind, offset, customFrom, customTo),
@@ -131,7 +134,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
 
   const rangeLabel = weekDto
     ? periodRangeLabel(weekDto.start_date, weekDto.end_date)
-    : "正在解析周期…";
+    : t("正在解析周期…");
   const periodStatus = periodStatusCopy(periodKind);
   const customBounds = customPickerBounds(customFrom, customTo);
   const weekPoster = weekDto && !weekLoading ? toPosterViewModel(weekDto) : null;
@@ -150,10 +153,10 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     persistPreference(nextStyleId);
   }
 
-  async function copyPoster() {
+  async function sharePoster(save = false) {
     const node = posterRef.current;
     if (!node) {
-      setCopyStatus({ tone: "error", text: "找不到海报节点" });
+      setCopyStatus({ tone: "error", text: t("找不到海报节点") });
       return;
     }
     if (copyingRef.current) {
@@ -161,18 +164,24 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     }
     copyingRef.current = true;
     const run = ++copyRun.current;
-    setCopying(true);
+    setImageAction(save ? "save" : "copy");
     setCopyStatus(null);
     try {
       const dataUrl = await capturePoster(node);
       if (run !== copyRun.current) {
         return;
       }
+      if (save) {
+        if (await exportImage(t("码表报告-{v0}.png", { v0: weekDto?.start_date ?? "report" }), dataUrl) && run === copyRun.current) {
+          setCopyStatus({ tone: "ok", text: t("已保存 PNG") });
+        }
+        return;
+      }
       await copyReportImage(dataUrl);
       if (run !== copyRun.current) {
         return;
       }
-      setCopyStatus({ tone: "ok", text: "已复制，可以去聊天窗口粘贴了" });
+      setCopyStatus({ tone: "ok", text: t("已复制，可以去聊天窗口粘贴了") });
     } catch (caught: unknown) {
       if (run !== copyRun.current) {
         return;
@@ -181,7 +190,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     } finally {
       if (run === copyRun.current) {
         copyingRef.current = false;
-        setCopying(false);
+        setImageAction(null);
       }
     }
   }
@@ -205,8 +214,8 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
       >
         <aside className="report-dialog-params">
           <header className="report-dialog-params-head">
-            <h2 id="report-dialog-title">分享</h2>
-            <Button variant="icon" onClick={onClose} aria-label="关闭分享">
+            <h2 id="report-dialog-title">{t("分享")}</h2>
+            <Button variant="icon" onClick={onClose} aria-label={t("关闭分享")}>
               <Icon name="close" size={15} />
             </Button>
           </header>
@@ -216,7 +225,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
                 value={periodKind}
                 options={PERIOD_KIND_OPTIONS}
                 disabled={copying || weekLoading}
-                ariaLabel="报告周期"
+                ariaLabel={t("报告周期")}
                 onChange={(next) => {
                   if (copyingRef.current) {
                     return;
@@ -239,7 +248,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
             {periodKind === "custom" ? (
               <div className="report-dialog-custom-range">
                 <DatePicker
-                  ariaLabel="区间起始日"
+                  ariaLabel={t("区间起始日")}
                   value={customFrom}
                   min={customBounds.fromMin}
                   max={customBounds.fromMax}
@@ -253,9 +262,9 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
                     setCustomTo(nextRange.to);
                   }}
                 />
-                <span>至</span>
+                <span>{t("至")}</span>
                 <DatePicker
-                  ariaLabel="区间结束日"
+                  ariaLabel={t("区间结束日")}
                   value={customTo}
                   min={customBounds.toMin}
                   max={customBounds.toMax}
@@ -274,7 +283,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
               <div className="report-dialog-period-nav">
                 <Button
                   variant="icon"
-                  aria-label={periodKind === "month" ? "更早一月" : "更早一周"}
+                  aria-label={periodKind === "month" ? t("更早一月") : t("更早一周")}
                   onClick={() => {
                     if (copyingRef.current) {
                       return;
@@ -286,7 +295,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
                   <Icon name="chevron" size={13} />
                 </Button>
                 <DatePicker
-                  ariaLabel={periodKind === "month" ? "选择月报日期" : "选择周报日期"}
+                  ariaLabel={periodKind === "month" ? t("选择月报日期") : t("选择周报日期")}
                   value={periodStartFromOffset(periodKind, offset)}
                   max={latestSelectableDate(periodKind)}
                   disabled={weekLoading || copying}
@@ -299,7 +308,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
                 />
                 <Button
                   variant="icon"
-                  aria-label={periodKind === "month" ? "更近一月" : "更近一周"}
+                  aria-label={periodKind === "month" ? t("更近一月") : t("更近一周")}
                   onClick={() => {
                     if (copyingRef.current) {
                       return;
@@ -326,13 +335,14 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
                 if (copyingRef.current) {
                   return;
                 }
-                void copyPoster();
+                void sharePoster();
               }}
               disabled={!canCopy}
             >
-              <Icon name={copyStatus?.tone === "ok" && !copying ? "check" : "copy"} size={14} />
-              {copying ? "正在复制…" : "复制图片"}
+              <Icon name="copy" size={14} />
+              {imageAction === "copy" ? t("正在复制…") : t("复制图片")}
             </Button>
+            <Button disabled={!canCopy} onClick={() => void sharePoster(true)}>{imageAction === "save" ? t("正在保存…") : t("另存 PNG")}</Button>
             {copyStatus ? (
               <p
                 className={`report-dialog-copy-status is-${copyStatus.tone}`}
@@ -361,8 +371,8 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
           {!weekLoading && !weekError && weekDto && !weekDto.has_data ? (
             <EmptyState
               icon="calendar"
-              title="这个周期没有消耗记录"
-              hint={periodStatus.emptyHint}
+              title={t("这个周期没有消耗记录")}
+              hint={t(periodStatus.emptyHint)}
             />
           ) : null}
           {!weekLoading && !weekError && weekPoster ? (

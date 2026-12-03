@@ -82,32 +82,40 @@ pub async fn has_data_of(
 pub fn normalize_name(raw: &str) -> Result<String, AppError> {
     let name = raw.trim();
     if name.is_empty() {
-        return Err(AppError::invalid("项目名不能为空"));
+        return Err(AppError::invalid("项目名不能为空").with_reason("project_name_empty"));
     }
     if name.chars().count() > MAX_PROJECT_NAME_CHARS {
-        return Err(AppError::invalid(format!(
-            "项目名最多 {MAX_PROJECT_NAME_CHARS} 个字符"
-        )));
+        return Err(
+            AppError::invalid(format!("项目名最多 {MAX_PROJECT_NAME_CHARS} 个字符"))
+                .with_reason("project_name_too_long"),
+        );
     }
     Ok(name.to_owned())
 }
 
 /// 改名。新推送不会改回自动名字（`projects::find_or_create` 冲突时不碰 name）。
-pub async fn rename(pool: &PgPool, id: i64, name: &str) -> Result<ProjectRow, AppError> {
-    let current = get(pool, id)
-        .await?
-        .ok_or_else(|| AppError::not_found("项目不存在"))?;
-    if current.merged_into.is_some() {
-        return Err(AppError::conflict("项目已被合并，请改目标项目的名字"));
-    }
-    Ok(sqlx::query_as(
-        "UPDATE projects SET name = $2 WHERE id = $1
+pub async fn rename(conn: &mut PgConnection, id: i64, name: &str) -> Result<ProjectRow, AppError> {
+    let row: Option<ProjectRow> = sqlx::query_as(
+        "UPDATE projects SET name = $2 WHERE id = $1 AND merged_into IS NULL
          RETURNING id, key, name, git_remote, merged_into, created_at",
     )
     .bind(id)
     .bind(name)
-    .fetch_one(pool)
-    .await?)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(row) = row {
+        return Ok(row);
+    }
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1)")
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await?;
+    if exists {
+        Err(AppError::conflict("项目已被合并，请改目标项目的名字")
+            .with_reason("project_already_merged"))
+    } else {
+        Err(AppError::not_found("项目不存在").with_reason("project_not_found"))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -128,7 +136,9 @@ pub async fn merge(
     target: i64,
 ) -> Result<MergeOutcome, AppError> {
     if source == target {
-        return Err(AppError::invalid("不能把项目合并进它自己"));
+        return Err(
+            AppError::invalid("不能把项目合并进它自己").with_reason("cannot_merge_into_self")
+        );
     }
     let locked: Vec<(i64, Option<i64>)> = sqlx::query_as(
         "SELECT id, merged_into FROM projects WHERE id = ANY($1) ORDER BY id FOR UPDATE",

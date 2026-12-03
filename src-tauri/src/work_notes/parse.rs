@@ -107,6 +107,20 @@ pub fn run_with<T>(
 
 pub fn parse_structured<T: DeserializeOwned>(raw: &str) -> Option<T> {
     let trimmed = raw.trim();
+    if let Some(value) = parse_json_text(trimmed) {
+        return Some(value);
+    }
+    // 没有 schema 的引擎（cursor-agent、Gemini、OpenCode）常把 JSON 夹在说明文字里，
+    // 不一定有 ```json 围栏。按平衡括号把对象抠出来，对上结构的第一个算数。
+    for candidate in json_object_slices(trimmed) {
+        if let Some(value) = parse_json_text(candidate) {
+            return Some(value);
+        }
+    }
+    None
+}
+
+fn parse_json_text<T: DeserializeOwned>(trimmed: &str) -> Option<T> {
     if let Ok(value) = serde_json::from_str(trimmed) {
         return Some(value);
     }
@@ -118,9 +132,65 @@ pub fn parse_structured<T: DeserializeOwned>(raw: &str) -> Option<T> {
         if let Ok(value) = serde_json::from_str(&inner) {
             return Some(value);
         }
+        if let Some(block) = extract_json_fence(&inner) {
+            if let Ok(value) = serde_json::from_str(block) {
+                return Some(value);
+            }
+        }
     }
     let block = extract_json_fence(trimmed)?;
     serde_json::from_str(block).ok()
+}
+
+fn json_object_slices(raw: &str) -> Vec<&str> {
+    let bytes = raw.as_bytes();
+    let mut slices = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'{' {
+            if let Some(end) = balanced_object_end(bytes, index) {
+                if let Some(slice) = raw.get(index..end) {
+                    slices.push(slice);
+                }
+            }
+        }
+        index += 1;
+    }
+    slices
+}
+
+fn balanced_object_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    let mut in_string = false;
+    let mut escape = false;
+    for (offset, byte) in bytes.iter().enumerate().skip(start) {
+        if in_string {
+            if escape {
+                escape = false;
+                continue;
+            }
+            if *byte == b'\\' {
+                escape = true;
+                continue;
+            }
+            if *byte == b'"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match *byte {
+            b'"' => in_string = true,
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(offset + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 pub fn degrade_reduce(raw: &str) -> (String, Vec<WorkNotesEntry>, String) {

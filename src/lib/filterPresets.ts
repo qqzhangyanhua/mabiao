@@ -9,6 +9,7 @@ import {
   sourceLabel,
   type RangePreset,
 } from "./format";
+import { t } from "../i18n/index";
 
 export const FILTER_PRESETS_STORAGE_KEY = "mabiao:filter-presets";
 export const MAX_FILTER_PRESETS = 20;
@@ -331,7 +332,7 @@ export function findMatchingFilterPreset(
 }
 
 const RANGE_PRESET_LABELS: ReadonlyMap<string, string> = new Map(
-  RANGE_PRESET_OPTIONS.map((option) => [option.value, option.label]),
+  RANGE_PRESET_OPTIONS.map((option) => [option.value, t(option.label)]),
 );
 
 function formatDimensionPart(
@@ -345,23 +346,23 @@ function formatDimensionPart(
   if (values.length === 1) {
     return singleLabel(values[0] ?? "");
   }
-  return `${values.length} 个${pluralUnit}`;
+  return t("{v0} 个{v1}", { v0: values.length, v1: pluralUnit });
 }
 
 export function describeFilterPreset(item: FilterPreset): string {
   const timePart =
     item.preset === "custom" && item.customFrom && item.customTo
       ? `${item.customFrom} ~ ${item.customTo}`
-      : (RANGE_PRESET_LABELS.get(item.preset) ?? item.preset);
+      : t(RANGE_PRESET_LABELS.get(item.preset) ?? item.preset);
   const dimensions = [
-    formatDimensionPart(item.projects, projectLabel, "项目"),
-    formatDimensionPart(item.sources, sourceLabel, "来源"),
-    formatDimensionPart(item.models, (value) => value || "（未标注）", "模型"),
-    formatDimensionPart(item.providers, (value) => value || "（未标注）", "接口"),
+    formatDimensionPart(item.projects, projectLabel, t("项目")),
+    formatDimensionPart(item.sources, sourceLabel, t("来源")),
+    formatDimensionPart(item.models, (value) => value || t("（未标注）"), t("模型")),
+    formatDimensionPart(item.providers, (value) => value || t("（未标注）"), t("接口")),
   ].filter((part): part is string => part !== null);
 
   if (dimensions.length === 0) {
-    return `${timePart} · 全部维度`;
+    return t("{v0} · 全部维度", { v0: timePart });
   }
   return [timePart, ...dimensions].join(" · ");
 }

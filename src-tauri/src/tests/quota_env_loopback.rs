@@ -225,21 +225,45 @@ fn quota_env_loopback_end_to_end_covers_scan_env_profile_dir_and_lifecycle() {
         .iter()
         .find(|row| row.provider == OfficialQuotaProvider::Claude.as_str())
         .unwrap();
-    assert_eq!(claude.windows[0].used_percent, Some(86.0));
+    assert_eq!(
+        claude
+            .windows
+            .first()
+            .and_then(|window| window.used_percent),
+        Some(86.0),
+        "{:?}",
+        claude.error
+    );
 
     let work_codex = dto
         .rows
         .iter()
         .find(|row| row.provider == saved.saved_id)
         .unwrap();
-    assert_eq!(work_codex.windows[0].used_percent, Some(45.0));
+    assert_eq!(
+        work_codex
+            .windows
+            .first()
+            .and_then(|window| window.used_percent),
+        Some(45.0),
+        "{:?}",
+        work_codex.error
+    );
 
     let default_codex = dto
         .rows
         .iter()
         .find(|row| row.provider == OfficialQuotaProvider::Codex.as_str())
         .unwrap();
-    assert_eq!(default_codex.windows[0].used_percent, Some(12.0));
+    assert_eq!(
+        default_codex
+            .windows
+            .first()
+            .and_then(|window| window.used_percent),
+        Some(12.0),
+        "{:?}",
+        default_codex.error
+    );
 
     assert_eq!(alerts.lock().unwrap().len(), 1);
     assert_eq!(alerts.lock().unwrap()[0].threshold, 80);

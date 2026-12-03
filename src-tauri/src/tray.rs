@@ -12,8 +12,20 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder};
 use crate::domain::{Filter, OfficialQuotaDto, OverviewDto, TrayNavigationTarget, TrayQuickAction};
 use crate::{ingest, official_quota, query, staged, tray_popup, AppState};
 
+mod label;
+pub use label::{
+    format_title, format_title_with_quota, label_prefs_path, label_prefs_view, load_label_prefs,
+    menu_bar_text_enabled, menu_bar_title_default, menu_bar_title_text, save_label_prefs,
+    TrayLabelPrefs, TrayLabelPrefsView, LABEL_PREFS_NAME,
+};
+
 const TRAY_ID: &str = "today-cost";
 const REFRESH_INTERVAL: Duration = Duration::from_secs(300);
+
+/// Linux 状态栏经常不把左键点击送进应用。左键改开原生菜单，作为悬浮窗的回退。
+pub fn left_click_shows_menu(os: &str) -> bool {
+    os == "linux"
+}
 
 pub const EVENT_NAVIGATE: &str = "tray-navigate";
 
@@ -118,33 +130,6 @@ fn to_utc_z(dt: DateTime<Local>) -> String {
         .to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
-pub fn format_title(cost: Option<f64>, unpriced: bool) -> String {
-    format_title_with_quota(cost, unpriced, None)
-}
-
-pub fn format_title_with_quota(
-    cost: Option<f64>,
-    unpriced: bool,
-    quota: Option<&official_quota::TightestQuota>,
-) -> String {
-    let cost = match (cost, unpriced) {
-        (None, true) => "—".to_string(),
-        (None, false) => "$0.00".to_string(),
-        (Some(amount), true) => format!("${amount:.2}*"),
-        (Some(amount), false) => format!("${amount:.2}"),
-    };
-    match quota {
-        Some(item) => {
-            let mark = if item.stale { "*" } else { "" };
-            format!(
-                "{cost} · {} {} {:.0}%{mark}",
-                item.provider, item.label, item.used_percent
-            )
-        }
-        None => cost,
-    }
-}
-
 pub fn setup(app: &AppHandle) -> Result<(), String> {
     app.manage(tray_popup::PopupGuard::default());
 
@@ -186,8 +171,7 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
-        // Linux 托盘点按事件本身就不发，关掉左键菜单等于左键没反应。
-        .show_menu_on_left_click(cfg!(target_os = "linux"))
+        .show_menu_on_left_click(left_click_shows_menu(std::env::consts::OS))
         .tooltip("今日花费")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => open_quick_action(app, TrayQuickAction::ShowMain),
@@ -211,10 +195,13 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
             tray_popup::on_tray_event(tray.app_handle(), &event);
         });
 
-    // 彩色 app 图标不是做成 alpha 模板的单色图，`icon_as_template` 会把它按
-    // 系统菜单栏配色抹成纯黑/白轮廓，颜色基本丢光——按用户要求走彩色原图。
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
+    // macOS 菜单栏继续用彩色原图。Windows 通知区用 32×32 图标，不把它当成模板蒙版。
+    if let Some(icon) = platform_tray_icon(app) {
+        builder = builder.icon(icon);
+        #[cfg(target_os = "windows")]
+        {
+            builder = builder.icon_as_template(false);
+        }
     }
 
     builder.build(app).map_err(|e| e.to_string())?;
@@ -312,16 +299,63 @@ fn emit_navigate(app: &AppHandle, target: &TrayNavigationTarget) {
     }
 }
 
+pub fn publish_navigation(app: &AppHandle, target: TrayNavigationTarget) {
+    emit_navigate(app, &target);
+    app.state::<crate::AppState>()
+        .pending_tray_navigation
+        .set(target);
+}
+
 pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        wake(&window);
         return;
     }
     if let Err(error) = create_main_window(app) {
         eprintln!("打开主窗口失败：{error}");
+        return;
     }
+    crate::shell::restore_main(app);
+    if let Some(window) = app.get_webview_window("main") {
+        wake(&window);
+    }
+}
+
+fn wake(window: &tauri::WebviewWindow) {
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    // Windows 任务栏有时不把焦点交给已有窗口。短暂置顶再放下，用来唤醒它。
+    #[cfg(target_os = "windows")]
+    {
+        let _ = window.set_always_on_top(true);
+        let _ = window.set_always_on_top(false);
+    }
+}
+
+fn platform_tray_icon(app: &AppHandle) -> Option<tauri::image::Image<'static>> {
+    #[cfg(target_os = "windows")]
+    if let Some(icon) = windows_tray_icon() {
+        return Some(icon);
+    }
+    let icon = app.default_window_icon()?;
+    Some(tauri::image::Image::new_owned(
+        icon.rgba().to_vec(),
+        icon.width(),
+        icon.height(),
+    ))
+}
+
+#[cfg(target_os = "windows")]
+fn windows_tray_icon() -> Option<tauri::image::Image<'static>> {
+    let image = image::load_from_memory(include_bytes!("../icons/32x32.png")).ok()?;
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Some(tauri::image::Image::new_owned(
+        rgba.into_raw(),
+        width,
+        height,
+    ))
 }
 
 fn create_main_window(app: &AppHandle) -> Result<(), String> {
@@ -442,8 +476,14 @@ pub fn load_quota_dto(app: &AppHandle) -> Result<OfficialQuotaDto, String> {
 fn apply_labels_now(app: &AppHandle, overview: &OverviewDto, quota: Option<&OfficialQuotaDto>) {
     let tightest = quota.and_then(official_quota::tightest_window);
     let title = format_title_with_quota(overview.cost, overview.unpriced, tightest.as_ref());
+    let enabled = menu_bar_text_enabled(
+        load_label_prefs(&label_prefs_path()).menu_bar_text,
+        std::env::consts::OS,
+    );
+    let menu_title =
+        menu_bar_title_text(enabled, overview.cost, overview.unpriced, tightest.as_ref());
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let _ = tray.set_title(None::<&str>);
+        let _ = tray.set_title(menu_title.as_deref());
         let _ = tray.set_tooltip(Some(format!("今日花费 {title}")));
     }
     if let Some(quota) = quota {

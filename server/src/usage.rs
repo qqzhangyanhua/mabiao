@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use crate::error::AppError;
 use crate::team_pricing::{unify, UnifiedCost};
 
-/// 一次 INSERT 的行数。每行 24 个绑定参数，远低于 PostgreSQL 的 65535 上限。
+/// 一次 INSERT 的行数。每行 25 个绑定参数，远低于 PostgreSQL 的 65535 上限。
 const ROWS_PER_STATEMENT: usize = 1000;
 
 pub fn pricing_source_str(source: PricingSource) -> &'static str {
@@ -68,7 +68,7 @@ pub async fn insert_new(
                  project_path, project_id, session_id, source_file,
                  input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                  reasoning_tokens, total_tokens, native_cost, cost_snapshot, pricing_source,
-                 cache_creation_1h_tokens,
+                 cache_creation_1h_tokens, decode_ms,
                  unified_cost, unified_pricing_source, unified_cost_source) ",
         );
         query.push_values(chunk.iter().zip(&priced), |mut row, (item, priced_row)| {
@@ -94,6 +94,7 @@ pub async fn insert_new(
                 .push_bind(r.cost_snapshot)
                 .push_bind(pricing_source_str(r.pricing_source))
                 .push_bind(priced_row.0.unwrap_or(0))
+                .push_bind(r.decode_ms.filter(|ms| *ms > 0))
                 .push_bind(priced_row.1.cost)
                 .push_bind(pricing_source_str(priced_row.1.pricing_source))
                 .push_bind(priced_row.1.cost_source);
@@ -106,6 +107,13 @@ pub async fn insert_new(
     Ok(inserted)
 }
 
+#[derive(Default)]
+struct TimingSample {
+    ttft: Option<i64>,
+    speed: Option<f64>,
+    decode: Option<i64>,
+}
+
 /// 新客户端可用原指纹补齐旧记录，缺值不覆盖已存的另一项计时。
 async fn store_present_response_timing(
     conn: &mut PgConnection,
@@ -113,34 +121,51 @@ async fn store_present_response_timing(
     device_pk: i64,
     chunk: &[PreparedUsage<'_>],
 ) -> Result<(), AppError> {
-    let mut samples = BTreeMap::new();
+    let mut samples: BTreeMap<&str, TimingSample> = BTreeMap::new();
     for item in chunk {
         let record = item.record;
-        if record.ttft_ms.is_some() || record.tokens_per_second.is_some() {
-            let (ttft, speed) = samples.entry(record.fingerprint.as_str()).or_default();
-            *ttft = record.ttft_ms.or(*ttft);
-            *speed = record.tokens_per_second.or(*speed);
+        if record.ttft_ms.is_none()
+            && record.tokens_per_second.is_none()
+            && record.decode_ms.is_none()
+        {
+            continue;
         }
+        let sample = samples.entry(record.fingerprint.as_str()).or_default();
+        sample.ttft = record.ttft_ms.or(sample.ttft);
+        sample.speed = record.tokens_per_second.or(sample.speed);
+        sample.decode = record.decode_ms.filter(|ms| *ms > 0).or(sample.decode);
     }
     if samples.is_empty() {
         return Ok(());
     }
-    let (fingerprints, (ttft, speed)): (Vec<_>, (Vec<_>, Vec<_>)) = samples.into_iter().unzip();
+    let mut fingerprints = Vec::new();
+    let mut ttft = Vec::new();
+    let mut speed = Vec::new();
+    let mut decode = Vec::new();
+    for (fingerprint, sample) in samples {
+        fingerprints.push(fingerprint);
+        ttft.push(sample.ttft);
+        speed.push(sample.speed);
+        decode.push(sample.decode);
+    }
     sqlx::query(
         "UPDATE usage_records AS u
          SET ttft_ms = COALESCE(v.ttft_ms, u.ttft_ms),
-             tokens_per_second = COALESCE(v.tokens_per_second, u.tokens_per_second)
-         FROM UNNEST($3::text[], $4::bigint[], $5::float8[])
-              AS v(fingerprint, ttft_ms, tokens_per_second)
+             tokens_per_second = COALESCE(v.tokens_per_second, u.tokens_per_second),
+             decode_ms = COALESCE(v.decode_ms, u.decode_ms)
+         FROM UNNEST($3::text[], $4::bigint[], $5::float8[], $6::bigint[])
+              AS v(fingerprint, ttft_ms, tokens_per_second, decode_ms)
          WHERE u.account_id = $1 AND u.device_pk = $2 AND u.fingerprint = v.fingerprint
            AND ((v.ttft_ms IS NOT NULL AND v.ttft_ms IS DISTINCT FROM u.ttft_ms)
-             OR (v.tokens_per_second IS NOT NULL AND v.tokens_per_second IS DISTINCT FROM u.tokens_per_second))",
+             OR (v.tokens_per_second IS NOT NULL AND v.tokens_per_second IS DISTINCT FROM u.tokens_per_second)
+             OR (v.decode_ms IS NOT NULL AND v.decode_ms IS DISTINCT FROM u.decode_ms))",
     )
     .bind(account_id)
     .bind(device_pk)
     .bind(fingerprints)
     .bind(ttft)
     .bind(speed)
+    .bind(decode)
     .execute(&mut *conn)
     .await?;
     Ok(())

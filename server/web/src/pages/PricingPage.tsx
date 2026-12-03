@@ -1,5 +1,6 @@
 import { Settings } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
+import { clientFailure } from "../api/client";
 import { useAuth } from "../auth";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Empty, ErrorNote, Loading } from "../components/Feedback";
@@ -8,25 +9,87 @@ import { Button } from "../components/ui/button";
 import { glassClass, panelClass } from "../components/ui/card";
 import { FieldLabel, Input } from "../components/ui/input";
 import { numCellClass, tableClass, thClass, theadRowClass, trClass } from "../components/ui/table";
-import { useAsync } from "../hooks";
+import { useAsync, useHashRoute } from "../hooks";
+import { useI18n } from "../i18n/provider";
 import { cn } from "../lib/cn";
-import { formatDateTime, formatUnitPrice } from "../lib/format";
+import { formatDateTime } from "../lib/format";
+import {
+  RATE_FIELDS,
+  formatPerMillion,
+  parsePerMillion,
+  rateOf,
+  type RateField,
+} from "../lib/priceUnits";
+import { hashSearch } from "../lib/query";
+import type { TeamPrice } from "../api/types";
+
+type PriceNotice =
+  | { kind: "saved"; count: number }
+  | { kind: "updated"; model: string; count: number }
+  | { kind: "deleted"; count: number }
+  | { kind: "recomputed"; count: number }
+  | { kind: "refreshed"; count: number };
+
+function modelFromHash(hash: string): string {
+  return hashSearch(hash).get("model")?.trim() ?? "";
+}
+
+function blankRates(): Record<RateField, string> {
+  return {
+    input: "",
+    output: "",
+    cache_read: "0",
+    cache_creation: "0",
+    cache_creation_1h: "0",
+    input_above_200k: "0",
+    output_above_200k: "0",
+    cache_read_above_200k: "0",
+    cache_creation_above_200k: "0",
+    cache_creation_1h_above_200k: "0",
+  };
+}
+
+function ratesFromPrice(price: TeamPrice): Record<RateField, string> {
+  return Object.fromEntries(RATE_FIELDS.map(([key]) => [key, formatPerMillion(rateOf(price, key))])) as Record<
+    RateField,
+    string
+  >;
+}
+
+function ratesToBody(rates: Record<RateField, string>) {
+  return Object.fromEntries(RATE_FIELDS.map(([key]) => [key, parsePerMillion(rates[key] ?? "")])) as Record<
+    RateField,
+    number
+  >;
+}
 
 export function PricingPage() {
   const { api } = useAuth();
+  const { m, locale } = useI18n();
+  const p = m.pricing;
+  const hash = useHashRoute();
   const load = useCallback(() => api.pricing(), [api]);
   const { data, error, loading, reload } = useAsync(load);
-  const [model, setModel] = useState("");
+  const [seenHash, setSeenHash] = useState(hash);
+  const [model, setModel] = useState(() => modelFromHash(hash));
   const [provider, setProvider] = useState("");
-  const [input, setInput] = useState("");
-  const [output, setOutput] = useState("");
-  const [cacheRead, setCacheRead] = useState("0");
-  const [cacheCreation, setCacheCreation] = useState("0");
+  const [rates, setRates] = useState(blankRates);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [draft, setDraft] = useState(blankRates);
   const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [formError, setFormError] = useState<Error | null>(null);
+  const [notice, setNotice] = useState<PriceNotice | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [removing, setRemoving] = useState(false);
+  if (hash !== seenHash) {
+    setSeenHash(hash);
+    const next = modelFromHash(hash);
+    if (next) setModel(next);
+  }
+
+  function setRate(key: RateField, value: string) {
+    setRates((current) => ({ ...current, [key]: value }));
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -37,19 +100,35 @@ export function PricingPage() {
       const result = await api.setPrice({
         model: model.trim(),
         provider: provider.trim() || undefined,
-        input: Number(input),
-        output: Number(output),
-        cache_read: Number(cacheRead),
-        cache_creation: Number(cacheCreation),
+        ...ratesToBody(rates),
       });
-      setNotice(`已写入价目，重算了 ${result.recomputed} 条消耗记录`);
+      setNotice({ kind: "saved", count: result.recomputed });
       setModel("");
       setProvider("");
-      setInput("");
-      setOutput("");
+      setRates(blankRates());
       reload();
-    } catch (e) {
-      setFormError(e instanceof Error ? e.message : "保存失败");
+    } catch (cause) {
+      setFormError(clientFailure("save_failed", cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveRow(price: TeamPrice) {
+    setBusy(true);
+    setFormError(null);
+    setNotice(null);
+    try {
+      const result = await api.setPrice({
+        model: price.model,
+        provider: price.provider ?? undefined,
+        ...ratesToBody(draft),
+      });
+      setNotice({ kind: "updated", model: price.model, count: result.recomputed });
+      setEditingId(null);
+      reload();
+    } catch (cause) {
+      setFormError(clientFailure("save_failed", cause));
     } finally {
       setBusy(false);
     }
@@ -60,10 +139,10 @@ export function PricingPage() {
     setFormError(null);
     try {
       const result = await api.deletePrice(id);
-      setNotice(`已删除，重算了 ${result.recomputed} 条`);
+      setNotice({ kind: "deleted", count: result.recomputed });
       reload();
-    } catch (e) {
-      setFormError(e instanceof Error ? e.message : "删除失败");
+    } catch (cause) {
+      setFormError(clientFailure("delete_failed", cause));
     } finally {
       setRemoving(false);
       setPendingId(null);
@@ -75,9 +154,23 @@ export function PricingPage() {
     setFormError(null);
     try {
       const result = await api.recomputePricing();
-      setNotice(`已全量重算 ${result.recomputed} 条`);
-    } catch (e) {
-      setFormError(e instanceof Error ? e.message : "重算失败");
+      setNotice({ kind: "recomputed", count: result.recomputed });
+    } catch (cause) {
+      setFormError(clientFailure("recompute_failed", cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function refreshSnapshot() {
+    setBusy(true);
+    setFormError(null);
+    try {
+      const result = await api.refreshPriceSnapshot();
+      setNotice({ kind: "refreshed", count: result.recomputed });
+      reload();
+    } catch (cause) {
+      setFormError(clientFailure("refresh_failed", cause));
     } finally {
       setBusy(false);
     }
@@ -87,64 +180,64 @@ export function PricingPage() {
     <>
       <PageHeader
         icon={<Settings size={22} strokeWidth={1.8} />}
-        title="团队价目"
-        subtitle="跨人对比费用看统一价：来源自带费用优先，其次团队价目，再是内置 LiteLLM 快照。单价是每 token 的价格，不要填「每百万 token」。"
+        title={p.title}
+        subtitle={p.subtitle}
         extra={
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void recompute()}>
-            全量重算
-          </Button>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void refreshSnapshot()}>
+              {p.refresh}
+            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void recompute()}>
+              {p.recompute}
+            </Button>
+          </div>
         }
       />
       {notice && (
         <p role="status" className="text-sm text-success">
-          {notice}
+          {notice.kind === "saved" ? p.saved(notice.count)
+            : notice.kind === "updated" ? p.updatedNotice(notice.model, notice.count)
+            : notice.kind === "deleted" ? p.deleted(notice.count)
+            : notice.kind === "recomputed" ? p.recomputed(notice.count)
+            : p.refreshed(notice.count)}
         </p>
       )}
-      {formError && <ErrorNote error={new Error(formError)} />}
+      {formError && <ErrorNote error={formError} />}
       <ConfirmDialog
         open={pendingId !== null}
-        title="删除这条团队价目？"
-        description={`${
-          data?.prices.find((price) => price.id === pendingId)?.model ?? "该模型"
-        } 的团队价目会被删除，同名模型回落到内置快照，并重算相关消耗记录。`}
-        confirmLabel="确认删除"
-        busyLabel="删除中…"
+        title={p.deleteTitle}
+        description={p.deleteBody(data?.prices.find((price) => price.id === pendingId)?.model ?? p.modelFallback)}
+        confirmLabel={p.confirm}
+        busyLabel={p.busy}
         busy={removing}
         onConfirm={() => pendingId !== null && void remove(pendingId)}
         onCancel={() => setPendingId(null)}
       />
       <div className={cn(glassClass, "p-4")}>
-        <form onSubmit={save} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <form onSubmit={(event) => void save(event)} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="flex flex-col gap-1 text-sm">
-            <FieldLabel>模型</FieldLabel>
-            <Input value={model} onChange={(e) => setModel(e.target.value)} required />
+            <FieldLabel>{p.model}</FieldLabel>
+            <Input value={model} onChange={(event) => setModel(event.target.value)} required />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <FieldLabel>提供商（可空）</FieldLabel>
-            <Input value={provider} onChange={(e) => setProvider(e.target.value)} />
+            <FieldLabel>{p.provider}</FieldLabel>
+            <Input value={provider} onChange={(event) => setProvider(event.target.value)} />
           </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <FieldLabel>输入单价</FieldLabel>
-            <Input value={input} onChange={(e) => setInput(e.target.value)} required />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <FieldLabel>输出单价</FieldLabel>
-            <Input value={output} onChange={(e) => setOutput(e.target.value)} required />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <FieldLabel>缓存读单价</FieldLabel>
-            <Input value={cacheRead} onChange={(e) => setCacheRead(e.target.value)} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <FieldLabel>缓存写单价</FieldLabel>
-            <Input
-              value={cacheCreation}
-              onChange={(e) => setCacheCreation(e.target.value)}
-            />
-          </label>
+          {RATE_FIELDS.map(([key]) => (
+            <label key={key} className="flex flex-col gap-1 text-sm">
+              <FieldLabel>
+                {p.perMillion(p.rates[key])}
+              </FieldLabel>
+              <Input
+                value={rates[key]}
+                onChange={(event) => setRate(key, event.target.value)}
+                required={key === "input" || key === "output"}
+              />
+            </label>
+          ))}
           <div className="flex items-end">
             <Button type="submit" disabled={busy}>
-              保存价目
+              {p.save}
             </Button>
           </div>
         </form>
@@ -156,36 +249,29 @@ export function PricingPage() {
       ) : (
         <>
           <p className="text-xs text-muted-foreground">
-            内置快照 {data.snapshot.source} · {data.snapshot.as_of} · {data.snapshot.count} 条
+            {p.snapshot(data.snapshot.source, data.snapshot.as_of, data.snapshot.count)}
           </p>
           {data.prices.length === 0 ? (
-            <Empty>还没有团队价目，统一费用会走内置快照</Empty>
+            <Empty>{p.empty}</Empty>
           ) : (
             <div className={cn(panelClass, "overflow-x-auto")}>
               <table className={tableClass}>
-                <caption className="sr-only">团队价目</caption>
+                <caption className="sr-only">{p.caption}</caption>
                 <thead>
                   <tr className={theadRowClass}>
                     <th scope="col" className={`px-4 py-2 ${thClass}`}>
-                      模型
+                      {p.model}
                     </th>
                     <th scope="col" className={`px-4 py-2 ${thClass}`}>
-                      提供商
+                      {p.providerCol}
                     </th>
-                    <th scope="col" className={`px-4 py-2 ${numCellClass} ${thClass}`}>
-                      输入
-                    </th>
-                    <th scope="col" className={`px-4 py-2 ${numCellClass} ${thClass}`}>
-                      输出
-                    </th>
-                    <th scope="col" className={`px-4 py-2 ${numCellClass} ${thClass}`}>
-                      缓存读
-                    </th>
-                    <th scope="col" className={`px-4 py-2 ${numCellClass} ${thClass}`}>
-                      缓存写
-                    </th>
+                    {RATE_FIELDS.map(([key]) => (
+                      <th key={key} scope="col" className={`px-4 py-2 ${numCellClass} ${thClass}`}>
+                        {p.rates[key]}
+                      </th>
+                    ))}
                     <th scope="col" className={`px-4 py-2 ${thClass}`}>
-                      更新
+                      {p.updated}
                     </th>
                     <th scope="col" className="px-4 py-2" />
                   </tr>
@@ -197,18 +283,50 @@ export function PricingPage() {
                         {price.model}
                       </th>
                       <td className="px-4 py-2">{price.provider ?? "—"}</td>
-                      <td className={`px-4 py-2 ${numCellClass}`}>{formatUnitPrice(price.input)}</td>
-                      <td className={`px-4 py-2 ${numCellClass}`}>{formatUnitPrice(price.output)}</td>
-                      <td className={`px-4 py-2 ${numCellClass}`}>{formatUnitPrice(price.cache_read)}</td>
-                      <td className={`px-4 py-2 ${numCellClass}`}>{formatUnitPrice(price.cache_creation)}</td>
-                      <td className="px-4 py-2">{formatDateTime(price.updated_at)}</td>
+                      {RATE_FIELDS.map(([key]) => (
+                        <td key={key} className={`px-4 py-2 ${numCellClass}`}>
+                          {editingId === price.id ? (
+                            <Input
+                              aria-label={`${price.model} ${p.rates[key]}`}
+                              value={draft[key]}
+                              onChange={(event) =>
+                                setDraft((current) => ({ ...current, [key]: event.target.value }))
+                              }
+                            />
+                          ) : (
+                            formatPerMillion(rateOf(price, key))
+                          )}
+                        </td>
+                      ))}
+                      <td className="px-4 py-2">{formatDateTime(price.updated_at, locale)}</td>
                       <td className="px-4 py-2 text-right">
+                        {editingId === price.id ? (
+                          <button
+                            type="button"
+                            className="text-primary hover:underline"
+                            disabled={busy}
+                            onClick={() => void saveRow(price)}
+                          >
+                            {p.saveRow}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="mr-3 hover:underline"
+                            onClick={() => {
+                              setEditingId(price.id);
+                              setDraft(ratesFromPrice(price));
+                            }}
+                          >
+                            {p.edit}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setPendingId(price.id)}
                           className="text-destructive hover:underline"
                         >
-                          删除
+                          {p.remove}
                         </button>
                       </td>
                     </tr>

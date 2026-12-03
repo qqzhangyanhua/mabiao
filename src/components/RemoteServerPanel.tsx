@@ -4,6 +4,7 @@ import { formatClock, humanStatus } from "../lib/format";
 import type { RemoteServerDto } from "../types";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n/index";
 
 /** 防抖：边打边校验地址，但不必每敲一个字符都发一次命令。 */
 const URL_CHECK_DEBOUNCE_MS = 300;
@@ -106,12 +107,9 @@ export function RemoteServerPanel() {
     <section className="panel" id="settings-remote-server">
       <div className="panel-head">
         <div>
-          <h2>远程服务</h2>
+          <h2>{t("远程服务")}</h2>
           <p className="panel-note">
-            登录团队的远程服务，之后才能在对话记录页把对话与消耗推送上去。填写 http:// 或
-            https:// 地址。密码只用来换登录凭证，不会保存；凭证单独存一份仅本人可读的文件，不进备份。
-            管理员可以查看你推送的全部正文。
-          </p>
+            {t("登录团队的远程服务，之后才能在对话记录页把对话与消耗推送上去。填写 http:// 或 https:// 地址。密码只用来换登录凭证，不会保存；凭证单独存一份仅本人可读的文件，不进备份。 管理员可以查看你推送的全部正文。")}</p>
         </div>
         {loggedIn ? (
           <div className="row-actions">
@@ -119,8 +117,7 @@ export function RemoteServerPanel() {
               disabled={busy}
               onClick={() => void run(() => invoke<RemoteServerDto>("remote_server_logout"))}
             >
-              退出登录
-            </Button>
+              {t("退出登录")}</Button>
           </div>
         ) : null}
       </div>
@@ -139,9 +136,9 @@ export function RemoteServerPanel() {
       {loggedIn ? (
         <div className="remote-server-status">
           <strong>{server.account}</strong>
-          <span className="muted">{server.role === "admin" ? "管理员" : "成员"}</span>
+          <span className="muted">{server.role === "admin" ? t("管理员") : t("成员")}</span>
           <code>{server.base_url}</code>
-          <span className="muted">登录有效至 {formatClock(server.expires_at)}</span>
+          <span className="muted">{t("登录有效至")} {formatClock(server.expires_at)}</span>
         </div>
       ) : (
         <form
@@ -166,7 +163,7 @@ export function RemoteServerPanel() {
           }}
         >
           <Field
-            label="服务地址"
+            label={t("服务地址")}
             placeholder="http://mabiao.example.com"
             value={baseUrl}
             autoComplete="off"
@@ -175,14 +172,14 @@ export function RemoteServerPanel() {
           />
           {urlProblem ? <p className="panel-note tone-danger">{urlProblem}</p> : null}
           <Field
-            label="远程账号"
+            label={t("远程账号")}
             value={account}
             autoComplete="username"
             spellCheck={false}
             onChange={(event) => setAccount(event.target.value)}
           />
           <Field
-            label="密码"
+            label={t("密码")}
             type="password"
             value={password}
             autoComplete="current-password"
@@ -190,14 +187,14 @@ export function RemoteServerPanel() {
           />
           {server?.device_id ? null : (
             <Field
-              label="设备名（可留空，默认用本机主机名）"
+              label={t("设备名（可留空，默认用本机主机名）")}
               value={deviceName}
               onChange={(event) => setDeviceName(event.target.value)}
             />
           )}
           <div className="row-actions">
             <Button type="submit" variant="accent" disabled={!canLogin}>
-              {busy ? "登录中…" : server?.state === "not_logged_in" || !server ? "登录" : "重新登录"}
+              {busy ? t("登录中…") : server?.state === "not_logged_in" || !server ? t("登录") : t("重新登录")}
             </Button>
           </div>
         </form>
@@ -206,7 +203,7 @@ export function RemoteServerPanel() {
       {server?.device_id ? (
         <div className="remote-server-device">
           <Field
-            label="设备名"
+            label={t("设备名")}
             value={deviceName}
             onChange={(event) => setDeviceName(event.target.value)}
           />
@@ -218,9 +215,8 @@ export function RemoteServerPanel() {
               )
             }
           >
-            保存设备名
-          </Button>
-          <span className="muted remote-server-id">设备 ID {server.device_id}</span>
+            {t("保存设备名")}</Button>
+          <span className="muted remote-server-id">{t("设备 ID")} {server.device_id}</span>
         </div>
       ) : null}
     </section>

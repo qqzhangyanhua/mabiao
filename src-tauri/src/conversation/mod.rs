@@ -12,13 +12,16 @@ mod aider;
 mod alma;
 mod amp;
 pub(crate) mod attachments;
+mod attribution;
 mod backfill;
 mod buddy_jsonl;
 mod catalog;
 mod catalog_search;
+mod catalog_sort;
 mod cherry;
 mod claude;
 mod cline;
+mod cline_ide;
 mod codebuddy;
 mod codebuddy_ide;
 mod codex;
@@ -26,7 +29,9 @@ mod context_cache;
 mod context_content;
 mod context_first_use;
 mod context_manifest;
+mod continue_dev;
 mod copilot;
+mod copilot_chat;
 mod crush;
 mod cursor;
 mod cursor_bridge;
@@ -46,6 +51,7 @@ mod hydrate;
 mod incremental;
 mod kilo;
 mod kimi;
+mod kiro;
 mod line_direct;
 mod merge;
 mod normalize;
@@ -61,6 +67,7 @@ mod refresh;
 mod responses_wire;
 mod roo;
 mod scan_roots;
+pub(crate) mod session_checkup;
 mod session_store;
 mod trae;
 pub(crate) mod trusted_path;
@@ -74,17 +81,18 @@ use merge::merge_parsed_conversations;
 use normalize::{FileIndexCursor, ParsedConversation};
 
 pub use attachments::{load_attachment, load_attachment_thumbnail};
+pub(crate) use attribution::{attribution_sessions, edit_events};
 pub use backfill::{
     backfill_event_index, backfill_event_index_step, backfill_event_index_step_prioritized,
     event_index_progress, session_needs_event_backfill,
 };
 pub use catalog::{
-    catalog_tool_names, latest_openable_session, sessions_page, sessions_page_with_prices,
-    usage_records_page, OpenableConversationRef,
+    catalog_export_rows, catalog_tool_names, latest_openable_session, sessions_page,
+    sessions_page_with_prices, usage_records_page, OpenableConversationRef,
 };
 pub use context_content::load_context_item_content;
 #[cfg(test)]
-pub(crate) use context_manifest::assemble;
+pub(crate) use context_manifest::{assemble, for_session};
 pub(crate) use discover::{
     detail_claude, detail_gemini, detail_omp, detail_pi, diagnostic_detail, diagnostic_index,
     discover_codex, discover_droid, discover_dsh, discover_extension, discover_gemini,
@@ -110,6 +118,7 @@ pub(crate) use read::{load_prepared_parsed, read_consistent_snapshot};
 #[cfg(test)]
 pub(crate) use scan_roots::catalog_roots;
 pub(crate) use scan_roots::catalog_roots_with_env;
+pub use session_checkup::run as run_session_checkup;
 pub use session_store::load_session;
 
 pub use export::build_export;
@@ -563,6 +572,50 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         detail: kilo::detail,
         revision: regular_source_revision,
         raw_extension: Some("json"),
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::ClineIde,
+        discover: cline_ide::discover,
+        index: cline_ide::index,
+        index_suffix: None,
+        detail: cline_ide::detail,
+        revision: regular_source_revision,
+        raw_extension: Some("json"),
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::ContinueDev,
+        discover: continue_dev::discover,
+        index: continue_dev::index,
+        index_suffix: None,
+        detail: continue_dev::detail,
+        revision: regular_source_revision,
+        raw_extension: Some("json"),
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::CopilotChat,
+        discover: copilot_chat::discover,
+        index: copilot_chat::index,
+        index_suffix: None,
+        detail: copilot_chat::detail,
+        revision: regular_source_revision,
+        raw_extension: Some("jsonl"),
+        catalog_writes_events: false,
+        has_conversation_body: true,
+    },
+    ConversationAdapter {
+        source: Source::Kiro,
+        discover: kiro::discover,
+        index: kiro::index,
+        index_suffix: None,
+        detail: kiro::detail,
+        revision: kiro::source_revision,
+        raw_extension: Some("jsonl"),
         catalog_writes_events: false,
         has_conversation_body: true,
     },

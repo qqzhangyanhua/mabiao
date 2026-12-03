@@ -2,7 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { humanStatus } from "../lib/format";
 import type { GlobalInstructionFile, WriteUserFileRequest, WriteUserFileResult } from "../types";
+import { InstructionBackups } from "./InstructionBackups";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function InstructionEditor({
   file,
@@ -44,14 +46,14 @@ export function InstructionEditor({
         value={draft}
         spellCheck={false}
         onChange={(event) => onDraft(event.target.value)}
-        aria-label={`编辑 ${file.display_path}`}
+        aria-label={t("编辑 {v0}", { v0: file.display_path })}
       />
       <div className="instruction-editor-actions">
         <Button type="button" variant="accent" disabled={busy || !dirty} onClick={() => void save()}>
-          保存
-        </Button>
+          {t("保存")}</Button>
         {error ? <p className="instruction-error">{error}</p> : null}
       </div>
+      <InstructionBackups file={file} onRolledBack={onSaved} />
     </div>
   );
 }

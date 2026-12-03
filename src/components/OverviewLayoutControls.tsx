@@ -21,6 +21,7 @@ import {
 } from "../lib/overviewLayout";
 import { SourceIcon } from "./SourceIcon";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 export function OverviewLayoutControls({
   layout,
@@ -44,8 +45,8 @@ export function OverviewLayoutControls({
   return (
     <div className="overview-layout-controls">
       <ToggleGroup
-        title="概览模块"
-        note="关掉后首页不再展示该区块，数据仍会照常采集。"
+        title={t("概览模块")}
+        note={t("关掉后首页不再展示该区块，数据仍会照常采集。")}
         actions={
           <>
             <Button
@@ -53,30 +54,28 @@ export function OverviewLayoutControls({
               className="overview-layout-action"
               onClick={() => onChange(setAllModulesVisible(layout, true))}
             >
-              全部显示
-            </Button>
+              {t("全部显示")}</Button>
             <Button
               variant="text"
               className="overview-layout-action"
               onClick={() => onChange(setAllModulesVisible(layout, false))}
             >
-              全部隐藏
-            </Button>
+              {t("全部隐藏")}</Button>
           </>
         }
       >
         {OVERVIEW_MODULE_IDS.map((id) => (
           <ToggleChip
             key={id}
-            label={OVERVIEW_MODULE_LABELS[id]}
+            label={t(OVERVIEW_MODULE_LABELS[id])}
             pressed={isModuleVisible(layout, id)}
             onToggle={() => onChange(setModuleVisible(layout, id, !isModuleVisible(layout, id)))}
           />
         ))}
       </ToggleGroup>
       <ToggleGroup
-        title="官方额度中的账号"
-        note="同时影响首页官方额度区块和菜单栏额度面板。关掉后仍会采集，只是不展示。自定义提供商不在这里——要停用请去设置页那条自己的开关。"
+        title={t("官方额度中的账号")}
+        note={t("同时影响首页官方额度区块和菜单栏额度面板。关掉后仍会采集，只是不展示。自定义提供商不在这里——要停用请去设置页那条自己的开关。")}
         actions={
           <>
             <Button
@@ -84,15 +83,13 @@ export function OverviewLayoutControls({
               className="overview-layout-action"
               onClick={() => onHiddenOfficialProvidersChange(setAllOfficialProvidersVisible(true))}
             >
-              全部显示
-            </Button>
+              {t("全部显示")}</Button>
             <Button
               variant="text"
               className="overview-layout-action"
               onClick={() => onHiddenOfficialProvidersChange(setAllOfficialProvidersVisible(false))}
             >
-              全部隐藏
-            </Button>
+              {t("全部隐藏")}</Button>
           </>
         }
       >
@@ -114,8 +111,8 @@ export function OverviewLayoutControls({
         })}
       </ToggleGroup>
       <ToggleGroup
-        title="额度模块中的来源"
-        note="只影响本机估算窗口和滚动用量里的行，不是官方额度。"
+        title={t("额度模块中的来源")}
+        note={t("只影响本机估算窗口和滚动用量里的行，不是官方额度。")}
         actions={
           <>
             <Button
@@ -123,30 +120,26 @@ export function OverviewLayoutControls({
               className="overview-layout-action"
               onClick={() => onChange(setAllQuotaSourcesVisible(layout, true))}
             >
-              全部显示
-            </Button>
+              {t("全部显示")}</Button>
             <Button
               variant="text"
               className="overview-layout-action"
               disabled={detectedSources.length === 0}
               onClick={() => onChange(applyDetectedQuotaSources(layout, detectedSources))}
             >
-              仅已检测
-            </Button>
+              {t("仅已检测")}</Button>
             <Button
               variant="text"
               className="overview-layout-action"
               onClick={() => onChange(applyFavoriteQuotaSources(layout))}
             >
-              常用：Codex / Claude / Cursor
-            </Button>
+              {t("常用：Codex / Claude / Cursor")}</Button>
             <Button
               variant="text"
               className="overview-layout-action"
               onClick={() => onChange(setAllQuotaSourcesVisible(layout, false))}
             >
-              全部隐藏
-            </Button>
+              {t("全部隐藏")}</Button>
           </>
         }
       >
@@ -156,7 +149,7 @@ export function OverviewLayoutControls({
             icon={<SourceIcon source={id} size={14} />}
             label={sourceLabel(id)}
             pressed={isQuotaSourceVisible(layout, id)}
-            badge={detected.has(id) ? "已检测" : undefined}
+            badge={detected.has(id) ? t("已检测") : undefined}
             onToggle={() =>
               onChange(setQuotaSourceVisible(layout, id, !isQuotaSourceVisible(layout, id)))
             }
@@ -170,7 +163,7 @@ export function OverviewLayoutControls({
             className="overview-layout-action"
             onClick={() => setShowAllSources((prev) => !prev)}
           >
-            {showAllSources ? "只看来源有数据的项" : "显示全部来源"}
+            {showAllSources ? t("只看来源有数据的项") : t("显示全部来源")}
           </Button>
         </div>
       ) : null}

@@ -17,6 +17,7 @@ fn params(
     model: Option<String>,
     confirmed: Option<bool>,
     sessions: Option<Vec<WorkNotesSessionRef>>,
+    language: Option<String>,
 ) -> WorkNotesParams {
     WorkNotesParams {
         range,
@@ -25,6 +26,7 @@ fn params(
         model: model.unwrap_or_default(),
         confirmed: confirmed.unwrap_or(false),
         sessions: sessions.unwrap_or_default(),
+        language: language.unwrap_or_default(),
     }
 }
 
@@ -36,6 +38,7 @@ pub async fn preview_work_notes(
     engine_id: Option<String>,
     model: Option<String>,
     sessions: Option<Vec<WorkNotesSessionRef>>,
+    language: Option<String>,
 ) -> Result<WorkNotesPreviewDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
@@ -44,7 +47,15 @@ pub async fn preview_work_notes(
         work_notes::preview(
             &conn,
             &prices,
-            &params(range, extra_instructions, engine_id, model, None, sessions),
+            &params(
+                range,
+                extra_instructions,
+                engine_id,
+                model,
+                None,
+                sessions,
+                language,
+            ),
             chrono::Local::now(),
         )
     })
@@ -53,6 +64,7 @@ pub async fn preview_work_notes(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn start_work_notes(
     app: tauri::AppHandle,
     range: WorkNotesRange,
@@ -61,13 +73,17 @@ pub async fn start_work_notes(
     extra_instructions: Option<String>,
     confirmed: Option<bool>,
     sessions: Option<Vec<WorkNotesSessionRef>>,
+    language: Option<String>,
 ) -> Result<(), String> {
     work_notes::require_engine(&engine_id)?;
     let state = app.state::<AppState>();
     // `begin` 必须跑在这条线程上：它兼当互斥闸门，「正在生成」要同步回到前端。
-    state
-        .work_notes
-        .begin(&range, &engine_id, model.as_deref())?;
+    state.work_notes.begin(
+        &range,
+        &engine_id,
+        model.as_deref(),
+        language.as_deref().unwrap_or(""),
+    )?;
     let params = params(
         range,
         extra_instructions,
@@ -75,21 +91,23 @@ pub async fn start_work_notes(
         model,
         confirmed,
         sessions,
+        language,
     );
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
         let home = ingest::default_home();
-        let result = work_notes::generate(
-            &*state,
-            &home,
-            &state.effective_prices(),
-            &params,
-            chrono::Local::now(),
-            &ProcessRunner,
-            &paths::app_data_dir(),
-            &state.work_notes,
-        );
-        let _ = state.work_notes.finish(result);
+        let _ = state.work_notes.run_generation(|| {
+            work_notes::generate(
+                &*state,
+                &home,
+                &state.effective_prices(),
+                &params,
+                chrono::Local::now(),
+                &ProcessRunner,
+                &paths::app_data_dir(),
+                &state.work_notes,
+            )
+        });
     });
     Ok(())
 }
@@ -116,6 +134,7 @@ pub async fn summarize_conversation_session(
     session_id: String,
     engine_id: String,
     model: Option<String>,
+    language: Option<String>,
 ) -> Result<Vec<WorkNotesSessionSummary>, String> {
     work_notes::require_engine(&engine_id)?;
     let state = app.state::<AppState>();
@@ -127,23 +146,22 @@ pub async fn summarize_conversation_session(
         session_id,
         engine: engine_id,
         model: model.unwrap_or_default(),
+        language: language.unwrap_or_default(),
     };
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let home = ingest::default_home();
-        let result = work_notes::summarize_session(
-            &*state,
-            &home,
-            &params,
-            chrono::Local::now(),
-            &ProcessRunner,
-            &paths::app_data_dir(),
-            &state.work_notes,
-        );
-        let _ = state
-            .work_notes
-            .finish_session_summary(result.as_ref().map(|_| ()).map_err(|error| error.clone()));
-        result
+        state.work_notes.run_session_summary(|| {
+            work_notes::summarize_session(
+                &*state,
+                &home,
+                &params,
+                chrono::Local::now(),
+                &ProcessRunner,
+                &paths::app_data_dir(),
+                &state.work_notes,
+            )
+        })
     })
     .await
     .map_err(|error| error.to_string())?;

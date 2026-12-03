@@ -28,9 +28,12 @@ pub fn normalize_git_remote(raw: &str) -> Option<String> {
             return None;
         }
         let (authority, path) = rest.split_once('/')?;
-        let host_port = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-        let host = host_port.split(':').next()?;
-        (host, path)
+        let authority = decode_percent_at(authority);
+        let host_port = authority
+            .rsplit_once('@')
+            .map_or(authority.as_str(), |(_, host)| host);
+        let host = host_port.split(':').next()?.to_string();
+        (host, path.to_string())
     } else {
         // scp 形式：[user@]host:path
         let (left, path) = raw.split_once(':')?;
@@ -38,7 +41,7 @@ pub fn normalize_git_remote(raw: &str) -> Option<String> {
         if host.len() < 2 || host.contains(['/', '\\']) {
             return None;
         }
-        (host, path.trim_start_matches('/'))
+        (host.to_string(), path.trim_start_matches('/').to_string())
     };
 
     let path = path
@@ -49,6 +52,28 @@ pub fn normalize_git_remote(raw: &str) -> Option<String> {
         return None;
     }
     Some(format!("{}/{}", host.to_lowercase(), path.to_lowercase()))
+}
+
+/// 只还原 authority 里的 `%40`。scp 形式不走这里。
+fn decode_percent_at(authority: &str) -> String {
+    let mut out = String::with_capacity(authority.len());
+    let mut rest = authority;
+    while let Some(index) = rest.find('%') {
+        out.push_str(&rest[..index]);
+        let encoded = &rest.as_bytes()[index..];
+        if encoded.len() >= 3
+            && encoded[1].eq_ignore_ascii_case(&b'4')
+            && encoded[2].eq_ignore_ascii_case(&b'0')
+        {
+            out.push('@');
+            rest = &rest[index + 3..];
+        } else {
+            out.push('%');
+            rest = &rest[index + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn base_name(path: &str) -> Option<&str> {
@@ -226,6 +251,25 @@ mod tests {
                 .unwrap();
         assert_eq!(normalized, "gitlab.example.com/team/app");
         assert!(!normalized.contains("SECRET"));
+        assert_eq!(
+            normalize_git_remote("https://TOPSECRET%40gitlab.example/team/app.git").as_deref(),
+            Some("gitlab.example/team/app")
+        );
+        assert_eq!(
+            normalize_git_remote("https://alice:TOPSECRET%40github.com/acme/app.git").as_deref(),
+            Some("github.com/acme/app")
+        );
+        assert_eq!(
+            normalize_git_remote("https://user:p%40ss@host/acme/app.git").as_deref(),
+            Some("host/acme/app")
+        );
+        for raw in [
+            "https://TOPSECRET%40gitlab.example/team/app.git",
+            "https://alice:TOPSECRET%40github.com/acme/app.git",
+        ] {
+            let normalized = normalize_git_remote(raw).unwrap();
+            assert!(!normalized.contains("TOPSECRET"), "{raw} → {normalized}");
+        }
     }
 
     #[test]

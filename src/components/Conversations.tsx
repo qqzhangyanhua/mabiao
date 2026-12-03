@@ -23,6 +23,7 @@ import type {
   ConversationFocus,
   ConversationSessionRow,
   Filter,
+  SessionCheckupFinding,
   WorkNotesSessionSummary,
 } from "../types";
 import { ConversationCatalog } from "./ConversationCatalog";
@@ -30,6 +31,9 @@ import { ConversationDetailView } from "./ConversationDetailView";
 import { ConversationPushDialog } from "./ConversationPushDialog";
 import { ConversationSummaryDialog } from "./ConversationSummaryDialog";
 import { ConversationSummaryViewDialog } from "./ConversationSummaryViewDialog";
+import { SessionCheckupPanel } from "./SessionCheckupPanel";
+import { Segmented } from "./ui/Segmented";
+import { t } from "../i18n/index";
 
 export function Conversations({
   filter,
@@ -56,6 +60,11 @@ export function Conversations({
     toolFailed,
     setToolFailed,
     toolNameOptions,
+    sortBy,
+    sortDir,
+    sortExplicit,
+    setSort,
+    loadExportRows,
     page,
     setPage,
     pageData,
@@ -65,6 +74,8 @@ export function Conversations({
     reload: reloadCatalog,
   } = useConversationCatalog({ filter, revision, onError });
   const [navigation, setNavigation] = useState(initialConversationNavigationState);
+  const [recordsView, setRecordsView] = useState<"catalog" | "checkup">("catalog");
+  const [checkupContextKey, setCheckupContextKey] = useState<string | null>(null);
   const [matchFocus, setMatchFocus] = useState<{
     eventId: string;
     sequence: number;
@@ -119,25 +130,37 @@ export function Conversations({
   }, [selectedSource, selectedSessionId]);
 
   const loadDetail = useCallback(
-    (session: ConversationSessionRow) => {
-      const eventId = session.match_event_id;
-      const sequence = session.match_sequence;
-      const bodyHit = session.match_field === "body" && Boolean(eventId) && sequence != null;
+    (
+      session: ConversationSessionRow,
+      locate?: {
+        eventId?: string | null;
+        sequence?: number | null;
+        contextKey?: string | null;
+      },
+    ) => {
+      const eventId = locate ? (locate.eventId ?? null) : session.match_event_id;
+      const sequence = locate ? (locate.sequence ?? null) : session.match_sequence;
+      const bodyHit =
+        !locate && session.match_field === "body" && Boolean(eventId) && sequence != null;
+      const checkupHit = Boolean(locate && eventId && sequence != null);
       setMatchFocus(
-        bodyHit && eventId && sequence != null
-          ? {
-              eventId,
-              sequence,
-              snippet: session.match_snippet ?? null,
-              query: search,
-            }
-          : null,
+        checkupHit && eventId && sequence != null
+          ? { eventId, sequence, snippet: null, query: "" }
+          : bodyHit && eventId && sequence != null
+            ? {
+                eventId,
+                sequence,
+                snippet: session.match_snippet ?? null,
+                query: search,
+              }
+            : null,
       );
+      setCheckupContextKey(locate?.contextKey ?? null);
       setNavigation((current) =>
         transitionConversationNavigation(current, { type: "open_root", session }),
       );
       clearExport();
-      prepareOpen(Boolean(bodyHit));
+      prepareOpen(bodyHit || checkupHit);
       fetchDetail(session);
     },
     [search, clearExport, fetchDetail, prepareOpen],
@@ -254,6 +277,9 @@ export function Conversations({
     fetchDetail(link.session);
   }
 
+  const linkedParent = loader.detail?.agent_relations.parent;
+  const directParent = linkedParent?.status === "linked" ? linkedParent.session : null;
+
   const view = selected ? (
     <ConversationDetailView
       session={loader.detail?.session ?? selected}
@@ -268,15 +294,19 @@ export function Conversations({
           ? navigation.frames.map((frame) => frame.session.title).join(" / ")
           : null
       }
-      parentAvailable={navigation.frames.length > 1}
+      parentAvailable={navigation.frames.length > 1 || Boolean(directParent)}
       expandedRelationshipIds={currentFrame?.expanded_relationship_ids ?? []}
       matchFocus={matchFocus}
+      contextFocusKey={checkupContextKey}
       usageIdentity={usageIdentity}
       exportFormat={loader.exportFormat}
       exportStatus={loader.exportStatus}
       exportError={loader.exportError}
       follow={follow}
-      onBack={navigation.frames.length > 1 ? backToParent : closeDetail}
+      onBack={navigation.frames.length > 1 ? backToParent : () => {
+        if (directParent) loadDetail(directParent);
+        else closeDetail();
+      }}
       onExport={(format) => void exportConversation(format)}
       onSummarize={() => {
         setViewTarget(null);
@@ -296,34 +326,77 @@ export function Conversations({
       onError={onError}
     />
   ) : (
-    <ConversationCatalog
-      searchInput={searchInput}
-      onSearchInput={setSearchInput}
-      search={search}
-      page={page}
-      onPage={setPage}
-      pageData={pageData}
-      loading={catalogLoading}
-      error={catalogError}
-      indexProgress={indexProgress}
-      toolNames={toolNames}
-      toolNameOptions={toolNameOptions}
-      toolFailed={toolFailed}
-      onToolNames={setToolNames}
-      onToolFailed={setToolFailed}
-      onPush={() => setPushOpen(true)}
-      onOpen={loadDetail}
-      onSummarize={(row) => {
-        setViewTarget(null);
-        setSummaryTarget(row);
-      }}
-      onViewSummary={(row) => {
-        setSummaryTarget(null);
-        setViewTarget(row);
-      }}
-      sources={conversationSourcesFromUsageFilter(filter.sources)}
-    />
+    <div className="conversation-records">
+      <div className="conversation-records-switch">
+        <Segmented
+          ariaLabel={t("对话记录视图")}
+          value={recordsView}
+          options={[
+            { value: "catalog", label: t("目录") },
+            { value: "checkup", label: t("会话体检") },
+          ]}
+          onChange={setRecordsView}
+        />
+      </div>
+      {recordsView === "catalog" ? (
+        <ConversationCatalog
+          searchInput={searchInput}
+          onSearchInput={setSearchInput}
+          search={search}
+          page={page}
+          onPage={setPage}
+          pageData={pageData}
+          loading={catalogLoading}
+          error={catalogError}
+          indexProgress={indexProgress}
+          toolNames={toolNames}
+          toolNameOptions={toolNameOptions}
+          toolFailed={toolFailed}
+          sortBy={sortBy}
+          sortDir={sortDir}
+          sortExplicit={sortExplicit}
+          onSort={setSort}
+          loadExportRows={loadExportRows}
+          onToolNames={setToolNames}
+          onToolFailed={setToolFailed}
+          onPush={() => setPushOpen(true)}
+          onOpen={loadDetail}
+          onSummarize={(row) => {
+            setViewTarget(null);
+            setSummaryTarget(row);
+          }}
+          onViewSummary={(row) => {
+            setSummaryTarget(null);
+            setViewTarget(row);
+          }}
+          sources={conversationSourcesFromUsageFilter(filter.sources)}
+        />
+      ) : (
+        <SessionCheckupPanel
+          filter={filter}
+          search={search}
+          toolNames={toolNames}
+          toolFailed={toolFailed}
+          onOpen={openCheckup}
+        />
+      )}
+    </div>
   );
+
+  function openCheckup(finding: SessionCheckupFinding) {
+    invoke<ConversationDetailDto>("get_conversation_detail", {
+      source: finding.source,
+      sessionId: finding.session_id,
+    })
+      .then((detail) => {
+        loadDetail(detail.session, {
+          eventId: finding.event_id,
+          sequence: finding.event_sequence,
+          contextKey: finding.context_item_key,
+        });
+      })
+      .catch((error) => onError?.(error));
+  }
 
   return (
     <>

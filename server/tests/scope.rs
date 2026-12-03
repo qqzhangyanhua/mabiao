@@ -154,6 +154,8 @@ fn make_usage(session_id: &str, project: &str, at: &str, input: i64) -> UsageRec
         cache_creation_1h_tokens: None,
         ttft_ms: None,
         tokens_per_second: None,
+        decode_ms: None,
+        git_remote_url: None,
     }
 }
 

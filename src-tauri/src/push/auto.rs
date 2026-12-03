@@ -36,6 +36,9 @@ pub struct AutoPushState {
     /// 最近一次尝试没推干净时的一句中文原因；推干净后清空。
     #[serde(default)]
     pub last_error: Option<String>,
+    /// 自动推送跳过的项目路径前缀。手动推送不看它。
+    #[serde(default)]
+    pub excluded_prefixes: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -58,6 +61,7 @@ pub struct AutoPushDto {
     pub pushed_through: Option<String>,
     pub last_attempt_at: Option<String>,
     pub last_error: Option<String>,
+    pub excluded_prefixes: Vec<String>,
     pub session_state: SessionState,
     /// 开着但登录不可用时的一句话：自动推送不会运行，要去登录。
     pub login_notice: Option<String>,
@@ -116,6 +120,59 @@ pub fn record_attempt(
         }
     }
     save(path, &state)
+}
+
+/// 空行忽略。短于 2 个字符、或单独的 `/`、`\` 会把别的目录一起排除，保存前拒绝。
+pub fn set_exclusions(path: &Path, prefixes: &[String]) -> Result<AutoPushState, String> {
+    let excluded_prefixes = normalize_prefixes(prefixes)?;
+    let mut state = load(path);
+    state.excluded_prefixes = excluded_prefixes;
+    save(path, &state)?;
+    Ok(state)
+}
+
+fn canonical_prefix(raw: &str) -> String {
+    raw.trim()
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_string()
+}
+
+fn prefix_rejected(prefix: &str) -> bool {
+    prefix.chars().count() < 2
+        || prefix == "/"
+        || (prefix.ends_with(':') && prefix.chars().count() == 2)
+}
+
+pub fn normalize_prefixes(prefixes: &[String]) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for raw in prefixes {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let prefix = canonical_prefix(trimmed);
+        if prefix_rejected(&prefix) {
+            return Err("排除前缀至少 2 个字符，不能只写 / 或 \\".to_string());
+        }
+        if !out.iter().any(|existing: &String| existing == &prefix) {
+            out.push(prefix);
+        }
+    }
+    Ok(out)
+}
+
+/// 路径等于前缀，或以 `前缀/` 开头。`/` 与 `\` 先看成同一种，末尾分隔符去掉。
+/// `/w/a` 不匹配 `/w/ab`。空前缀、盘符根什么都不排除。
+pub fn project_excluded(project: &str, prefixes: &[String]) -> bool {
+    let project = canonical_prefix(project);
+    prefixes.iter().any(|prefix| {
+        let prefix = canonical_prefix(prefix);
+        if prefix_rejected(&prefix) {
+            return false;
+        }
+        project == prefix || project.starts_with(&format!("{prefix}/"))
+    })
 }
 
 fn parse_day(text: &str) -> Option<NaiveDate> {
@@ -193,6 +250,7 @@ pub fn run_due<Tz: TimeZone>(
         only: Vec::new(),
         include_usage: true,
         force: false,
+        exclude_project_prefixes: state.excluded_prefixes.clone(),
     };
     match push::run_with(env, &input, true, &|_| {}) {
         Ok(outcome) => {
@@ -238,6 +296,7 @@ pub fn panel(path: &Path, remote: &RemoteServerPaths, now: DateTime<Utc>) -> Aut
         pushed_through: state.pushed_through,
         last_attempt_at: state.last_attempt_at,
         last_error: state.last_error,
+        excluded_prefixes: state.excluded_prefixes,
         session_state: login.state,
         login_notice,
     }

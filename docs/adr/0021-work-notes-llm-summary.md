@@ -32,7 +32,7 @@
 
 spawn 的骨架沿用 `official_quota/codex.rs` 的既有形态：`std::process::Command` + 管道、子线程读 stdout、`recv_timeout` 超时、超时 `kill` + `wait`。不引入 tokio，不引入 `tauri_plugin_shell`。
 
-引擎必须以**只读、禁工具**的方式调用，且工作目录固定在应用数据目录下的专用空目录，不在用户项目里跑。首版四个 profile：
+引擎必须以**只读、禁工具**的方式调用，且工作目录固定在应用数据目录下的专用空目录，不在用户项目里跑。profile：
 
 | 引擎 | 非交互形态 | 结构化输出 | 只读 / 禁工具 | 写回会话目录 |
 |------|-----------|-----------|--------------|-------------|
@@ -40,10 +40,15 @@ spawn 的骨架沿用 `official_quota/codex.rs` 的既有形态：`std::process:
 | claude | `claude -p` | `--json-schema` | `--tools ""` | 否，`--no-session-persistence` |
 | grok | `grok -p` | `--json-schema` | `--disallowed-tools` | **是** |
 | cursor-agent | `cursor-agent -p` | 无，靠 prompt 约束 | `--mode ask` | **是** |
+| gemini | `gemini -p` | 无，靠 prompt 约束 | `--approval-mode plan` | **是**，靠专用工作目录 |
+| opencode | `opencode run --format json` | 无，从事件流里抠 JSON | `--agent plan` | **是**，靠专用工作目录 |
+| qwen | `qwen -p` | `--json-schema` | `--tools ""` | 否，`--no-session-persistence` |
 
-引擎清单由用户在界面上选，只列 `which` 探测到的。会写回会话目录的必须在界面上标出来。上游 flag 改名不做开机自检（每次启动 spawn 十几个进程太重），改为设置页一个手动「检测」按钮跑 `which` + `--version`；实际调用失败时**把 stderr 原文直接呈现**，不要包装成自拟的友好提示——上游改了 flag 时，原文比任何预设文案都有用。
+引擎清单由用户在界面上选，只列 `which` 探测到的。会写回会话目录的必须在界面上标出来。上游 flag 改名不做开机自检（每次启动 spawn 十几个进程太重），改为设置页一个手动「检测」按钮跑 `which` + `--version`；搜索路径除 PATH 外还包括 nvm、fnm、mise、asdf 的常见安装目录。实际调用失败时**把 stderr 原文直接呈现**，不要包装成自拟的友好提示——上游改了 flag 时，原文比任何预设文案都有用。
 
-结构化输出的**宽松解析对所有引擎一视同仁**：先按 schema 解，失败则从输出里抠 ```json 块，再失败重试一次，仍失败降级成纯文本条目。`--json-schema` 不是百分之百可靠，不要只给不支持 schema 的引擎写兜底。
+Gemini 与 OpenCode 没有不落盘开关，也钉不住新会话 id，所以只靠专用工作目录认「码表生成」。Gemini 当前 jsonl 的项目是该目录名；旧版 json 的 `projectHash` 是这条路径的 sha256，两条都认。Qwen 用 `--no-session-persistence`，不登记落盘身份。输出语言 `zh-CN` 与 `en` 各有一份主提示词，并进入单会话摘要缓存和成稿缓存的复合键；换语言必须重算，不能复用另一种语言的缓存。预览可按来源和项目收窄勾选，规模闸门仍按最终勾选数计算。
+
+结构化输出的**宽松解析对所有引擎一视同仁**：先按 schema 解，失败则从输出里抠 ```json 块或按平衡括号抠出对象，再失败重试一次，仍失败降级成纯文本条目。`--json-schema` 不是百分之百可靠，不要只给不支持 schema 的引擎写兜底。
 
 ## 约束三：会写回会话目录的引擎必须可识别
 

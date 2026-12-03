@@ -1,0 +1,115 @@
+import {
+  formatSpeedQuantilesSummary,
+  formatTokens,
+  formatTtftQuantilesSummary,
+  projectLabel,
+} from "./format";
+import type { ModelLatencyBenchmark, NamedAmount, SortDir } from "../types";
+import { t } from "../i18n/index";
+
+export { formatSpeedQuantilesSummary, formatTtftQuantilesSummary, formatTokens };
+
+export type BreakdownSortKey = "total_tokens" | "cost" | "share";
+export type BreakdownChartMetric = "tokens" | "cost";
+
+export function buildBreakdownExport(
+  visibleRows: readonly NamedAmount[],
+  isModelView: boolean,
+  latencyByModel: ReadonlyMap<string, ModelLatencyBenchmark>,
+): { headers: string[]; rows: (string | number)[][] } {
+  const headers = isModelView
+    ? [
+        t("名称"),
+        t("占比"),
+        "Token",
+        t("费用"),
+        t("缓存省钱"),
+        t("首字耗时(P50/P95/均值)"),
+        t("首字样本数"),
+        t("出字速度(P50/P95/均值)"),
+        t("速度样本数"),
+      ]
+    : [t("名称"), t("占比"), "Token", t("费用")];
+
+  const rows = visibleRows.map((row) => {
+    const base: (string | number)[] = [
+      !isModelView ? projectLabel(row.name) : row.name,
+      `${(row.share * 100).toFixed(1)}%`,
+      row.total_tokens,
+      row.cost ?? "",
+    ];
+    if (isModelView) {
+      const bench = latencyByModel.get(row.name);
+      base.push(
+        row.cache_savings_usd ?? "",
+        formatTtftQuantilesSummary(bench?.ttft_ms),
+        bench?.ttft_ms.sample_count ?? 0,
+        formatSpeedQuantilesSummary(bench?.tokens_per_second),
+        bench?.tokens_per_second.sample_count ?? 0,
+      );
+    }
+    return base;
+  });
+
+  return { headers, rows };
+}
+
+export function nextBreakdownSort(
+  currentKey: BreakdownSortKey,
+  currentDir: SortDir,
+  clickedKey: BreakdownSortKey,
+): { sortBy: BreakdownSortKey; sortDir: SortDir } {
+  if (currentKey === clickedKey) {
+    return {
+      sortBy: currentKey,
+      sortDir: currentDir === "desc" ? "asc" : "desc",
+    };
+  }
+  return {
+    sortBy: clickedKey,
+    sortDir: "desc",
+  };
+}
+
+export function filterAndSortBreakdownRows(
+  rows: readonly NamedAmount[],
+  search: string,
+  isProjectView: boolean,
+  sortBy: BreakdownSortKey,
+  sortDir: SortDir,
+): NamedAmount[] {
+  const needle = search.trim().toLowerCase();
+  const filtered = needle
+    ? rows.filter((row) => {
+        if (row.name.toLowerCase().includes(needle)) {
+          return true;
+        }
+        return isProjectView && projectLabel(row.name).toLowerCase().includes(needle);
+      })
+    : [...rows];
+
+  return filtered.sort((a, b) => {
+    if (sortBy === "cost") {
+      if (a.cost == null && b.cost == null) {
+        return b.total_tokens - a.total_tokens;
+      }
+      if (a.cost == null) {
+        return 1;
+      }
+      if (b.cost == null) {
+        return -1;
+      }
+      const diff = sortDir === "asc" ? a.cost - b.cost : b.cost - a.cost;
+      return diff !== 0 ? diff : b.total_tokens - a.total_tokens;
+    }
+
+    if (sortBy === "share") {
+      const diff = sortDir === "asc" ? a.share - b.share : b.share - a.share;
+      return diff !== 0 ? diff : a.name.localeCompare(b.name);
+    }
+
+    const diff =
+      sortDir === "asc" ? a.total_tokens - b.total_tokens : b.total_tokens - a.total_tokens;
+    return diff !== 0 ? diff : a.name.localeCompare(b.name);
+  });
+}

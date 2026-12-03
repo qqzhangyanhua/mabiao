@@ -7,17 +7,18 @@ import type { PriceEntry, PriceTable, UnpricedGroupDto } from "../types";
 import { EmptyState } from "./EmptyState";
 import { SourceLabel } from "./SourceIcon";
 import { Button } from "./ui/Button";
+import { t } from "../i18n/index";
 
 function providerLabel(provider: string): string {
-  return provider || "（未标注）";
+  return provider || t("（未标注）");
 }
 
 function formatCalibers(entry: PriceEntry): string {
   return [
-    `输入 $${formatPerMillionInput(entry.input)}`,
-    `输出 $${formatPerMillionInput(entry.output)}`,
-    `缓存读 $${formatPerMillionInput(entry.cache_read)}`,
-    `缓存写 $${formatPerMillionInput(entry.cache_creation)}`,
+    t("输入 ${v0}", { v0: formatPerMillionInput(entry.input) }),
+    t("输出 ${v0}", { v0: formatPerMillionInput(entry.output) }),
+    t("缓存读 ${v0}", { v0: formatPerMillionInput(entry.cache_read) }),
+    t("缓存写 ${v0}", { v0: formatPerMillionInput(entry.cache_creation) }),
   ].join(" / ");
 }
 
@@ -30,32 +31,30 @@ function CandidateCell({
 }) {
   const candidate = group.candidate;
   if (!candidate) {
-    return <p className="unpriced-candidate-miss">快照里没有签名兼容的条目，可在下方价目表手填。</p>;
+    return <p className="unpriced-candidate-miss">{t("快照里没有签名兼容的条目，可在下方价目表手填。")}</p>;
   }
   const fromSnapshot = candidate.origin !== "user";
   return (
     <div className="unpriced-candidate">
       <p className="unpriced-candidate-match">
-        匹配 {candidate.model}
-        {candidate.model !== group.model ? "（名称不同）" : null}
+        {t("匹配")} {candidate.model}
+        {candidate.model !== group.model ? t("（名称不同）") : null}
       </p>
       <p className={fromSnapshot ? "unpriced-candidate-origin" : "unpriced-candidate-origin user"}>
         {fromSnapshot
-          ? "来自 LiteLLM 价目快照，不是你自己配的单价"
-          : "来自已有用户价目的签名兼容条目，不是精确匹配"}
+          ? t("来自 LiteLLM 价目快照，不是你自己配的单价")
+          : t("来自已有用户价目的签名兼容条目，不是精确匹配")}
       </p>
-      <p className="unpriced-candidate-price">{formatCalibers(candidate)} 每百万 Token</p>
+      <p className="unpriced-candidate-price">{formatCalibers(candidate)} {t("每百万 Token")}</p>
       <p className="panel-note tone-warn unpriced-candidate-warn">
-        签名匹配可能对上 flavor 不同的邻居，单价往往不一样。请核对后再保存。
-      </p>
+        {t("签名匹配可能对上 flavor 不同的邻居，单价往往不一样。请核对后再保存。")}</p>
       <Button
         size="sm"
         onClick={() => {
           onPrefill(group, candidate);
         }}
       >
-        预填到价目表
-      </Button>
+        {t("预填到价目表")}</Button>
     </div>
   );
 }
@@ -76,12 +75,12 @@ function GroupTable({
       <table>
         <thead>
           <tr>
-            {showModel ? <th>模型</th> : null}
-            <th>接口</th>
-            <th>来源</th>
+            {showModel ? <th>{t("模型")}</th> : null}
+            <th>{t("接口")}</th>
+            <th>{t("来源")}</th>
             <th>Token</th>
-            <th>记录</th>
-            {showCandidate ? <th>快照候选</th> : null}
+            <th>{t("记录")}</th>
+            {showCandidate ? <th>{t("快照候选")}</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -151,7 +150,7 @@ export function UnpricedDiagnosisPanel({
     });
     onPrefillHighlight(priceRowKey(group.model, group.provider || null));
     setPrefillNote(
-      `已把 ${group.model} 的四个口径预填进下方价目表，尚未写入价目文件。请核对后点保存。`,
+      t("已把 {v0} 的四个口径预填进下方价目表，尚未写入价目文件。请核对后点保存。", { v0: group.model }),
     );
     document.getElementById("settings-prices")?.scrollIntoView({ block: "start" });
   }
@@ -160,11 +159,9 @@ export function UnpricedDiagnosisPanel({
     <section className="panel" id="settings-unpriced">
       <div className="panel-head">
         <div>
-          <h2>未定价诊断</h2>
+          <h2>{t("未定价诊断")}</h2>
           <p className="panel-note">
-            全库范围，不跟随分析页的时间、来源、模型或项目筛选，因此数量可能与拆分页「单价未配置」KPI
-            不一致。补单价是一次性全局配置；可补区若有 LiteLLM 价目快照的签名候选，点一下只预填表单，确认保存后才会写入。
-          </p>
+            {t("全库范围，不跟随分析页的时间、来源、模型或项目筛选，因此数量可能与拆分页「单价未配置」KPI 不一致。补单价是一次性全局配置；可补区若有 LiteLLM 价目快照的签名候选，点一下只预填表单，确认保存后才会写入。")}</p>
         </div>
       </div>
       {error ? (
@@ -173,20 +170,18 @@ export function UnpricedDiagnosisPanel({
         </p>
       ) : null}
       {prefillNote ? <p className="panel-note tone-ok">{prefillNote}</p> : null}
-      {groups === null && !error ? <p className="panel-note">正在读取全库未定价分组…</p> : null}
+      {groups === null && !error ? <p className="panel-note">{t("正在读取全库未定价分组…")}</p> : null}
 
       <div className="unpriced-zone">
-        <h3>可补单价</h3>
+        <h3>{t("可补单价")}</h3>
         <p className="panel-note">
-          模型名非空，但精确查价未命中。候选来自 LiteLLM 价目快照，不是你自己配的单价；
-          每一条都要单独预填并确认，没有「全部套用」。手填后保存，这一区可以清零。
-        </p>
+          {t("模型名非空，但精确查价未命中。候选来自 LiteLLM 价目快照，不是你自己配的单价； 每一条都要单独预填并确认，没有「全部套用」。手填后保存，这一区可以清零。")}</p>
         {groups !== null && pricable.length === 0 ? (
           <EmptyState
             compact
             icon="check"
-            title="可补单价已全部配齐"
-            hint="有模型名的消耗记录现在都能算出费用。"
+            title={t("可补单价已全部配齐")}
+            hint={t("有模型名的消耗记录现在都能算出费用。")}
           />
         ) : null}
         {pricable.length > 0 ? (
@@ -195,13 +190,11 @@ export function UnpricedDiagnosisPanel({
       </div>
 
       <div className="unpriced-zone">
-        <h3>结构上无法计费</h3>
+        <h3>{t("结构上无法计费")}</h3>
         <p className="panel-note">
-          本机消耗记录没有模型名（Factory / droid 就是这种）。价目表以模型名为键，没有按
-          接口计价的路径，补单价也算不出费用。
-        </p>
+          {t("本机消耗记录没有模型名（Factory / droid 就是这种）。价目表以模型名为键，没有按 接口计价的路径，补单价也算不出费用。")}</p>
         {groups !== null && structural.length === 0 ? (
-          <p className="panel-note">当前没有无模型名的消耗记录。</p>
+          <p className="panel-note">{t("当前没有无模型名的消耗记录。")}</p>
         ) : null}
         {structural.length > 0 ? (
           <GroupTable rows={structural} showModel={false} showCandidate={false} />

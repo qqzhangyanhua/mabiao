@@ -121,15 +121,21 @@ fn validate_export_format(
     paths: &[PathBuf],
     format: ConversationExportFormat,
 ) -> Result<(), String> {
-    match format {
-        ConversationExportFormat::Json if raw_export_extension(source)?.is_none() => {
-            Err("该来源不支持导出单一原始对话文件".to_string())
-        }
-        ConversationExportFormat::Json if paths.len() > 1 => {
-            Err("该会话包含多个原始文件，无法导出为单一原始 JSONL".to_string())
-        }
-        _ => Ok(()),
+    if format == ConversationExportFormat::Json {
+        raw_export_availability(source, paths.len())?;
     }
+    Ok(())
+}
+
+pub(super) fn raw_export_availability(
+    source: Source,
+    file_count: usize,
+) -> Result<&'static str, String> {
+    let extension = raw_export_extension(source)?.ok_or("该来源不支持导出单一原始对话文件")?;
+    if file_count > 1 {
+        return Err("该会话包含多个原始文件，无法导出为单一原始文件".to_string());
+    }
+    Ok(extension)
 }
 
 fn export_file_name(
@@ -140,7 +146,6 @@ fn export_file_name(
     let base_name = safe_export_name(&session.title, &session.session_id);
     Ok(match format {
         ConversationExportFormat::Markdown => format!("{base_name}.md"),
-        ConversationExportFormat::Json if source == Source::Qwen => format!("{base_name}.json"),
         ConversationExportFormat::Json => format!(
             "{base_name}.{}",
             raw_export_extension(source)?.unwrap_or("jsonl")

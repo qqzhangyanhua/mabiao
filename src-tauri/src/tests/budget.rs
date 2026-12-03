@@ -1,3 +1,4 @@
+use crate::domain::{BudgetScope, SubBudget};
 use crate::test_support::*;
 
 #[test]
@@ -69,6 +70,7 @@ fn budget_status_scopes_cost_to_the_current_calendar_month() {
 
     let config = BudgetConfig {
         monthly_usd: Some(100.0),
+        ..Default::default()
     };
     let dto = budget::status(&conn, &PriceTable::default(), &config, now).unwrap();
 
@@ -88,7 +90,10 @@ fn budget_status_scopes_cost_to_the_current_calendar_month() {
 fn budget_status_without_a_configured_budget_has_no_percentages() {
     let now = Local::now();
     let conn = store::open_memory().unwrap();
-    let config = BudgetConfig { monthly_usd: None };
+    let config = BudgetConfig {
+        monthly_usd: None,
+        ..Default::default()
+    };
     let dto = budget::status(&conn, &PriceTable::default(), &config, now).unwrap();
     assert_eq!(dto.monthly_budget, None);
     assert_eq!(dto.percent_used, None);
@@ -115,6 +120,7 @@ fn budget_config_round_trips_through_disk() {
 
     let config = BudgetConfig {
         monthly_usd: Some(42.5),
+        ..Default::default()
     };
     budget::save_config(&path, &config).unwrap();
     assert_eq!(budget::load_config(&path), config);
@@ -123,16 +129,20 @@ fn budget_config_round_trips_through_disk() {
 #[test]
 fn should_check_budget_skips_missing_or_non_positive_limits() {
     assert!(!budget::should_check_budget(&BudgetConfig {
-        monthly_usd: None
+        monthly_usd: None,
+        ..Default::default()
     }));
     assert!(!budget::should_check_budget(&BudgetConfig {
         monthly_usd: Some(0.0),
+        ..Default::default()
     }));
     assert!(!budget::should_check_budget(&BudgetConfig {
         monthly_usd: Some(-10.0),
+        ..Default::default()
     }));
     assert!(budget::should_check_budget(&BudgetConfig {
         monthly_usd: Some(20.0),
+        ..Default::default()
     }));
 }
 
@@ -166,6 +176,7 @@ fn prepare_notifications_resets_notified_thresholds_on_month_change() {
     let last_month = budget::NotifyState {
         month: "2026-07".into(),
         notified: vec![50, 80, 100],
+        ..Default::default()
     };
     let (next, crossed) = budget::prepare_notifications(last_month, "2026-08", 52.0);
     assert_eq!(crossed, vec![50]);
@@ -185,7 +196,164 @@ fn notify_state_round_trips_through_disk() {
     let state = budget::NotifyState {
         month: "2026-08".into(),
         notified: vec![50, 80],
+        ..Default::default()
     };
     budget::save_notify_state(&path, &state).unwrap();
     assert_eq!(budget::load_notify_state(&path), state);
+}
+
+fn spend_at(day: f64, week: f64, month: f64, days_elapsed: i64) -> budget::BudgetSpend {
+    budget::BudgetSpend {
+        day_usd: day,
+        week_usd: week,
+        month_usd: month,
+        days_elapsed,
+        days_in_month: 30,
+        day_key: "2026-08-10".into(),
+        week_key: "2026-08-10".into(),
+        month_key: "2026-08".into(),
+        by_source: std::collections::BTreeMap::new(),
+        by_project: std::collections::BTreeMap::new(),
+    }
+}
+
+#[test]
+fn old_budget_file_with_only_monthly_usd_still_loads() {
+    let config: BudgetConfig = serde_json::from_str(r#"{"monthly_usd":42.5}"#).unwrap();
+    assert_eq!(config.monthly_usd, Some(42.5));
+    assert!(config.daily_usd.is_none());
+    assert!(config.weekly_usd.is_none());
+    assert!(config.sub_budgets.is_empty());
+    assert!(config.alert_percents.is_empty());
+    assert!(!config.warn_month_end_overrun);
+    assert!(config.display_fx.is_none());
+}
+
+#[test]
+fn each_budget_period_alerts_once_until_the_period_changes() {
+    let config = BudgetConfig {
+        daily_usd: Some(10.0),
+        weekly_usd: Some(20.0),
+        monthly_usd: Some(40.0),
+        ..Default::default()
+    };
+    let spend = spend_at(6.0, 16.0, 32.0, 10);
+    let (state, alerts) =
+        budget::prepare_budget_alerts(budget::NotifyState::default(), &config, &spend);
+    let periods: Vec<_> = alerts
+        .iter()
+        .map(|alert| (alert.period.as_str(), alert.percent))
+        .collect();
+    assert_eq!(
+        periods,
+        vec![
+            ("day", 50),
+            ("week", 50),
+            ("week", 80),
+            ("month", 50),
+            ("month", 80)
+        ]
+    );
+    let (_, again) = budget::prepare_budget_alerts(state, &config, &spend);
+    assert!(again.is_empty(), "同一周期不该再报");
+}
+
+#[test]
+fn custom_alert_percent_replaces_the_default_tiers() {
+    let config = BudgetConfig {
+        monthly_usd: Some(100.0),
+        alert_percents: vec![90],
+        ..Default::default()
+    };
+    let quiet = spend_at(0.0, 0.0, 85.0, 10);
+    let (_, none) = budget::prepare_budget_alerts(budget::NotifyState::default(), &config, &quiet);
+    assert!(none.is_empty());
+    let hit = spend_at(0.0, 0.0, 90.0, 10);
+    let (_, alerts) = budget::prepare_budget_alerts(budget::NotifyState::default(), &config, &hit);
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].percent, 90);
+}
+
+#[test]
+fn month_end_overrun_waits_five_days_and_alerts_once() {
+    let config = BudgetConfig {
+        monthly_usd: Some(30.0),
+        warn_month_end_overrun: true,
+        ..Default::default()
+    };
+    let early = spend_at(0.0, 0.0, 20.0, 4);
+    let (_, none) = budget::prepare_budget_alerts(budget::NotifyState::default(), &config, &early);
+    assert!(none.iter().all(|alert| alert.period != "month_end"));
+
+    let due = spend_at(0.0, 0.0, 20.0, 5);
+    let (state, alerts) =
+        budget::prepare_budget_alerts(budget::NotifyState::default(), &config, &due);
+    assert!(alerts.iter().any(|alert| alert.period == "month_end"));
+    let (_, again) = budget::prepare_budget_alerts(state, &config, &due);
+    assert!(again.iter().all(|alert| alert.period != "month_end"));
+}
+
+#[test]
+fn a_source_sub_budget_alerts_once() {
+    let config = BudgetConfig {
+        sub_budgets: vec![SubBudget {
+            scope: BudgetScope::Source,
+            key: "claude".into(),
+            daily_usd: Some(10.0),
+            weekly_usd: None,
+            monthly_usd: None,
+        }],
+        ..Default::default()
+    };
+    let mut spend = spend_at(0.0, 0.0, 0.0, 10);
+    spend.by_source.insert(
+        "claude".into(),
+        budget::PeriodAmounts {
+            day_usd: 9.0,
+            week_usd: 0.0,
+            month_usd: 0.0,
+        },
+    );
+    let (state, alerts) =
+        budget::prepare_budget_alerts(budget::NotifyState::default(), &config, &spend);
+    assert_eq!(alerts.len(), 2);
+    assert!(alerts.iter().all(|alert| alert.scope == "source"));
+    assert!(alerts.iter().all(|alert| alert.key == "claude"));
+    assert_eq!(
+        alerts.iter().map(|alert| alert.percent).collect::<Vec<_>>(),
+        vec![50, 80]
+    );
+    let (_, again) = budget::prepare_budget_alerts(state, &config, &spend);
+    assert!(again.is_empty());
+}
+
+#[test]
+fn display_fx_changes_the_shown_amount_and_leaves_usd_cost() {
+    let now = Local::now();
+    let conn = store::open_memory().unwrap();
+    let mut record = rec(
+        &now.with_timezone(&Utc)
+            .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        Source::Claude,
+        "claude-sonnet-5",
+        "anthropic",
+        "/proj",
+        "s1",
+        1000,
+    );
+    record.native_cost = Some(30.0);
+    store::insert_records(&conn, &[record]).unwrap();
+    let config = BudgetConfig {
+        monthly_usd: Some(100.0),
+        display_symbol: Some("¥".into()),
+        display_fx: Some(7.0),
+        ..Default::default()
+    };
+    let dto = budget::status(&conn, &PriceTable::default(), &config, now).unwrap();
+    assert!((dto.month_to_date_cost - 30.0).abs() < 1e-9);
+    assert_eq!(dto.monthly_budget, Some(100.0));
+    assert_eq!(dto.display_symbol.as_deref(), Some("¥"));
+    assert_eq!(dto.display_fx, Some(7.0));
+    assert!((dto.display_month_to_date_cost.unwrap() - 210.0).abs() < 1e-9);
+    assert!((dto.display_monthly_budget.unwrap() - 700.0).abs() < 1e-9);
 }

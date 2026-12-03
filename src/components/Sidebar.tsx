@@ -5,6 +5,7 @@ import { NAV_GROUPS, shortcutKeyForView, shortcutLegend, shortcutRangeLabel } fr
 import { navLabel, viewTitle } from "../lib/viewTitle";
 import type { View } from "../types";
 import appIcon from "../../src-tauri/icons/icon.png";
+import { t } from "../i18n/index";
 
 export { viewTitle };
 
@@ -63,7 +64,7 @@ export function Sidebar({
 }) {
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const tone = connTone(connected, busy || catalogSyncing, partial);
-  const toneTitle = CONN_TITLE[tone];
+  const toneTitle = t(CONN_TITLE[tone]);
 
   useEffect(() => {
     try {
@@ -78,17 +79,16 @@ export function Sidebar({
       <div className="brand">
         <img src={appIcon} alt="" width={34} height={34} className="brand-logo" />
         <div className={collapsed ? "sr-only" : undefined}>
-          <div className="brand-name">本机用量</div>
+          <div className="brand-name">{t("本机用量")}</div>
           <div className="brand-meta">
-            Token 统计
-            <span className="badge">本地</span>
+            {t("Token 统计")}<span className="badge">{t("本地")}</span>
           </div>
         </div>
       </div>
       <nav className="nav">
         {NAV_GROUPS.map((group) => (
-          <div className="nav-group" key={group.label}>
-            <div className={collapsed ? "sr-only" : "nav-group-label"}>{group.label}</div>
+          <div className="nav-group" key={t(group.label)}>
+            <div className={collapsed ? "sr-only" : "nav-group-label"}>{t(group.label)}</div>
             {group.items.map((item) => {
               const label = navLabel(item.id);
               const digit = shortcutKeyForView(item.id);
@@ -113,11 +113,11 @@ export function Sidebar({
         className="sidebar-collapse-btn"
         onClick={() => setCollapsed((value) => !value)}
         aria-pressed={collapsed}
-        aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
-        title={collapsed ? "展开侧边栏" : "收起侧边栏"}
+        aria-label={collapsed ? t("展开侧边栏") : t("收起侧边栏")}
+        title={collapsed ? t("展开侧边栏") : t("收起侧边栏")}
       >
         <Icon name="chevron" size={14} className={collapsed ? "flip" : undefined} />
-        <span className={collapsed ? "sr-only" : undefined}>收起</span>
+        <span className={collapsed ? "sr-only" : undefined}>{t("收起")}</span>
       </button>
       {!collapsed ? (
         <div className="sidebar-foot">
@@ -130,10 +130,9 @@ export function Sidebar({
           </div>
           <div
             className="version"
-            title={`${shortcutLegend()} · ${primaryModifierLabel()}K 命令面板 · ${primaryModifierLabel()}, 设置 · R 刷新 · Esc 关浮层 / 返回目录 / 清空筛选`}
+            title={t("{v0} · {v1}K 命令面板 · {v2}, 设置 · R 刷新 · Esc 关浮层 / 返回目录 / 清空筛选", { v0: shortcutLegend(), v1: primaryModifierLabel(), v2: primaryModifierLabel() })}
           >
-            版本 {__APP_VERSION__} · {primaryModifierLabel()}K 命令 / {shortcutRangeLabel()} 切页
-          </div>
+            {t("版本")} {__APP_VERSION__} · {primaryModifierLabel()}{t("K 命令 /")} {shortcutRangeLabel()} {t("切页")}</div>
         </div>
       ) : (
         <div className="sidebar-foot collapsed-foot">

@@ -17,6 +17,7 @@ import {
 import { SourceLabel } from "./SourceIcon";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
+import { t } from "../i18n/index";
 
 type CopilotDeviceStart = {
   session_id: string;
@@ -237,7 +238,7 @@ export function QuotaAccountAddDialog({
     setError(null);
     try {
       const picked = await invoke<string | null>("pick_quota_credential_file", {
-        title: `选择 ${officialQuotaProviderLabel(provider)} 登录凭证文件`,
+        title: t("选择 {v0} 登录凭证文件", { v0: officialQuotaProviderLabel(provider) }),
       });
       if (!picked || !mountedRef.current) return;
       const saved = await invoke<SavedQuotaAccountDto>("import_quota_account_path", {
@@ -273,7 +274,7 @@ export function QuotaAccountAddDialog({
     setError(null);
     try {
       const picked = await invoke<string | null>("pick_directory", {
-        title: `选择 ${officialQuotaProviderLabel(provider)} 配置目录`,
+        title: t("选择 {v0} 配置目录", { v0: officialQuotaProviderLabel(provider) }),
       });
       if (picked && mountedRef.current) {
         setProfileDir(picked);
@@ -459,7 +460,7 @@ export function QuotaAccountAddDialog({
         kindRef.current = null;
         setBrowserAuth(null);
         const next = humanStatus(cause);
-        setError((current) => (current && next.includes("已经结束") ? current : next));
+        setError((current) => (current && next.includes(t("已经结束")) ? current : next));
       }
     } finally {
       if (mountedRef.current) {
@@ -552,17 +553,16 @@ export function QuotaAccountAddDialog({
       >
         <header>
           <div>
-            <h3 id={titleId}>添加 {providerName} 额度账号</h3>
+            <h3 id={titleId}>{t("添加")} {providerName} {t("额度账号")}</h3>
             <p className="muted quota-account-dialog-sub">
-              只读监控额度，不修改原客户端登录态；同一账号重复导入会自动更新。
-            </p>
+              {t("只读监控额度，不修改原客户端登录态；同一账号重复导入会自动更新。")}</p>
           </div>
-          <Button variant="icon" onClick={handleClose} aria-label="关闭添加额度账号">
+          <Button variant="icon" onClick={handleClose} aria-label={t("关闭添加额度账号")}>
             <Icon name="close" size={15} />
           </Button>
         </header>
 
-        <div className="quota-provider-pills" role="radiogroup" aria-label="选择提供方">
+        <div className="quota-provider-pills" role="radiogroup" aria-label={t("选择提供方")}>
           {QUOTA_ACCOUNT_PROVIDER_ORDER.map((id) => {
             const active = id === provider;
             return (
@@ -582,7 +582,7 @@ export function QuotaAccountAddDialog({
         </div>
 
         <Segmented
-          ariaLabel="添加方式"
+          ariaLabel={t("添加方式")}
           value={tab}
           options={addTabOptionsForProvider(provider)}
           disabled={occupied}
@@ -598,8 +598,8 @@ export function QuotaAccountAddDialog({
               <>
                 <p className="panel-note">
                   {provider === "codex"
-                    ? "通过 OpenAI 官方浏览器授权登录新账号，自动保存独立会话并支持自动续期。添加第 2 个账号时，可在点击后复制授权链接到浏览器无痕窗口登录，避免串号。"
-                    : "使用本机已安装 Antigravity 的 OAuth 客户端发起 Google 浏览器登录，自动保存独立刷新令牌并支持自动续期（不改动桌面端 state.vscdb）。添加多个 Google 账号时可复制授权链接到无痕窗口登录。"}
+                    ? t("通过 OpenAI 官方浏览器授权登录新账号，自动保存独立会话并支持自动续期。添加第 2 个账号时，可在点击后复制授权链接到浏览器无痕窗口登录，避免串号。")
+                    : t("使用本机已安装 Antigravity 的 OAuth 客户端发起 Google 浏览器登录，自动保存独立刷新令牌并支持自动续期（不改动桌面端 state.vscdb）。添加多个 Google 账号时可复制授权链接到无痕窗口登录。")}
                 </p>
                 <div className="row-actions">
                   <Button
@@ -607,7 +607,7 @@ export function QuotaAccountAddDialog({
                     disabled={occupied}
                     onClick={() => void beginBrowserLogin(provider)}
                   >
-                    {provider === "codex" ? "打开浏览器授权登录" : "打开 Google 浏览器授权"}
+                    {provider === "codex" ? t("打开浏览器授权登录") : t("打开 Google 浏览器授权")}
                   </Button>
                 </div>
               </>
@@ -615,17 +615,17 @@ export function QuotaAccountAddDialog({
               <div className="device-login quota-oauth-progress">
                 <p className="panel-note">
                   {browserAuth.listening
-                    ? "正在等待浏览器完成登录… 授权成功后会自动保存并关闭此窗口。"
+                    ? t("正在等待浏览器完成登录… 授权成功后会自动保存并关闭此窗口。")
                     : browserAuth.pasteHint}
                 </p>
                 <div className="quota-url-copy-row">
                   <input
                     value={browserAuth.authorizeUrl}
                     readOnly
-                    aria-label="授权链接"
+                    aria-label={t("授权链接")}
                   />
                   <Button onClick={() => void copyText(browserAuth.authorizeUrl, "url")}>
-                    {copiedUrl ? "已复制链接" : "复制链接（无痕窗口用）"}
+                    {copiedUrl ? t("已复制链接") : t("复制链接（无痕窗口用）")}
                   </Button>
                 </div>
                 <div className="row-actions">
@@ -633,16 +633,15 @@ export function QuotaAccountAddDialog({
                     variant="accent"
                     onClick={() => void openBrowserAuth(browserAuth.kind, browserAuth.sessionId)}
                   >
-                    重新打开授权页面
-                  </Button>
-                  <Button onClick={() => void cancelBrowserAuth()}>取消</Button>
+                    {t("重新打开授权页面")}</Button>
+                  <Button onClick={() => void cancelBrowserAuth()}>{t("取消")}</Button>
                 </div>
                 <details className="quota-callback-Collapse" open={!browserAuth.listening}>
-                  <summary>浏览器没有自动跳回？手动粘贴回调链接</summary>
+                  <summary>{t("浏览器没有自动跳回？手动粘贴回调链接")}</summary>
                   <div className="quota-callback-body">
                     <input
                       value={callbackUrl}
-                      aria-label="回调链接"
+                      aria-label={t("回调链接")}
                       placeholder={BROWSER_OAUTH_COMMANDS[browserAuth.kind].callbackPlaceholder}
                       onChange={(event) => setCallbackUrl(event.target.value)}
                     />
@@ -651,8 +650,7 @@ export function QuotaAccountAddDialog({
                       disabled={callbackUrl.trim() === ""}
                       onClick={() => void submitBrowserCallback()}
                     >
-                      使用回调链接
-                    </Button>
+                      {t("使用回调链接")}</Button>
                   </div>
                 </details>
               </div>
@@ -665,30 +663,26 @@ export function QuotaAccountAddDialog({
             {!device ? (
               <>
                 <p className="panel-note">
-                  使用 GitHub 设备码授权登录 Copilot 账号，不占用本地端口、不改动编辑器登录态。
-                </p>
+                  {t("使用 GitHub 设备码授权登录 Copilot 账号，不占用本地端口、不改动编辑器登录态。")}</p>
                 <div className="row-actions">
                   <Button variant="accent" disabled={occupied} onClick={() => void beginDeviceLogin()}>
-                    获取设备验证码并登录
-                  </Button>
+                    {t("获取设备验证码并登录")}</Button>
                 </div>
               </>
             ) : (
               <div className="device-login quota-oauth-progress">
                 <p className="panel-note">
-                  在 GitHub 验证页输入下方一次性验证码（每 {device.intervalSeconds} 秒自动检查一次）：
-                </p>
-                <code className="device-code" aria-label="设备验证码">
+                  {t("在 GitHub 验证页输入下方一次性验证码（每")} {device.intervalSeconds} {t("秒自动检查一次）：")}</p>
+                <code className="device-code" aria-label={t("设备验证码")}>
                   {device.userCode}
                 </code>
                 <div className="row-actions">
                   <Button variant="accent" onClick={() => void copyText(device.userCode, "code")}>
-                    {copiedCode ? "已复制验证码" : "复制验证码"}
+                    {copiedCode ? t("已复制验证码") : t("复制验证码")}
                   </Button>
                   <Button onClick={() => void openVerification(device.sessionId)}>
-                    打开验证页面
-                  </Button>
-                  <Button onClick={() => void cancelDevice()}>取消</Button>
+                    {t("打开验证页面")}</Button>
+                  <Button onClick={() => void cancelDevice()}>{t("取消")}</Button>
                 </div>
               </div>
             )}
@@ -699,22 +693,20 @@ export function QuotaAccountAddDialog({
           <div className="quota-add-section">
             <p className="panel-note">{providerLocalImportHint(provider)}</p>
             <label className="field">
-              <span className="field-label">备注名称（可选）</span>
+              <span className="field-label">{t("备注名称（可选）")}</span>
               <input
                 value={aliasName}
                 disabled={occupied}
-                aria-label="备注名称"
-                placeholder="留空则自动使用邮箱或账号标识，例如：主力号 / 工作号"
+                aria-label={t("备注名称")}
+                placeholder={t("留空则自动使用邮箱或账号标识，例如：主力号 / 工作号")}
                 onChange={(event) => setAliasName(event.target.value)}
               />
             </label>
             <div className="row-actions">
               <Button variant="accent" disabled={occupied} onClick={importCurrentLocal}>
-                导入当前本机登录
-              </Button>
+                {t("导入当前本机登录")}</Button>
               <Button disabled={occupied} onClick={() => void pickAndImportFile()}>
-                选择凭证文件导入…
-              </Button>
+                {t("选择凭证文件导入…")}</Button>
             </div>
           </div>
         ) : null}
@@ -722,26 +714,25 @@ export function QuotaAccountAddDialog({
         {tab === "paste" ? (
           <div className="quota-add-section">
             <p className="panel-note">
-              直接粘贴已有的凭证 JSON 或单行令牌即可添加账号，无需在终端反复切号。
-            </p>
+              {t("直接粘贴已有的凭证 JSON 或单行令牌即可添加账号，无需在终端反复切号。")}</p>
             <label className="field">
-              <span className="field-label">备注名称（可选）</span>
+              <span className="field-label">{t("备注名称（可选）")}</span>
               <input
                 value={aliasName}
                 disabled={occupied}
-                aria-label="备注名称"
-                placeholder="留空则自动使用邮箱或账号标识"
+                aria-label={t("备注名称")}
+                placeholder={t("留空则自动使用邮箱或账号标识")}
                 onChange={(event) => setAliasName(event.target.value)}
               />
             </label>
             <label className="field">
-              <span className="field-label">凭证内容</span>
+              <span className="field-label">{t("凭证内容")}</span>
               <textarea
                 rows={5}
                 className="quota-paste-textarea"
                 value={pasteContent}
                 disabled={occupied}
-                aria-label="凭证内容"
+                aria-label={t("凭证内容")}
                 placeholder={providerPastePlaceholder(provider)}
                 spellCheck={false}
                 onChange={(event) => setPasteContent(event.target.value)}
@@ -753,8 +744,7 @@ export function QuotaAccountAddDialog({
                 disabled={occupied || pasteContent.trim() === ""}
                 onClick={importPastedContent}
               >
-                导入凭证
-              </Button>
+                {t("导入凭证")}</Button>
             </div>
           </div>
         ) : null}
@@ -762,31 +752,29 @@ export function QuotaAccountAddDialog({
         {tab === "profile" ? (
           <div className="quota-add-section">
             <p className="panel-note">
-              适合已通过环境变量（如 <code>CODEX_HOME</code>）按独立目录维护多账号的场景；只登记目录路径，不复制密钥。
-            </p>
+              {t("适合已通过环境变量（如")} <code>CODEX_HOME</code>{t("）按独立目录维护多账号的场景；只登记目录路径，不复制密钥。")}</p>
             <label className="field">
-              <span className="field-label">名称</span>
+              <span className="field-label">{t("名称")}</span>
               <input
                 value={profileName}
                 disabled={occupied}
-                aria-label="隔离目录名称"
-                placeholder="例如：工作号 / 个人号"
+                aria-label={t("隔离目录名称")}
+                placeholder={t("例如：工作号 / 个人号")}
                 onChange={(event) => setProfileName(event.target.value)}
               />
             </label>
             <label className="field">
-              <span className="field-label">配置目录</span>
+              <span className="field-label">{t("配置目录")}</span>
               <div className="quota-dir-picker-row">
                 <input
                   value={profileDir}
                   disabled={occupied}
-                  aria-label="配置目录"
-                  placeholder="绝对路径，或点击右侧选择目录"
+                  aria-label={t("配置目录")}
+                  placeholder={t("绝对路径，或点击右侧选择目录")}
                   onChange={(event) => setProfileDir(event.target.value)}
                 />
                 <Button disabled={occupied} onClick={() => void browseProfileDir()}>
-                  选择目录…
-                </Button>
+                  {t("选择目录…")}</Button>
               </div>
             </label>
             <div className="row-actions">
@@ -795,8 +783,7 @@ export function QuotaAccountAddDialog({
                 disabled={occupied}
                 onClick={submitProfileDir}
               >
-                添加隔离目录
-              </Button>
+                {t("添加隔离目录")}</Button>
             </div>
           </div>
         ) : null}

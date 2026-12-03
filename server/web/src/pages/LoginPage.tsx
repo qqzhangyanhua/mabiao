@@ -1,15 +1,20 @@
 import { useState, type FormEvent } from "react";
+import { ApiError } from "../api/client";
 import { useGuest } from "../auth";
+import { LocaleSwitch } from "../components/LocaleSwitch";
 import { Button } from "../components/ui/button";
 import { glassClass } from "../components/ui/card";
 import { FieldLabel, Input } from "../components/ui/input";
+import { useI18n } from "../i18n/provider";
+import { translateError } from "../i18n/translate";
 import { cn } from "../lib/cn";
 
 export function LoginPage() {
   const { signIn } = useGuest();
+  const { m, locale } = useI18n();
   const [account, setAccount] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
@@ -18,8 +23,8 @@ export function LoginPage() {
     setError(null);
     try {
       await signIn(account.trim(), password);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "登录失败");
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught : new ApiError(0, "invalid_credentials", ""));
       setBusy(false);
     }
   }
@@ -30,18 +35,17 @@ export function LoginPage() {
         <form onSubmit={submit} className="space-y-4">
           <div className="flex items-center gap-3">
             <span className="grid size-9 place-items-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">
-              码
+              {m.brand.mark}
             </span>
-            <div>
-              <h1 className="text-xl font-normal tracking-tight">码表 · 团队</h1>
-              <p className="text-sm text-muted-foreground">远程服务管理网页</p>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-xl font-normal tracking-tight">{m.brand.product}</h1>
+              <p className="text-sm text-muted-foreground">{m.login.subtitle}</p>
             </div>
+            <LocaleSwitch />
           </div>
-          <p className="text-sm text-muted-foreground">
-            用管理员给你开的账号登录。成员只能看到自己推送的数据；管理员可查看你推送的全部正文。
-          </p>
+          <p className="text-sm text-muted-foreground">{m.login.hint}</p>
           <label className="flex flex-col gap-1 text-sm">
-            <FieldLabel>账号</FieldLabel>
+            <FieldLabel>{m.login.account}</FieldLabel>
             <Input
               value={account}
               onChange={(e) => setAccount(e.target.value)}
@@ -50,7 +54,7 @@ export function LoginPage() {
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <FieldLabel>密码</FieldLabel>
+            <FieldLabel>{m.login.password}</FieldLabel>
             <Input
               type="password"
               value={password}
@@ -59,13 +63,13 @@ export function LoginPage() {
               required
             />
           </label>
-          {error && (
+          {error ? (
             <p role="alert" className="text-sm text-destructive">
-              {error}
+              {translateError(error, m, locale)}
             </p>
-          )}
+          ) : null}
           <Button type="submit" disabled={busy} className="w-full">
-            {busy ? "登录中…" : "登录"}
+            {busy ? m.login.busy : m.login.submit}
           </Button>
         </form>
       </div>

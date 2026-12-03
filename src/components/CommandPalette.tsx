@@ -14,8 +14,10 @@ import {
 import { consumeEscape } from "../lib/escapeShortcut";
 import { hasDimensionFilters } from "../lib/filterChips";
 import type { FilterPreset } from "../lib/filterPresets";
+import type { ThemeMode } from "../hooks/useTheme";
 import type { ConversationPage, ConversationSessionRow, Filter, FilterOptions, View } from "../types";
 import { SourceIcon } from "./SourceIcon";
+import { t } from "../i18n/index";
 
 export type CommandPaletteProps = {
   open: boolean;
@@ -33,6 +35,10 @@ export type CommandPaletteProps = {
   onApplyFilterPreset: (preset: FilterPreset) => void;
   onApplyDimensionFilter: (nextFilter: Filter, targetView: View) => void;
   onOpenConversation: (session: { id: string; source: string }) => void;
+  onApplyRangePreset?: (preset: "today" | "7" | "30" | "month" | "all") => void;
+  onSetThemeMode?: (mode: ThemeMode) => void;
+  onRefreshOfficialQuota?: () => void;
+  onOpenReportShare?: () => void;
 };
 
 type DialogProps = Omit<CommandPaletteProps, "open">;
@@ -56,6 +62,10 @@ function CommandPaletteDialog({
   onApplyFilterPreset,
   onApplyDimensionFilter,
   onOpenConversation,
+  onApplyRangePreset = () => undefined,
+  onSetThemeMode = () => undefined,
+  onRefreshOfficialQuota = () => undefined,
+  onOpenReportShare = () => undefined,
 }: DialogProps) {
   const mac = isMac ?? isMacPlatform();
   const modLabel = primaryModifierLabel(mac);
@@ -222,11 +232,24 @@ function CommandPaletteDialog({
         return;
       case "filter-project":
       case "filter-source":
-      case "filter-model": {
+      case "filter-model":
+      case "filter-provider": {
         const resolved = resolveDimensionQuickFilter(view, filter, action);
         onApplyDimensionFilter(resolved.nextFilter, resolved.targetView);
         return;
       }
+      case "range-preset":
+        onApplyRangePreset(action.preset);
+        return;
+      case "theme-mode":
+        onSetThemeMode(action.mode);
+        return;
+      case "refresh-official-quota":
+        onRefreshOfficialQuota();
+        return;
+      case "open-report-share":
+        onOpenReportShare();
+        return;
       case "conversation":
         onOpenConversation({ id: action.session_id, source: action.source });
         return;
@@ -252,10 +275,10 @@ function CommandPaletteDialog({
 
   const loadingHint = trimmedQuery
     ? searchingConversations
-      ? "正在检索对话记录…"
+      ? t("正在检索对话记录…")
       : null
     : loadingRecent
-      ? "正在加载最近对话…"
+      ? t("正在加载最近对话…")
       : null;
 
   return (
@@ -272,7 +295,7 @@ function CommandPaletteDialog({
         className="command-palette"
         role="dialog"
         aria-modal="true"
-        aria-label="命令面板"
+        aria-label={t("命令面板")}
         onKeyDown={handleDialogKeyDown}
       >
         <div className="command-palette-search">
@@ -288,8 +311,8 @@ function CommandPaletteDialog({
             aria-autocomplete="list"
             aria-controls="command-palette-listbox"
             aria-activedescendant={activeIndex >= 0 ? optionDomId(activeIndex) : undefined}
-            aria-label="搜索命令、视图、设置项、维度或对话记录"
-            placeholder="搜索视图、设置项、筛选预设、项目、来源、模型或对话…"
+            aria-label={t("搜索命令、视图、设置项、维度或对话记录")}
+            placeholder={t("搜索视图、设置项、筛选预设、项目、来源、模型、接口或对话…")}
             value={query}
             onChange={(event) => handleQueryChange(event.target.value)}
           />
@@ -297,7 +320,7 @@ function CommandPaletteDialog({
             <button
               type="button"
               className="command-palette-clear"
-              aria-label="清空搜索词"
+              aria-label={t("清空搜索词")}
               onClick={() => {
                 handleQueryChange("");
                 inputRef.current?.focus();
@@ -314,7 +337,7 @@ function CommandPaletteDialog({
           id="command-palette-listbox"
           className="command-palette-list"
           role="listbox"
-          aria-label="命令结果"
+          aria-label={t("命令结果")}
         >
           {groups.length > 0 ? (
             groups.map((group) => {
@@ -327,7 +350,7 @@ function CommandPaletteDialog({
                   aria-labelledby={headingId}
                 >
                   <div id={headingId} className="command-palette-group-label">
-                    {group.label}
+                    {t(group.label)}
                   </div>
                   {group.items.map((item) => {
                     const itemIndex = indexById.get(item.id) ?? -1;
@@ -357,8 +380,8 @@ function CommandPaletteDialog({
                           )}
                         </span>
                         <span className="command-palette-item-body">
-                          <span className="command-palette-item-label">{item.label}</span>
-                          <span className="command-palette-item-sub">{item.subtitle}</span>
+                          <span className="command-palette-item-label">{t(item.label)}</span>
+                          <span className="command-palette-item-sub">{t(item.subtitle)}</span>
                           {item.snippet ? (
                             <span className="command-palette-item-snippet">{item.snippet}</span>
                           ) : null}
@@ -380,8 +403,8 @@ function CommandPaletteDialog({
           ) : (
             <div className="command-palette-empty" role="status">
               {searchingConversations
-                ? "正在检索对话记录…"
-                : "没有匹配的视图、设置项、筛选预设、维度或对话记录"}
+                ? t("正在检索对话记录…")
+                : t("没有匹配的视图、设置项、筛选预设、维度或对话记录")}
             </div>
           )}
         </div>
@@ -389,17 +412,13 @@ function CommandPaletteDialog({
         <footer className="command-palette-foot">
           <div className="command-palette-hints">
             <span>
-              <kbd className="command-palette-kbd">↑↓</kbd> 选择
-            </span>
+              <kbd className="command-palette-kbd">↑↓</kbd> {t("选择")}</span>
             <span>
-              <kbd className="command-palette-kbd">Enter</kbd> 执行
-            </span>
+              <kbd className="command-palette-kbd">Enter</kbd> {t("执行")}</span>
             <span>
-              <kbd className="command-palette-kbd">Esc</kbd> 关闭
-            </span>
+              <kbd className="command-palette-kbd">Esc</kbd> {t("关闭")}</span>
             <span>
-              <kbd className="command-palette-kbd">{modLabel}K</kbd> 切换
-            </span>
+              <kbd className="command-palette-kbd">{modLabel}K</kbd> {t("切换")}</span>
           </div>
           {loadingHint ? <span className="command-palette-status">{loadingHint}</span> : null}
         </footer>

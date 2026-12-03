@@ -64,9 +64,11 @@ pub fn backup_sqlite(conn: &Connection, dest: &Path) -> Result<(), String> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    if dest.exists() {
-        fs::remove_file(dest).map_err(|e| e.to_string())?;
-    }
+    fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(dest)
+        .map_err(|error| format!("创建备份数据库失败：{error}"))?;
     let mut target = Connection::open(dest).map_err(|e| e.to_string())?;
     {
         let backup = Backup::new(conn, &mut target).map_err(|e| e.to_string())?;

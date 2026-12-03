@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from "react";
 import { formatCompact, formatHoursMinutes, formatUsd } from "../lib/format";
 import type { BillingWindowDto, BillingWindowsDto } from "../types";
 import { SourceIcon } from "./SourceIcon";
+import { useI18n, t } from "../i18n/index";
 
 const TICK_MS = 60_000;
 
@@ -9,7 +10,7 @@ export const BillingWindows = memo(function BillingWindows({
   data,
 }: {
   data: BillingWindowsDto | null;
-}) {
+}) { useI18n();
   const [, setTick] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -22,7 +23,7 @@ export const BillingWindows = memo(function BillingWindows({
   const hours = data?.window_hours ?? 5;
 
   if (current.length === 0) {
-    return <span className="muted">当前没有进行中的窗口</span>;
+    return <span className="muted">{t("当前没有进行中的窗口")}</span>;
   }
 
   return (
@@ -44,7 +45,7 @@ function WindowRow({ window, hours }: { window: BillingWindowDto; hours: number 
     <li className="billing-row">
       <SourceIcon source={window.source} size={16} />
       <strong>{window.application}</strong>
-      <em>{remaining != null ? `剩余 ${formatHoursMinutes(remaining)}` : "已结束"}</em>
+      <em>{remaining != null ? t("剩余 {v0}", { v0: formatHoursMinutes(remaining) }) : t("已结束")}</em>
       <div className="billing-bar" aria-hidden="true">
         <i style={{ width: `${progress}%` }} />
       </div>
@@ -74,11 +75,11 @@ function formatBurn(window: BillingWindowDto): string {
   if (!window.burn) {
     return "—";
   }
-  const tokens = `${formatCompact(Math.round(window.burn.tokens_per_minute))}/分`;
+  const tokens = t("{v0}/分", { v0: formatCompact(Math.round(window.burn.tokens_per_minute)) });
   if (window.burn.cost_per_hour == null) {
     return tokens;
   }
-  return `${tokens} · ${formatUsd(window.burn.cost_per_hour, false)}/时`;
+  return t("{v0} · {v1}/时", { v0: tokens, v1: formatUsd(window.burn.cost_per_hour, false) });
 }
 
 function formatProjection(window: BillingWindowDto): string {

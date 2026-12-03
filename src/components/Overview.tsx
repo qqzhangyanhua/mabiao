@@ -1,5 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { heatmapGrid } from "../lib/calendar";
 import { chartPalette } from "../lib/chartTheme";
 import type { ResolvedTheme } from "../hooks/useTheme";
@@ -23,31 +22,17 @@ import {
   buildOnboardingChecklist,
   resolveOnboardingGuidanceMode,
 } from "../lib/onboardingChecklist";
+import { OverviewKpiSection, OverviewStatusBar } from "./OverviewKpiSection";
+import { OverviewLayoutBar } from "./OverviewLayoutBar";
+import { OverviewPanels } from "./OverviewPanels";
+import { useSourcePresence } from "../hooks/useSourcePresence";
+import { formatClock, formatCompact, formatUsd } from "../lib/format";
+import { deriveOverviewMetrics } from "../lib/overviewMetrics";
 import {
   SETTINGS_OFFICIAL_QUOTA_ANCHOR,
   SETTINGS_SCAN_PATHS_ANCHOR,
   SETTINGS_UNPRICED_ANCHOR,
 } from "../lib/settingsTabs";
-import type { SourcePresenceDto } from "../lib/sourcePresence";
-import { OverviewKpiSection, OverviewStatusBar } from "./OverviewKpiSection";
-import { OverviewLayoutBar } from "./OverviewLayoutBar";
-import { OverviewPanels } from "./OverviewPanels";
-import {
-  cacheHitRate,
-  overviewCacheHitRate,
-  formatCacheHitRate,
-  deltaPct,
-  formatClock,
-  formatCompact,
-  formatDelta,
-  formatPercent,
-  formatUsd,
-  formatUsdKpi,
-  presetPeriodDays,
-  previousPresetPeriodDays,
-} from "../lib/format";
-import { formatCostBucketLine, formatCostSourceLine } from "../lib/costBreakdown";
-import { costEstimateKpiLink } from "../lib/unpricedKpi";
 import type {
   BillingWindowsDto,
   BudgetStatusDto,
@@ -61,14 +46,7 @@ import type {
   SourceDiagnostic,
   SourceIngestReport,
 } from "../types";
-
-/** 各粒度下一个 trend bucket 覆盖的分钟数，用于把「最后一个 bucket 的 token 量」换算成「每分钟速率」。 */
-const BUCKET_MINUTES: Record<Grain, number> = {
-  hour: 60,
-  day: 24 * 60,
-  week: 7 * 24 * 60,
-  month: 30 * 24 * 60,
-};
+import { useI18n, t } from "../i18n/index";
 
 const emptyOverview: OverviewDto = {
   total_tokens: 0,
@@ -79,6 +57,7 @@ const emptyOverview: OverviewDto = {
   reasoning_tokens: 0,
   session_count: 0,
   cost: null,
+  cache_savings_usd: null,
   unpriced: false,
   cost_breakdown: {
     input: null,
@@ -131,6 +110,7 @@ export const Overview = memo(function Overview({
   budgetStatus = null,
   onOpenBudgetSettings,
   onOpenOfficialQuotaSettings,
+  onOpenSettingsAnchor,
   onboardingDismissed = false,
   onDismissOnboarding,
   optionSources,
@@ -174,32 +154,37 @@ export const Overview = memo(function Overview({
   budgetStatus?: BudgetStatusDto | null;
   onOpenBudgetSettings?: () => void;
   onOpenOfficialQuotaSettings?: () => void;
+  onOpenSettingsAnchor?: (anchor: string) => void;
   onboardingDismissed?: boolean;
   onDismissOnboarding?: () => void;
   optionSources?: string[];
   ingestSources?: SourceIngestReport[];
   diagnostics?: SourceDiagnostic[];
   presenceRevision?: number;
-}) {
+}) { useI18n();
   const data = overview ?? emptyOverview;
   const palette = chartPalette(theme);
-  const days = presetPeriodDays(preset, grain, trend.length);
-  const prevDays = previousPresetPeriodDays(preset, grain, trend.length);
-  const dailyAvg = data.total_tokens / days;
-  const costLink = costEstimateKpiLink(data.unpriced);
+  const {
+    dailyAvg,
+    costLink,
+    costSourceLine,
+    costExtraLine,
+    costKpi,
+    rate,
+    spark,
+    tokenDelta,
+    sessionDelta,
+    costDelta,
+    dailyDelta,
+    cacheHitRateLabel,
+    cacheHitKpiValue,
+    cacheHitHint,
+    cacheSavingsLabel,
+  } = deriveOverviewMetrics({ data, previous, trend, grain, preset });
   const costDiagnosis =
     costLink.actionLabel != null && onOpenUnpricedDiagnosis != null
       ? onOpenUnpricedDiagnosis
       : undefined;
-  const costBucketLine = formatCostBucketLine(data.cost_breakdown, data.cost_sources.native);
-  const costSourceLine = formatCostSourceLine(data.cost_sources);
-  const costExtraLine = [costLink.hint, costBucketLine, costSourceLine]
-    .filter((part): part is string => Boolean(part))
-    .join(" · ");
-  const costKpi = formatUsdKpi(data.cost, data.unpriced, costExtraLine || undefined);
-  const last = trend[trend.length - 1];
-  const rate = last ? Math.round(last.total_tokens / BUCKET_MINUTES[grain]) : 0;
-  const spark = trend.map((point) => point.total_tokens);
   const presentSources = useMemo(
     () =>
       collectPresentSources(detectedSources, [
@@ -237,36 +222,8 @@ export const Overview = memo(function Overview({
   const weeklyDays = visibleBilling?.weekly_window_days ?? 7;
   const weeklyCount = visibleBilling?.weekly.length ?? 0;
   const heatmapWeeks = heatmapGrid(heatmapRange.from, heatmapRange.to).length;
-  const tokenDelta = formatDelta(deltaPct(data.total_tokens, previous?.total_tokens ?? null));
-  const costDelta =
-    data.cost == null ? null : formatDelta(deltaPct(data.cost, previous?.cost ?? null));
-  const cacheHitRateValue = overviewCacheHitRate(
-    data.cache_read_tokens,
-    data.cache_creation_tokens,
-    data.input_tokens,
-  );
-  const cacheHitRateLabel = formatPercent(cacheHitRate(data.cache_read_tokens, data.input_tokens));
-  const cacheHitKpiValue = formatCacheHitRate(cacheHitRateValue);
-  const cacheHitHint =
-    cacheHitRateValue == null
-      ? "当前筛选范围内没有缓存读或缓存写，无法计算。口径：cache_read / (input + cache_read)，与来源统计相同。"
-      : "cache_read / (input + cache_read)。没有缓存口径的来源不参与，不会把命中率拉成 0%。";
   const [reportOpen, setReportOpen] = useState(false);
-  const [presence, setPresence] = useState<SourcePresenceDto | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void invoke<SourcePresenceDto>("detect_source_presence")
-      .then((next) => {
-        if (!cancelled) {
-          setPresence(next);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [presenceRevision]);
+  const presence = useSourcePresence(presenceRevision);
 
   const guidanceMode = resolveOnboardingGuidanceMode(presence, onboardingDismissed);
   const onboardingChecklist = useMemo(
@@ -294,24 +251,10 @@ export const Overview = memo(function Overview({
     ],
   );
 
-  function openOnboardingAnchor(anchor: string) {
-    if (anchor === SETTINGS_SCAN_PATHS_ANCHOR) {
-      onOpenScanPaths?.();
-      return;
-    }
-    if (anchor === SETTINGS_OFFICIAL_QUOTA_ANCHOR) {
-      onOpenOfficialQuotaSettings?.();
-      return;
-    }
-    if (anchor === SETTINGS_UNPRICED_ANCHOR) {
-      onOpenUnpricedDiagnosis?.();
-    }
-  }
-
   if (!overview) {
     return (
       <div className="dash">
-        <EmptyState icon="tokens" title="正在加载总览数据…" />
+        <EmptyState icon="tokens" title={t("正在加载总览数据…")} />
       </div>
     );
   }
@@ -341,8 +284,7 @@ export const Overview = memo(function Overview({
         <div className="overview-report-entry">
           <Button variant="text" className="overview-share-btn" onClick={() => setReportOpen(true)}>
             <Icon name="share" size={13} />
-            分享
-          </Button>
+            {t("分享")}</Button>
         </div>
       </div>
       {reportOpen ? <ReportDialog onClose={() => setReportOpen(false)} /> : null}
@@ -352,15 +294,19 @@ export const Overview = memo(function Overview({
       {guidanceMode === "onboarding-checklist" && onboardingChecklist ? (
         <OverviewOnboardingCard
           items={onboardingChecklist.items}
-          onOpenAnchor={openOnboardingAnchor}
+          onOpenAnchor={(anchor) => {
+            if (anchor === SETTINGS_SCAN_PATHS_ANCHOR) onOpenScanPaths?.();
+            else if (anchor === SETTINGS_OFFICIAL_QUOTA_ANCHOR) onOpenOfficialQuotaSettings?.();
+            else if (anchor === SETTINGS_UNPRICED_ANCHOR) onOpenUnpricedDiagnosis?.();
+          }}
           onDismiss={onDismissOnboarding}
         />
       ) : null}
       {!hasVisibleModule ? (
         <EmptyState
           icon="overview"
-          title="所有概览模块已隐藏"
-          hint="点上方「配置显示」重新打开指标、额度或其它区块"
+          title={t("所有概览模块已隐藏")}
+          hint={t("点上方「配置显示」重新打开指标、额度或其它区块")}
         />
       ) : null}
       {showKpi ? (
@@ -369,7 +315,7 @@ export const Overview = memo(function Overview({
             tokenValue={formatCompact(data.total_tokens)}
             tokenDelta={tokenDelta}
             sessionValue={data.session_count.toLocaleString("zh-CN")}
-            sessionDelta={formatDelta(deltaPct(data.session_count, previous?.session_count ?? null))}
+            sessionDelta={sessionDelta}
             costValue={costKpi.value}
             costDelta={costDiagnosis ? null : costDelta}
             costTitle={costKpi.title}
@@ -377,11 +323,12 @@ export const Overview = memo(function Overview({
             costActionLabel={costDiagnosis ? costLink.actionLabel : undefined}
             onCostClick={costDiagnosis}
             dailyValue={formatCompact(Math.round(dailyAvg))}
-            dailyDelta={formatDelta(
-              deltaPct(dailyAvg, previous ? previous.total_tokens / Math.max(prevDays, 1) : null),
-            )}
+            dailyDelta={dailyDelta}
             cacheHitValue={cacheHitKpiValue}
             cacheHitHint={cacheHitHint}
+            cacheSavingsDetail={
+              cacheSavingsLabel ? <p>{t("缓存省钱估算")} {cacheSavingsLabel}</p> : undefined
+            }
             spark={spark}
             costSpark={trend.map((point) => point.cost ?? 0)}
             live={live}
@@ -420,6 +367,7 @@ export const Overview = memo(function Overview({
         theme={theme}
         onOfficialQuota={onOfficialQuota}
         onQuotaError={onQuotaError}
+        onOpenQuotaSettings={onOpenSettingsAnchor}
         onOpenCursor={onOpenCursor}
         onModelClick={onModelClick}
         onGrain={onGrain}
@@ -440,6 +388,7 @@ export const Overview = memo(function Overview({
           cacheCreation={formatCompact(data.cache_creation_tokens)}
           reasoning={formatCompact(data.reasoning_tokens)}
           cacheHitRateLabel={cacheHitRateLabel}
+          cacheSavingsLabel={cacheSavingsLabel}
           rate={rate.toLocaleString("zh-CN")}
           spark={spark}
           sparkColor={palette.output}

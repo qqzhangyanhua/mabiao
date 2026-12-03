@@ -30,6 +30,7 @@ import { ExportableChart } from "./ExportableChart";
 import { KpiCard, LegendRow } from "./Kpi";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
+import { useI18n, t } from "../i18n/index";
 
 const TOOL_GROUP_LABELS: Record<string, string> = {
   read: "读取",
@@ -78,7 +79,7 @@ export function CursorSessionPanel({
   revision: number;
   onError?: (error: unknown) => void;
   onOpenConversation: (session: ConversationOpenRequest) => void;
-}) {
+}) { const { locale } = useI18n();
   const data = summary ?? emptySummary();
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
 
@@ -92,7 +93,7 @@ export function CursorSessionPanel({
     const labels = top.map((row) => projectLabel(row.name)).reverse();
     const values = top.map((row) => row.session_count).reverse();
     return breakdownBarOption(labels, values, theme);
-  }, [data.by_project, theme]);
+  }, [data.by_project, theme, locale]);
 
   const modelOption = useMemo(() => {
     const slices = data.by_model.map((row, index) => ({
@@ -101,7 +102,7 @@ export function CursorSessionPanel({
       color: modelPalette[index % modelPalette.length],
     }));
     return donutOption(slices, theme);
-  }, [data.by_model, theme]);
+  }, [data.by_model, theme, locale]);
 
   const toolOption = useMemo(() => {
     const top = data.top_tools.slice(0, 10);
@@ -111,10 +112,10 @@ export function CursorSessionPanel({
   }, [data.top_tools, theme]);
 
   const toolGroupOption = useMemo(() => {
-    const labels = data.tool_groups.map((row) => TOOL_GROUP_LABELS[row.name] ?? row.name).reverse();
+    const labels = data.tool_groups.map((row) => t(TOOL_GROUP_LABELS[row.name]) ?? row.name).reverse();
     const values = data.tool_groups.map((row) => row.call_count).reverse();
     return breakdownBarOption(labels, values, theme);
-  }, [data.tool_groups, theme]);
+  }, [data.tool_groups, theme, locale]);
 
   const modelTotal = data.by_model.reduce((sum, row) => sum + row.session_count, 0);
   const sourceTotal = data.by_source.reduce((sum, row) => sum + row.session_count, 0);
@@ -122,7 +123,7 @@ export function CursorSessionPanel({
   if (!summary && loading) {
     return (
       <LoadingOverlay active className="panel partition">
-        <EmptyState icon="cursor" title="正在加载会话…" />
+        <EmptyState icon="cursor" title={t("正在加载会话…")} />
       </LoadingOverlay>
     );
   }
@@ -132,8 +133,8 @@ export function CursorSessionPanel({
       <div className="panel partition">
         <EmptyState
           icon="cursor"
-          title={SESSION_ENTRY_COPY.cursorSessionsEmptyTitle}
-          hint={SESSION_ENTRY_COPY.cursorSessionsEmptyHint}
+          title={t(SESSION_ENTRY_COPY.cursorSessionsEmptyTitle)}
+          hint={t(SESSION_ENTRY_COPY.cursorSessionsEmptyHint)}
         />
       </div>
     );
@@ -141,25 +142,25 @@ export function CursorSessionPanel({
 
   return (
     <LoadingOverlay active={loading} className="stack">
-      <p className="panel-note">{SESSION_ENTRY_COPY.cursorSessionsBanner}</p>
+      <p className="panel-note">{t(SESSION_ENTRY_COPY.cursorSessionsBanner)}</p>
       <section className="kpi-row">
         <KpiCard
           icon="sessions"
           tone="purple"
-          label="会话数"
+          label={t("会话数")}
           value={formatTokens(data.session_count)}
         />
-        <KpiCard icon="trend" tone="cyan" label="轮次数" value={formatTokens(data.turn_count)} />
+        <KpiCard icon="trend" tone="cyan" label={t("轮次数")} value={formatTokens(data.turn_count)} />
         <KpiCard
           icon="filter"
           tone="orange"
-          label="失败率"
+          label={t("失败率")}
           value={data.error_rate == null ? "—" : `${(data.error_rate * 100).toFixed(1)}%`}
         />
         <KpiCard
           icon="alertTriangle"
           tone="orange"
-          label="中止"
+          label={t("中止")}
           value={formatTokens(data.aborted_count)}
         />
       </section>
@@ -167,20 +168,20 @@ export function CursorSessionPanel({
         <KpiCard
           icon="chat"
           tone="blue"
-          label="场均轮次"
+          label={t("场均轮次")}
           value={data.average_turns == null ? "—" : formatRatio(data.average_turns)}
         />
         <KpiCard
           icon="sessions"
           tone="purple"
-          label="单轮会话占比"
+          label={t("单轮会话占比")}
           value={formatPercent(data.single_prompt_ratio)}
-          hint="一问一答就结束的会话占比，不等于成功"
+          hint={t("一问一答就结束的会话占比，不等于成功")}
         />
         <KpiCard
           icon="source"
           tone="cyan"
-          label="工具/轮"
+          label={t("工具/轮")}
           value={
             data.average_tools_per_turn == null ? "—" : formatRatio(data.average_tools_per_turn)
           }
@@ -188,20 +189,19 @@ export function CursorSessionPanel({
         <KpiCard
           icon="inbox"
           tone="purple"
-          label="提问数"
+          label={t("提问数")}
           value={formatTokens(data.user_prompt_count)}
         />
         <KpiCard
           icon="project"
           tone="blue"
-          label="读写比"
+          label={t("读写比")}
           value={data.write_read_ratio == null ? "—" : formatRatio(data.write_read_ratio)}
         />
       </section>
       <p className="note">
-        子代理 transcript 并入父会话，不单独计数。当前合计 {formatTokens(data.subagent_count)}{" "}
-        个子代理、{formatTokens(data.active_project_count)} 个活跃项目。
-      </p>
+        {t("子代理 transcript 并入父会话，不单独计数。当前合计")} {formatTokens(data.subagent_count)}{" "}
+        {t("个子代理、")}{formatTokens(data.active_project_count)} {t("个活跃项目。")}</p>
 
       <CursorSessionTable
         revision={revision}
@@ -216,9 +216,9 @@ export function CursorSessionPanel({
 
       <section className="panel partition">
         <div className="panel-head">
-          <h2>按天趋势</h2>
+          <h2>{t("按天趋势")}</h2>
         </div>
-        <p className="note">独立口径，不计入 token 总量；按会话最后活跃日分桶。</p>
+        <p className="note">{t("独立口径，不计入 token 总量；按会话最后活跃日分桶。")}</p>
         <ExportableChart
           option={trendOption}
           filename="cursor-session-daily"
@@ -229,7 +229,7 @@ export function CursorSessionPanel({
       <div className="split-2">
         <section className="panel partition">
           <div className="panel-head">
-            <h2>按模型</h2>
+            <h2>{t("按模型")}</h2>
           </div>
           {data.by_model.length > 0 ? (
             <div className="donut-wrap">
@@ -240,12 +240,12 @@ export function CursorSessionPanel({
                     key={row.name}
                     color={modelPalette[index % modelPalette.length]}
                     label={row.name}
-                    value={`${formatTokens(row.session_count)} 会话`}
+                    value={t("{v0} 会话", { v0: formatTokens(row.session_count) })}
                   />
                 ))}
                 {data.by_source.length > 0 ? (
                   <p className="note">
-                    来源{" "}
+                    {t("来源")}{" "}
                     {data.by_source
                       .map((row) => `${row.name} ${formatTokens(row.session_count)}`)
                       .join(" · ")}
@@ -254,7 +254,7 @@ export function CursorSessionPanel({
                 ) : null}
                 {data.by_extension.length > 0 ? (
                   <p className="note">
-                    扩展名{" "}
+                    {t("扩展名")}{" "}
                     {data.by_extension
                       .map((row) => `${row.name} ${formatTokens(row.file_count)}`)
                       .join(" · ")}
@@ -263,15 +263,15 @@ export function CursorSessionPanel({
               </div>
             </div>
           ) : (
-            <p className="note">暂无模型 enrich 数据（纯问答或未关联 ai_code_hashes）。</p>
+            <p className="note">{t("暂无模型 enrich 数据（纯问答或未关联 ai_code_hashes）。")}</p>
           )}
         </section>
 
         <section className="panel partition">
           <div className="panel-head">
-            <h2>工具调用</h2>
+            <h2>{t("工具调用")}</h2>
             <ExportButton
-              filename="Cursor会话工具"
+              filename={t("Cursor会话工具")}
               headers={cursorSessionToolTable(data).headers}
               rows={cursorSessionToolTable(data).rows}
             />
@@ -283,14 +283,14 @@ export function CursorSessionPanel({
               style={{ height: Math.max(220, data.top_tools.slice(0, 10).length * 36) }}
             />
           ) : (
-            <p className="note">暂无工具调用记录。</p>
+            <p className="note">{t("暂无工具调用记录。")}</p>
           )}
           {data.tool_groups.length > 0 ? (
             <>
               <div className="panel-head">
-                <h3>工具分类</h3>
+                <h3>{t("工具分类")}</h3>
                 <ExportButton
-                  filename="Cursor会话工具分类"
+                  filename={t("Cursor会话工具分类")}
                   headers={cursorSessionToolGroupTable(data).headers}
                   rows={cursorSessionToolGroupTable(data).rows}
                 />
@@ -307,10 +307,10 @@ export function CursorSessionPanel({
 
       <section className="panel partition">
         <div className="panel-head">
-          <h2>按项目</h2>
-          <span className="muted">点击项目可筛选上方会话明细</span>
+          <h2>{t("按项目")}</h2>
+          <span className="muted">{t("点击项目可筛选上方会话明细")}</span>
           <ExportButton
-            filename="Cursor会话项目"
+            filename={t("Cursor会话项目")}
             headers={cursorSessionProjectTable(data).headers}
             rows={cursorSessionProjectTable(data).rows}
           />
@@ -326,12 +326,12 @@ export function CursorSessionPanel({
               <table>
                 <thead>
                   <tr>
-                    <th>项目</th>
-                    <th>会话数</th>
-                    <th>轮次</th>
-                    <th>失败</th>
-                    <th>文件</th>
-                    <th>最近活跃</th>
+                    <th>{t("项目")}</th>
+                    <th>{t("会话数")}</th>
+                    <th>{t("轮次")}</th>
+                    <th>{t("失败")}</th>
+                    <th>{t("文件")}</th>
+                    <th>{t("最近活跃")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -363,7 +363,7 @@ export function CursorSessionPanel({
             </div>
           </>
         ) : (
-          <p className="note">暂无项目分布数据。</p>
+          <p className="note">{t("暂无项目分布数据。")}</p>
         )}
       </section>
     </LoadingOverlay>

@@ -1,6 +1,7 @@
 import type { WorkNotesRange, WorkNotesRangeKind } from "../types";
 import { parseDateValue, toDateValue } from "./calendar";
 import { inclusiveDayCount, mondayOf, shiftDateValue, todayDateValue } from "./reportPeriod";
+import { t } from "../i18n/index";
 
 export { todayDateValue };
 
@@ -83,30 +84,30 @@ export function workNotesRangePayload(
 
 export function workNotesRangeKindLabel(kind: WorkNotesRangeKind): string {
   if (kind === "today") {
-    return "今天";
+    return t("今天");
   }
   if (kind === "this_month") {
-    return "本月";
+    return t("本月");
   }
   if (kind === "custom") {
-    return "区间";
+    return t("区间");
   }
-  return "本周";
+  return t("本周");
 }
 
 export function workNotesHistoryDateLabel(start: string, end: string): string {
   const from = parseDateValue(start);
   const to = parseDateValue(end);
   if (!from || !to) {
-    return start === end ? start : `${start} 至 ${end}`;
+    return start === end ? start : t("{v0} 至 {v1}", { v0: start, v1: end });
   }
-  const fromText = `${from.getMonth() + 1}月${from.getDate()}日`;
-  const toText = `${to.getMonth() + 1}月${to.getDate()}日`;
+  const fromText = t("{v0}月{v1}日", { v0: from.getMonth() + 1, v1: from.getDate() });
+  const toText = t("{v0}月{v1}日", { v0: to.getMonth() + 1, v1: to.getDate() });
   if (start === end) {
     return fromText;
   }
   if (from.getFullYear() !== to.getFullYear()) {
-    return `${from.getFullYear()}年${fromText} – ${to.getFullYear()}年${toText}`;
+    return t("{v0}年{v1} – {v2}年{v3}", { v0: from.getFullYear(), v1: fromText, v2: to.getFullYear(), v3: toText });
   }
   return `${fromText} – ${toText}`;
 }
@@ -117,24 +118,24 @@ export function workNotesRangeCopy(kind: WorkNotesRangeKind): {
 } {
   if (kind === "today") {
     return {
-      help: "今天 00:00 到此刻。",
-      emptyHint: "换一段时间再试，或先去对话记录确认有正文。",
+      help: t("今天 00:00 到此刻。"),
+      emptyHint: t("换一段时间再试，或先去对话记录确认有正文。"),
     };
   }
   if (kind === "this_month") {
     return {
-      help: "本月 1 号 00:00 到此刻。",
-      emptyHint: "换一段时间再试，或先去对话记录确认有正文。",
+      help: t("本月 1 号 00:00 到此刻。"),
+      emptyHint: t("换一段时间再试，或先去对话记录确认有正文。"),
     };
   }
   if (kind === "custom") {
     return {
-      help: `自选起止日，含首尾两天，最长 ${WORK_NOTES_CUSTOM_MAX_DAYS} 天，不能选到未来。`,
-      emptyHint: "可以改起止日期，或先去对话记录确认有正文。",
+      help: t("自选起止日，含首尾两天，最长 {v0} 天，不能选到未来。", { v0: WORK_NOTES_CUSTOM_MAX_DAYS }),
+      emptyHint: t("可以改起止日期，或先去对话记录确认有正文。"),
     };
   }
   return {
-    help: "本周一 00:00 到此刻。",
-    emptyHint: "选一段时间后点生成。区间内的对话会交给本机 Codex 总结。",
+    help: t("本周一 00:00 到此刻。"),
+    emptyHint: t("选一段时间后点生成。区间内的对话会交给本机 Codex 总结。"),
   };
 }

@@ -5,6 +5,7 @@ import type { Filter, Grain } from "../types";
 import { TrendBucketSessions } from "./TrendBucketSessions";
 import { Button } from "./ui/Button";
 import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
+import { t } from "../i18n/index";
 
 const DRAWER_TITLE_ID = "trend-session-drawer-title";
 
@@ -58,16 +59,15 @@ export function TrendSessionDrawer({
       extra={
         showViewDay ? (
           <Button variant="text" onClick={onViewDay}>
-            查看当天
-          </Button>
+            {t("查看当天")}</Button>
         ) : null
       }
       nav={
         showBucketNav
           ? {
-              groupLabel: "切换时段",
-              prevLabel: "上一时段",
-              nextLabel: "下一时段",
+              groupLabel: t("切换时段"),
+              prevLabel: t("上一时段"),
+              nextLabel: t("下一时段"),
               canPrev: prevBucket != null,
               canNext: nextBucket != null,
               onPrev: () => {
@@ -83,7 +83,7 @@ export function TrendSessionDrawer({
             }
           : undefined
       }
-      closeLabel="关闭时段会话"
+      closeLabel={t("关闭时段会话")}
       onClose={onClose}
     />
   );

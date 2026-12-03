@@ -27,6 +27,7 @@ const analytics: ApplicationAnalyticsDto = {
     cache_hit_rate: 0.25,
     average_session_tokens: 15,
     reasoning_share: 0.1,
+    cache_savings_usd: null,
   },
   by_application: [
     {
@@ -38,6 +39,7 @@ const analytics: ApplicationAnalyticsDto = {
         cache_hit_rate: 0.5,
         average_session_tokens: 20,
         reasoning_share: 0.2,
+        cache_savings_usd: null,
       },
     },
     {
@@ -49,6 +51,7 @@ const analytics: ApplicationAnalyticsDto = {
         cache_hit_rate: null,
         average_session_tokens: 10,
         reasoning_share: null,
+        cache_savings_usd: null,
       },
     },
   ],
@@ -59,17 +62,18 @@ const analytics: ApplicationAnalyticsDto = {
 };
 
 describe("trend series table", () => {
-  it("exports chronological rows with share and period delta", () => {
+  it("exports chronological rows with cache savings, cache hit rate, share, and period delta", () => {
     const table = trendSeriesTable([
       {
         bucket: "2026-08-01",
         total_tokens: 100,
         input_tokens: 80,
         output_tokens: 20,
-        cache_read_tokens: 6,
+        cache_read_tokens: 20,
         cache_creation_tokens: 4,
         reasoning_tokens: 5,
         cost: 1.2,
+        cache_savings_usd: 0.18,
       },
       {
         bucket: "2026-08-02",
@@ -80,6 +84,7 @@ describe("trend series table", () => {
         cache_creation_tokens: 0,
         reasoning_tokens: 0,
         cost: null,
+        cache_savings_usd: null,
       },
     ]);
     expect(table.headers).toEqual([
@@ -90,11 +95,13 @@ describe("trend series table", () => {
       "缓存",
       "推理",
       "费用",
+      "缓存省钱",
+      "缓存命中率%",
       "占总量%",
       "环比%",
     ]);
-    expect(table.rows[0]).toEqual(["08-01", 100, 80, 20, 10, 5, 1.2, 33.33, ""]);
-    expect(table.rows[1]).toEqual(["08-02", 200, 150, 50, 0, 0, "", 66.67, 100]);
+    expect(table.rows[0]).toEqual(["08-01", 100, 80, 20, 24, 5, 1.2, 0.18, 20, 33.33, ""]);
+    expect(table.rows[1]).toEqual(["08-02", 200, 150, 50, 0, 0, "", "", "", 66.67, 100]);
   });
 
   it("keeps large cost values as raw unformatted numbers for CSV/JSON export", () => {
@@ -108,6 +115,7 @@ describe("trend series table", () => {
         cache_creation_tokens: 0,
         reasoning_tokens: 0,
         cost: 125_432.1,
+        cache_savings_usd: null,
       },
     ]);
     expect(table.rows[0][6]).toBe(125_432.1);
@@ -115,10 +123,18 @@ describe("trend series table", () => {
 });
 
 describe("application tables", () => {
-  it("exports efficiency rows with blank null ratios", () => {
+  it("exports efficiency rows with blank null ratios and cache savings", () => {
     const table = applicationEfficiencyTable(analytics);
-    expect(table.headers[0]).toBe("来源");
-    expect(table.rows[1]).toEqual(["Codex", 10, 1, 10, "", ""]);
+    expect(table.headers).toEqual([
+      "来源",
+      "总 Token",
+      "会话数",
+      "平均会话 Token",
+      "缓存命中率",
+      "缓存省钱",
+      "推理占比",
+    ]);
+    expect(table.rows[1]).toEqual(["Codex", 10, 1, 10, "", "", ""]);
   });
 
   it("exports project matrix with application columns", () => {
@@ -211,9 +227,12 @@ describe("cursor export tables", () => {
           cache_creation_tokens: 0,
           reasoning_tokens: 0,
           cost: null,
+          cache_savings_usd: null,
         },
       ],
-      by_model: [{ name: "gpt-5", total_tokens: 10, share: 1, cost: null, unpriced: false }],
+      by_model: [
+        { name: "gpt-5", total_tokens: 10, share: 1, cost: null, cache_savings_usd: null, unpriced: false },
+      ],
       headless_tokens: 4,
       interactive_tokens: 6,
       headless_share: 0.4,

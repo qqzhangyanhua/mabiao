@@ -1,4 +1,5 @@
 import type { PosterCursorAccount } from "./posterTypes";
+import { t } from "../i18n/index";
 
 export function CursorAccountSlot({
   data,
@@ -14,10 +15,10 @@ export function CursorAccountSlot({
   const amount = data.costLabel ? `${data.tokensLabel} token · ${data.costLabel}` : `${data.tokensLabel} token`;
   return (
     <>
-      <h2 className={titleClass}>Cursor 账号用量</h2>
+      <h2 className={titleClass}>{t("Cursor 账号用量")}</h2>
       <p className={tokensClass}>{amount}</p>
       {data.modelsLabel ? <p className={noteClass}>{data.modelsLabel}</p> : null}
-      <p className={noteClass}>{data.note}</p>
+      <p className={noteClass}>{t(data.note)}</p>
     </>
   );
 }

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { paintTicketStubPoster } from "./ticketStubPaint";
 import type { ReportPosterRenderProps } from "./posterStyleRegistry";
 import "./ticketStubPoster.css";
+import { t } from "../i18n/index";
 
 /** `ticket-stub`：canvas 绘票据存根。只消费共享 PosterViewModel。 */
 export function TicketStubPoster({
@@ -35,7 +36,7 @@ export function TicketStubPoster({
         ref={canvasRef}
         data-poster-canvas=""
         role="img"
-        aria-label={`${data.kicker} ${data.rangeLabel} ${data.totalTokensLabel}`}
+        aria-label={`${t(data.kicker)} ${data.rangeLabel} ${data.totalTokensLabel}`}
       />
     </article>
   );

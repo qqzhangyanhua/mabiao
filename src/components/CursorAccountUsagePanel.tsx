@@ -13,6 +13,7 @@ import { ExportButton } from "./ExportButton";
 import { ExportableChart } from "./ExportableChart";
 import { KpiCard, LegendRow } from "./Kpi";
 import { Button } from "./ui/Button";
+import { useI18n, t } from "../i18n/index";
 
 function emptyUsage(): CursorAccountUsageDto {
   return {
@@ -43,7 +44,7 @@ export function CursorAccountUsagePanel({
   revision: number;
   autoRefreshError?: string | null;
   onRefresh: () => Promise<void>;
-}) {
+}) { const { locale } = useI18n();
   const [usage, setUsage] = useState<CursorAccountUsageDto | null>(null);
   const [hasToken, setHasToken] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -89,21 +90,21 @@ export function CursorAccountUsagePanel({
   const data = usage ?? emptyUsage();
   const asOf = formatClock(data.as_of);
   const showEmpty = data.event_count === 0 && data.total_tokens === 0;
-  const trendOption = useMemo(() => areaTrendOption(data.daily, theme), [data.daily, theme]);
+  const trendOption = useMemo(() => areaTrendOption(data.daily, theme), [data.daily, theme, locale]);
   const modelOption = useMemo(
     () => donutOption(modelSlices(data.by_model), theme),
-    [data.by_model, theme],
+    [data.by_model, theme, locale],
   );
   const headlessOption = useMemo(
     () =>
       donutOption(
         [
-          { name: "后台", value: data.headless_tokens, color: "#8b6cff" },
-          { name: "交互", value: data.interactive_tokens, color: "#22d3ee" },
+          { name: t("后台"), value: data.headless_tokens, color: "#8b6cff" },
+          { name: t("交互"), value: data.interactive_tokens, color: "#22d3ee" },
         ],
         theme,
       ),
-    [data.headless_tokens, data.interactive_tokens, theme],
+    [data.headless_tokens, data.interactive_tokens, theme, locale],
   );
   const headlessPct =
     data.headless_share == null ? "—" : `${(data.headless_share * 100).toFixed(1)}%`;
@@ -113,17 +114,16 @@ export function CursorAccountUsagePanel({
       <section className="panel partition">
         <div className="panel-head">
           <div>
-            <h2>Cursor 账号用量</h2>
+            <h2>{t("Cursor 账号用量")}</h2>
             <p className="note">
-              云端账号 / 含全部设备 / 全时段 / 仅 token 无费用 /{" "}
+              {t("云端账号 / 含全部设备 / 全时段 / 仅 token 无费用 /")}{" "}
               {autoRefresh
-                ? `每 ${CURSOR_ACCOUNT_AUTO_REFRESH_MINUTES} 分钟自动刷新`
-                : "需手动刷新"}{" "}
-              · 最后刷新于 {asOf} / 已缓存 {formatTokens(data.event_count)} 条
-            </p>
+                ? t("每 {v0} 分钟自动刷新", { v0: CURSOR_ACCOUNT_AUTO_REFRESH_MINUTES })
+                : t("需手动刷新")}{" "}
+              {t("· 最后刷新于")} {asOf} {t("/ 已缓存")} {formatTokens(data.event_count)} {t("条")}</p>
           </div>
           <Button variant="accent" disabled={busy} onClick={() => void handleRefresh()}>
-            {busy ? "刷新中…" : "刷新"}
+            {busy ? t("刷新中…") : t("刷新")}
           </Button>
         </div>
         {panelError ? (
@@ -138,14 +138,14 @@ export function CursorAccountUsagePanel({
           {hasToken ? (
             <EmptyState
               icon="cursor"
-              title="尚未拉取 Cursor 账号用量"
-              hint="已读到本机 Cursor 登录态。点刷新从云端拉取，或在设置里打开独立自动刷新；离线时会继续展示上次成功结果。该数据是账号级用量，不会并入本机 token 总量。"
+              title={t("尚未拉取 Cursor 账号用量")}
+              hint={t("已读到本机 Cursor 登录态。点刷新从云端拉取，或在设置里打开独立自动刷新；离线时会继续展示上次成功结果。该数据是账号级用量，不会并入本机 token 总量。")}
             />
           ) : (
             <EmptyState
               icon="cursor"
-              title="未找到 Cursor 登录态"
-              hint="请确认本机装了 Cursor 客户端并已登录，登录态会被自动读取，无需手动配置。该数据是账号级用量，不会并入本机 token 总量。"
+              title={t("未找到 Cursor 登录态")}
+              hint={t("请确认本机装了 Cursor 客户端并已登录，登录态会被自动读取，无需手动配置。该数据是账号级用量，不会并入本机 token 总量。")}
             />
           )}
         </div>
@@ -155,33 +155,33 @@ export function CursorAccountUsagePanel({
             <KpiCard
               icon="trend"
               tone="purple"
-              label="总量"
+              label={t("总量")}
               value={formatTokens(data.total_tokens)}
             />
             <KpiCard
               icon="sessions"
               tone="cyan"
-              label="输入"
+              label={t("输入")}
               value={formatTokens(data.input_tokens)}
             />
             <KpiCard
               icon="model"
               tone="orange"
-              label="输出"
+              label={t("输出")}
               value={formatTokens(data.output_tokens)}
             />
             <KpiCard
               icon="daily"
               tone="blue"
-              label="缓存读 / 写"
+              label={t("缓存读 / 写")}
               value={`${formatTokens(data.cache_read_tokens)} / ${formatTokens(data.cache_creation_tokens)}`}
             />
           </section>
           <section className="panel partition">
             <div className="panel-head">
-              <h2>按天趋势</h2>
+              <h2>{t("按天趋势")}</h2>
               <ExportButton
-                filename="Cursor账号按天"
+                filename={t("Cursor账号按天")}
                 headers={cursorAccountDailyTable(data).headers}
                 rows={cursorAccountDailyTable(data).rows}
               />
@@ -195,9 +195,9 @@ export function CursorAccountUsagePanel({
           <div className="split-2">
             <section className="panel partition">
               <div className="panel-head">
-                <h2>按模型</h2>
+                <h2>{t("按模型")}</h2>
                 <ExportButton
-                  filename="Cursor账号按模型"
+                  filename={t("Cursor账号按模型")}
                   headers={cursorAccountModelTable(data).headers}
                   rows={cursorAccountModelTable(data).rows}
                 />
@@ -223,20 +223,20 @@ export function CursorAccountUsagePanel({
             </section>
             <section className="panel partition">
               <div className="panel-head">
-                <h2>后台 / 交互</h2>
+                <h2>{t("后台 / 交互")}</h2>
               </div>
               <div className="donut-wrap">
                 <DonutChart option={headlessOption} centerValue={headlessPct} />
                 <div className="legend-col">
                   <LegendRow
                     color="#8b6cff"
-                    label="后台"
+                    label={t("后台")}
                     value={formatTokens(data.headless_tokens)}
                     extra={headlessPct}
                   />
                   <LegendRow
                     color="#22d3ee"
-                    label="交互"
+                    label={t("交互")}
                     value={formatTokens(data.interactive_tokens)}
                     extra={
                       data.total_tokens > 0

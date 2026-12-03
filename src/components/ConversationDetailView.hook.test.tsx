@@ -95,6 +95,24 @@ describe("ConversationDetailView in-session search and category filter", () => {
     vi.useRealTimers();
   });
 
+  it("disables raw export with the backend reason and keeps Markdown available", () => {
+    const session = conversationSession("multi-file");
+    const reason = "该会话包含多个原始文件，无法导出为单一原始文件";
+    const onExport = vi.fn();
+    renderDetailView({
+      session,
+      detail: conversationDetail(session, { raw_export_unavailable: reason }),
+      detailTab: "attribution",
+      onExport,
+    });
+    expect(screen.getByTitle(reason)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "原始文件" }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "原始文件" }));
+    expect(onExport).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    expect(onExport).toHaveBeenCalledWith("markdown");
+  });
+
   it("focuses search input on Cmd+F/Ctrl+F only in events tab and consumes Escape without closing detail", async () => {
     const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
     let outerEscapes = 0;

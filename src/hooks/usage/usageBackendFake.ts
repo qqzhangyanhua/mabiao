@@ -32,6 +32,7 @@ import { providerChannelKind } from "../../lib/format";
 import { DEFAULT_OFFICIAL_QUOTA_CONFIG } from "../../lib/officialQuotaConfig";
 import { sanitizeHiddenOfficialProviders } from "../../lib/overviewLayout";
 import type { BreakdownDimension, UsageBackend } from "./usageBackend";
+import { t } from "../../i18n/index";
 
 export type FakeUsageRecord = {
   occurred_at: string;
@@ -356,6 +357,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
       reasoning_tokens: 0,
       session_count: sessions.size,
       cost: hasCost ? totalCost : null,
+      cache_savings_usd: hasCost ? 0 : null,
       unpriced: unpricedRecords > 0,
       cost_breakdown: {
         input: hasCost ? totalCost : null,
@@ -413,6 +415,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         cache_creation_tokens: 0,
         reasoning_tokens: 0,
         cost: v.hasCost ? v.cost : null,
+        cache_savings_usd: v.hasCost ? 0 : null,
       }));
   }
 
@@ -445,7 +448,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
             entry.unpriced = true;
           }
         }
-        groups.set("Cursor（账号用量）", entry);
+        groups.set(t("Cursor（账号用量）"), entry);
       }
     }
     const grand = [...groups.values()].reduce((sum, item) => sum + item.tokens, 0);
@@ -455,6 +458,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         total_tokens: item.tokens,
         share: grand === 0 ? 0 : item.tokens / grand,
         cost: item.hasCost ? item.cost : null,
+        cache_savings_usd: item.hasCost ? 0 : null,
         unpriced: item.unpriced,
       }))
       .sort((a, b) => b.total_tokens - a.total_tokens || a.name.localeCompare(b.name));
@@ -623,6 +627,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
           cache_hit_rate: null,
           average_session_tokens: tokens,
           reasoning_share: 0,
+          cache_savings_usd: 0,
         },
       }),
     );
@@ -636,6 +641,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
           cache_hit_rate: null,
           average_session_tokens: null,
           reasoning_share: null,
+          cache_savings_usd: 0,
         },
       });
     }
@@ -646,6 +652,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         cache_hit_rate: null,
         average_session_tokens: matched.length > 0 ? localTotal / matched.length : null,
         reasoning_share: 0,
+        cache_savings_usd: matched.length > 0 ? 0 : null,
       },
       by_application: byApplication,
       trend: [],
@@ -713,7 +720,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
     const byProvider: ProviderRow[] = [...groups.entries()]
       .map(([provider, item]) => ({
         provider,
-        display_name: provider || "（未标注）",
+        display_name: provider || t("（未标注）"),
         channel: providerChannelKind(provider),
         call_count: item.calls,
         session_count: item.sessions.size,
@@ -727,16 +734,18 @@ export class StatefulUsageBackendFake implements UsageBackend {
         total_tokens: item.tokens,
         share: grandTokens === 0 ? 0 : item.tokens / grandTokens,
         cost: item.hasCost ? item.cost : null,
+        cache_savings_usd: item.hasCost ? 0 : null,
         unpriced: item.unpriced,
         cache_hit_rate: null,
         ttft_ms: null,
         tokens_per_second: null,
         top_models: [...item.models.entries()]
           .map(([name, m]) => ({
-            name: name || "（未标注）",
+            name: name || t("（未标注）"),
             total_tokens: m.tokens,
             share: item.tokens === 0 ? 0 : m.tokens / item.tokens,
             cost: m.hasCost ? m.cost : null,
+            cache_savings_usd: m.hasCost ? 0 : null,
             unpriced: m.unpriced,
           }))
           .sort((a, b) => b.total_tokens - a.total_tokens || a.name.localeCompare(b.name)),
@@ -770,6 +779,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         session_count: allSessions.size,
         total_tokens: grandTokens,
         cost: hasTotalCost ? byProvider.reduce((s, r) => s + (r.cost ?? 0), 0) : null,
+        cache_savings_usd: hasTotalCost ? 0 : null,
         unpriced_count: byProvider.filter((r) => r.unpriced).length,
         cache_hit_rate: null,
         channels,
