@@ -1,0 +1,26 @@
+src-tauri/src/conversation/push_source.rs
+  s_c49710e2d7be1e::t_f6f8c4ac3880ca 8,228,231,235-236,243-244,246-247,249,255
+src-tauri/src/cli/quota.rs
+  s_c49710e2d7be1e::t_50ddc49336bb7f 71
+src-tauri/src/cli/mcp.rs
+  s_c49710e2d7be1e::t_5dcdf41ce30759 159-160,168,170,173-174
+  s_c49710e2d7be1e::t_09a8ecc6ff192d 177,179
+src-tauri/src/cli/search.rs
+  s_c49710e2d7be1e::t_e07f64fdcabb92 47-55,59-60,62-65,67,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "9d59b1d0c2481bb8586cf3eca9462db183d3708d",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
