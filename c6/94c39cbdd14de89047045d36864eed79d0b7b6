@@ -1,0 +1,60 @@
+server/web/src/lib/tokens.ts
+  s_c49710e2d7be1e::t_f5b509ef7f2e2c 9-14
+server/web/src/pages/SessionsPage.tsx
+  s_c49710e2d7be1e::t_047a9ab9357068 7-8,31-32,34-37,39
+  s_c49710e2d7be1e::t_143ed165d4ac35 29-30,33,38
+server/web/src/lib/events.ts
+  s_c49710e2d7be1e::t_9173b23e499ac4 1
+server/src/routes.rs
+  s_c49710e2d7be1e::t_fadcbef739a518 227
+server/web/src/i18n/provider.tsx
+  s_c49710e2d7be1e::t_bfe74b46630611 18
+server/web/src/pages/TeamSecurity.tsx
+  s_c49710e2d7be1e::t_36ccefb853ea13 124-126
+server/web/src/api/client.ts
+  s_c49710e2d7be1e::t_a0d967676c0416 50
+server/web/src/lib/csv.ts
+  s_c49710e2d7be1e::t_016d674b7c55aa 18,26-28
+  s_c49710e2d7be1e::t_864609c8771490 29
+server/web/src/components/TokenComposition.tsx
+  s_c49710e2d7be1e::t_2a1aed39d18625 6-8,24
+server/web/src/pages/PricingPage.tsx
+  s_c49710e2d7be1e::t_10366a70b5ba46 53,60,226,268,286
+server/src/project_admin.rs
+  s_c49710e2d7be1e::t_20056f2c2b3f49 153-157,159
+  s_c49710e2d7be1e::t_06bece2ab429a1 150-152,160
+server/web/src/lib/priceUnits.ts
+  s_c49710e2d7be1e::t_3d020b9257df4d 8-17,20
+server/web/src/i18n/translate.ts
+  s_c49710e2d7be1e::t_06bb25701ba14c 13-17
+server/web/src/i18n/zh/common.ts
+  s_c49710e2d7be1e::t_d17a45a3c950b9 155-158,203-205,262-264
+server/web/src/lib/export.ts
+  s_c49710e2d7be1e::t_309e1fc7381842 151-152,154
+server/web/src/i18n/i18n.test.ts
+  s_c49710e2d7be1e::t_bae91644cfc834 42-55
+server/web/src/components/EventList.tsx
+  s_c49710e2d7be1e::t_e1d2dca21e4e74 90
+server/src/scope.rs
+  s_c49710e2d7be1e::t_b32425b4afd2f7 98-100
+server/web/src/i18n/en/common.ts
+  s_c49710e2d7be1e::t_88b380a502d001 166-169,214-216,273-275
+server/web/src/pages/AlertsPage.tsx
+  s_c49710e2d7be1e::t_ca9d7cb914b608 158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "c694c39cbdd14de89047045d36864eed79d0b7b6",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
