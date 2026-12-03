@@ -1,0 +1,46 @@
+src/lib/officialQuotaRefresh.test.ts
+  s_a9a9451968838f::t_585b1ea0e03449 1-45,47-68
+  s_a9a9451968838f::t_a0a48cff94bdd5 46
+src/components/OfficialQuotaPanel.hook.test.tsx
+  s_a9a9451968838f::t_c471b7dac4c885 155,189,197-200,202-212,242,251,256-257,259,263-268
+  s_a9a9451968838f::t_cb083076420c21 214-219
+  s_a9a9451968838f::t_5543ffc79ca70c 213
+src/components/Overview.tsx
+  s_a9a9451968838f::t_eed1f08bce8f68 150
+  s_a9a9451968838f::t_308402a2c8c7a3 30
+src/lib/officialQuotaRefresh.ts
+  s_a9a9451968838f::t_ef30b16106aff6 1-33
+src/components/OfficialQuotaSettingsPanel.tsx
+  s_a9a9451968838f::t_649325fbd44fa4 24
+  s_a9a9451968838f::t_8a4e610168f3f3 13
+src/components/QuotaAccountPanel.tsx
+  s_a9a9451968838f::t_9913b3e0e7ad26 24,61,237-240
+src/lib/officialQuotaDisplay.ts
+  s_a9a9451968838f::t_b0f4d37ec3e84b 224,228
+src/components/OfficialQuotaPanel.tsx
+  s_a9a9451968838f::t_ce66f38e3547b0 22,40,57-60
+src/components/OverviewPanels.tsx
+  s_a9a9451968838f::t_57ec19bd0e588a 2,82
+src/components/Settings.tsx
+  s_a9a9451968838f::t_c94173524517a5 3,111
+src/lib/officialQuotaDisplay.test.ts
+  s_a9a9451968838f::t_b93cba93ea8e58 71,73,75,80-86
+src/TrayQuotaApp.tsx
+  s_a9a9451968838f::t_8042cc7b6ad5cd 13,76-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "db5bf933e6ef4ca077109eeb2c06efb3d0050d68",
+  "prompts": {},
+  "sessions": {
+    "s_a9a9451968838f": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23a57-f822-7d93-a815-e26e3973e1b1",
+        "model": "grok-4.7-build-fast"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
