@@ -1,0 +1,46 @@
+src-tauri/src/tests/push.rs
+  s_c49710e2d7be1e::t_6128f2b002ce87 535-540,573,576,584,586-610,646,699,763,920,944,1047-1067
+  s_c49710e2d7be1e::t_53b77f49ea2d46 1078-1081
+  s_c49710e2d7be1e::t_f7d5986d8538b9 1068
+src-tauri/src/push/auto.rs
+  s_c49710e2d7be1e::t_5915081a68bd51 134-146,150-151,154-155,158-159,165-166,171
+  s_c49710e2d7be1e::t_1397af7e862d16 168,170,174
+src-tauri/src/push/payload.rs
+  s_c49710e2d7be1e::t_0744290a581efa 52,59-60,62,65,69-73,80-82,94,96-102,104-105,133,138,141-145,154,157
+server/tests/push.rs
+  s_c49710e2d7be1e::t_caf886ffd94cd8 704-709
+server/src/projects.rs
+  s_c49710e2d7be1e::t_3c48248735b38e 63
+  s_c49710e2d7be1e::t_e53c824a5bd0d6 35-36,44
+  s_c49710e2d7be1e::t_3d6428b74514e5 31-34,57-62,64-78,254-272
+src-tauri/src/push/redact.rs
+  s_c49710e2d7be1e::t_df73890e825a83 67
+  s_c49710e2d7be1e::t_cc179997fb8456 37-62,64-66,68-71,121-131,135-142,144-157,160-171,189-193,195-196,207,223-228,261
+  s_c49710e2d7be1e::t_7fc352e9cd4b3d 15-17,22-24,63,72-76
+  s_c49710e2d7be1e::t_4ced5a485a4cce 36,92,95,98,119,229-232
+src-tauri/src/push/git_remote.rs
+  s_c49710e2d7be1e::t_d91af4aa30a445 25,27,29-30,34-39,41-55,149-160
+  s_c49710e2d7be1e::t_e11e5bf1112e56 40
+src-tauri/src/push/mod.rs
+  s_c49710e2d7be1e::t_2b107b57637931 205
+src-tauri/src/commands/push.rs
+  s_c49710e2d7be1e::t_5ec63d198a1467 112
+src-tauri/src/tests/push_auto.rs
+  s_c49710e2d7be1e::t_a9fec6dd8a07d8 430-440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "07b7b86fc99ad597f6c98773f08e6407a9429c3d",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
