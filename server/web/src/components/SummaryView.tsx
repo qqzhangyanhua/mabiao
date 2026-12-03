@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { SummaryGrain } from "../api/client";
 import type { Breakdown, SummaryResponse } from "../api/types";
 import { costOf, type CostMode } from "../lib/cost";
+import { grainWord } from "../lib/export";
 import { formatCost, formatTokens } from "../lib/format";
 import { eachDay, type DayRange } from "../lib/range";
 import { projectBreakdownLabel } from "../lib/projectLabel";
@@ -27,13 +28,6 @@ export function trendPoints(
   if (days.length === 0) return rows.map((row) => ({ label: row.key, value: row.value }));
   const values = new Map(rows.map((row) => [row.key, row.value]));
   return days.map((label) => ({ label, value: values.get(label) ?? 0 }));
-}
-
-function grainWord(grain: SummaryGrain): string {
-  if (grain === "hour") return "小时";
-  if (grain === "week") return "周";
-  if (grain === "month") return "月";
-  return "天";
 }
 
 type Dimension = "day" | "account" | "source" | "model" | "project";
@@ -85,12 +79,12 @@ export function SummaryView({
   const unpriced = mode === "unified" ? totals.unified_unpriced_count : 0;
   const [metric, setMetric] = useState<"tokens" | "cost">("tokens");
   const [dimension, setDimension] = useState<Dimension>(showAccounts ? "account" : "source");
-  const word = grainWord(grain);
+  const word = grainWord(grain, o);
   const dims = dimensions.filter((item) => {
     if (item.id === "account") return showAccounts;
     if (item.id === "project") return showProjects;
     return true;
-  }).map((item) => (item.id === "day" ? { ...item, label: `按${word}` } : item));
+  }).map((item) => (item.id === "day" ? { ...item, label: o.byRoll(word) } : item));
   const pointsFor = (valueOf: (row: Breakdown) => number) =>
     trendPoints(
       summary.by_day.map((row) => ({ key: row.key, value: valueOf(row) })),
@@ -112,7 +106,7 @@ export function SummaryView({
         <div className="lg:col-span-2">
           <TrendChart
             className="h-full"
-            title={metric === "tokens" ? `每${word} Token` : `每${word}费用`}
+            title={metric === "tokens" ? o.perTokens(word) : o.perCost(word)}
             action={
               <Segmented
                 label={o.trend}
@@ -144,7 +138,9 @@ export function SummaryView({
         />
       </div>
       {summary.by_day_truncated && (
-        <p className="text-sm text-muted-foreground">趋势只保留最近的桶，更早的已省略。</p>
+        <p className="text-sm text-muted-foreground">
+          {grain === "hour" ? o.truncatedNewest : o.truncatedOldest}
+        </p>
       )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

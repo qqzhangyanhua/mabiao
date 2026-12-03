@@ -45,10 +45,10 @@ export function OverviewPage() {
           label: m.common.exportCsv,
           download: true,
           disabled: !data,
-          onClick: () => data && downloadCsv(m.overview.file, summaryRows(data, locale)),
+          onClick: () => data && downloadCsv(m.overview.file, summaryRows(data, locale, grain)),
         },
       ],
-      [data, locale, m],
+      [data, grain, locale, m],
     ),
   );
 

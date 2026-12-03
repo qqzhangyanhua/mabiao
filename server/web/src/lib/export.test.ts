@@ -45,6 +45,14 @@ describe("summaryRows", () => {
     ]);
     expect(rows.slice(1).map((r) => r[0])).toEqual(["按天", "按成员", "按 Agent 工具", "按模型"]);
     expect(rows[1]).toEqual(["按天", "2026-03-01", 2, 0, 3000, 1, 9, 1]);
+    expect(summaryRows(summary, "zh-CN", "hour").slice(1).map((r) => r[0])).toEqual([
+      "按小时",
+      "按成员",
+      "按 Agent 工具",
+      "按模型",
+    ]);
+    expect(summaryRows(summary, "zh-CN", "week")[1]?.[0]).toBe("按周");
+    expect(summaryRows(summary, "zh-CN", "month")[1]?.[0]).toBe("按月");
   });
 
   it("names an unmatched project from the catalog and leaves a real name", () => {
