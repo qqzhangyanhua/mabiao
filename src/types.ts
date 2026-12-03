@@ -1303,6 +1303,7 @@ export type WorkNotesDto = {
   actual_output_tokens: number;
   actual_cost: number | null;
   actual_unpriced: boolean;
+  language?: string;
 };
 
 export type WorkNotesGate = "ok" | "confirm" | "rejected";

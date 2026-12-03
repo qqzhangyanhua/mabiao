@@ -5,6 +5,8 @@ import {
   installedWorkNoteEngines,
   loadWorkNotesPreference,
   parseWorkNotesPreference,
+  workNotesDtoForLanguage,
+  workNotesLanguage,
   resolveWorkNotesEngine,
   saveWorkNotesPreference,
   serializeWorkNotesPreference,
@@ -86,6 +88,7 @@ describe("parseWorkNotesPreference", () => {
       engineId: "claude",
       models: { claude: "sonnet", codex: "gpt-5.1-codex" },
       detected: [CLAUDE, CODEX_MISSING],
+      language: "zh-CN",
     });
   });
 
@@ -102,7 +105,35 @@ describe("parseWorkNotesPreference", () => {
       engineId: "claude",
       models: { claude: "sonnet" },
       detected: [CLAUDE],
+      language: "zh-CN",
     });
+  });
+});
+
+describe("workNotesLanguage", () => {
+  it("keeps zh-CN unless the value is English", () => {
+    expect(workNotesLanguage(undefined)).toBe("zh-CN");
+    expect(workNotesLanguage("")).toBe("zh-CN");
+    expect(workNotesLanguage("zh-CN")).toBe("zh-CN");
+    expect(workNotesLanguage("en")).toBe("en");
+    expect(workNotesLanguage("en-US")).toBe("en");
+    expect(workNotesLanguage("en-GB")).toBe("en");
+    expect(
+      parseWorkNotesPreference(JSON.stringify({ engineId: "codex", language: "en-US" })).language,
+    ).toBe("en");
+  });
+});
+
+describe("workNotesDtoForLanguage", () => {
+  it("hides a cached note written in the other language", () => {
+    const chinese = { language: "zh-CN", headline: "中文纪要" };
+    const english = { language: "en", headline: "English note" };
+    expect(workNotesDtoForLanguage(chinese, "en")).toBeNull();
+    expect(workNotesDtoForLanguage(english, "zh-CN")).toBeNull();
+    expect(workNotesDtoForLanguage(english, "en")).toBe(english);
+    expect(workNotesDtoForLanguage({ headline: "旧缓存" }, "zh-CN")?.headline).toBe("旧缓存");
+    expect(workNotesDtoForLanguage({ headline: "旧缓存" }, "en")).toBeNull();
+    expect(workNotesDtoForLanguage(null, "zh-CN")).toBeNull();
   });
 });
 
@@ -134,6 +165,9 @@ describe("engine labels", () => {
     expect(workNotesEngineLabel("claude")).toBe("Claude");
     expect(workNotesEngineLabel("grok")).toBe("Grok");
     expect(workNotesEngineLabel("cursor-agent")).toBe("Cursor Agent");
+    expect(workNotesEngineLabel("gemini")).toBe("Gemini");
+    expect(workNotesEngineLabel("opencode")).toBe("OpenCode");
+    expect(workNotesEngineLabel("qwen")).toBe("Qwen");
     expect(engineSelectLabel(CLAUDE)).toBe("Claude");
     expect(engineSelectLabel(GROK_WRITES)).toBe("Grok（会写会话）");
   });
@@ -153,6 +187,7 @@ describe("load and save work notes preference", () => {
       engineId: "claude",
       models: { claude: "sonnet" },
       detected: [CLAUDE],
+      language: "en" as const,
     };
     saveWorkNotesPreference(preference);
     expect(localStorage.getItem(WORK_NOTES_PREFERENCE_STORAGE_KEY)).toBe(

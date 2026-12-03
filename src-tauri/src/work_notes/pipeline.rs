@@ -37,6 +37,7 @@ pub(super) struct PreparedWorkNotes {
     pub(super) extra: String,
     pub(super) engine: String,
     pub(super) model: String,
+    pub(super) language: String,
     pub(super) session_set_hash: String,
     pub(super) exact: Option<WorkNotesDto>,
     pub(super) latest: Option<WorkNotesDto>,
@@ -55,13 +56,14 @@ pub(super) fn prepare(
     let engine = params.engine_id().to_string();
     let model = params.model_id().to_string();
     let extra = params.extra().to_string();
+    let language = params.language_id().to_string();
     let resolved = period::resolve(&params.range, now)?;
     let filter = period::usage_filter(&resolved);
     let numbers = hard_numbers(conn, prices, &filter)?;
     let sessions = load_sessions(conn, prices, &resolved.from, &resolved.to)?;
     let (mut skipped_sparse, eligible_sessions) = classify_sessions(conn, sessions)?;
     let selected = resolve_selection(&eligible_sessions, &params.sessions, !skip_gate)?;
-    let latest = cache::load_latest_notes(conn, &resolved, &engine, &model)?;
+    let latest = cache::load_latest_notes(conn, &resolved, &engine, &model, &language)?;
 
     let mut listed = Vec::new();
     let mut parts = Vec::new();
@@ -74,6 +76,7 @@ pub(super) fn prepare(
             fingerprint: &fingerprint,
             engine: &engine,
             model: &model,
+            language: &language,
         };
         let cached_summary = cache::load_session_summary(conn, &key)?;
         listed.push(session_choice(&session, cached_summary.is_some()));
@@ -109,8 +112,15 @@ pub(super) fn prepare(
         });
     }
     let session_set_hash = cache::session_set_hash(&parts);
-    let exact =
-        cache::load_exact_notes(conn, &resolved, &engine, &model, &extra, &session_set_hash)?;
+    let exact = cache::load_exact_notes(
+        conn,
+        &resolved,
+        &engine,
+        &model,
+        &extra,
+        &session_set_hash,
+        &language,
+    )?;
     if exact.is_none() && !skip_gate {
         scale::enforce(eligible.len() as i64, params.confirmed)?;
     }
@@ -121,6 +131,7 @@ pub(super) fn prepare(
         extra,
         engine,
         model,
+        language,
         session_set_hash,
         exact,
         latest,
@@ -152,6 +163,7 @@ struct CacheWrites {
     extra: String,
     engine: String,
     model: String,
+    language: String,
     created_at: String,
 }
 
@@ -179,6 +191,7 @@ pub(super) fn run(
         extra: prepared.extra.clone(),
         engine: prepared.engine.clone(),
         model: prepared.model.clone(),
+        language: prepared.language.clone(),
         created_at: now.to_rfc3339(),
         ..CacheWrites::default()
     };
@@ -230,6 +243,7 @@ fn run_inner(
             prepared.skipped_sparse,
             prepared.numbers,
             &prepared.extra,
+            &prepared.language,
         ));
     }
 
@@ -242,6 +256,7 @@ fn run_inner(
         &profile,
         engine_id,
         model_opt,
+        &prepared.language,
         job,
     )?;
     writes.sessions = mapped
@@ -270,6 +285,7 @@ fn run_inner(
             engine_id,
             model_opt,
             &prepared.extra,
+            &prepared.language,
             job,
         )?;
         usage.add(&reduced.3);
@@ -301,6 +317,7 @@ fn run_inner(
         actual_output_tokens: usage.output_tokens,
         actual_cost,
         actual_unpriced,
+        language: prepared.language.clone(),
     };
     writes.notes = Some(dto.clone());
     Ok(dto)
@@ -318,6 +335,7 @@ pub(super) fn persist(conn: &Connection, output: &RunOutput) -> Result<(), Strin
             fingerprint: &item.fingerprint,
             engine: &writes.engine,
             model: &writes.model,
+            language: &writes.language,
         };
         cache::store_session_summary(conn, &key, &item.summary, &writes.created_at)?;
     }
@@ -329,6 +347,7 @@ pub(super) fn persist(conn: &Connection, output: &RunOutput) -> Result<(), Strin
             &writes.model,
             &writes.extra,
             &writes.session_set_hash,
+            &writes.language,
             &writes.created_at,
         )?;
     }
@@ -529,6 +548,7 @@ fn empty_dto(
     skipped_sparse: i64,
     numbers: HardNumbers,
     extra: &str,
+    language: &str,
 ) -> WorkNotesDto {
     WorkNotesDto {
         range_kind: range.kind,
@@ -550,5 +570,6 @@ fn empty_dto(
         actual_output_tokens: 0,
         actual_cost: None,
         actual_unpriced: true,
+        language: language.to_string(),
     }
 }

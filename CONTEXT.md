@@ -109,7 +109,7 @@ _Avoid_: 评语、文案、headline；不要在 webview 里现算洞察；不要
 _Avoid_: 报告（那个只读消耗记录、规则在 Rust）；周报；洞察；把它叫成导出或 AI 总结报告
 
 **纪要引擎 (Summary Engine)**：
-被工作纪要调用来做总结的那个本机 AI CLI，一个 CLI 一个 profile：命令名、非交互形态、只读与禁工具开关、是否支持结构化输出、**是否会写回自己的会话目录**。首版四个：codex（`--ephemeral`，不落盘）、claude（`--no-session-persistence`，不落盘）、grok 与 cursor-agent（**会落盘**）。会落盘的引擎必须可识别（优先钉 session id，否则靠专用工作目录），识别后只做两件事：从后续纪要输入里剔除、在对话记录里打「码表生成」标记；**不从 token KPI 扣除**（那笔 token 真的烧了），**不删除或改写用户的会话文件**。
+被工作纪要调用来做总结的那个本机 AI CLI，一个 CLI 一个 profile：命令名、非交互形态、只读与禁工具开关、是否支持结构化输出、**是否会写回自己的会话目录**。七个：codex（`--ephemeral`，不落盘）、claude 与 qwen（`--no-session-persistence`，不落盘）、grok 与 cursor-agent（**会落盘**，能钉 session id 的钉死）、gemini 与 opencode（**会落盘**，靠专用工作目录识别）。会落盘的引擎必须可识别（优先钉 session id，否则靠专用工作目录），识别后只做两件事：从后续纪要输入里剔除、在对话记录里打「码表生成」标记；**不从 token KPI 扣除**（那笔 token 真的烧了），**不删除或改写用户的会话文件**。设置页「检测」的搜索路径包括 nvm、fnm、mise、asdf 的常见安装目录。输出语言 `zh-CN` / `en` 各用一份主提示词，并进入单会话摘要和成稿两张缓存的复合键。
 _Avoid_: 适配器（那指把原始格式解析成消耗记录或对话记录的模块，方向相反）；来源 (Source)；把它当成又一个数据采集通道
 
 **全局指令 (Global Instruction)**：

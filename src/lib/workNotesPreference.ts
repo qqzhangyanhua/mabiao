@@ -3,14 +3,32 @@ import type { DetectedEngine } from "../types";
 /** 本机 webview 偏好：上次用的纪要引擎、模型，以及设置页手动探测结果。不进备份。 */
 export const WORK_NOTES_PREFERENCE_STORAGE_KEY = "mabiao:work-notes-preference";
 
+export type WorkNotesLanguage = "zh-CN" | "en";
+
 export type WorkNotesPreference = {
   engineId: string;
   models: Record<string, string>;
   detected: DetectedEngine[];
+  language: WorkNotesLanguage;
 };
 
+export function workNotesLanguage(raw: unknown): WorkNotesLanguage {
+  return raw === "en" || raw === "en-US" || raw === "en-GB" ? "en" : "zh-CN";
+}
+
+/** 旧缓存没有 language 时按中文。选了另一种语言就不能拿来展示。 */
+export function workNotesDtoForLanguage<T extends { language?: string }>(
+  dto: T | null | undefined,
+  language: WorkNotesLanguage,
+): T | null {
+  if (!dto || workNotesLanguage(dto.language) !== language) {
+    return null;
+  }
+  return dto;
+}
+
 export function defaultWorkNotesPreference(): WorkNotesPreference {
-  return { engineId: "codex", models: {}, detected: [] };
+  return { engineId: "codex", models: {}, detected: [], language: "zh-CN" };
 }
 
 export function workNotesEngineLabel(id: string): string {
@@ -25,6 +43,15 @@ export function workNotesEngineLabel(id: string): string {
   }
   if (id === "cursor-agent") {
     return "Cursor Agent";
+  }
+  if (id === "gemini") {
+    return "Gemini";
+  }
+  if (id === "opencode") {
+    return "OpenCode";
+  }
+  if (id === "qwen") {
+    return "Qwen";
   }
   return id;
 }
@@ -111,6 +138,7 @@ export function parseWorkNotesPreference(raw: string | null): WorkNotesPreferenc
       engineId: engineId.trim() === "" ? defaults.engineId : engineId,
       models: parseModels(record.models),
       detected,
+      language: workNotesLanguage(record.language),
     };
   } catch {
     return defaults;
@@ -122,6 +150,7 @@ export function serializeWorkNotesPreference(preference: WorkNotesPreference): s
     engineId: preference.engineId,
     models: preference.models,
     detected: preference.detected,
+    language: preference.language,
   });
 }
 

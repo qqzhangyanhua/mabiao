@@ -104,6 +104,7 @@ impl Harness {
                 model: model.unwrap_or("").to_string(),
                 confirmed,
                 sessions: Vec::new(),
+                language: String::new(),
             },
             now(),
         )
@@ -138,6 +139,7 @@ impl Harness {
             model: String::new(),
             confirmed: false,
             sessions: Vec::new(),
+            language: String::new(),
         })
     }
 
@@ -168,6 +170,7 @@ impl Harness {
                     .iter()
                     .any(|arg| arg.ends_with("reduce.schema.json"))
                     || cmd.stdin.contains("下面是一段时间内各会话的一句话摘要")
+                    || cmd.stdin.contains("Below are one-sentence summaries")
             })
             .map(|cmd| cmd.stdin)
             .collect()
@@ -187,6 +190,7 @@ impl Harness {
                 session_id: session_id.to_string(),
                 engine: engine_id.to_string(),
                 model: String::new(),
+                language: String::new(),
             },
             now(),
             &self.runner,
@@ -326,6 +330,14 @@ impl Harness {
         let path = match source {
             "grok" => self.home.path().join(format!(
                 ".grok/sessions/proj/{}/updates.jsonl",
+                seed.session_id
+            )),
+            "gemini" => self.home.path().join(format!(
+                ".gemini/tmp/work-notes/{}/session.json",
+                seed.session_id
+            )),
+            "opencode" => self.home.path().join(format!(
+                ".local/share/opencode/storage/{}.json",
                 seed.session_id
             )),
             "cursor_agent" => self.home.path().join(format!(
@@ -598,7 +610,12 @@ fn prompt_of(cmd: &EngineCommand) -> String {
     cmd.args
         .iter()
         .rev()
-        .find(|arg| arg.contains("请用一句中文概括") || arg.contains("下面是一段时间内"))
+        .find(|arg| {
+            arg.contains("请用一句中文概括")
+                || arg.contains("下面是一段时间内")
+                || arg.contains("Summarize the session below")
+                || arg.contains("Below are one-sentence summaries")
+        })
         .cloned()
         .unwrap_or_default()
 }
@@ -606,6 +623,7 @@ fn prompt_of(cmd: &EngineCommand) -> String {
 fn is_map_command(cmd: &EngineCommand) -> bool {
     cmd.args.iter().any(|arg| arg.ends_with("map.schema.json"))
         || prompt_of(cmd).contains("请用一句中文概括")
+        || prompt_of(cmd).contains("Summarize the session below")
 }
 
 fn assert_grok_switches(cmd: &EngineCommand, work_dir: &Path) {
@@ -1005,7 +1023,7 @@ fn detect_marks_missing_cli_uninstalled() {
         |name| (name == "claude").then(|| PathBuf::from("/bin/claude")),
         |path| Ok(format!("ver-{}", path.display())),
     );
-    assert_eq!(rows.len(), 4);
+    assert_eq!(rows.len(), 7);
     let claude = rows.iter().find(|row| row.id == "claude").unwrap();
     assert!(claude.installed);
     assert_eq!(claude.version.as_deref(), Some("ver-/bin/claude"));
@@ -1020,6 +1038,15 @@ fn detect_marks_missing_cli_uninstalled() {
     let cursor = rows.iter().find(|row| row.id == "cursor-agent").unwrap();
     assert!(!cursor.installed);
     assert!(cursor.writes_session_dir);
+    let gemini = rows.iter().find(|row| row.id == "gemini").unwrap();
+    assert!(!gemini.installed);
+    assert!(gemini.writes_session_dir);
+    let opencode = rows.iter().find(|row| row.id == "opencode").unwrap();
+    assert!(!opencode.installed);
+    assert!(opencode.writes_session_dir);
+    let qwen = rows.iter().find(|row| row.id == "qwen").unwrap();
+    assert!(!qwen.installed);
+    assert!(!qwen.writes_session_dir);
 }
 
 #[test]
@@ -2016,7 +2043,7 @@ fn cancel_keeps_completed_summaries_and_retry_skips_them() {
         );
     }
     let range = WorkNotesRange::this_week();
-    h.job.begin(&range, "codex", None).unwrap();
+    h.job.begin(&range, "codex", None, "zh-CN").unwrap();
     let error = h.try_build(range.clone(), false).unwrap_err();
     assert!(error.contains("已取消"), "{error}");
     h.job.finish(Err(error)).unwrap();
@@ -2032,7 +2059,7 @@ fn cancel_keeps_completed_summaries_and_retry_skips_them() {
     let first_maps = map_count(&h);
     assert!(first_maps < 5, "不应跑完全部会话，实际 {first_maps}");
 
-    h.job.begin(&range, "codex", None).unwrap();
+    h.job.begin(&range, "codex", None, "zh-CN").unwrap();
     let dto = h.try_build(range, false).unwrap();
     assert!(dto.has_data);
     let titles = map_titles(&h);
@@ -2139,6 +2166,7 @@ fn extra_params(extra: &str, engine: &str, model: &str) -> WorkNotesParams {
         model: model.to_string(),
         confirmed: false,
         sessions: Vec::new(),
+        language: String::new(),
     }
 }
 
@@ -2709,7 +2737,7 @@ fn pre_migration_null_event_count_uses_token_fallback_in_preview_and_enforces_ev
 fn work_notes_worker_panic_reports_failure_and_releases_both_jobs() {
     let job = WorkNotesJob::new();
     let range = WorkNotesRange::this_week();
-    job.begin(&range, "codex", None).unwrap();
+    job.begin(&range, "codex", None, "zh-CN").unwrap();
     job.run_generation(|| panic!("generation failed")).unwrap();
     let progress = job.snapshot().unwrap();
     assert_eq!(progress.status, WorkNotesJobStatus::Error);
@@ -2719,5 +2747,609 @@ fn work_notes_worker_panic_reports_failure_and_releases_both_jobs() {
     let failed = job.run_session_summary::<()>(|| panic!("summary failed"));
     assert!(failed.unwrap_err().contains("异常终止"));
     assert_eq!(job.snapshot().unwrap().status, WorkNotesJobStatus::Error);
-    job.begin(&range, "claude", None).unwrap();
+    job.begin(&range, "claude", None, "zh-CN").unwrap();
+}
+
+fn assert_readonly_workdir(cmd: &EngineCommand, program: &str, work_dir: &Path) {
+    assert_eq!(cmd.program, program);
+    assert_eq!(cmd.cwd, work_dir);
+    assert!(cmd.session_id.is_none(), "{program} 钉不住 session id");
+    assert!(
+        !cmd.args.iter().any(|arg| {
+            arg == "--auto"
+                || arg == "--dangerously-skip-permissions"
+                || arg == "--yolo"
+                || arg == "--output-schema"
+        }),
+        "{program} 不得放行工具或走文件 schema：{:?}",
+        cmd.args
+    );
+}
+
+#[test]
+fn gemini_command_is_plan_mode_in_dedicated_workdir_without_schema() {
+    let work_dir = PathBuf::from("/tmp/work-notes-engine");
+    let cmd = work_notes::gemini_command(
+        &work_dir,
+        work_notes::SchemaKind::Reduce,
+        "PROMPT".into(),
+        Some("gemini-2.5-pro"),
+    )
+    .unwrap();
+    assert_readonly_workdir(&cmd, "gemini", &work_dir);
+    assert!(cmd.stdin.is_empty());
+    assert!(
+        cmd.args
+            .windows(2)
+            .any(|pair| pair == ["--approval-mode", "plan"]),
+        "{:?}",
+        cmd.args
+    );
+    assert!(cmd
+        .args
+        .windows(2)
+        .any(|pair| pair == ["--model", "gemini-2.5-pro"]));
+    assert!(cmd.args.windows(2).any(|pair| pair == ["-p", "PROMPT"]));
+    assert!(!cmd.args.iter().any(|arg| arg.contains("schema")));
+}
+
+#[test]
+fn opencode_command_is_plan_agent_json_events_in_dedicated_workdir() {
+    let work_dir = PathBuf::from("/tmp/work-notes-engine");
+    let cmd = work_notes::opencode_command(
+        &work_dir,
+        work_notes::SchemaKind::Map,
+        "PROMPT".into(),
+        None,
+    )
+    .unwrap();
+    assert_readonly_workdir(&cmd, "opencode", &work_dir);
+    assert!(cmd.args.windows(2).any(|pair| pair == ["--format", "json"]));
+    assert!(cmd.args.windows(2).any(|pair| pair == ["--agent", "plan"]));
+    assert!(cmd
+        .args
+        .windows(2)
+        .any(|pair| pair == ["--dir", "/tmp/work-notes-engine"]));
+    assert_eq!(cmd.args.last().map(String::as_str), Some("PROMPT"));
+    assert!(!cmd.args.iter().any(|arg| arg == "--model"));
+}
+
+#[test]
+fn qwen_command_disables_tools_and_does_not_persist_a_session() {
+    let work_dir = PathBuf::from("/tmp/work-notes-engine");
+    let cmd = work_notes::qwen_command(
+        &work_dir,
+        work_notes::SchemaKind::Map,
+        "PROMPT".into(),
+        Some("qwen3-coder"),
+    )
+    .unwrap();
+    assert_readonly_workdir(&cmd, "qwen", &work_dir);
+    assert!(cmd.args.windows(2).any(|pair| pair == ["--tools", ""]));
+    assert!(cmd.args.iter().any(|arg| arg == "--no-session-persistence"));
+    assert!(cmd
+        .args
+        .windows(2)
+        .any(|pair| pair == ["--model", "qwen3-coder"]));
+    let schema_at = cmd
+        .args
+        .iter()
+        .position(|arg| arg == "--json-schema")
+        .expect("缺 --json-schema");
+    let schema = cmd.args.get(schema_at + 1).unwrap();
+    assert!(schema.contains("summary"), "{schema}");
+    assert!(cmd.args.windows(2).any(|pair| pair == ["--", "PROMPT"]));
+}
+
+#[test]
+fn qwen_generate_parses_schema_json_and_records_no_generated_session() {
+    let h = Harness::new(replies(&[&map_json("摘要")], &[&reduce_json()]));
+    seed_eligible(&h, "ok", "/proj/statistics");
+    let dto = h
+        .try_build_with(WorkNotesRange::this_week(), false, "qwen", None)
+        .unwrap();
+    assert_eq!(dto.headline, "本周主线是修统计口径");
+    assert_eq!(count_rows(&h, "work_notes_generated_sessions"), 0);
+    let work_dir = h.work_dir();
+    for cmd in &h.runner.recorded() {
+        assert_readonly_workdir(cmd, "qwen", &work_dir);
+        assert!(cmd.args.iter().any(|arg| arg == "--no-session-persistence"));
+    }
+}
+
+fn persisted_engine_is_excluded_but_tokens_stay(
+    engine: &str,
+    source: &str,
+    usage: Source,
+    project_of: impl Fn(&std::path::Path) -> String,
+) {
+    let h = Harness::new(replies(
+        &[&map_json("摘要"), &map_json("摘要一"), &map_json("摘要二")],
+        &[&reduce_json(), &reduce_json()],
+    ));
+    seed_eligible(&h, "ok", "/proj/statistics");
+    let first = h
+        .try_build_with(WorkNotesRange::this_week(), false, engine, None)
+        .unwrap();
+    h.job.finish(Ok(first)).unwrap();
+    assert!(
+        count_rows(&h, "work_notes_generated_sessions") >= 1,
+        "{engine} 会写会话目录，必须留下落痕"
+    );
+    let events = eligible_events();
+    h.insert_named(
+        source,
+        usage,
+        SeedSession {
+            session_id: "same-hour-user",
+            title: "用户自己的活",
+            project: "/Users/me/real-project",
+            started: day(2026, 8, 18),
+            hour: 10,
+            tokens: 2000,
+            events: &events,
+        },
+    );
+    let generated_project = project_of(&h.work_dir());
+    h.insert_named(
+        source,
+        usage,
+        SeedSession {
+            session_id: "unknown-generated-id",
+            title: "码表生成的会话",
+            project: &generated_project,
+            started: day(2026, 8, 18),
+            hour: 10,
+            tokens: 4000,
+            events: &events,
+        },
+    );
+    let preview = h.preview(WorkNotesRange::this_week()).unwrap();
+    assert_eq!(
+        preview.session_count, 2,
+        "{engine} 生成的会话不得进入下次预览"
+    );
+    let dto = h
+        .try_build_with(WorkNotesRange::this_week(), false, engine, None)
+        .unwrap();
+    assert_eq!(dto.total_tokens, 8000, "{engine} 的 token 仍计入 KPI");
+    let page = conversation::sessions_page(&h.conn.get(), &ConversationQuery::default()).unwrap();
+    let generated = page
+        .rows
+        .iter()
+        .find(|row| row.session_id == "unknown-generated-id")
+        .unwrap();
+    assert!(generated.generated_by_work_notes);
+}
+
+#[test]
+fn gemini_generated_session_is_identified_by_workdir() {
+    // 旧版 Gemini 把 projectHash 写成工作目录的 sha256，对话解析会把它当成项目。
+    persisted_engine_is_excluded_but_tokens_stay("gemini", "gemini", Source::Gemini, |dir| {
+        work_notes::gemini_project_hash(dir.to_str().unwrap())
+    });
+}
+
+#[test]
+fn gemini_project_hash_and_directory_slug_match_the_work_dir() {
+    let dir = "/tmp/app/work-notes-engine";
+    assert!(work_notes::project_matches_work_dir(dir, dir));
+    assert!(work_notes::project_matches_work_dir(
+        dir,
+        "work-notes-engine"
+    ));
+    assert_eq!(
+        work_notes::gemini_project_hash("/tmp/work-notes-engine"),
+        "43c7e6e135462720d509297e56017102a0759842139ce915ead0eabb8a805573"
+    );
+    assert!(work_notes::project_matches_work_dir(
+        "/tmp/work-notes-engine",
+        "43c7e6e135462720d509297e56017102a0759842139ce915ead0eabb8a805573"
+    ));
+    assert!(!work_notes::project_matches_work_dir(dir, "real-project"));
+}
+
+#[test]
+fn opencode_generated_session_is_identified_by_workdir() {
+    // 落痕认的是工作目录，不认来源。OpenCode 详情要打开自己的 sqlite，夹具用 codex 文件承载同一条规则。
+    persisted_engine_is_excluded_but_tokens_stay("opencode", "codex", Source::Codex, |dir| {
+        dir.to_str().unwrap().to_string()
+    });
+}
+
+#[test]
+fn cursor_agent_parses_json_object_without_a_fence() {
+    let embedded = format!("结论如下：\n{}\n以上。", reduce_json());
+    let h = Harness::new(replies(&[&map_json("修口径")], &[&embedded]));
+    seed_eligible(&h, "ok", "/proj/statistics");
+    let dto = h
+        .try_build_with(WorkNotesRange::this_week(), false, "cursor-agent", None)
+        .unwrap();
+    assert_eq!(dto.headline, "本周主线是修统计口径");
+    assert_eq!(dto.entries.len(), 3);
+}
+
+#[test]
+fn wrapped_json_object_still_parses_when_the_outer_object_is_not_the_schema() {
+    let wrapped = format!(r#"{{"note":"see","payload":{}}}"#, reduce_json());
+    let h = Harness::new(replies(&[&map_json("修口径")], &[&wrapped]));
+    seed_eligible(&h, "ok", "/proj/statistics");
+    let dto = h
+        .try_build_with(WorkNotesRange::this_week(), false, "cursor-agent", None)
+        .unwrap();
+    assert_eq!(dto.headline, "本周主线是修统计口径");
+}
+
+fn opencode_text_events(body: &str) -> String {
+    format!(
+        "{}\n{}\n",
+        serde_json::json!({"type": "text", "part": {"text": body}}),
+        serde_json::json!({"type": "text", "text": ""})
+    )
+}
+
+#[test]
+fn opencode_json_events_are_joined_before_parse() {
+    let h = Harness::new(replies(
+        &[&opencode_text_events(&map_json("修口径"))],
+        &[&opencode_text_events(&reduce_json())],
+    ));
+    seed_eligible(&h, "ok", "/proj/statistics");
+    let dto = h
+        .try_build_with(WorkNotesRange::this_week(), false, "opencode", None)
+        .unwrap();
+    assert_eq!(dto.headline, "本周主线是修统计口径");
+    assert_eq!(dto.entries.len(), 3);
+}
+
+fn reduce_json_headline(headline: &str) -> String {
+    serde_json::json!({
+        "headline": headline,
+        "entries": [
+            {"title": "压缩会话输入", "detail": "把长对话压到短摘要", "project": "statistics"},
+            {"title": "只读调用 Codex", "detail": "用 ephemeral 跑总结", "project": "statistics"},
+            {"title": "硬数字同屏", "detail": "会话数和 token 一起展示", "project": "statistics"}
+        ],
+        "closing": "下周继续补区间和引擎"
+    })
+    .to_string()
+}
+
+#[test]
+fn language_switches_remap_and_do_not_reuse_the_other_cache() {
+    let h = Harness::new(replies(
+        &[&map_json("中文摘要"), &map_json("English summary")],
+        &[
+            &reduce_json_headline("中文主线"),
+            &reduce_json_headline("English thread"),
+        ],
+    ));
+    seed_eligible(&h, "ok", "/proj/statistics");
+    let zh = extra_params("", "codex", "");
+    let zh_dto = h.try_params(zh.clone()).unwrap();
+    assert_eq!(zh_dto.language, "zh-CN");
+    assert_eq!(zh_dto.headline, "中文主线");
+    assert!(prompt_of(&h.runner.recorded()[0]).contains("请用一句中文概括"));
+
+    let mut en = extra_params("focus on risk", "codex", "");
+    en.language = "en".to_string();
+    let en_dto = h.try_params(en.clone()).unwrap();
+    assert_eq!(en_dto.language, "en");
+    assert_eq!(en_dto.headline, "English thread");
+    let recorded = h.runner.recorded();
+    assert_eq!(recorded.len(), 4, "换语言必须重算 map 和 reduce");
+    assert!(prompt_of(&recorded[2]).contains("Summarize the session below"));
+    let reduce = prompt_of(&recorded[3]);
+    assert!(
+        reduce.contains("Below are one-sentence summaries"),
+        "{reduce}"
+    );
+    assert!(
+        reduce.contains("Supplementary instructions:\nfocus on risk"),
+        "{reduce}"
+    );
+    assert!(reduce.contains(": "), "{reduce}");
+
+    h.try_params(zh).unwrap();
+    h.try_params(en).unwrap();
+    assert_eq!(h.runner.recorded().len(), 4, "同语言再次生成命中缓存");
+
+    let mut preview_en = extra_params("", "codex", "");
+    preview_en.language = "en-US".to_string();
+    let cached_en = h
+        .preview_params(preview_en)
+        .unwrap()
+        .cached
+        .expect("英文缓存");
+    assert_eq!(cached_en.language, "en");
+    assert_eq!(cached_en.headline, "English thread");
+    let cached_zh = h
+        .preview(WorkNotesRange::this_week())
+        .unwrap()
+        .cached
+        .expect("中文缓存");
+    assert_eq!(cached_zh.language, "zh-CN");
+    assert_eq!(cached_zh.headline, "中文主线");
+    assert_eq!(count_rows(&h, "summary_session_cache"), 2);
+    assert_eq!(count_rows(&h, "summary_reports"), 2);
+}
+
+#[test]
+fn cancelled_summaries_are_not_reused_after_a_language_switch() {
+    let maps = vec![map_json("摘要"); 7];
+    let runner = ScriptedRunner::succeeding(maps, [reduce_json()]).cancel_after_maps(2);
+    let h = Harness::new(runner);
+    for index in 0..5 {
+        seed_eligible_at(
+            &h,
+            &format!("s{index}"),
+            &format!("会话{index}"),
+            "/proj/a",
+            day(2026, 8, 18),
+            10 + index as u32,
+        );
+    }
+    let range = WorkNotesRange::this_week();
+    h.job.begin(&range, "codex", None, "zh-CN").unwrap();
+    let error = h.try_build(range.clone(), false).unwrap_err();
+    assert!(error.contains("已取消"), "{error}");
+    h.job.finish(Err(error)).unwrap();
+    let first_maps = h
+        .runner
+        .recorded()
+        .iter()
+        .filter(|cmd| is_map_command(cmd))
+        .count();
+    assert!(first_maps < 5, "中文这轮应在跑完前取消：{first_maps}");
+
+    h.job.begin(&range, "codex", None, "en-GB").unwrap();
+    let mut params = extra_params("", "codex", "");
+    params.language = "en".to_string();
+    let dto = h.try_params(params).unwrap();
+    assert_eq!(dto.language, "en");
+    let maps = h
+        .runner
+        .recorded()
+        .iter()
+        .filter(|cmd| is_map_command(cmd))
+        .count();
+    assert_eq!(maps, first_maps + 5, "换语言后已完成的中文摘要不能复用");
+    let english = h
+        .runner
+        .recorded()
+        .iter()
+        .filter(|cmd| prompt_of(cmd).contains("Below are one-sentence summaries"))
+        .count();
+    assert_eq!(english, 1);
+}
+
+#[test]
+fn session_summary_cache_is_keyed_by_language() {
+    let h = Harness::new(replies(
+        &[&map_json("中文"), &map_json("English")],
+        &[&reduce_json(), &reduce_json()],
+    ));
+    seed_eligible(&h, "ok", "/proj/statistics");
+    h.summarize("codex", "ok", "codex").unwrap();
+    let mut en = extra_params("", "codex", "");
+    en.language = "en".to_string();
+    h.try_params(en).unwrap();
+    assert_eq!(h.map_count(), 2, "英文区间生成不能命中中文单会话缓存");
+    h.try_params(extra_params("", "codex", "")).unwrap();
+    assert_eq!(h.map_count(), 2, "中文区间生成命中已有的中文单会话缓存");
+}
+
+#[test]
+fn version_manager_bin_dirs_are_found_and_version_read() {
+    let home = tempfile::tempdir().unwrap();
+    let nvm_default = home.path().join(".nvm/versions/node/v22.0.0/bin");
+    let nvm_old = home.path().join(".nvm/versions/node/v20.0.0/bin");
+    let fnm = home.path().join(".fnm/aliases/default/bin");
+    let mise = home.path().join(".local/share/mise/shims");
+    let asdf = home.path().join(".asdf/shims");
+    let nvm_windows = home.path().join("AppData/Roaming/nvm/v22.0.0");
+    let fnm_windows = home.path().join("AppData/Local/fnm/aliases/default");
+    let mise_windows = home.path().join("AppData/Local/mise/shims");
+    for dir in [
+        &nvm_default,
+        &nvm_old,
+        &fnm,
+        &mise,
+        &asdf,
+        &nvm_windows,
+        &fnm_windows,
+        &mise_windows,
+    ] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::create_dir_all(home.path().join(".nvm/alias")).unwrap();
+    std::fs::write(home.path().join(".nvm/alias/default"), "v22.0.0\n").unwrap();
+    std::fs::write(nvm_default.join("gemini"), b"ok").unwrap();
+    std::fs::write(mise.join("opencode"), b"ok").unwrap();
+    std::fs::write(fnm.join("qwen"), b"ok").unwrap();
+
+    let dirs = work_notes::version_manager_bin_dirs(home.path());
+    assert_eq!(
+        dirs.first(),
+        Some(&nvm_default),
+        "默认别名目录排在前面：{dirs:?}"
+    );
+    assert!(dirs.contains(&nvm_old));
+    assert!(dirs.contains(&fnm));
+    assert!(dirs.contains(&mise));
+    assert!(dirs.contains(&asdf));
+    assert!(dirs.contains(&nvm_windows));
+    assert!(dirs.contains(&fnm_windows));
+    assert!(dirs.contains(&mise_windows));
+    assert!(!dirs.iter().any(|dir| dir.ends_with("missing")));
+
+    let rows = work_notes::detect_with(
+        |name| work_notes::which_in_dirs(name, &dirs),
+        |path| {
+            Ok(format!(
+                "ver {}",
+                path.file_name().unwrap().to_string_lossy()
+            ))
+        },
+    );
+    let gemini = rows.iter().find(|row| row.id == "gemini").unwrap();
+    assert!(gemini.installed);
+    assert_eq!(gemini.version.as_deref(), Some("ver gemini"));
+    assert!(gemini.writes_session_dir);
+    let opencode = rows.iter().find(|row| row.id == "opencode").unwrap();
+    assert!(opencode.installed);
+    assert_eq!(opencode.version.as_deref(), Some("ver opencode"));
+    let qwen = rows.iter().find(|row| row.id == "qwen").unwrap();
+    assert!(qwen.installed);
+    assert!(!qwen.writes_session_dir);
+    assert!(!rows.iter().find(|row| row.id == "codex").unwrap().installed);
+}
+
+#[test]
+fn nvm_default_alias_ignores_paths_outside_the_version_root() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".nvm/versions/node");
+    let version = root.join("v22.0.0/bin");
+    std::fs::create_dir_all(&version).unwrap();
+    std::fs::create_dir_all(home.path().join(".nvm/alias")).unwrap();
+    let alias = home.path().join(".nvm/alias/default");
+
+    // 三层 `..` 才从 versions/node 回到 home。未规范化的 join 结果和 outside/bin 不是同一条 PathBuf。
+    let outside = home.path().join("outside/bin");
+    std::fs::create_dir_all(&outside).unwrap();
+    let relative = "../../../outside";
+    let relative_joined = root.join(relative).join("bin");
+    assert_eq!(
+        relative_joined.canonicalize().unwrap(),
+        outside.canonicalize().unwrap()
+    );
+
+    let absolute_root = tempfile::tempdir().unwrap();
+    let absolute_bin = absolute_root.path().join("bin");
+    std::fs::create_dir_all(&absolute_bin).unwrap();
+    let absolute = absolute_root.path().to_string_lossy().into_owned();
+    let absolute_joined = root.join(&absolute).join("bin");
+    assert_eq!(absolute_joined, absolute_bin);
+
+    let cases = [
+        (relative.to_string(), relative_joined),
+        (absolute, absolute_joined),
+    ];
+    for (raw, joined) in cases {
+        assert!(joined.is_dir(), "{raw} fixture missing: {joined:?}");
+        std::fs::write(&alias, format!("{raw}\n")).unwrap();
+        let dirs = work_notes::version_manager_bin_dirs(home.path());
+        assert!(
+            !dirs.contains(&joined),
+            "{raw} was joined onto the search path: {dirs:?}"
+        );
+        assert!(dirs.contains(&version), "{raw} dropped the version scan");
+    }
+
+    std::fs::write(&alias, "v22.0.0\n").unwrap();
+    let dirs = work_notes::version_manager_bin_dirs(home.path());
+    assert_eq!(dirs.first(), Some(&version));
+}
+
+#[test]
+fn old_work_notes_cache_gains_language_without_dropping_rows() {
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        r#"
+        CREATE TABLE summary_session_cache (
+            source TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            fingerprint TEXT NOT NULL,
+            engine TEXT NOT NULL,
+            model TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (source, session_id, fingerprint, engine, model)
+        );
+        INSERT INTO summary_session_cache
+            VALUES ('codex', 's1', 'fp', 'codex', '', '旧摘要', '2026-08-19T00:00:00+08:00');
+        CREATE TABLE summary_reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            range_key TEXT NOT NULL,
+            range_kind TEXT NOT NULL,
+            start_date TEXT NOT NULL,
+            end_date TEXT NOT NULL,
+            engine TEXT NOT NULL,
+            model TEXT NOT NULL,
+            extra_instructions TEXT NOT NULL,
+            session_set_hash TEXT NOT NULL,
+            skipped_sparse INTEGER NOT NULL,
+            session_count INTEGER NOT NULL,
+            project_count INTEGER NOT NULL,
+            active_days INTEGER NOT NULL,
+            total_tokens INTEGER NOT NULL,
+            headline TEXT NOT NULL,
+            entries_json TEXT NOT NULL,
+            closing TEXT NOT NULL,
+            failed_count INTEGER NOT NULL DEFAULT 0,
+            failures_json TEXT NOT NULL DEFAULT '[]',
+            actual_input_tokens INTEGER NOT NULL DEFAULT 0,
+            actual_output_tokens INTEGER NOT NULL DEFAULT 0,
+            actual_cost REAL,
+            actual_unpriced INTEGER NOT NULL DEFAULT 1,
+            UNIQUE (range_key, engine, model, extra_instructions, session_set_hash)
+        );
+        INSERT INTO summary_reports(
+            created_at, range_key, range_kind, start_date, end_date, engine, model,
+            extra_instructions, session_set_hash, skipped_sparse, session_count,
+            project_count, active_days, total_tokens, headline, entries_json, closing,
+            failed_count, failures_json, actual_input_tokens, actual_output_tokens,
+            actual_cost, actual_unpriced
+        ) VALUES (
+            '2026-08-19T00:00:00+08:00', 'this_week:2026-08-17', 'this_week',
+            '2026-08-17', '2026-08-19', 'codex', '', '', 'hash',
+            0, 1, 1, 1, 10, '旧纪要', '[]', '收尾',
+            0, '[]', 0, 0, NULL, 1
+        );
+        "#,
+    )
+    .unwrap();
+    crate::store::init_schema(&conn).unwrap();
+    crate::store::init_schema(&conn).unwrap();
+    let (language, summary): (String, String) = conn
+        .query_row(
+            "SELECT language, summary FROM summary_session_cache",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(language, "zh-CN");
+    assert_eq!(summary, "旧摘要");
+    let (id, language, headline): (i64, String, String) = conn
+        .query_row(
+            "SELECT id, language, headline FROM summary_reports",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(id, 1);
+    assert_eq!(language, "zh-CN");
+    assert_eq!(headline, "旧纪要");
+    conn.execute(
+        "INSERT INTO summary_reports(
+            created_at, range_key, range_kind, start_date, end_date, engine, model,
+            extra_instructions, session_set_hash, language, skipped_sparse, session_count,
+            project_count, active_days, total_tokens, headline, entries_json, closing
+        ) VALUES (
+            '2026-08-19T01:00:00+08:00', 'this_week:2026-08-17', 'this_week',
+            '2026-08-17', '2026-08-19', 'codex', '', '', 'hash', 'en',
+            0, 1, 1, 1, 10, 'English', '[]', 'end'
+        )",
+        [],
+    )
+    .unwrap();
+    let index: String = conn
+        .query_row(
+            "SELECT name FROM sqlite_master WHERE name = 'idx_summary_reports_latest'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(index, "idx_summary_reports_latest");
 }

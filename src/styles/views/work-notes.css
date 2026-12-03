@@ -75,6 +75,12 @@
   font-size: 11px;
 }
 
+.work-notes-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 .work-notes-extra textarea {
   width: 100%;
   min-height: 72px;

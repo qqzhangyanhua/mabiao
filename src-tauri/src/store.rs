@@ -26,6 +26,8 @@ pub use cursor_session::*;
 pub use official_quota::*;
 pub use records::*;
 pub use rollup::*;
+#[cfg(test)]
+pub(crate) use schema::init_schema;
 pub(crate) use schema::{
     conversation_events_needs_layout_migration, conversation_session_tools_sql,
     migrate_conversation_events_layout, CONVERSATION_EVENT_COLUMN_LIST,

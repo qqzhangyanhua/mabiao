@@ -1,14 +1,25 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { consumeEscape } from "../lib/escapeShortcut";
 import { conversationSourceLabel } from "../lib/conversationDisplay";
-import { formatTokens, humanStatus, projectLabel, relativeTime } from "../lib/format";
+import {
+  formatTokens,
+  formatUsdAmount,
+  humanStatus,
+  projectLabel,
+  relativeTime,
+} from "../lib/format";
 import { formatEstimatedSecs } from "../lib/workNotesCopy";
 import {
+  addSessionKeys,
   allSessionKeys,
+  removeSessionKeys,
   selectedSessionRefs,
+  visibleWorkNotesSessions,
+  workNotesProjectOptions,
   workNotesSessionKey,
+  workNotesSourceOptions,
 } from "../lib/workNotesSessions";
 import type {
   WorkNotesPreviewDto,
@@ -17,6 +28,7 @@ import type {
   WorkNotesSessionRef,
 } from "../types";
 import { Button } from "./ui/Button";
+import { Select } from "./ui/Select";
 
 export function WorkNotesSessionPicker({
   sessions,
@@ -24,6 +36,7 @@ export function WorkNotesSessionPicker({
   engineId,
   model,
   extraInstructions,
+  language,
   initialPreview,
   startError,
   onClose,
@@ -34,6 +47,7 @@ export function WorkNotesSessionPicker({
   engineId: string;
   model: string;
   extraInstructions: string;
+  language: string;
   initialPreview: WorkNotesPreviewDto;
   startError: string | null;
   onClose: () => void;
@@ -42,13 +56,39 @@ export function WorkNotesSessionPicker({
   const titleId = "work-notes-session-picker-title";
   const dialogRef = useRef<HTMLDivElement>(null);
   const [keys, setKeys] = useState(() => allSessionKeys(sessions));
+  const [sourceFilter, setSourceFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
+  const visible = useMemo(
+    () => visibleWorkNotesSessions(sessions, sourceFilter, projectFilter),
+    [projectFilter, sessions, sourceFilter],
+  );
+  const sourceOptions = useMemo(
+    () => [
+      { value: "", label: "全部来源" },
+      ...workNotesSourceOptions(sessions).map((source) => ({
+        value: source,
+        label: conversationSourceLabel(source),
+      })),
+    ],
+    [sessions],
+  );
+  const projectOptions = useMemo(
+    () => [
+      { value: "", label: "全部项目" },
+      ...workNotesProjectOptions(sessions).map((project) => ({
+        value: project,
+        label: projectLabel(project),
+      })),
+    ],
+    [sessions],
+  );
   const [subsetPreview, setSubsetPreview] = useState<{
     key: string;
     preview: WorkNotesPreviewDto;
   } | null>(null);
   const [subsetError, setSubsetError] = useState<{ key: string; message: string } | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState(false);
-  const refs = selectedSessionRefs(sessions, keys);
+  const refs = selectedSessionRefs(visible, keys);
   const subsetKey = refs.map(workNotesSessionKey).join("\n");
   const isSubset = refs.length > 0 && refs.length < sessions.length;
   const estimate =
@@ -61,7 +101,7 @@ export function WorkNotesSessionPicker({
       return;
     }
     const key = subsetKey;
-    const selected = selectedSessionRefs(sessions, keys);
+    const selected = selectedSessionRefs(visible, keys);
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void invoke<WorkNotesPreviewDto>("preview_work_notes", {
@@ -69,6 +109,7 @@ export function WorkNotesSessionPicker({
         engineId,
         model: model.trim() === "" ? null : model.trim(),
         extraInstructions,
+        language,
         sessions: selected,
       })
         .then((next) => {
@@ -87,7 +128,7 @@ export function WorkNotesSessionPicker({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [engineId, extraInstructions, isSubset, keys, model, range, sessions, subsetKey]);
+  }, [engineId, extraInstructions, isSubset, keys, language, model, projectFilter, range, sessions, sourceFilter, subsetKey, visible]);
 
   useEffect(() => {
     const previousFocus =
@@ -134,7 +175,7 @@ export function WorkNotesSessionPicker({
     };
   }, [onClose]);
 
-  const selectedCount = keys.size;
+  const selectedCount = refs.length;
   const empty = selectedCount === 0;
   const gate = empty ? "ok" : estimate.gate;
   const confirmDisabled = empty || gate === "rejected" || estimateLoading || estimateError !== null;
@@ -160,7 +201,7 @@ export function WorkNotesSessionPicker({
       setPendingConfirm(true);
       return;
     }
-    onConfirm(selectedSessionRefs(sessions, keys), gate === "confirm");
+    onConfirm(selectedSessionRefs(visible, keys), gate === "confirm");
   }
 
   return (
@@ -184,7 +225,7 @@ export function WorkNotesSessionPicker({
           <div>
             <h3 id={titleId}>选择要总结的会话</h3>
             <p className="work-notes-picker-count">
-              已选 {selectedCount} / {sessions.length}
+              已选 {selectedCount} / {visible.length}
             </p>
           </div>
           <Button variant="icon" onClick={onClose} aria-label="关闭会话选择">
@@ -192,15 +233,29 @@ export function WorkNotesSessionPicker({
           </Button>
         </header>
         <div className="work-notes-picker-toolbar">
-          <Button variant="text" onClick={() => setKeys(allSessionKeys(sessions))}>
+          <Select
+            ariaLabel="来源"
+            value={sourceFilter}
+            options={sourceOptions}
+            align="left"
+            onChange={setSourceFilter}
+          />
+          <Select
+            ariaLabel="项目"
+            value={projectFilter}
+            options={projectOptions}
+            align="left"
+            onChange={setProjectFilter}
+          />
+          <Button variant="text" onClick={() => setKeys((current) => addSessionKeys(current, visible))}>
             全选
           </Button>
-          <Button variant="text" onClick={() => setKeys(new Set())}>
+          <Button variant="text" onClick={() => setKeys((current) => removeSessionKeys(current, visible))}>
             全不选
           </Button>
         </div>
         <ul className="work-notes-picker-list">
-          {sessions.map((session) => {
+          {visible.map((session) => {
             const key = workNotesSessionKey(session);
             const checked = keys.has(key);
             const title = session.title.trim() || "未命名会话";
@@ -243,7 +298,10 @@ export function WorkNotesSessionPicker({
         ) : null}
         {!empty && !estimateLoading && !estimateError ? (
           <p className="work-notes-picker-estimate">
-            预计 {estimate.estimated_calls} 次调用 · {formatEstimatedSecs(estimate.estimated_secs)}
+            预计 {estimate.estimated_calls} 次调用 · {formatEstimatedSecs(estimate.estimated_secs)} ·{" "}
+            {estimate.estimated_unpriced || estimate.estimated_cost == null
+              ? "费用未定价"
+              : `约 ${formatUsdAmount(estimate.estimated_cost)}`}
             {estimate.message ? ` · ${estimate.message}` : ""}
           </p>
         ) : null}

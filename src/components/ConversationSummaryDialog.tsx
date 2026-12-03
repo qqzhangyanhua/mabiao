@@ -82,6 +82,7 @@ export function ConversationSummaryDialog({
       sessionId: session.session_id,
       engineId,
       model: model.trim() === "" ? null : model.trim(),
+      language: preference.language,
     })
       .then((summaries) => {
         onGenerated(summaries);

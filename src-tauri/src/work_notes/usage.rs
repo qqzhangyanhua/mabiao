@@ -49,7 +49,13 @@ pub fn split_output(raw: &str) -> SplitOutput {
             continue;
         };
         take_usage(&value, &mut usage);
-        if let Some(text) = agent_message_text(&value) {
+        if let Some(text) = streamed_text(&value) {
+            // OpenCode `--format json` 把正文拆成多条 type=text 事件，拼回去再解析。
+            if !payload.is_empty() {
+                payload.push('\n');
+            }
+            payload.push_str(&text);
+        } else if let Some(text) = agent_message_text(&value) {
             payload = text;
         } else if let Some(result) = result_text(&value) {
             payload = result;
@@ -91,6 +97,23 @@ fn result_text(value: &Value) -> Option<String> {
         Some(Value::String(text)) => Some(text.clone()),
         Some(object) if object.is_object() => Some(object.to_string()),
         _ => None,
+    }
+}
+
+fn streamed_text(value: &Value) -> Option<String> {
+    if value.get("type")?.as_str()? != "text" {
+        return None;
+    }
+    let nested = value
+        .get("part")
+        .and_then(|part| part.get("text"))
+        .and_then(Value::as_str);
+    let text = nested.or_else(|| value.get("text").and_then(Value::as_str))?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
     }
 }
 
