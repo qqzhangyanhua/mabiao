@@ -28,6 +28,11 @@ const SOURCE_OPTIONS = [
   })),
 ];
 
+function pricingHref(base: string, model: string): string {
+  const joiner = base.includes("?") ? "&" : "?";
+  return `${base}${joiner}model=${encodeURIComponent(model)}`;
+}
+
 export function UsageSection({
   scope,
   showAccount,
@@ -145,7 +150,10 @@ export function UsageSection({
             </button>
           ))}
           {isAdmin && (
-            <a href={href({ page: "pricing" })} className="text-primary hover:underline">
+            <a
+              href={pricingHref(href({ page: "pricing" }), unpriced[0]?.model ?? "")}
+              className="text-primary hover:underline"
+            >
               去价目
             </a>
           )}

@@ -31,6 +31,9 @@ const RECOMPUTE_BATCH: i64 = 5000;
 /// 咨询锁的键。推送消耗记录取共享锁，改价目 / 重算取排他锁：
 /// 重算期间的推送要等它提交，不会带着旧价目的结果落库后无人再算。
 const PRICING_LOCK_KEY: i64 = 0x6d61_6269_616f;
+const PRICE_COLUMNS: &str = "id, model, provider, input, output, cache_read, cache_creation, \
+     cache_creation_1h, input_above_200k, output_above_200k, cache_read_above_200k, \
+     cache_creation_above_200k, cache_creation_1h_above_200k, updated_at";
 
 #[derive(Debug, Deserialize)]
 pub struct Snapshot {
@@ -100,6 +103,12 @@ pub struct TeamPriceRow {
     pub output: f64,
     pub cache_read: f64,
     pub cache_creation: f64,
+    pub cache_creation_1h: f64,
+    pub input_above_200k: f64,
+    pub output_above_200k: f64,
+    pub cache_read_above_200k: f64,
+    pub cache_creation_above_200k: f64,
+    pub cache_creation_1h_above_200k: f64,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -112,6 +121,12 @@ pub struct NormalizedPrice {
     pub output: f64,
     pub cache_read: f64,
     pub cache_creation: f64,
+    pub cache_creation_1h: f64,
+    pub input_above_200k: f64,
+    pub output_above_200k: f64,
+    pub cache_read_above_200k: f64,
+    pub cache_creation_above_200k: f64,
+    pub cache_creation_1h_above_200k: f64,
 }
 
 pub fn normalize_price(request: &SetTeamPriceRequest) -> Result<NormalizedPrice, AppError> {
@@ -136,6 +151,18 @@ pub fn normalize_price(request: &SetTeamPriceRequest) -> Result<NormalizedPrice,
         ("output", request.output),
         ("cache_read", request.cache_read),
         ("cache_creation", request.cache_creation),
+        ("cache_creation_1h", request.cache_creation_1h),
+        ("input_above_200k", request.input_above_200k),
+        ("output_above_200k", request.output_above_200k),
+        ("cache_read_above_200k", request.cache_read_above_200k),
+        (
+            "cache_creation_above_200k",
+            request.cache_creation_above_200k,
+        ),
+        (
+            "cache_creation_1h_above_200k",
+            request.cache_creation_1h_above_200k,
+        ),
     ] {
         if !value.is_finite() || !(0.0..=MAX_PRICE_PER_TOKEN).contains(&value) {
             return Err(AppError::invalid(format!(
@@ -150,14 +177,19 @@ pub fn normalize_price(request: &SetTeamPriceRequest) -> Result<NormalizedPrice,
         output: request.output,
         cache_read: request.cache_read,
         cache_creation: request.cache_creation,
+        cache_creation_1h: request.cache_creation_1h,
+        input_above_200k: request.input_above_200k,
+        output_above_200k: request.output_above_200k,
+        cache_read_above_200k: request.cache_read_above_200k,
+        cache_creation_above_200k: request.cache_creation_above_200k,
+        cache_creation_1h_above_200k: request.cache_creation_1h_above_200k,
     })
 }
 
 pub async fn list(executor: impl PgExecutor<'_>) -> Result<Vec<TeamPriceRow>, AppError> {
-    Ok(sqlx::query_as(
-        "SELECT id, model, provider, input, output, cache_read, cache_creation, updated_at
-         FROM team_prices ORDER BY id",
-    )
+    Ok(sqlx::query_as(&format!(
+        "SELECT {PRICE_COLUMNS} FROM team_prices ORDER BY id",
+    ))
     .fetch_all(executor)
     .await?)
 }
@@ -168,9 +200,12 @@ pub async fn upsert(
     price: &NormalizedPrice,
     updated_by: i64,
 ) -> Result<TeamPriceRow, AppError> {
-    Ok(sqlx::query_as(
-        "INSERT INTO team_prices (model, provider, input, output, cache_read, cache_creation, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+    Ok(sqlx::query_as(&format!(
+        "INSERT INTO team_prices (
+             model, provider, input, output, cache_read, cache_creation,
+             cache_creation_1h, input_above_200k, output_above_200k, cache_read_above_200k,
+             cache_creation_above_200k, cache_creation_1h_above_200k, updated_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          ON CONFLICT (lower(model), lower(coalesce(provider, ''))) DO UPDATE SET
              model = EXCLUDED.model,
              provider = EXCLUDED.provider,
@@ -178,16 +213,28 @@ pub async fn upsert(
              output = EXCLUDED.output,
              cache_read = EXCLUDED.cache_read,
              cache_creation = EXCLUDED.cache_creation,
+             cache_creation_1h = EXCLUDED.cache_creation_1h,
+             input_above_200k = EXCLUDED.input_above_200k,
+             output_above_200k = EXCLUDED.output_above_200k,
+             cache_read_above_200k = EXCLUDED.cache_read_above_200k,
+             cache_creation_above_200k = EXCLUDED.cache_creation_above_200k,
+             cache_creation_1h_above_200k = EXCLUDED.cache_creation_1h_above_200k,
              updated_by = EXCLUDED.updated_by,
              updated_at = now()
-         RETURNING id, model, provider, input, output, cache_read, cache_creation, updated_at",
-    )
+         RETURNING {PRICE_COLUMNS}",
+    ))
     .bind(&price.model)
     .bind(&price.provider)
     .bind(price.input)
     .bind(price.output)
     .bind(price.cache_read)
     .bind(price.cache_creation)
+    .bind(price.cache_creation_1h)
+    .bind(price.input_above_200k)
+    .bind(price.output_above_200k)
+    .bind(price.cache_read_above_200k)
+    .bind(price.cache_creation_above_200k)
+    .bind(price.cache_creation_1h_above_200k)
     .bind(updated_by)
     .fetch_one(conn)
     .await?)
@@ -222,7 +269,7 @@ pub async fn lock_exclusive(conn: &mut PgConnection) -> Result<(), AppError> {
 
 /// 当前生效价表：库里的团队价目 + 内置快照。
 pub async fn load_table(conn: &mut PgConnection) -> Result<PriceTable, AppError> {
-    let team: Vec<PriceEntry> = list(conn)
+    let team: Vec<PriceEntry> = list(&mut *conn)
         .await?
         .into_iter()
         .map(|row| PriceEntry {
@@ -232,11 +279,20 @@ pub async fn load_table(conn: &mut PgConnection) -> Result<PriceTable, AppError>
             output: row.output,
             cache_read: row.cache_read,
             cache_creation: row.cache_creation,
+            cache_creation_1h: row.cache_creation_1h,
+            input_above_200k: row.input_above_200k,
+            output_above_200k: row.output_above_200k,
+            cache_read_above_200k: row.cache_read_above_200k,
+            cache_creation_above_200k: row.cache_creation_above_200k,
+            cache_creation_1h_above_200k: row.cache_creation_1h_above_200k,
             origin: PriceOrigin::User,
-            ..Default::default()
         })
         .collect();
-    Ok(effective_table(&team, &builtin_snapshot().entries))
+    let snapshot = match crate::price_snapshot::load(conn).await? {
+        Some(stored) => stored.entries,
+        None => builtin_snapshot().entries.clone(),
+    };
+    Ok(effective_table(&team, &snapshot))
 }
 
 // ---------- 重算 ----------
@@ -482,6 +538,12 @@ mod tests {
             output: prices[1],
             cache_read: prices[2],
             cache_creation: prices[3],
+            cache_creation_1h: 0.0,
+            input_above_200k: 0.0,
+            output_above_200k: 0.0,
+            cache_read_above_200k: 0.0,
+            cache_creation_above_200k: 0.0,
+            cache_creation_1h_above_200k: 0.0,
         }
     }
 

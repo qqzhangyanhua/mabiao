@@ -127,8 +127,8 @@
 `crates/push-protocol/`：推送的线上传输格式，桌面端与远程服务共用。它是传输格式，不是平行数据模型（ADR 0026、0017）。
 
 1. 只依赖 serde / sha2，不依赖 `mabiao`；桌面端把 `domain` 转换成它的类型，不反过来。
-2. 改了字段语义或删了字段就递增 `PROTOCOL_VERSION`；只加带 `#[serde(default)]` 的可选字段不用。
-3. 消耗记录指纹 `usage_fingerprint` 有钉死的期望值测试。改算法等于让历史指纹全部失配，必须同时递增 `FINGERPRINT_TAG`。
+2. 改了字段语义或删了字段就递增 `PROTOCOL_VERSION`；只加带 `#[serde(default)]` 的可选字段不用。消耗记录上的 `decode_ms` 和 `git_remote_url` 就是这种字段：空则省略，不进 `usage_fingerprint`。
+3. 消耗记录指纹 `usage_fingerprint` 有钉死的期望值测试。改算法等于让历史指纹全部失配，必须同时递增 `FINGERPRINT_TAG`。`decode_ms`、`git_remote_url`、1 小时缓存拆分都不进指纹。
 4. 服务端入口先调 `PushSessionRequest::validate`：版本检查，且只有 `injected` 层可带原文。
 5. 它不在 workspace 里，`src-tauri` 的命令不覆盖它，用 `AGENTS.md` 里 `--manifest-path crates/<crate>/Cargo.toml` 那三条。
 
@@ -140,7 +140,7 @@
 
 1. 只在用户显式发起时发送；成员自己打开的每日自动推送默认关，不复用本机摄取定时器。
 2. 不推：Cursor 账号用量、官方额度、代码量、全局指令。其它任何路径都不得把对话正文送出本机。
-3. 正文与注入原文推送前按内置规则打码；`injected` 层原文推送时现场读源快照，不落库；`on_disk_possible` 层只推条目、路径与体积。
+3. 正文与注入原文推送前按内置规则打码，并套用保存在 `push_redaction.json` 的一条自定义正则（加载失败则这次预览或推送失败）；`injected` 层原文推送时现场读源快照，不落库；`on_disk_possible` 层只推条目、路径与体积。
 4. 密码不落盘；token 单独存 0600 文件，不进备份。地址接受 http 与 https，其它协议拒绝。
 5. 线上格式在「推送协议」层；费用快照与定价来源用 `crates/pricing`（逐条 `price_usage`，批量用与它逐条等价的 `price_usage_cached`），不另写计价。
 6. 读 ADR 0026、0011、0025。
@@ -172,7 +172,7 @@
 设置页「远程服务」下的独立开关，**默认关**，开关在成员自己手里（ADR 0026）。
 
 1. 不复用本机摄取定时器：调度是 `spawn_auto_push` 自己的一条线程（启动后 90 秒首检，之后每小时），不挂托盘的 5 分钟刷新。线程醒来先读 `push_auto.json`，关着就直接返回。
-2. 编排只在 `auto::run_due`：算出该补的日历日 → 检查凭证 → `prepare`（先把本机摄取跑到最新）→ `push::run_with(.., automatic = true, ..)`。筛选、打码、整场跳过、推送历史全是手动推送那一套，不另写；自动推送不按来源筛，推全部来源，不弹预览。
+2. 编排只在 `auto::run_due`：算出该补的日历日 → 检查凭证 → `prepare`（先把本机摄取跑到最新）→ `push::run_with(.., automatic = true, ..)`。筛选、打码、整场跳过、推送历史全是手动推送那一套，不另写；自动推送不按来源筛，推全部来源，不弹预览。`excluded_prefixes` 只在 `automatic` 时生效：路径等于前缀，或以 `前缀/`、`前缀\` 开头的会话和消耗记录不进入发送集，也不挡 `pushed_through`。手动推送忽略这份前缀。
 3. 进度是单个游标 `pushed_through`（本机日历日，含）。只有「没有失败的会话、消耗记录没出错、登录没被拒」才推进；本机读不全而跳过的会话不挡进度。游标落后就一次补齐（最多 `MAX_CATCH_UP_DAYS` 天）。重新打开开关时游标清零，从昨天算起，关着的那些天不补。
 4. 未登录、过期、被拒：不联网、不记历史，设置页从 `auto::panel` 读到 `login_notice`。
 5. 与手动推送共用 `RunGuard`：正在推就让路，下个小时再看。
@@ -199,8 +199,8 @@
 
 1. 账号永远取自 token，body 里没有账号字段。会话键是 (账号, 设备, 来源, session_id)，同一个 `session_id` 在不同设备、成员、来源下是不同的行。
 2. 会话整场覆盖：同键再推就替换整条（变长、变短都一样），events 存 JSONB，不做增量合并。
-3. 消耗记录按 `usage_fingerprint` 去重（账号 + 设备 + 指纹唯一，`ON CONFLICT DO NOTHING`）。费用快照与定价来源按客户端发来的原样存，不改写；统一费用另算另存（见「团队价目与统一费用」）。一批里有一条非法就整批拒绝。
-4. 项目：优先按规范化 git remote 归并（去凭据、协议、端口、大小写、`.git`，凭据不入库），没有 remote 用目录名兜底，都没有则不挂项目。同一路径原先只有目录兜底、后来拿到 git remote 时，`projects::point_path_at` 把历史会话与用量一并改挂；已归到 git 项目的路径不降级，路径换了 remote 也只影响之后的推送，旧历史留在旧项目。原始路径保留在 `project_paths`。
+3. 消耗记录按 `usage_fingerprint` 去重（账号 + 设备 + 指纹唯一，`ON CONFLICT DO NOTHING`）。费用快照与定价来源按客户端发来的原样存，不改写；统一费用另算另存（见「团队价目与统一费用」）。`decode_ms` 为正才入库，重复指纹可以补上缺着的计时，不会把已有值清掉。一批里有一条非法就整批拒绝。
+4. 项目：优先按规范化 git remote 归并（去凭据、协议、端口、大小写、`.git`，凭据不入库）。会话带 `git_remote_url`，消耗记录也可以带，空则仍按目录兜底，都没有则不挂项目。同一路径原先只有目录兜底、后来拿到 git remote 时，`projects::point_path_at` 把历史会话与用量一并改挂；已归到 git 项目的路径不降级，路径换了 remote 也只影响之后的推送，旧历史留在旧项目。原始路径保留在 `project_paths`。
 5. 「最后推送时间」「已覆盖到哪天」由 `coverage.rs` 实时从数据算，不单独存，删除后自动跟着变。
 6. 删除：成员删自己的，管理员删任意的（走 `can_access`）；只删会话，不动消耗记录和项目。服务端不自动删任何东西；桌面端本机删除不得触发远端删除。
 7. 推送路由单独放宽 body 上限（`PUSH_BODY_LIMIT_BYTES`），消耗记录单批 ≤ `MAX_USAGE_RECORDS_PER_REQUEST`。
@@ -208,15 +208,15 @@
 
 ### 团队价目与统一费用（`server/src/team_pricing.rs`、`usage_query.rs`）
 
-接口：`GET /api/v1/admin/pricing`、`PUT /api/v1/admin/pricing/prices`、`DELETE /api/v1/admin/pricing/prices/{id}`、`POST /api/v1/admin/pricing/recompute`、`GET /api/v1/usage`。
+接口：`GET /api/v1/admin/pricing`、`PUT /api/v1/admin/pricing/prices`、`DELETE /api/v1/admin/pricing/prices/{id}`、`POST /api/v1/admin/pricing/recompute`、`POST /api/v1/admin/pricing/snapshot/refresh`、`GET /api/v1/usage`。
 
 1. 计价规则只在 `crates/pricing/`，服务端不另写：逐条一律走 `price_usage_cached`，不开签名模糊匹配（那是 Cursor 账号事件专用）。优先级：来源自带 `native_cost` > 团队价目精确匹配 > 按 model 兜底（团队价目或内置快照）> 未定价。改优先级先改那个 crate。
-2. 生效价表 = 团队价目 + 内置 LiteLLM 快照，拼法 `effective_table` 与桌面端 `litellm::merge` 同一规则（团队配了某模型的任意单价，该模型就不再引入快照兜底；按 ASCII 小写 model 名排除，与桌面端一致）。快照文件与桌面端共用 `src-tauri/assets/litellm_prices.json`（`include_str!`），所以 Docker 上下文要带它，不要在 `server/` 另放一份。
+2. 生效价表 = 团队价目 + LiteLLM 快照，拼法 `effective_table` 与桌面端 `litellm::merge` 同一规则（团队配了某模型的任意单价，该模型就不再引入快照兜底；按 ASCII 小写 model 名排除，与桌面端一致）。快照文件与桌面端共用 `src-tauri/assets/litellm_prices.json`（`include_str!`），所以 Docker 上下文要带它，不要在 `server/` 另放一份。库里没有 `price_snapshot` 行时直接用这份内置快照；管理员 `POST …/snapshot/refresh` 才把它写入那一行，之后计价用库里的这份，直到下次刷新。
 3. 统一费用存在 `usage_records.unified_cost` / `unified_pricing_source` / `unified_cost_source` 三列，**不覆盖**客户端的 `cost_snapshot` / `pricing_source`；查询接口两组并列返回。三列全空表示「没算过」。
-4. 什么时候算：推送消耗记录入库时算；管理员改 / 删团队价目时，在同一事务里重算同名模型（不分大小写）已入库的记录；`POST …/recompute` 全量重算（升级后内置快照变了时用）；`serve` 启动时补算「没算过」的旧数据。
+4. 什么时候算：推送消耗记录入库时算；管理员改 / 删团队价目时，在同一事务里重算同名模型（不分大小写）已入库的记录，并写 `team_price_saved` / `team_price_deleted` 审计；`POST …/snapshot/refresh` 在同一把排他锁里写入内置快照、全量重算，并写 `price_snapshot_refreshed`；`POST …/recompute` 全量重算（不额外记审计）；`serve` 启动时补算「没算过」的旧数据。团队价目含 `cache_creation_1h` 和各口径 `*_above_200k`，重算结果必须与 `crates/pricing` 一致。
 5. 推送消耗记录取咨询锁的共享锁，改价目与重算取排他锁（`lock_shared` / `lock_exclusive`）：重算期间进来的推送要等它提交，不会带着旧价目的结果落库后无人再算。新增写 `usage_records` 的路径要先取共享锁、用 `load_table` 读价表。
 6. 价目接口全是管理员专属（`AdminAccount`）。`GET /api/v1/usage` 走 `can_access`：成员只看自己、指定别人的 `account_id` 得 403，管理员默认看全体；`from` 含、`to` 不含，`totals` 是过滤条件下的全部合计、不受分页影响。
-7. 单价是每 token 的价格，范围 0 到 `MAX_PRICE_PER_TOKEN`，挡掉「每百万 token」误填。
+7. 接口单价是每 token 的价格，范围 0 到 `MAX_PRICE_PER_TOKEN`，挡掉把「每百万 token」直接当每 token 填。管理网页按每百万 token 输入，提交前除以 1_000_000。网页可在价目行里原地修改，并用 `#/pricing?model=` 预填未定价模型。项目列表对管理员补上当前区间没有用量、但仍然有效的项目，方便改名或合并。
 8. 收窄测试：`cargo test --manifest-path server/Cargo.toml --test pricing`。
 
 完成：fmt、clippy、`cargo test --manifest-path server/Cargo.toml` 三条绿。

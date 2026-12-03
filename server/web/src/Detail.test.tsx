@@ -392,8 +392,15 @@ describe("项目页", () => {
     render(<App />);
     signIn();
 
-    const link = await screen.findByRole("link", { name: /alpha/ });
-    expect(link.getAttribute("href")).toMatch(/^#\/project\/11(\?|$)/);
+    const link = await screen.findByRole("link", {
+      name: (_name, element) => element.getAttribute("href")?.startsWith("#/project/11") === true,
+    });
+    expect(link.textContent).toContain("alpha");
+    expect(link.textContent).not.toContain("alpha-copy");
+    const idle = await screen.findByRole("link", {
+      name: (_name, element) => element.getAttribute("href")?.startsWith("#/project/12") === true,
+    });
+    expect(idle.textContent).toContain("alpha-copy");
   });
 
   it("paginates the project session list when there are more than one page", async () => {

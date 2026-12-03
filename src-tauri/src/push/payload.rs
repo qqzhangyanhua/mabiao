@@ -2,7 +2,7 @@
 //!
 //! 协议类型是传输格式，不是平行数据模型：转换只在这一处，服务端直接反序列化协议类型。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use chrono::DateTime;
 use pricing::{price_usage_cached, PriceCache, PricedUsage, PricingBasis};
@@ -13,8 +13,10 @@ use push_protocol::{
 };
 use sha2::{Digest, Sha256};
 
+use regex::Regex;
+
 use super::git_remote::git_remote_url;
-use super::redact::redact;
+use super::redact::redact_with;
 use crate::conversation::PushSessionSource;
 use crate::domain::{
     ConversationContextInjectionStatus as DomainStatus, ConversationContextKind as DomainKind,
@@ -43,36 +45,41 @@ impl BuiltSession {
     }
 }
 
-pub fn build_session(source: PushSessionSource, device: &DeviceInfo) -> BuiltSession {
+pub fn build_session(
+    source: PushSessionSource,
+    device: &DeviceInfo,
+    custom: Option<&Regex>,
+) -> Result<BuiltSession, String> {
     let PushSessionSource {
         session,
         events,
         context,
     } = source;
     let mut redactions = 0u32;
-    let mut take = |text: &str| {
-        let (redacted, count) = redact(text);
+    let mut take = |text: &str| -> Result<String, String> {
+        let (redacted, count) = redact_with(text, custom)?;
         redactions += count;
-        redacted
+        Ok(redacted)
     };
 
-    let title = take(&session.title);
+    let title = take(&session.title)?;
     let events: Vec<EventPayload> = events
         .into_iter()
         .map(|event| event_payload(event, &mut take))
-        .collect();
-    let context_manifest = context.map(|context| {
-        let manifest = context.manifest;
-        wire::ContextManifestPayload {
-            items: manifest
+        .collect::<Result<_, _>>()?;
+    let context_manifest = match context {
+        Some(context) => {
+            let manifest = context.manifest;
+            let items = manifest
                 .items
                 .into_iter()
                 .map(|item| {
                     let content = (item.layer == DomainLayer::Injected)
                         .then(|| context.injected_contents.get(&item.id))
                         .flatten()
-                        .map(|content| take(content));
-                    wire::ContextItemPayload {
+                        .map(|content| take(content))
+                        .transpose()?;
+                    Ok(wire::ContextItemPayload {
                         layer: layer(item.layer),
                         kind: kind(item.kind),
                         id: item.id,
@@ -84,14 +91,18 @@ pub fn build_session(source: PushSessionSource, device: &DeviceInfo) -> BuiltSes
                         is_noise: item.is_noise,
                         is_unused_install: item.is_unused_install,
                         content,
-                    }
+                    })
                 })
-                .collect(),
-            has_injected_snapshot: manifest.has_injected_snapshot,
-            from_cache: manifest.metrics_from_cache,
-            volume_is_estimate: manifest.volume_is_estimate,
+                .collect::<Result<Vec<_>, String>>()?;
+            Some(wire::ContextManifestPayload {
+                items,
+                has_injected_snapshot: manifest.has_injected_snapshot,
+                from_cache: manifest.metrics_from_cache,
+                volume_is_estimate: manifest.volume_is_estimate,
+            })
         }
-    });
+        None => None,
+    };
 
     let source_files = if session.source_files.is_empty() {
         vec![session.source_file.clone()]
@@ -119,16 +130,19 @@ pub fn build_session(source: PushSessionSource, device: &DeviceInfo) -> BuiltSes
         },
     };
     let bytes = serde_json::to_vec(&request).map_or(0, |body| body.len() as u64);
-    BuiltSession {
+    Ok(BuiltSession {
         request,
         event_count,
         redactions,
         bytes,
-    }
+    })
 }
 
-fn event_payload(event: ConversationEvent, take: &mut impl FnMut(&str) -> String) -> EventPayload {
-    EventPayload {
+fn event_payload(
+    event: ConversationEvent,
+    take: &mut impl FnMut(&str) -> Result<String, String>,
+) -> Result<EventPayload, String> {
+    Ok(EventPayload {
         event_id: event.event_id,
         sequence: event.sequence,
         source_file: event.source_file,
@@ -137,10 +151,10 @@ fn event_payload(event: ConversationEvent, take: &mut impl FnMut(&str) -> String
         occurred_at: event.occurred_at,
         actor: event.actor.map(actor),
         name: event.name,
-        text: event.text.map(|text| take(&text)),
+        text: event.text.map(|text| take(&text)).transpose()?,
         // 原始载荷不出本机：推送只带语义事件的正文。
         details: serde_json::Value::Null,
-    }
+    })
 }
 
 fn event_kind(kind: DomainEvent) -> wire::EventKind {
@@ -215,6 +229,7 @@ pub fn build_usage(records: &[UsageRecord], prices: &PriceTable) -> BuiltUsage {
     let mut seen = BTreeSet::new();
     let mut skipped_invalid_time = 0u32;
     let mut payloads = Vec::with_capacity(records.len());
+    let mut remotes = HashMap::new();
     for record in records {
         if DateTime::parse_from_rfc3339(&record.occurred_at).is_err() {
             skipped_invalid_time += 1;
@@ -276,12 +291,21 @@ pub fn build_usage(records: &[UsageRecord], prices: &PriceTable) -> BuiltUsage {
             cache_creation_1h_tokens: Some(record.cache_creation_1h_tokens),
             ttft_ms: timing.ttft_ms,
             tokens_per_second: timing.tokens_per_second,
+            decode_ms: record.decode_ms.filter(|ms| *ms > 0),
+            git_remote_url: project_remote(&mut remotes, &record.project),
         });
     }
     BuiltUsage {
         records: payloads,
         skipped_invalid_time,
     }
+}
+
+fn project_remote(cache: &mut HashMap<String, Option<String>>, project: &str) -> Option<String> {
+    cache
+        .entry(project.to_string())
+        .or_insert_with(|| git_remote_url(project).filter(|url| !url.is_empty()))
+        .clone()
 }
 
 fn pricing_source(basis: PricingBasis) -> wire::PricingSource {

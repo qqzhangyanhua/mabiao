@@ -258,6 +258,18 @@ describe("登录", () => {
     expect(screen.getByRole("link", { name: "价目" })).toBeTruthy();
   });
 
+  it("prefills the model from the hash and shows prices per million tokens", async () => {
+    stubServer("admin", true);
+    window.location.hash = "#/pricing?model=missing-model";
+    render(<App />);
+    signIn();
+    const model = await screen.findByLabelText<HTMLInputElement>("模型");
+    expect(model.value).toBe("missing-model");
+    const row = await screen.findByRole("row", { name: /gpt-x/ });
+    expect(row.textContent).toContain("1");
+    expect(row.textContent).toContain("2");
+  });
+
   it("a member who types the pricing URL is sent back to their own page", async () => {
     const requests = stubServer("member");
     window.location.hash = "#/pricing";

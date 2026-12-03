@@ -47,6 +47,7 @@ pub struct CreateMemberRequest {
 }
 
 /// 管理员提交一条团队价目。单价是每 token 的价格，与桌面端价目一致。
+/// 网页按每百万 token 填写，提交前自行换算。缺省的阶梯价按 0。
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SetTeamPriceRequest {
     pub model: String,
@@ -57,6 +58,19 @@ pub struct SetTeamPriceRequest {
     pub output: f64,
     pub cache_read: f64,
     pub cache_creation: f64,
+    /// 1 小时缓存创建单价。0 表示未单独配置。
+    #[serde(default)]
+    pub cache_creation_1h: f64,
+    #[serde(default)]
+    pub input_above_200k: f64,
+    #[serde(default)]
+    pub output_above_200k: f64,
+    #[serde(default)]
+    pub cache_read_above_200k: f64,
+    #[serde(default)]
+    pub cache_creation_above_200k: f64,
+    #[serde(default)]
+    pub cache_creation_1h_above_200k: f64,
 }
 
 /// 内置 LiteLLM 快照的元信息，不带逐条单价。
@@ -83,6 +97,12 @@ pub struct SetTeamPriceResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecomputeResponse {
     pub recomputed: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefreshSnapshotResponse {
+    pub recomputed: u64,
+    pub snapshot: SnapshotMetaView,
 }
 
 /// `GET /api/v1/usage` 的查询串。`from` 含、`to` 不含，RFC 3339。

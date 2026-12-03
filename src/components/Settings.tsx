@@ -26,6 +26,7 @@ import { OverviewLayoutPanel } from "./OverviewLayoutPanel";
 import { PriceConfigPanel } from "./PriceConfigPanel";
 import { PricePresetPanel } from "./PricePresetPanel";
 import { AutoPushPanel } from "./AutoPushPanel";
+import { PushRedactionPanel } from "./PushRedactionPanel";
 import { RemoteServerPanel } from "./RemoteServerPanel";
 import { ScanPathPanel } from "./ScanPathPanel";
 import { SourceDiagnosticsPanel } from "./SourceDiagnosticsPanel";
@@ -218,6 +219,7 @@ export function Settings({
             />
             <NetworkSettingsPanel />
             <RemoteServerPanel />
+            <PushRedactionPanel />
             <AutoPushPanel />
           </>
         ) : null}

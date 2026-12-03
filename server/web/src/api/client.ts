@@ -110,9 +110,16 @@ export interface Api {
     output: number;
     cache_read: number;
     cache_creation: number;
+    cache_creation_1h?: number;
+    input_above_200k?: number;
+    output_above_200k?: number;
+    cache_read_above_200k?: number;
+    cache_creation_above_200k?: number;
+    cache_creation_1h_above_200k?: number;
   }): Promise<SetTeamPriceResponse>;
   deletePrice(id: number): Promise<RecomputeResponse>;
   recomputePricing(): Promise<RecomputeResponse>;
+  refreshPriceSnapshot(): Promise<RecomputeResponse & { snapshot: PricingOverview["snapshot"] }>;
 }
 
 export interface ApiOptions {
@@ -258,5 +265,6 @@ export function createApi(options: ApiOptions): Api {
     setPrice: (body) => request("PUT", "/api/v1/admin/pricing/prices", body),
     deletePrice: (id) => request("DELETE", `/api/v1/admin/pricing/prices/${id}`),
     recomputePricing: () => request("POST", "/api/v1/admin/pricing/recompute"),
+    refreshPriceSnapshot: () => request("POST", "/api/v1/admin/pricing/snapshot/refresh"),
   };
 }

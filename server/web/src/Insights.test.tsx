@@ -180,7 +180,9 @@ describe("消耗明细、设备与行为", () => {
     );
     const link = await screen.findByRole("link", { name: /2026-03-02/ });
     expect(link.getAttribute("href")).toContain("#/session/41");
-    expect(screen.getByRole("link", { name: "去价目" }).getAttribute("href")).toContain("#/pricing");
+    const pricingHref = screen.getByRole("link", { name: "去价目" }).getAttribute("href") ?? "";
+    expect(pricingHref).toContain("#/pricing");
+    expect(pricingHref).toContain("model=missing-model");
   });
 
   it("lists a member's devices by last seen and hides the device id", async () => {

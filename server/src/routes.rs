@@ -9,8 +9,8 @@ use push_protocol::RemoteRole;
 use tower_http::services::ServeDir;
 
 use crate::api::{
-    AccountView, CreateMemberRequest, PricingOverview, RecomputeResponse, SessionListQuery,
-    SessionListResponse, SetTeamPriceRequest, SetTeamPriceResponse, SnapshotMetaView, SummaryQuery,
+    AccountView, CreateMemberRequest, PricingOverview, RecomputeResponse, RefreshSnapshotResponse,
+    SessionListQuery, SessionListResponse, SetTeamPriceRequest, SetTeamPriceResponse, SummaryQuery,
 };
 use crate::api_detail::{
     MergeProjectRequest, MergeProjectResponse, ProjectDetailResponse, RenameProjectRequest,
@@ -27,7 +27,7 @@ use crate::summary::{self, Summary};
 use crate::team_pricing;
 use crate::usage_query;
 use crate::work_timeline::{self, WorkTimelineQuery, WorkTimelineResponse};
-use crate::{account_routes, accounts, analytics, audit, login, push, AppState};
+use crate::{account_routes, accounts, analytics, audit, login, price_snapshot, push, AppState};
 
 /// 注意：这里没有注册 / 自助开户的路由，账号只能由管理员接口或服务端命令行创建。
 pub fn router(state: AppState) -> Router {
@@ -66,6 +66,10 @@ pub fn router(state: AppState) -> Router {
             delete(admin_delete_price),
         )
         .route("/api/v1/admin/pricing/recompute", post(admin_recompute))
+        .route(
+            "/api/v1/admin/pricing/snapshot/refresh",
+            post(admin_refresh_snapshot),
+        )
         .route("/api/v1/usage", get(analytics::usage_list))
         .route(
             "/api/v1/usage/composition",
@@ -155,15 +159,8 @@ async fn admin_pricing(
     _admin: AdminAccount,
 ) -> Result<Json<PricingOverview>, AppError> {
     let prices = team_pricing::list(&state.pool).await?;
-    let snapshot = team_pricing::builtin_snapshot();
-    Ok(Json(PricingOverview {
-        prices,
-        snapshot: SnapshotMetaView {
-            as_of: snapshot.as_of.clone(),
-            source: snapshot.source.clone(),
-            count: snapshot.entries.len(),
-        },
-    }))
+    let snapshot = price_snapshot::current_meta(&state.pool).await?;
+    Ok(Json(PricingOverview { prices, snapshot }))
 }
 
 /// 新增或原地修改一条团队价目，并立刻重算同名模型已入库的消耗记录。
@@ -179,6 +176,14 @@ async fn admin_set_price(
     let table = team_pricing::load_table(&mut tx).await?;
     let recomputed =
         team_pricing::recompute(&mut tx, &table, team_pricing::Scope::Model(&row.model)).await?;
+    audit::record(
+        &mut *tx,
+        "team_price_saved",
+        Some(admin.id),
+        &price_target(&row.model, row.provider.as_deref()),
+        None,
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(SetTeamPriceResponse {
         price: row,
@@ -189,7 +194,7 @@ async fn admin_set_price(
 /// 删掉一条团队价目：该模型若没有别的团队价目，会重新回落到内置快照。
 async fn admin_delete_price(
     State(state): State<AppState>,
-    _admin: AdminAccount,
+    AdminAccount(admin): AdminAccount,
     Path(id): Path<i64>,
 ) -> Result<Json<RecomputeResponse>, AppError> {
     let mut tx = state.pool.begin().await?;
@@ -200,6 +205,7 @@ async fn admin_delete_price(
     let table = team_pricing::load_table(&mut tx).await?;
     let recomputed =
         team_pricing::recompute(&mut tx, &table, team_pricing::Scope::Model(&model)).await?;
+    audit::record(&mut *tx, "team_price_deleted", Some(admin.id), &model, None).await?;
     tx.commit().await?;
     Ok(Json(RecomputeResponse { recomputed }))
 }
@@ -211,6 +217,38 @@ async fn admin_recompute(
 ) -> Result<Json<RecomputeResponse>, AppError> {
     let recomputed = team_pricing::recompute_locked(&state.pool, team_pricing::Scope::All).await?;
     Ok(Json(RecomputeResponse { recomputed }))
+}
+
+/// 把当前二进制里的内置快照写入库，并在同一把排他锁里全量重算。
+async fn admin_refresh_snapshot(
+    State(state): State<AppState>,
+    AdminAccount(admin): AdminAccount,
+) -> Result<Json<RefreshSnapshotResponse>, AppError> {
+    let mut tx = state.pool.begin().await?;
+    team_pricing::lock_exclusive(&mut tx).await?;
+    let snapshot = price_snapshot::store_builtin(&mut tx, admin.id).await?;
+    let table = team_pricing::load_table(&mut tx).await?;
+    let recomputed = team_pricing::recompute(&mut tx, &table, team_pricing::Scope::All).await?;
+    audit::record(
+        &mut *tx,
+        "price_snapshot_refreshed",
+        Some(admin.id),
+        &snapshot.as_of,
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(RefreshSnapshotResponse {
+        recomputed,
+        snapshot,
+    }))
+}
+
+fn price_target(model: &str, provider: Option<&str>) -> String {
+    match provider {
+        Some(provider) => format!("{model} ({provider})"),
+        None => model.to_string(),
+    }
 }
 
 pub(crate) fn parse_paging(
