@@ -1,0 +1,63 @@
+src/lib/ingestStatus.test.ts
+  s_c49710e2d7be1e::t_f9de8b97ec2ae2 118,124-125,127
+  s_c49710e2d7be1e::t_4a48a1c31b80eb 1-2,5,13-14,39-42,113-117,119-123,126,128-132
+src/components/ui/Select.tsx
+  s_c49710e2d7be1e::t_0f075353c66e8b 20,31-32,38-39,72
+src/hooks/usage/useCatalogProgress.ts
+  s_c49710e2d7be1e::t_098e7215e430ab 106-115,120
+src/lib/reportCopy.ts
+  s_c49710e2d7be1e::t_144d95dd558e44 52,54,57,59,67,70
+src/hooks/usage/usageViewController.ts
+  s_c49710e2d7be1e::t_f3177c52fd0793 693,698-699
+  s_c49710e2d7be1e::t_a3f405ef948c6c 516,626,635,643-644,659,663,675-676,689
+  s_c49710e2d7be1e::t_ffafb038d020bb 183-186
+  s_c49710e2d7be1e::t_71671ad380e665 3-11,194-196,226-230,304,311,315-335,338-348
+  s_c49710e2d7be1e::t_8962de2360c4fd 349
+src/i18n/messages/ui04.ts
+  s_c49710e2d7be1e::t_4595ff97e38b98 280-281
+src/lib/calendar.ts
+  s_c49710e2d7be1e::t_31b321d768c299 55-56
+src/components/TrendDetailTable.tsx
+  s_c49710e2d7be1e::t_b34cd334ba1a30 26,31-44,47,51
+src/components/CursorSessionTable.tsx
+  s_c49710e2d7be1e::t_14de268a86651c 248
+src/i18n/messages/ui02.ts
+  s_c49710e2d7be1e::t_6a143925be8d6e 238
+src/i18n/messages/ui07.ts
+  s_c49710e2d7be1e::t_60c237c2e0c7a4 353-354
+src/i18n/messages/ui01.ts
+  s_c49710e2d7be1e::t_46c91cde98f8c8 287,290,294,297,301
+src/App.tsx
+  s_c49710e2d7be1e::t_8d48fbf0cd3dba 85
+  s_c49710e2d7be1e::t_d0b26854c1389c 56,279,323
+src/i18n/messages/ui06.ts
+  s_c49710e2d7be1e::t_cee2956bf03aa6 332
+src/hooks/useUsageData.ts
+  s_c49710e2d7be1e::t_30ddf4e706d397 2,58-59,67-72
+src/lib/ingestStatus.ts
+  s_c49710e2d7be1e::t_a6c7fee4101825 4-7,30,34-59,66-67,70,77-78,103,109-114
+  s_c49710e2d7be1e::t_88f65169f8e7fe 8-18,23-29
+src/i18n/messages/ui09.ts
+  s_c49710e2d7be1e::t_35adcb82b9e53d 143-159,307-323
+  s_c49710e2d7be1e::t_3976ae9142ad57 160-163,324-327
+src/components/WorkNotesSessionPicker.tsx
+  s_c49710e2d7be1e::t_82c429782fa78e 249
+src/lib/priceImport.ts
+  s_c49710e2d7be1e::t_4dc81f5f3dbb49 37-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "ed1c6775ae68592e3ac696de7f940fd7d4bfd7c4",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
