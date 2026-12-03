@@ -1,0 +1,50 @@
+src/lib/format.ts
+  s_c49710e2d7be1e::t_4f09e14cc63352 4,12
+src/i18n/messages/ui12.ts
+  s_c49710e2d7be1e::t_26737764ea77e8 153-321
+  s_c49710e2d7be1e::t_43f09a423cffa1 150-152
+  s_c49710e2d7be1e::t_ae7891f52f5d51 322
+src/components/OfficialQuotaWindows.tsx
+  s_c49710e2d7be1e::t_c8e7b6623cabee 11,41
+src/components/QuotaAccountCard.tsx
+  s_c49710e2d7be1e::t_dc5510aba91533 23,246,270-271
+src/lib/appCopy.ts
+  s_c49710e2d7be1e::t_ffce30974dd596 103
+  s_c49710e2d7be1e::t_db8df8d41668b3 1-102,104-107,109-119,123,125,127-232
+  s_c49710e2d7be1e::t_34e8b79222aa1b 108,120-122,124,126
+src/lib/officialQuotaDisplay.ts
+  s_c49710e2d7be1e::t_aef76113ecef35 8,310,317
+src/components/GlobalInstructionPanel.tsx
+  s_c49710e2d7be1e::t_e6cf479b67e267 3,359
+src/lib/trayQuotaLayout.ts
+  s_c49710e2d7be1e::t_c8e99269662228 3,128-129
+src/i18n/messages/index.ts
+  s_c49710e2d7be1e::t_361c7243c3f8f1 12-13,15-16
+src/lib/conversationContext.ts
+  s_c49710e2d7be1e::t_bb7aad9c329572 10,110,113,115-119,212,304
+src/lib/appCopy.test.ts
+  s_c49710e2d7be1e::t_06755728f35884 32-36,68-73,75-78
+  s_c49710e2d7be1e::t_876895eef18668 1-31,37-67,74,79-160
+src/i18n/messages/ui11.ts
+  s_c49710e2d7be1e::t_fae9fda7025c35 13-58
+  s_c49710e2d7be1e::t_f019b33c905ff2 248-293
+  s_c49710e2d7be1e::t_d82b532b0ad11f 10-12
+  s_c49710e2d7be1e::t_86bd992c056e8c 59-61,245-247
+  s_c49710e2d7be1e::t_638c4825c0d487 294-296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "6a3725314dbca10d0cae4c5184dd6667ff7624e0",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
