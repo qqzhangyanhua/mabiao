@@ -22,8 +22,9 @@ use crate::devices::{self, DeviceRow};
 use crate::error::{ApiJson, ApiQuery, AppError};
 use crate::project_admin::{self, ProjectListRow, ProjectRow};
 use crate::scope::Scope;
-use crate::sessions::{self, SessionFilter};
-use crate::summary::{self, Summary};
+use crate::session_http;
+use crate::sessions;
+use crate::summary::{self, Grain, Summary};
 use crate::team_pricing;
 use crate::usage_query;
 use crate::work_timeline::{self, WorkTimelineQuery, WorkTimelineResponse};
@@ -79,7 +80,29 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/sessions/behavior",
             get(analytics::session_behavior),
         )
+        .route("/api/v1/sessions/noise", get(session_http::noise))
+        .route("/api/v1/sessions/export", get(session_http::export_list))
+        .route(
+            "/api/v1/sessions/{id}/export",
+            get(session_http::export_one),
+        )
         .route("/api/v1/usage/summary", get(usage_summary))
+        .route(
+            "/api/v1/admin/budgets",
+            get(crate::alerts::http_list_budgets).put(crate::alerts::http_put_budget),
+        )
+        .route(
+            "/api/v1/admin/alerts/webhooks",
+            get(crate::alerts::http_list_webhooks).post(crate::alerts::http_post_webhook),
+        )
+        .route(
+            "/api/v1/admin/alerts/webhooks/{id}",
+            delete(crate::alerts::http_delete_webhook),
+        )
+        .route(
+            "/api/v1/admin/alerts/test",
+            post(crate::alerts::http_test_alert),
+        )
         .route("/api/v1/work-timeline", get(work_timeline))
         .route("/api/v1/sessions", get(session_list))
         .merge(push_routes)
@@ -118,7 +141,7 @@ async fn account_devices(
         return Err(AppError::forbidden("只能查看自己的数据"));
     }
     if accounts::get(&state.pool, account_id).await?.is_none() {
-        return Err(AppError::not_found("账号不存在"));
+        return Err(AppError::not_found("账号不存在").with_reason("account_not_found"));
     }
     Ok(Json(devices::list(&state.pool, account_id).await?))
 }
@@ -285,7 +308,10 @@ async fn usage_summary(
 ) -> Result<Json<Summary>, AppError> {
     let scope = caller.scope(&state, query.scope_input()).await?;
     let tz_offset = parse_tz_offset(query.tz_offset_minutes)?;
-    Ok(Json(summary::build(&state.pool, &scope, tz_offset).await?))
+    let grain = Grain::parse(query.grain.as_deref())?;
+    Ok(Json(
+        summary::build(&state.pool, &scope, tz_offset, grain).await?,
+    ))
 }
 
 /// 工作时间线：已推送会话按重叠裁到本地日历日，挂上当天消耗。聚合在服务端做。
@@ -313,10 +339,7 @@ async fn session_list(
 ) -> Result<Json<SessionListResponse>, AppError> {
     let scope = Scope::resolve(&state.pool, &caller, query.scope_input()).await?;
     let (limit, offset) = parse_paging(query.limit, query.offset)?;
-    let filter = SessionFilter {
-        scope,
-        generated_by_work_notes: query.generated_by_work_notes,
-    };
+    let filter = session_http::session_filter(scope, &query)?;
     let sessions = sessions::list(&state.pool, &filter, limit, offset).await?;
     let total = sessions::count(&state.pool, &filter).await?;
     Ok(Json(SessionListResponse { sessions, total }))
@@ -367,7 +390,8 @@ async fn project_detail(
     )
     .await?;
     let tz_offset = parse_tz_offset(query.tz_offset_minutes)?;
-    let summary = summary::build(&state.pool, &scope, tz_offset).await?;
+    let grain = Grain::parse(query.grain.as_deref())?;
+    let summary = summary::build(&state.pool, &scope, tz_offset, grain).await?;
     Ok(Json(ProjectDetailResponse { project, summary }))
 }
 

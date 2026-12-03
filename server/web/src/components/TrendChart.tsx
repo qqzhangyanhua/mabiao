@@ -1,5 +1,6 @@
 import { TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
+import { useI18n } from "../i18n/provider";
 import { niceCeil } from "../lib/chart";
 import { cn } from "../lib/cn";
 import { glassClass } from "./ui/card";
@@ -28,6 +29,7 @@ export function TrendChart({
   action?: ReactNode;
   className?: string;
 }) {
+  const { m } = useI18n();
   const max = Math.max(0, ...points.map((p) => p.value));
   const ceiling = niceCeil(max);
   const sparse = points.length <= 3;
@@ -44,7 +46,7 @@ export function TrendChart({
         {action}
       </div>
       {points.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">这段时间没有数据</p>
+        <p className="py-6 text-center text-sm text-muted-foreground">{m.common.noData}</p>
       ) : (
         <>
           <div className="flex min-h-32 flex-1 gap-2">
@@ -70,7 +72,7 @@ export function TrendChart({
               </div>
               <div
                 role="img"
-                aria-label={`${title}，峰值 ${format(max)}`}
+                aria-label={m.overview.chartLabel(title, format(max))}
                 className={cn(
                   "relative flex h-full items-end",
                   sparse ? "justify-center gap-3" : dense ? "gap-px" : "gap-[3px] md:gap-1",
@@ -101,7 +103,7 @@ export function TrendChart({
           </div>
           <div className="mt-2 flex justify-between pl-13 text-xs text-muted-foreground">
             <span>{points[0]?.label}</span>
-            <span className="font-medium text-foreground">峰值 {format(max)}</span>
+            <span className="font-medium text-foreground">{m.overview.peak(format(max))}</span>
             <span>{points[points.length - 1]?.label}</span>
           </div>
         </>

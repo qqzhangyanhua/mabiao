@@ -3,6 +3,7 @@ import type { WorkDay, WorkSegment } from "../api/types";
 import { sliceColor } from "../lib/chart";
 import { formatCost, formatTokens } from "../lib/format";
 import { sourceLabel } from "../lib/source";
+import { useI18n } from "../i18n/provider";
 import { useHref } from "../view";
 import {
   dayStartIso,
@@ -30,17 +31,18 @@ const TOOLTIP_WIDTH = 260;
 const TOOLTIP_HEIGHT = 220;
 const TOOLTIP_MARGIN = 14;
 
-function projectOf(segment: WorkSegment): string {
-  return segment.project_name ?? segment.project ?? "未归属项目";
+function projectOf(segment: WorkSegment, unassigned: string): string {
+  return segment.project_name ?? segment.project ?? unassigned;
 }
 
 export function WorkTimelineBoard({ days, mode }: { days: WorkDay[]; mode: CostMode }) {
   const href = useHref();
+  const { m } = useI18n();
   const [hovered, setHovered] = useState<WorkSegment | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
 
   if (days.length === 0) {
-    return <Empty>这段时间没有与区间重叠的会话</Empty>;
+    return <Empty>{m.timeline.empty}</Empty>;
   }
 
   function enter(event: MouseEvent, item: LaneSegment) {
@@ -62,7 +64,7 @@ export function WorkTimelineBoard({ days, mode }: { days: WorkDay[]; mode: CostM
   return (
     <div className="flex flex-col gap-4">
       <ul
-        aria-label="来源图例"
+        aria-label={m.timeline.legend}
         className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
       >
         {sources.map((source) => (
@@ -107,6 +109,8 @@ function DayRow({
   onMove: (event: MouseEvent) => void;
   onLeave: () => void;
 }) {
+  const { m, locale } = useI18n();
+  const t = m.timeline;
   const origin = dayStartIso(day.day);
   const layout = layoutSegments(day.segments, origin);
   const lanes = Math.max(1, laneCount(layout));
@@ -121,14 +125,14 @@ function DayRow({
         <div className="flex items-center gap-3">
           <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent leading-none">
             <div className="text-center">
-              <div className="text-[10px] text-muted-foreground">{Number(month)} 月</div>
+              <div className="text-[10px] text-muted-foreground">{t.month(Number(month))}</div>
               <div className="mt-0.5 text-lg font-semibold tabular-nums">{Number(dom)}</div>
             </div>
           </div>
           <h2 className="text-sm font-semibold">
             {day.day}
             <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
-              周{weekdayLabel(day.day)}
+              {locale === "en" ? weekdayLabel(day.day, locale) : `周${weekdayLabel(day.day, locale)}`}
             </span>
           </h2>
         </div>
@@ -138,7 +142,7 @@ function DayRow({
             empty ? "text-muted-foreground/70" : "text-muted-foreground",
           )}
         >
-          <span>{day.segment_count} 个片段</span>
+          <span>{t.daySegments(day.segment_count)}</span>
           <span>{formatTokens(day.total_tokens)} token</span>
           <span className="font-semibold text-foreground">{formatCost(cost)}</span>
         </p>
@@ -180,7 +184,7 @@ function DayRow({
           {layout.map((item) => {
             const left = (item.startMinutes / 1440) * 100;
             const width = Math.max(0, ((item.endMinutes - item.startMinutes) / 1440) * 100);
-            const label = item.segment.title || "（无标题）";
+            const label = item.segment.title || m.common.untitled;
             const tone = sliceColor(item.segment.source, 0);
             return (
               <a
@@ -198,7 +202,7 @@ function DayRow({
                 onMouseEnter={(event) => onEnter(event, item)}
                 onMouseMove={onMove}
                 onMouseLeave={onLeave}
-                aria-label={`${label}，点击打开会话`}
+                aria-label={t.open(label)}
               >
                 <span className="truncate">{label}</span>
               </a>
@@ -219,6 +223,8 @@ function SegmentTooltip({
   pos: { x: number; y: number };
   mode: CostMode;
 }) {
+  const { m, locale } = useI18n();
+  const t = m.timeline;
   const flipX = pos.x + TOOLTIP_MARGIN + TOOLTIP_WIDTH > window.innerWidth;
   const flipY = pos.y + TOOLTIP_MARGIN + TOOLTIP_HEIGHT > window.innerHeight;
   const cost = costOf(
@@ -241,27 +247,27 @@ function SegmentTooltip({
           className="mt-1 size-2.5 shrink-0 rounded-sm"
           style={{ background: sliceColor(segment.source, 0) }}
         />
-        <span className="line-clamp-2">{segment.title || "（无标题）"}</span>
+        <span className="line-clamp-2">{segment.title || m.common.untitled}</span>
       </div>
       <dl className="grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-muted-foreground">
-        <dt>成员</dt>
+        <dt>{t.memberDt}</dt>
         <dd className="truncate text-foreground">{segment.account}</dd>
-        <dt>项目</dt>
-        <dd className="truncate text-foreground">{projectOf(segment)}</dd>
-        <dt>来源</dt>
+        <dt>{t.projectDt}</dt>
+        <dd className="truncate text-foreground">{projectOf(segment, t.unassigned)}</dd>
+        <dt>{t.sourceDt}</dt>
         <dd className="flex items-center gap-1.5 text-foreground">
           <SourceIcon source={segment.source} size={14} />
           {sourceLabel(segment.source)}
         </dd>
-        <dt>开始</dt>
+        <dt>{t.start}</dt>
         <dd className="text-foreground">{formatClock(segment.start)}</dd>
-        <dt>结束</dt>
+        <dt>{t.end}</dt>
         <dd className="text-foreground">{formatClock(segment.end)}</dd>
-        <dt>时长</dt>
-        <dd className="text-foreground">{formatDuration(segment.start, segment.end)}</dd>
+        <dt>{t.duration}</dt>
+        <dd className="text-foreground">{formatDuration(segment.start, segment.end, locale)}</dd>
         <dt>Token</dt>
         <dd className="text-foreground">{formatTokens(segment.total_tokens)}</dd>
-        <dt>费用</dt>
+        <dt>{t.cost}</dt>
         <dd className="text-foreground">{formatCost(cost)}</dd>
       </dl>
     </div>

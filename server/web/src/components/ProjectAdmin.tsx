@@ -8,6 +8,7 @@ import { ErrorNote } from "./Feedback";
 import { Button } from "./ui/button";
 import { glassClass } from "./ui/card";
 import { FieldLabel, Input, NativeSelect } from "./ui/input";
+import { useI18n } from "../i18n/provider";
 import { cn } from "../lib/cn";
 
 /**
@@ -16,7 +17,9 @@ import { cn } from "../lib/cn";
  */
 export function ProjectAdmin({ project, onRenamed }: { project: Project; onRenamed: () => void }) {
   const { api } = useAuth();
+  const { m } = useI18n();
   const href = useHref();
+  const copy = m.projects;
   const [name, setName] = useState(project.name);
   const [targetId, setTargetId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,16 +58,16 @@ export function ProjectAdmin({ project, onRenamed }: { project: Project; onRenam
 
   return (
     <section className={cn(glassClass, "space-y-4 p-4")}>
-      <h2 className="text-sm font-medium">项目管理（管理员）</h2>
+      <h2 className="text-sm font-medium">{copy.adminTitle}</h2>
       <p className="text-xs text-muted-foreground">
-        自动归并的依据：
-        {project.git_remote ? `git remote ${project.git_remote}` : "没有 remote，按目录名"}
-        。认错了可以手动改名或合并。
+        {copy.basis}
+        {project.git_remote ? copy.byRemote(project.git_remote) : copy.byDir}
+        {copy.fix}
       </p>
       {error && <ErrorNote error={error} />}
       <div className="flex flex-wrap items-end gap-2 text-sm">
         <label className="flex flex-col gap-1">
-          <FieldLabel>项目名</FieldLabel>
+          <FieldLabel>{copy.name}</FieldLabel>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -78,35 +81,35 @@ export function ProjectAdmin({ project, onRenamed }: { project: Project; onRenam
           disabled={busy || name.trim() === "" || name.trim() === project.name}
           onClick={() => void rename()}
         >
-          改名
+          {copy.rename}
         </Button>
       </div>
       <div className="flex flex-wrap items-end gap-2 text-sm">
         <label className="flex flex-col gap-1">
-          <FieldLabel>合并进</FieldLabel>
+          <FieldLabel>{copy.into}</FieldLabel>
           <NativeSelect
             value={targetId}
             onChange={(e) => setTargetId(e.target.value)}
             className="w-64"
           >
-            <option value="">选择目标项目…</option>
+            <option value="">{copy.pick}</option>
             {targets.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name}（{p.session_count} 场 / {p.usage_record_count} 条记录）
+                {copy.option(p.name, p.session_count, p.usage_record_count)}
               </option>
             ))}
           </NativeSelect>
         </label>
         <Button type="button" variant="destructive" disabled={busy || !target} onClick={() => setConfirmMerge(true)}>
-          合并
+          {copy.merge}
         </Button>
       </div>
       <ConfirmDialog
         open={confirmMerge && !!target}
-        title="合并这两个项目？"
-        description={`把「${project.name}」合并进「${target?.name ?? ""}」：历史会话与消耗记录都会改挂到「${target?.name ?? ""}」，不能撤销。`}
-        confirmLabel="确认合并"
-        busyLabel="合并中…"
+        title={copy.mergeTitle}
+        description={copy.mergeBody(project.name, target?.name ?? "")}
+        confirmLabel={copy.confirm}
+        busyLabel={copy.busy}
         busy={busy}
         onConfirm={() => void merge().finally(() => setConfirmMerge(false))}
         onCancel={() => setConfirmMerge(false)}

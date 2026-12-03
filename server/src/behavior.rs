@@ -1,5 +1,6 @@
 //! 已推送会话的行为指标：工具分布和失败率。
 //!
+//! 数字来自推送事务维护的 `session_tool_stats`，不展开原始事件 JSON。
 //! 时间口径与会话列表一致（结束时间，退回开始、再退回推送时间），不按消耗记录的发生时间。
 //! 失败指摄取时记成 `kind = error` 且 `actor = tool` 的事件。这不是桌面端 Cursor 会话的失败率。
 
@@ -42,27 +43,23 @@ pub async fn report(pool: &PgPool, filter: &Scope) -> Result<Behavior, AppError>
     let session_where = scope::SESSION_WHERE;
     let totals_sql = format!(
         "SELECT
-            count(*) FILTER (WHERE e->>'kind' = 'tool_call')::bigint AS tool_calls,
-            count(*) FILTER (WHERE e->>'kind' = 'error' AND e->>'actor' = 'tool')::bigint
-                AS tool_failures,
-            count(*) FILTER (
-                WHERE e->>'kind' = 'error' AND e->>'actor' IS DISTINCT FROM 'tool'
-            )::bigint AS other_errors
+            COALESCE(sum(st.tool_calls), 0)::bigint AS tool_calls,
+            COALESCE(sum(st.tool_failures), 0)::bigint AS tool_failures,
+            COALESCE(sum(st.other_errors), 0)::bigint AS other_errors
          FROM sessions s
-         CROSS JOIN LATERAL jsonb_array_elements(s.events) AS e
+         JOIN session_tool_stats st ON st.session_pk = s.id
          WHERE {session_where}"
     );
     let totals: TotalsSql = filter.bind_query_as(&totals_sql).fetch_one(pool).await?;
     let tools_sql = format!(
-        "SELECT COALESCE(NULLIF(e->>'name', ''), '未命名') AS name,
-                count(*) FILTER (WHERE e->>'kind' = 'tool_call')::bigint AS calls,
-                count(*) FILTER (WHERE e->>'kind' = 'error' AND e->>'actor' = 'tool')::bigint
-                    AS failures
+        "SELECT t.name,
+                COALESCE(sum((t.calls)::bigint), 0)::bigint AS calls,
+                COALESCE(sum((t.failures)::bigint), 0)::bigint AS failures
          FROM sessions s
-         CROSS JOIN LATERAL jsonb_array_elements(s.events) AS e
+         JOIN session_tool_stats st ON st.session_pk = s.id
+         CROSS JOIN LATERAL jsonb_to_recordset(st.tools) AS t(name text, calls bigint, failures bigint)
          WHERE {session_where}
-           AND (e->>'kind' = 'tool_call' OR (e->>'kind' = 'error' AND e->>'actor' = 'tool'))
-         GROUP BY 1
+         GROUP BY t.name
          ORDER BY calls DESC, failures DESC, name ASC
          LIMIT {limit}",
         limit = MAX_TOOLS + 1

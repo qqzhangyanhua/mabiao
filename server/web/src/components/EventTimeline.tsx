@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { SessionEvent } from "../api/types";
+import { useI18n } from "../i18n/provider";
 import { formatDateTime } from "../lib/format";
 import {
   EVENT_KIND_TONE,
@@ -62,6 +63,7 @@ export function EventTimeline({
     }
   }
 
+  const { m, locale } = useI18n();
   const from = startedAt ?? events.find((event) => event.occurred_at)?.occurred_at ?? null;
   const to =
     endedAt ??
@@ -71,20 +73,20 @@ export function EventTimeline({
   return (
     <div className={cn(panelClass, "p-4")}>
       <div className="mb-2 flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
-        <span className="tabular-nums">{from ? formatDateTime(from) : "没有时间"}</span>
+        <span className="tabular-nums">{from ? formatDateTime(from, locale) : m.common.noTime}</span>
         <span className="min-w-0 truncate text-center">
-          {selected ? headingOf(selected) : "事件时间线"}
-          {events.length > 0 ? ` · ${events.length} 步` : ""}
+          {selected ? headingOf(selected) : m.events.timeline}
+          {events.length > 0 ? ` · ${m.events.steps(events.length)}` : ""}
         </span>
-        <span className="tabular-nums">{to ? formatDateTime(to) : ""}</span>
+        <span className="tabular-nums">{to ? formatDateTime(to, locale) : ""}</span>
       </div>
       {events.length === 0 ? (
-        <p className="py-3 text-sm text-muted-foreground">没有事件</p>
+        <p className="py-3 text-sm text-muted-foreground">{m.events.noEvents}</p>
       ) : (
         <div
           ref={rail}
           role="slider"
-          aria-label="事件时间线"
+          aria-label={m.events.timeline}
           aria-valuemin={1}
           aria-valuemax={events.length}
           aria-valuenow={index + 1}
@@ -99,7 +101,7 @@ export function EventTimeline({
           {ticks.map((tick) => {
             const event = events.find((item) => item.event_id === tick.event_id);
             const active = tick.event_id === selectedId;
-            const time = event?.occurred_at ? formatDateTime(event.occurred_at) : "";
+            const time = event?.occurred_at ? formatDateTime(event.occurred_at, locale) : "";
             return (
               <div
                 key={tick.event_id}

@@ -5,6 +5,7 @@ import { formatCost, formatTokens } from "../lib/format";
 import { eachDay, type DayRange } from "../lib/range";
 import { sourceLabel } from "../lib/source";
 import type { TokenSplit } from "../lib/tokens";
+import { useI18n } from "../i18n/provider";
 import { useHref } from "../view";
 import { BreakdownTable } from "./BreakdownTable";
 import { SourceIcon } from "./SourceIcon";
@@ -25,14 +26,6 @@ function dailyPoints(
 }
 
 type Dimension = "day" | "account" | "source" | "model" | "project";
-
-const DIMENSIONS: { id: Dimension; label: string }[] = [
-  { id: "day", label: "按天" },
-  { id: "account", label: "按成员" },
-  { id: "source", label: "按 Agent 工具" },
-  { id: "model", label: "按模型" },
-  { id: "project", label: "按项目" },
-];
 
 interface Props {
   summary: SummaryResponse;
@@ -64,12 +57,21 @@ export function SummaryView({
   sourceSplits,
 }: Props) {
   const href = useHref();
+  const { m } = useI18n();
+  const o = m.overview;
+  const dimensions: { id: Dimension; label: string }[] = [
+    { id: "day", label: o.byDay },
+    { id: "account", label: o.byAccount },
+    { id: "source", label: o.bySource },
+    { id: "model", label: o.byModel },
+    { id: "project", label: o.byProject },
+  ];
   const { totals } = summary;
   const cost = mode === "unified" ? totals.unified_cost_total : totals.cost_snapshot_total;
   const unpriced = mode === "unified" ? totals.unified_unpriced_count : 0;
   const [metric, setMetric] = useState<"tokens" | "cost">("tokens");
   const [dimension, setDimension] = useState<Dimension>(showAccounts ? "account" : "source");
-  const dims = DIMENSIONS.filter((item) => {
+  const dims = dimensions.filter((item) => {
     if (item.id === "account") return showAccounts;
     if (item.id === "project") return showProjects;
     return true;
@@ -89,15 +91,15 @@ export function SummaryView({
         <div className="lg:col-span-2">
           <TrendChart
             className="h-full"
-            title={metric === "tokens" ? "每天 Token" : "每天费用"}
+            title={metric === "tokens" ? o.dailyTokens : o.dailyCost}
             action={
               <Segmented
-                label="趋势指标"
+                label={o.trend}
                 value={metric}
                 onChange={setMetric}
                 options={[
-                  { id: "tokens", label: "Token" },
-                  { id: "cost", label: "费用" },
+                  { id: "tokens", label: o.tokens },
+                  { id: "cost", label: o.cost },
                 ]}
                 size="compact"
               />
@@ -134,9 +136,9 @@ export function SummaryView({
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <ModelRanking title="按模型" rows={summary.by_model} mode={mode} splits={modelSplits} />
+        <ModelRanking title={o.byModel} rows={summary.by_model} mode={mode} splits={modelSplits} />
         <DimensionCards
-          title="按 Agent 工具"
+          title={o.bySource}
           kind="source"
           rows={summary.by_source}
           mode={mode}
@@ -151,7 +153,7 @@ export function SummaryView({
         />
         {showProjects && (
           <DimensionCards
-            title="按项目"
+            title={o.byProject}
             rows={summary.by_project}
             mode={mode}
             splits={projectSplits}
@@ -165,7 +167,7 @@ export function SummaryView({
         )}
         {!showProjects && showAccounts && (
           <DimensionCards
-            title="按成员"
+            title={o.byAccount}
             kind="member"
             rows={summary.by_account}
             mode={mode}
@@ -183,10 +185,10 @@ export function SummaryView({
 
       <div>
         <div className="mb-3">
-          <Segmented label="拆分维度" value={dimension} onChange={setDimension} options={dims} />
+          <Segmented label={o.dimension} value={dimension} onChange={setDimension} options={dims} />
         </div>
         <BreakdownTable
-          title={dims.find((item) => item.id === dimension)?.label ?? "拆分"}
+          title={dims.find((item) => item.id === dimension)?.label ?? o.split}
           rows={tableRows[dimension]}
           mode={mode}
           labelOf={dimension === "source" ? (row) => sourceLabel(row.label) : undefined}

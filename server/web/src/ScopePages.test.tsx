@@ -136,6 +136,9 @@ function stubServer(options: StubOptions = {}) {
       if (url.startsWith("/api/v1/usage")) {
         return Promise.resolve(json(200, { records: [], totals: SUMMARY.totals }));
       }
+      if (url.startsWith("/api/v1/sessions/noise")) return Promise.resolve(json(200, []));
+      if (url.startsWith("/api/v1/sessions/export"))
+        return Promise.resolve(json(200, { sessions: [], total: 0 }));
       if (url.startsWith("/api/v1/sessions/behavior")) return Promise.resolve(json(200, BEHAVIOR));
       if (url.startsWith("/api/v1/sessions")) return Promise.resolve(json(200, { sessions: [], total: 0 }));
       if (/\/api\/v1\/accounts\/\d+\/devices$/.test(url)) {
@@ -246,7 +249,7 @@ describe("页面级错误短路", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("项目不存在");
     expect(screen.queryByRole("heading", { name: "行为指标" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "消耗明细" })).toBeNull();
-    expect(screen.queryByText(/会话/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: /^会话/ })).toBeNull();
     expect(screen.queryByText("项目管理（管理员）")).toBeNull();
     expect(requests.some((r) => r.includes("/api/v1/usage"))).toBe(false);
     expect(requests.some((r) => r.includes("/api/v1/sessions"))).toBe(false);

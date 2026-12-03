@@ -15,6 +15,8 @@ describe("parseRoute", () => {
     expect(parseRoute("#/session/31/")).toEqual({ page: "session", sessionId: 31 });
     expect(parseRoute("#/pricing")).toEqual({ page: "pricing" });
     expect(parseRoute("#/timeline")).toEqual({ page: "timeline" });
+    expect(parseRoute("#/sessions")).toEqual({ page: "sessions" });
+    expect(parseRoute("#/alerts")).toEqual({ page: "alerts" });
   });
 
   it("ignores the hash query string used for range and cost mode", () => {
@@ -42,6 +44,8 @@ describe("parseRoute", () => {
       { page: "session", sessionId: 9 },
       { page: "pricing" },
       { page: "timeline" },
+      { page: "sessions" },
+      { page: "alerts" },
     ] as const) {
       expect(parseRoute(routeHash(route))).toEqual(route);
     }
@@ -73,6 +77,7 @@ describe("allowedRoute", () => {
     expect(allowedRoute({ page: "overview" }, "member", 5)).toEqual(own);
     expect(allowedRoute({ page: "members" }, "member", 5)).toEqual(own);
     expect(allowedRoute({ page: "pricing" }, "member", 5)).toEqual(own);
+    expect(allowedRoute({ page: "alerts" }, "member", 5)).toEqual(own);
     expect(allowedRoute({ page: "member", accountId: 6 }, "member", 5)).toEqual(own);
     expect(allowedRoute(null, "member", 5)).toEqual(own);
   });
@@ -83,6 +88,7 @@ describe("allowedRoute", () => {
       { page: "sources" },
       { page: "project", projectId: 3 },
       { page: "session", sessionId: 3 },
+      { page: "sessions" },
       { page: "timeline" },
     ] as const) {
       expect(allowedRoute(route, "member", 5)).toEqual(route);

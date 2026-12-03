@@ -14,23 +14,20 @@ import { panelClass } from "../components/ui/card";
 import { Segmented } from "../components/ui/segmented";
 import { useAsync } from "../hooks";
 import { cn } from "../lib/cn";
-import { COST_MODE_LABEL, type CostMode } from "../lib/cost";
+import { useI18n } from "../i18n/provider";
+import type { CostMode } from "../lib/cost";
 import { formatDateTime } from "../lib/format";
 import { homeRoute } from "../lib/route";
 import { useHref } from "../view";
 
-const COST_OPTIONS = (Object.keys(COST_MODE_LABEL) as CostMode[]).map((id) => ({
-  id,
-  label: COST_MODE_LABEL[id],
-}));
-
-function shortTitle(title: string): string {
-  const text = (title || "（无标题）").trim();
+function shortTitle(title: string, untitled: string): string {
+  const text = (title || untitled).trim();
   return text.length > 36 ? `${text.slice(0, 36)}…` : text;
 }
 
 export function SessionPage({ sessionId }: { sessionId: number }) {
   const { api, profile } = useAuth();
+  const { m, locale } = useI18n();
   const href = useHref();
   const [mode, setMode] = useState<CostMode>("unified");
   const [manifestOpen, setManifestOpen] = useState(false);
@@ -83,27 +80,30 @@ export function SessionPage({ sessionId }: { sessionId: number }) {
         icon={<MessagesSquare size={22} strokeWidth={1.8} />}
         title={
           <>
-            {session.title || "（无标题）"}
+            {session.title || m.common.untitled}
             {session.generated_by_work_notes && (
               <Badge variant="secondary" className="ml-2 align-middle font-normal">
-                码表生成
+                {m.common.generated}
               </Badge>
             )}
           </>
         }
         subtitle={
           <span className="tabular-nums">
-            {formatDateTime(session.started_at)} – {formatDateTime(session.ended_at)} ·{" "}
-            {session.event_count} 轮 · 打码 {detail.data.redaction_count} 处
+            {formatDateTime(session.started_at, locale)} – {formatDateTime(session.ended_at, locale)} ·{" "}
+            {m.session.rounds(session.event_count, detail.data.redaction_count)}
           </span>
         }
         extra={
           <div className="flex items-center gap-2">
             <Segmented
-              label="费用口径"
+              label={m.cost.group}
               value={mode}
               onChange={setMode}
-              options={COST_OPTIONS}
+              options={[
+                { id: "unified", label: m.cost.unified },
+                { id: "snapshot", label: m.cost.snapshot },
+              ]}
               size="compact"
             />
             <Button
@@ -113,7 +113,7 @@ export function SessionPage({ sessionId }: { sessionId: number }) {
               disabled={deleting}
               onClick={() => setConfirmOpen(true)}
             >
-              删除会话
+              {m.session.remove}
             </Button>
           </div>
         }
@@ -121,10 +121,10 @@ export function SessionPage({ sessionId }: { sessionId: number }) {
       {deleteError && <ErrorNote error={deleteError} />}
       <ConfirmDialog
         open={confirmOpen}
-        title="删除这场会话？"
-        description={`将删除「${shortTitle(session.title)}」的会话正文，且无法恢复。消耗记录与项目不受影响。`}
-        confirmLabel="确认删除"
-        busyLabel="删除中…"
+        title={m.session.removeTitle}
+        description={m.session.removeBody(shortTitle(session.title, m.common.untitled))}
+        confirmLabel={m.session.confirm}
+        busyLabel={m.session.busy}
         busy={deleting}
         onConfirm={() => void remove()}
         onCancel={() => setConfirmOpen(false)}
@@ -169,7 +169,7 @@ export function SessionPage({ sessionId }: { sessionId: number }) {
             className={cn("size-4 shrink-0 text-muted-foreground", manifestOpen && "rotate-90")}
             aria-hidden
           />
-          上下文清单
+          {m.context.title}
         </button>
         {manifestOpen ? (
           <div className="mt-3">

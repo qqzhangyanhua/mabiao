@@ -1,7 +1,36 @@
 import { ArrowLeft } from "lucide-react";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { routeLabel, sameRoute, type Route } from "../lib/route";
+import type { Catalog } from "../i18n/catalog";
+import { useI18n } from "../i18n/provider";
+import { sameRoute, type Route } from "../lib/route";
 import { useHref } from "../view";
+
+function routeName(route: Route, nav: Catalog["nav"]): string {
+  switch (route.page) {
+    case "overview":
+      return nav.overview;
+    case "members":
+      return nav.members;
+    case "member":
+      return nav.member;
+    case "projects":
+      return nav.projects;
+    case "sources":
+      return nav.sources;
+    case "project":
+      return nav.project;
+    case "session":
+      return nav.session;
+    case "pricing":
+      return nav.pricing;
+    case "timeline":
+      return nav.timeline;
+    case "sessions":
+      return nav.sessions;
+    case "alerts":
+      return nav.alerts;
+  }
+}
 
 const PreviousRouteContext = createContext<Route | null>(null);
 
@@ -29,6 +58,7 @@ export function BackTrail({ route, children }: { route: Route; children: ReactNo
 export function BackLink({ current, fallback }: { current: Route; fallback: Route }) {
   const previous = useContext(PreviousRouteContext);
   const href = useHref();
+  const { m } = useI18n();
   const target = previous && !sameRoute(previous, current) ? previous : fallback;
   return (
     <a
@@ -36,7 +66,7 @@ export function BackLink({ current, fallback }: { current: Route; fallback: Rout
       className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border bg-card/60 py-1 pr-3.5 pl-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <ArrowLeft size={15} aria-hidden="true" />
-      返回{routeLabel(target)}
+      {m.nav.backTo(routeName(target, m.nav))}
     </a>
   );
 }

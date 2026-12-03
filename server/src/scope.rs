@@ -93,14 +93,14 @@ async fn verify_project(
 ) -> Result<ProjectRow, AppError> {
     let project = project_admin::get(pool, project_id)
         .await?
-        .ok_or_else(|| AppError::not_found("项目不存在"))?;
+        .ok_or_else(|| AppError::not_found("项目不存在").with_reason("project_not_found"))?;
     if project.merged_into.is_some() {
         return Err(AppError::not_found("项目已被合并到别的项目"));
     }
     // 项目名与 remote 是团队共享的，但成员只该看到自己做过的项目。
     if let Some(member) = caller.filter(|account| !account.is_admin()) {
         if !project_admin::has_data_of(pool, project_id, member.id).await? {
-            return Err(AppError::not_found("项目不存在"));
+            return Err(AppError::not_found("项目不存在").with_reason("project_not_found"));
         }
     }
     Ok(project)

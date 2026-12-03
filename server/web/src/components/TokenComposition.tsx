@@ -1,7 +1,9 @@
+import { useI18n } from "../i18n/provider";
 import { TOKEN_PARTS, splitSum, type TokenSplit } from "../lib/tokens";
 import { formatPercent, formatTokens } from "../lib/format";
 
 export function TokenComposition({ split }: { split: TokenSplit }) {
+  const { m } = useI18n();
   const total = splitSum(split);
   if (total <= 0) return null;
   return (
@@ -9,7 +11,7 @@ export function TokenComposition({ split }: { split: TokenSplit }) {
       <div
         className="flex h-2 overflow-hidden rounded-full bg-muted shadow-[inset_0_1px_2px_rgb(15_23_42/8%)]"
         role="img"
-        aria-label="Token 口径占比"
+        aria-label={m.tokens.share}
       >
         {TOKEN_PARTS.map((part) => {
           const value = split[part.key];
@@ -17,7 +19,7 @@ export function TokenComposition({ split }: { split: TokenSplit }) {
           return (
             <div
               key={part.key}
-              title={`${part.label} ${formatTokens(value)}（${formatPercent(value / total)}）`}
+              title={`${m.tokens[part.key]} ${formatTokens(value)}（${formatPercent(value / total)}）`}
               style={{ width: `${(value / total) * 100}%`, background: part.colorVar }}
             />
           );
@@ -27,7 +29,7 @@ export function TokenComposition({ split }: { split: TokenSplit }) {
         {TOKEN_PARTS.filter((part) => split[part.key] > 0).map((part) => (
           <li key={part.key} className="flex items-center gap-1.5">
             <span className="size-2 rounded-full" style={{ background: part.colorVar }} />
-            {part.label} {formatTokens(split[part.key])}
+            {m.tokens[part.key]} {formatTokens(split[part.key])}
           </li>
         ))}
       </ul>

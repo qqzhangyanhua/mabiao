@@ -10,6 +10,7 @@ import {
 } from "../lib/cost";
 import { formatCost, formatDateTime, formatTokens, formatTokensPerSecond, formatTtft } from "../lib/format";
 import { sourceLabel } from "../lib/source";
+import { useI18n } from "../i18n/provider";
 import { useHref } from "../view";
 import { ErrorNote, Loading } from "./Feedback";
 import { SourceBadge } from "./SourceBadge";
@@ -20,13 +21,6 @@ import { numCellClass, tableClass, thClass, theadRowClass, trClass } from "./ui/
 import { cn } from "../lib/cn";
 
 const PAGE_SIZE = 50;
-const SOURCE_OPTIONS = [
-  { id: "" as const, label: "全部" },
-  ...(Object.keys(UNIFIED_COST_SOURCE_LABEL) as UnifiedCostSource[]).map((id) => ({
-    id,
-    label: UNIFIED_COST_SOURCE_LABEL[id],
-  })),
-];
 
 function pricingHref(base: string, model: string): string {
   const joiner = base.includes("?") ? "&" : "?";
@@ -54,6 +48,15 @@ export function UsageSection({
 }) {
   const { api } = useAuth();
   const href = useHref();
+  const { m, locale } = useI18n();
+  const u = m.usage;
+  const sourceOptions = [
+    { id: "" as const, label: m.costSource.all },
+    ...(Object.keys(UNIFIED_COST_SOURCE_LABEL) as UnifiedCostSource[]).map((id) => ({
+      id,
+      label: m.costSource[id],
+    })),
+  ];
   const [source, setSource] = useState("");
   const [page, setPage] = useState(0);
   const filterKey = [
@@ -87,25 +90,25 @@ export function UsageSection({
   return (
     <section className={cn(panelClass, "p-4")}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">消耗明细</h2>
+        <h2 className="text-sm font-medium">{u.title}</h2>
         <Segmented
-          label="定价来源"
+          label={u.sourceCol}
           size="compact"
           value={costSource}
           onChange={onCostSource}
-          options={SOURCE_OPTIONS}
+          options={sourceOptions}
         />
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
         <label className="flex items-center gap-2">
-          <span className="text-muted-foreground">来源</span>
+          <span className="text-muted-foreground">{u.source}</span>
           <select
-            aria-label="来源"
+            aria-label={u.source}
             className="h-8 rounded-lg border border-input bg-card px-2"
             value={source}
             onChange={(event) => setSource(event.target.value)}
           >
-            <option value="">全部</option>
+            <option value="">{m.common.all}</option>
             {(composition?.by_source ?? []).map((row) => (
               <option key={row.key} value={row.key}>
                 {sourceLabel(row.key)}
@@ -114,14 +117,14 @@ export function UsageSection({
           </select>
         </label>
         <label className="flex items-center gap-2">
-          <span className="text-muted-foreground">模型</span>
+          <span className="text-muted-foreground">{u.model}</span>
           <select
-            aria-label="模型"
+            aria-label={u.model}
             className="h-8 max-w-56 rounded-lg border border-input bg-card px-2"
             value={model}
             onChange={(event) => onModel(event.target.value)}
           >
-            <option value="">全部</option>
+            <option value="">{m.common.all}</option>
             {(composition?.by_model ?? []).map((row) => (
               <option key={row.key} value={row.key}>
                 {row.key}
@@ -135,7 +138,7 @@ export function UsageSection({
       </div>
       {unpriced.length > 0 && (
         <p className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>未定价模型</span>
+          <span>{u.unpriced}</span>
           {unpriced.map((row) => (
             <button
               key={row.model}
@@ -154,7 +157,7 @@ export function UsageSection({
               href={pricingHref(href({ page: "pricing" }), unpriced[0]?.model ?? "")}
               className="text-primary hover:underline"
             >
-              去价目
+              {u.pricing}
             </a>
           )}
         </p>
@@ -164,15 +167,15 @@ export function UsageSection({
       ) : usage.loading || !usage.data ? (
         <Loading />
       ) : usage.data.records.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">没有符合筛选的消耗记录</p>
+        <p className="py-6 text-center text-sm text-muted-foreground">{u.empty}</p>
       ) : (
         <>
           <div className="overflow-x-auto">
             <table className={tableClass}>
-              <caption className="sr-only">消耗明细</caption>
+              <caption className="sr-only">{u.caption}</caption>
               <thead>
                 <tr className={theadRowClass}>
-                  {["时间", showAccount ? "成员" : null, "来源", "模型", "提供商", "项目", "token", "统一价", "定价来源", "客户端快照", "速度", "首字"]
+                  {[u.time, showAccount ? u.member : null, u.source, u.model, u.provider, u.project, u.tokens, u.unified, u.sourceCol, u.snapshot, u.speed, u.ttft]
                     .filter((label): label is string => label !== null)
                     .map((label) => (
                       <th key={label} scope="col" className={`px-3 py-2 ${thClass}`}>
@@ -187,10 +190,10 @@ export function UsageSection({
                     <td className="whitespace-nowrap px-3 py-2 tabular-nums">
                       {row.session_pk !== null ? (
                         <a href={href({ page: "session", sessionId: row.session_pk })} className="text-primary hover:underline">
-                          {formatDateTime(row.occurred_at)}
+                          {formatDateTime(row.occurred_at, locale)}
                         </a>
                       ) : (
-                        formatDateTime(row.occurred_at)
+                        formatDateTime(row.occurred_at, locale)
                       )}
                     </td>
                     {showAccount && <td className="px-3 py-2">{row.account}</td>}
@@ -208,7 +211,7 @@ export function UsageSection({
                     <td className={`px-3 py-2 ${numCellClass}`}>
                       {row.unified_cost === null ? "—" : formatCost(row.unified_cost)}
                     </td>
-                    <td className="px-3 py-2">{unifiedCostSourceLabel(row.unified_cost_source)}</td>
+                    <td className="px-3 py-2">{unifiedCostSourceLabel(row.unified_cost_source, m.costSource)}</td>
                     <td className={`px-3 py-2 ${numCellClass}`}>
                       {row.cost_snapshot === null ? "—" : formatCost(row.cost_snapshot)}
                     </td>

@@ -82,12 +82,13 @@ pub async fn has_data_of(
 pub fn normalize_name(raw: &str) -> Result<String, AppError> {
     let name = raw.trim();
     if name.is_empty() {
-        return Err(AppError::invalid("项目名不能为空"));
+        return Err(AppError::invalid("项目名不能为空").with_reason("project_name_empty"));
     }
     if name.chars().count() > MAX_PROJECT_NAME_CHARS {
-        return Err(AppError::invalid(format!(
-            "项目名最多 {MAX_PROJECT_NAME_CHARS} 个字符"
-        )));
+        return Err(
+            AppError::invalid(format!("项目名最多 {MAX_PROJECT_NAME_CHARS} 个字符"))
+                .with_reason("project_name_too_long"),
+        );
     }
     Ok(name.to_owned())
 }
@@ -110,9 +111,10 @@ pub async fn rename(conn: &mut PgConnection, id: i64, name: &str) -> Result<Proj
         .fetch_one(&mut *conn)
         .await?;
     if exists {
-        Err(AppError::conflict("项目已被合并，请改目标项目的名字"))
+        Err(AppError::conflict("项目已被合并，请改目标项目的名字")
+            .with_reason("project_already_merged"))
     } else {
-        Err(AppError::not_found("项目不存在"))
+        Err(AppError::not_found("项目不存在").with_reason("project_not_found"))
     }
 }
 
@@ -134,7 +136,9 @@ pub async fn merge(
     target: i64,
 ) -> Result<MergeOutcome, AppError> {
     if source == target {
-        return Err(AppError::invalid("不能把项目合并进它自己"));
+        return Err(
+            AppError::invalid("不能把项目合并进它自己").with_reason("cannot_merge_into_self")
+        );
     }
     let locked: Vec<(i64, Option<i64>)> = sqlx::query_as(
         "SELECT id, merged_into FROM projects WHERE id = ANY($1) ORDER BY id FOR UPDATE",

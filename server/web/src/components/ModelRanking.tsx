@@ -1,5 +1,6 @@
 import { Boxes } from "lucide-react";
 import type { Breakdown } from "../api/types";
+import { useI18n } from "../i18n/provider";
 import { costOf, type CostMode } from "../lib/cost";
 import { formatCost, formatTokens } from "../lib/format";
 import { TokenComposition } from "./TokenComposition";
@@ -22,6 +23,7 @@ export function ModelRanking({
   splits?: Map<string, TokenSplit>;
   labelOf?: (row: Breakdown) => string;
 }) {
+  const { m } = useI18n();
   return (
     <section className={cn(glassClass, "h-full p-5")}>
       <div className="mb-4 flex items-center gap-2.5">
@@ -31,7 +33,7 @@ export function ModelRanking({
         <h3 className="text-[15px] font-semibold">{title}</h3>
       </div>
       {rows.length === 0 ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">这段时间没有数据</p>
+        <p className="py-4 text-center text-sm text-muted-foreground">{m.common.noData}</p>
       ) : (
         <ol className="space-y-4">
           {rows.slice(0, 8).map((row) => {
