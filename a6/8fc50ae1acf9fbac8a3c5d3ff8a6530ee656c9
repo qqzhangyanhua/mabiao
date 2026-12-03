@@ -1,0 +1,42 @@
+server/src/alerts.rs
+  s_c49710e2d7be1e::t_ced9e218152bc7 75-77,79,81-103,112,114-119,122,130
+  s_c49710e2d7be1e::t_fc6e5c9275d20a 120-121,123,128-129,131-133,398-405
+server/src/session_index.rs
+  s_c49710e2d7be1e::t_b8b3dca1320a2b 25,32,35,38,112-116,129
+server/web/src/components/SummaryView.tsx
+  s_c49710e2d7be1e::t_295404d9ea8cde 2,18,21,23,30-36,51,67,84,89-95,111,124,138-139
+  s_c49710e2d7be1e::t_51bf0fc8056ddc 142-144
+server/web/src/api/types.ts
+  s_c49710e2d7be1e::t_56662a49eb90fd 63-64
+server/web/src/pages/OverviewPage.tsx
+  s_c49710e2d7be1e::t_f3bd4e563a13de 74
+server/src/summary.rs
+  s_c49710e2d7be1e::t_8436c38a16f621 320-344
+  s_c49710e2d7be1e::t_4b38a88d21a892 17-18,51-53,127-145,151,153-154,162,165,169-170,222,225,232
+server/web/src/components/SummaryView.test.tsx
+  s_c49710e2d7be1e::t_3d399e52cc61aa 8-10,13,16,24
+  s_c49710e2d7be1e::t_7ef18fdaa1022f 1-7,11-12,14-15,17-23,25-26
+server/src/session_http.rs
+  s_c49710e2d7be1e::t_59c4216b1f508e 92
+server/web/src/pages/SessionsPage.tsx
+  s_c49710e2d7be1e::t_26d1b8d007d89f 5,9-10,18-19,21-22,33,65,74-75,82,85,101-106
+  s_c49710e2d7be1e::t_ac49a49ba38082 107
+server/src/routes.rs
+  s_c49710e2d7be1e::t_1572066dddefd5 355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "a68fc50ae1acf9fbac8a3c5d3ff8a6530ee656c9",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
