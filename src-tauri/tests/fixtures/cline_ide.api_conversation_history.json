@@ -1,0 +1,46 @@
+[
+  {
+    "role": "user",
+    "ts": 1760000000000,
+    "content": [
+      {
+        "type": "text",
+        "text": "Implement the Cline IDE adapter\n\n<environment_details>\n# Current Mode\n<slug>code</slug>\n<name>Code</name>\n<model>anthropic/claude-sonnet-4</model>\n# Current Workspace Directory (/work/cline-ide) Files\n</environment_details>"
+      }
+    ]
+  },
+  {
+    "role": "assistant",
+    "ts": 1760000001500,
+    "content": [
+      { "type": "thinking", "thinking": "Check the Cline task file" },
+      { "type": "text", "text": "Working on the Cline task" },
+      {
+        "type": "tool_use",
+        "id": "toolu_cline_1",
+        "name": "read_file",
+        "input": { "path": "/work/cline-ide/src.rs" }
+      }
+    ]
+  },
+  {
+    "role": "user",
+    "ts": 1760000002500,
+    "content": [
+      {
+        "type": "tool_result",
+        "tool_use_id": "toolu_cline_1",
+        "content": "cline task ok"
+      },
+      {
+        "type": "text",
+        "text": "<environment_details>\n# Current Mode\n<slug>code</slug>\n<name>Code</name>\n<model>openai/gpt-4.1</model>\n</environment_details>"
+      }
+    ]
+  },
+  {
+    "role": "assistant",
+    "ts": 1760000003500,
+    "content": [{ "type": "text", "text": "Cline IDE adapter is wired" }]
+  }
+]

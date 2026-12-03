@@ -1525,6 +1525,21 @@ fn source_maps_to_user_facing_application_names() {
     assert_eq!(Source::Windsurf.application_name(), "Windsurf");
     assert_eq!(Source::Windsurf.as_str(), "windsurf");
     assert_eq!(Source::parse("windsurf"), Some(Source::Windsurf));
+    assert_eq!(Source::ClineIde.application_name(), "Cline IDE");
+    assert_eq!(Source::ClineIde.as_str(), "cline_ide");
+    assert_eq!(Source::parse("cline_ide"), Some(Source::ClineIde));
+    assert_eq!(Source::ContinueDev.application_name(), "Continue");
+    assert_eq!(Source::ContinueDev.as_str(), "continue_dev");
+    assert_eq!(Source::parse("continue_dev"), Some(Source::ContinueDev));
+    assert_eq!(
+        Source::CopilotChat.application_name(),
+        "GitHub Copilot Chat"
+    );
+    assert_eq!(Source::CopilotChat.as_str(), "copilot_chat");
+    assert_eq!(Source::parse("copilot_chat"), Some(Source::CopilotChat));
+    assert_eq!(Source::Kiro.application_name(), "Kiro");
+    assert_eq!(Source::Kiro.as_str(), "kiro");
+    assert_eq!(Source::parse("kiro"), Some(Source::Kiro));
 }
 
 #[test]

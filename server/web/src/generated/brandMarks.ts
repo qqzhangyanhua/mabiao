@@ -77,4 +77,6 @@ export const BRAND_MARKS: Record<BrandId, BrandMark> = {
   aider: { kind: "svg", viewBox: "0 0 24 24", paths: [{ d: "M12 3.4 20.2 20.6h-3.4l-1.5-3.2H8.7l-1.5 3.2H3.8L12 3.4zm0 5.2-2.4 5.2h4.8L12 8.6z" }] },
   warp: { kind: "svg", viewBox: "0 0 24 24", paths: [{ d: "M3.4 4.6h3.4l3.4 9.6 1.8-5.2h3.2l1.8 5.2 3.4-9.6h3.4L17.4 19.4h-3.4L12 13.2l-2 6.2H6.6L3.4 4.6z" }] },
   windsurf: { kind: "svg", viewBox: "0 0 24 24", paths: [{ d: "M4 18.5 12 5.5l8 13H4zm3.6-2h8.8L12 9.4 7.6 16.5z" }] },
+  continue: { kind: "svg", viewBox: "0 0 24 24", paths: [{ d: "M12 3.5a8.5 8.5 0 1 0 7.2 4H16a5.5 5.5 0 1 1-4-2.2V3.5zm6.2 1.2 3.3 2.3-3.3 2.3V4.7z" }] },
+  kiro: { kind: "svg", viewBox: "0 0 24 24", paths: [{ d: "M12 3 20 12 12 21 4 12 12 3zm0 4.6L7.4 12 12 16.4 16.6 12 12 7.6z" }] },
 };

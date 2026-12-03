@@ -69,6 +69,8 @@ mod opencode_quota;
 mod overview;
 mod parity;
 mod paths;
+mod plaintext_adapters;
+mod plaintext_conversation;
 mod push;
 mod push_auto;
 mod push_ledger;

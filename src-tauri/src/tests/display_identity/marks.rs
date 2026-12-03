@@ -349,5 +349,17 @@ pub(super) fn brand_mark_spec(brand: Brand) -> BrandMarkSpec {
                 "M4 18.5 12 5.5l8 13H4zm3.6-2h8.8L12 9.4 7.6 16.5z",
             )],
         },
+        Brand::Continue => BrandMarkSpec::Svg {
+            view_box: "0 0 24 24",
+            paths: vec![SvgPathSpec::solid(
+                "M12 3.5a8.5 8.5 0 1 0 7.2 4H16a5.5 5.5 0 1 1-4-2.2V3.5zm6.2 1.2 3.3 2.3-3.3 2.3V4.7z",
+            )],
+        },
+        Brand::Kiro => BrandMarkSpec::Svg {
+            view_box: "0 0 24 24",
+            paths: vec![SvgPathSpec::solid(
+                "M12 3 20 12 12 21 4 12 12 3zm0 4.6L7.4 12 12 16.4 16.6 12 12 7.6z",
+            )],
+        },
     }
 }

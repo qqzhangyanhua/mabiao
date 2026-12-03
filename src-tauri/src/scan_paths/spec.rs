@@ -1,4 +1,4 @@
-//! 35 个 Usage Source 的声明式路径规格（ADR 0005）。
+//! 39 个 Usage Source 的声明式路径规格（ADR 0005）。
 //!
 //! 取代原本分散在各适配器的不透明 `scan_dirs` 闭包、设置页哨兵路径探测与倒推剥离逻辑。
 //! 每个 Source 的默认根、覆盖子路径、配对归档目录、磁盘动态扩展与展示规则都集中声明于此。
@@ -43,6 +43,8 @@ pub enum DefaultRoots {
     VsCodeExtensionTasks {
         extension_id: &'static str,
     },
+    /// VS Code 家族的 Copilot Chat 空窗口会话目录。工作区会话由动态扩展补上。
+    CopilotChatEmptyWindows,
 }
 
 /// 需要在磁盘上动态发现或展开的路径规则。
@@ -58,6 +60,9 @@ pub enum DynamicExpansion {
     HermesProfiles,
     /// Crush 保留注册表目录并追加 `<registry>/projects.json` 里的项目 `data_dir`。
     CrushProjectsJson,
+    /// Copilot Chat：静态目录是 emptyWindowChatSessions；再追加已存在的
+    /// `workspaceStorage/*/chatSessions`。环境变量覆盖后不再做这项展开。
+    CopilotChatSessions,
 }
 
 /// 来源诊断与存在性检查使用的展示目录规则。
@@ -101,6 +106,7 @@ impl SourcePathSpec {
             DefaultRoots::VsCodeExtensionTasks { extension_id } => {
                 vscode_extension_task_dirs(home, extension_id)
             }
+            DefaultRoots::CopilotChatEmptyWindows => copilot_chat_empty_window_dirs(home),
         }
     }
 
@@ -122,6 +128,7 @@ impl SourcePathSpec {
             DefaultRoots::VsCodeExtensionTasks { extension_id } => {
                 vscode_extension_task_dirs(home, extension_id)
             }
+            DefaultRoots::CopilotChatEmptyWindows => copilot_chat_empty_window_dirs(home),
         }
     }
 
@@ -169,6 +176,43 @@ const SERVER_ROOTS: &[&str] = &[
     ".cursor-server/data",
 ];
 
+pub(crate) fn editor_user_roots(home: &Path) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    for app in EDITOR_APPS {
+        roots.push(home.join(".config").join(app));
+        roots.push(home.join("Library/Application Support").join(app));
+        roots.push(home.join("AppData/Roaming").join(app));
+    }
+    for root in SERVER_ROOTS {
+        roots.push(home.join(root));
+    }
+    roots
+}
+
+pub(crate) fn copilot_chat_empty_window_dirs(home: &Path) -> Vec<PathBuf> {
+    editor_user_roots(home)
+        .into_iter()
+        .map(|root| root.join("User/globalStorage/emptyWindowChatSessions"))
+        .collect()
+}
+
+pub(crate) fn copilot_chat_workspace_dirs(home: &Path) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    for root in editor_user_roots(home) {
+        let storage = root.join("User/workspaceStorage");
+        let Ok(entries) = fs::read_dir(&storage) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let chat = entry.path().join("chatSessions");
+            if chat.is_dir() {
+                push_unique(&mut dirs, chat);
+            }
+        }
+    }
+    dirs
+}
+
 fn vscode_extension_task_dirs(home: &Path, extension_id: &str) -> Vec<PathBuf> {
     let leaf = format!("User/globalStorage/{extension_id}/tasks");
     let mut dirs = Vec::new();
@@ -187,7 +231,7 @@ fn vscode_extension_task_dirs(home: &Path, extension_id: &str) -> Vec<PathBuf> {
     dirs
 }
 
-/// 全部 35 个 Usage Source 的声明式路径规格表。
+/// 全部 39 个 Usage Source 的声明式路径规格表。
 pub const SOURCE_PATH_SPECS: &[SourcePathSpec] = &[
     SourcePathSpec {
         source: Source::Codex,
@@ -546,6 +590,40 @@ pub const SOURCE_PATH_SPECS: &[SourcePathSpec] = &[
             DefaultRoot::simple("AppData/Roaming/Windsurf/User/acp-events"),
         ]),
         leaves: &[],
+        dynamic: DynamicExpansion::None,
+        display: DisplayRule::SameAsUsage,
+    },
+    SourcePathSpec {
+        source: Source::ClineIde,
+        path_env: "CLINE_IDE_TASKS_DIR",
+        defaults: DefaultRoots::VsCodeExtensionTasks {
+            extension_id: "saoudrizwan.claude-dev",
+        },
+        leaves: &[],
+        dynamic: DynamicExpansion::None,
+        display: DisplayRule::SameAsUsage,
+    },
+    SourcePathSpec {
+        source: Source::ContinueDev,
+        path_env: "CONTINUE_GLOBAL_DIR",
+        defaults: DefaultRoots::Static(&[DefaultRoot::simple(".continue")]),
+        leaves: &["sessions"],
+        dynamic: DynamicExpansion::None,
+        display: DisplayRule::SameAsUsage,
+    },
+    SourcePathSpec {
+        source: Source::CopilotChat,
+        path_env: "COPILOT_CHAT_DIR",
+        defaults: DefaultRoots::CopilotChatEmptyWindows,
+        leaves: &[],
+        dynamic: DynamicExpansion::CopilotChatSessions,
+        display: DisplayRule::SameAsUsage,
+    },
+    SourcePathSpec {
+        source: Source::Kiro,
+        path_env: "KIRO_HOME",
+        defaults: DefaultRoots::Static(&[DefaultRoot::simple(".kiro")]),
+        leaves: &["sessions"],
         dynamic: DynamicExpansion::None,
         display: DisplayRule::SameAsUsage,
     },
