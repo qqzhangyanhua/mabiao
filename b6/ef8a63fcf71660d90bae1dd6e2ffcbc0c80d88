@@ -1,0 +1,507 @@
+src/lib/workNotesPreference.test.ts
+  s_d51fc2ae3520b7::t_477db0c4df2c16 135-136
+  s_d51fc2ae3520b7::t_406d4131bb34c2 134
+src/components/ui/Segmented.tsx
+  s_d51fc2ae3520b7::t_77053138a03192 1-2,22,35
+src/components/ConversationDetailView.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 28,208,216,218-219,229-230,234,236-237,254-255,260,266,269,294
+src/lib/format.locale.test.ts
+  s_d51fc2ae3520b7::t_4ab6d2b00c0d51 5-12
+  s_d51fc2ae3520b7::t_d0e2349d5e8fbf 1-4,13-45
+src/i18n/messages/ui09.ts
+  s_d51fc2ae3520b7::t_cb9a1482f4487b 154
+  s_d51fc2ae3520b7::t_f6c29c985cd57d 129
+  s_d51fc2ae3520b7::t_12c0f55370aef8 77-78,156-157
+  s_d51fc2ae3520b7::t_a5404dd5cb8e45 1-76,79-128,130-152,155,158
+  s_d51fc2ae3520b7::t_d1c19fcb3f6bab 153
+src/components/AutoPushPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 7,76,78,84-85,88,96,107,116
+src/components/InstructionCheckup.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,16,19,28
+src/components/InstructionInsight.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,17-18,36
+src/components/TrendSessionDrawer.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 8,62,68-70,86
+src/report/bauhausPaint.ts
+  s_d51fc2ae3520b7::t_f0ea74a207a2c2 338
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,212,371,380,391,397,417
+src/components/ProviderDetailDrawer.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 18,65-66,73,76,83,85,87,90,92,95,97,100,102,105,109,112,114,121-122,137,140-141
+src/components/CommandPalette.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 20,278,281,298,314-315,323,340,353,383-384,406-407,415,417,419,421
+src/components/ConversationTimelineRow.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 15,141-142,144-145,153
+src/components/QuotaAccountPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 29,262,283-284,290,294-297,305,308,316,322,330,345,355-356,360-361,371,376-377,383,401,404,415,427,430,439,447,450,458,539-540
+src/components/WorkNotesEnginePanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 11,39,41,45,55,64,68,70
+src/lib/modelVendor.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 8,80
+src/components/WorkTimelineKpis.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 11,20,26,32,35,39,42,46
+src/components/SourceDiagnosticsPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,52,54,62,64,68,76-81,83-84,100,108,125,133,135,144,152,157
+src/components/InstructionEditor.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 7,49,53
+src/components/ExportableChart.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,52-53
+src/components/OverviewSourcePresence.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 9,23-24,27,32-33,38-39
+src/hooks/usage/useAutoRefresh.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,27
+src/components/InstructionOverlap.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,22-23,29,38-39,44-45,55
+src/lib/workNotesPoster.ts
+  s_d51fc2ae3520b7::t_d3b8a64d5417df 54-55
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,9,12,15,17,49-51
+src/components/ConversationAgentBranch.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 14,52,55,60-61,71
+src/report/capturePoster.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,30,47
+src/i18n/messages/core.ts
+  s_d51fc2ae3520b7::t_a54f5b27c5edcb 243
+  s_d51fc2ae3520b7::t_7137b33628721c 240-242
+  s_d51fc2ae3520b7::t_942c9e48992333 244-246
+src/components/WorkTimelineControls.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 18,76,108,110,113,122-123,132-133,142,144,150,152,158,160,164-165,172-173,185
+src/components/PriceConfigPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,28-29,49,51,64-65,70-71,76,90,104,118,136
+src/components/ConversationUsageTable.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 10,76-84,99,101,120
+src/components/ProviderAnalytics.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 39,81,102-104,107,110,181,189,196,199,204,207,212,215,220-221,249,252-253,260,269-270,274,284,312-313,339-341,357
+  s_d51fc2ae3520b7::t_e9d8066b8cb7c3 222
+src/components/Breakdown.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 37,70,221,227,231,237,245,253-254,273,279,283,289,292,302-303,317,321,354-355
+  s_d51fc2ae3520b7::t_fddabd5ad9b34d 255
+src/components/ScanPathPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,27,30,32,100,125,127,131,158-159,164,170,174-175,177-178,183
+src/lib/conversationCatalogExport.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,32
+src/lib/filterPresets.ts
+  s_d51fc2ae3520b7::t_6150b2a34da723 356
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 12,335,349,358-361,365
+src/report/fuseBeadPoster.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,39
+src/components/NetworkSettingsPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,43,53-54,57,61-63,67,70,72-74,76
+src/components/WorkNotesShare.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 21,61,77-78,86,107,110,116,137,152,154,171-172
+src/lib/unpricedKpi.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 1,13-14,26,29-30
+src/report/DailyBarChart.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,18,24,41
+src/workNotes/duskBriefPoster.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,14,21
+src/components/PricePresetPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 11,48,50,53,76,79,82
+src/lib/overviewMetrics.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 16,45,68-69
+src/components/CursorAccountEventTable.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 12,78,80,83,87,106,109-115,126,128,150
+src/components/PushRedactionPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,33,49,61,63,67,77,87,89
+src/lib/commandPaletteCommands.ts
+  s_d51fc2ae3520b7::t_11555825da4fcf 50
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,11,54-56,58,68-70,72,85-87,90,96-98,101,107-109,111,122-124,126,132-134,136,148,153-154,177-178,180,191-192,194,200,205-206,208,214,219-220,222
+src/components/ConversationIndexPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,69,71,82,84,86,89
+src/components/OfficialQuotaWindows.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 10,40
+src/components/WeeklyWindows.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,14,18,51
+src/lib/instructionDiff.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 1,17
+src/lib/viewTitle.ts
+  s_d51fc2ae3520b7::t_77c0940e4d463f 25
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,31,33,35,37,39,41,43,45,47,49,52-53,56,58
+src/report/inkWashPoster.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,39
+src/report/newsprintPaint.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 19,173,199,213,262,290,356,366
+src/report/newsprintPoster.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,39
+src/hooks/usage/usageViewController.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 61,255,446,461,571,609,614,619,629,647,654,658,787,807,809,858,891
+src/lib/costBreakdown.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,18,21-24,38-40,52
+src/components/AppearanceSettingsPanel.tsx
+  s_d51fc2ae3520b7::t_624e143ace0b81 8,21-26,38,84-107
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 61-62,68-69,71,108-109,117-118,121,129-130,137,141
+src/lib/pushRange.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 10,27-29,31,72,74,77,80,83,85,87,94,96,99,101,109,112
+src/components/CustomQuotaProviderPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 15,175,177,188,195,213,216,218,224,226,238,242,251,257,262
+  s_d51fc2ae3520b7::t_6c5aae65cfeef6 287-288
+src/lib/litellm.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,29,32
+src/components/Pagination.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,20-21,27,30,37,39
+  s_d51fc2ae3520b7::t_2d98b19969e812 32
+src/i18n/index.ts
+  s_d51fc2ae3520b7::t_5e56097e2821dc 1-5
+src/components/RemoteServerPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 7,110,112,120,139,141,166,175,182,190,197,206,218-219
+src/components/Spinner.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 1,8
+src/components/OverviewTrend.tsx
+  s_d51fc2ae3520b7::t_539edfb7ebe83a 120
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 14,36,40-41,67,77,85,90,93,99
+src/components/GlobalInstructionPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 28,121,123,125-126,143-144,175,177,335,338,344,352,361,364,367,398
+src/components/ConversationJumpBar.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,14,22,28,46
+src/components/TrendBucketSessions.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 30,45-46,48,51-52,168,174-175,177,179,181-182,188-189,212-213,224-227,229,231,298,301,320
+src/components/WorkNotesPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 39,198-199,210,228,240,242,260,274,277,287,290-291,307,310,318-319,323,327,330,344,350,352,366,369,379,384-385,391-392,403,408,410
+src/components/ConversationCatalogRow.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 19,37,68,75,90,109,120,131
+src/components/ui/SideDrawer.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,32,35-36,44-45,53
+src/report/ticketStubLayout.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,163
+src/report/ticketStubPaint.ts
+  s_d51fc2ae3520b7::t_9c2a9710f965f4 175
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 13,87,101,130,213,227,237
+src/components/BillingWindows.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,13,26,48,78,82
+src/components/SourceIcon.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,28
+src/lib/commandPalette.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 12,186-187,190,204-205,207,234,286-287,328-329,332,342,345,348,351
+  s_d51fc2ae3520b7::t_0724d60c291b08 199
+src/i18n/messages/ui04.ts
+  s_d51fc2ae3520b7::t_f6c29c985cd57d 232,247,268,300
+  s_d51fc2ae3520b7::t_a5404dd5cb8e45 1-231,233-246,248-267,269-299,301-366
+src/components/Sidebar.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 8,67,82,84,90-91,116-117,120,133,135
+src/components/InstructionCompare.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,10,12,18-19,26-27
+src/components/OverviewBudgetStrip.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,33,51,58,64
+src/lib/format.ts
+  s_d51fc2ae3520b7::t_9fd541999a74c1 2,14-15,296
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 150
+  s_d51fc2ae3520b7::t_8826b10a5a4a15 314-318,367,406-408
+  s_d51fc2ae3520b7::t_30b788f4f3ddbd 9,11,16-17,21,26,33,36,155,157,161,172,174,189,204,206,209,213,215-216
+  s_d51fc2ae3520b7::t_347b604b049040 370
+  s_d51fc2ae3520b7::t_dd54d0b456a740 200-201,225-229,302
+  s_d51fc2ae3520b7::t_2576e330c0b1b4 12-13
+src/components/OverviewLayoutPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,32,34,36
+src/App.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 33,55,84,200,278,322
+src/components/BreakdownModelDrawer.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 38,106,109,125,127,129,132,134,137,141,144,147,151,154,161-162,171-173,175,177,195,253,256
+src/components/WorkNotesPosterStyles.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,17,21,24,33-34
+src/components/CursorOverviewPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,31,41,43,47,53-54,60-61,66-68,70,83
+src/components/ApplicationAnalytics.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 31,71,115-116,124,126,130,136,140,142,146,148,155,157,183,187,195,197,200,208,214-220,249,274-276,292,347
+src/report/ShareBar.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,7,10,18,20
+src/lib/customQuotaDraft.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 1,150,153,156,159,162,165,168,184,195,198,205,208
+src/components/InstructionClaudeMemory.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,15,17,52,54
+src/i18n/messages/ui05.ts
+  s_d51fc2ae3520b7::t_f6c29c985cd57d 265
+  s_d51fc2ae3520b7::t_57dd4f9fd88ad1 322
+  s_d51fc2ae3520b7::t_a5404dd5cb8e45 1-264,266-321,323-366
+src/lib/conversationContext.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 11,82,128,130,132-134,161,164,167,169,177,180,183,193,196,199,201,211-212,223,226,229,232,236,240,264,267,277,292,360
+src/components/CursorPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 14,46,53,56,73,83-84,96,99,103,106,112,118,124,130,137,139,145,171,186,199,201,221,224,227,231,235,241
+src/lib/workNotesCopy.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,8,11,14,23-25,30,32,34,48,73,80,84,87
+src/components/CursorSessionTable.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 26,109,167,172,202-203,208-209,212,215,219-220,246,268,283-284,296,312,316,319,345,349-350
+src/report/castConcretePaint.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 13,270,280-281,293,310,317
+src/report/darkAnalyticsPoster.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,16,30,36,53-54
+src/components/OverviewOnboardingCard.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,26,29,31,35,44
+src/report/ticketStubPoster.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,39
+src/components/CursorCodeVolumeTable.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 8,29-30,32,41-45,48,69
+src/i18n/messages/ui06.ts
+  s_d51fc2ae3520b7::t_a5404dd5cb8e45 1-215,217-238,240-366
+  s_d51fc2ae3520b7::t_f6c29c985cd57d 216,239
+src/i18n/messages/ui08.ts
+  s_d51fc2ae3520b7::t_f6c29c985cd57d 344
+  s_d51fc2ae3520b7::t_a5404dd5cb8e45 1-343,345-366
+src/lib/posterLocale.test.ts
+  s_d51fc2ae3520b7::t_8ecba40502040f 1-133
+src/components/UnpricedDiagnosisPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 10,13,18-21,34,40-41,45-46,48,50,57,78-80,82-83,153,162,164,173,176,178,183-184,193,195,197
+src/components/Overview.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 49,164,257,287,308-309,330
+src/lib/officialQuotaDisplay.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 10,25,93,98,103,117,120,130,132,170,173,176,179,204,206,209,213-214,217-218,222,226,255,263,267,269,315
+src/components/ConversationEventToolbar.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 11,72,76,86-88,96,105-106,115-116,125-126
+src/i18n/messages/ui03.ts
+  s_d51fc2ae3520b7::t_f6c29c985cd57d 231,243
+  s_d51fc2ae3520b7::t_a5404dd5cb8e45 1-230,232-242,244-246,248-366
+  s_d51fc2ae3520b7::t_bcea2a2ddb27f1 247
+src/lib/ingestStatus.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,5-8,12,30
+src/components/WorkNotesSessionPicker.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 32,56,68,74,78,84,227,229,232,238,245,252,254,260,274,291-292,300,302-303,313,315
+src/report/inkWashLayout.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,136,147
+src/components/BreakdownProjectSessions.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 26,74-75,82,88,97-98,109-111,113,115,132,183-184,201
+src/components/ToolNameFilter.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,25,43,49,53,56,60,73
+src/components/Trend.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 36,82,197,293,295,308-309,312,316,326,334-335
+src/components/VendorIcon.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,98
+src/report/spike.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 12,24,60,80,134,139,156,158,160,164,169-170,176,182,187-188,193,201-202,206
+src/workNotes/cinnabarSlipPoster.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,10,25,32
+src/components/ErrorBoundary.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,39-40,44-45
+src/components/SharePosterStyles.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,17,21,24,33-34
+src/components/BreakdownCallTable.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 25,51,54,57,159,161,163,169,175,180,182,205,209-215,218,224,230,236,255,260,306,315,343
+src/components/DonutChart.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,8
+src/components/LowCacheHitSessions.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 28,111,118,121,133-137,139,154,196,198,206
+  s_d51fc2ae3520b7::t_ebf8fba32c8ad5 117
+src/components/OfficialQuotaSettingsPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 16,106,108,128,130,135,141,144,157,160,173,176,182-184,188-189,198,200-201
+src/components/Settings.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 36,175,194
+src/components/Topbar.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 40,52,159,162,169,175,177,188,195-196,201,209,219,227,238,245,258,308,331,334,338,340,354
+src/lib/conversationEventSearch.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,40,43,45,60-61,65-66
+src/lib/quotaAccountCards.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 11,98,129-130
+src/lib/trendMetric.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 7,128-132,135,145,162,230
+src/components/InstructionBackups.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 13,91,93,101,105,112,129
+src/components/OverviewKpiSection.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,52,60,68,80,90,130,132,135,140,144,152
+src/components/ConversationSummaryViewDialog.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 8,88,93,99,117
+src/components/OverviewDetail.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 12,30,34-38,50,53,70,89-90,99,112,119,121,149
+src/components/CursorSessionPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 33,82,96,105,115,118,126,136-137,145,150,153,157,163,171,177,179,184,192,198,203-204,219,221,232,243,248,257,266,272,274,286,291,293,310-311,313,329-334,366
+src/lib/useConversationDetailLoader.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 18,310
+src/lib/workTimelineWeek.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,54
+src/components/CommitAttribution.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 7,28-30,32,36,43,57,90-92,94,97
+src/report/fuseBeadPaint.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 35,222,237,253,259,274,282,293,305
+src/report/inkWashPaint.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 14,271
+  s_d51fc2ae3520b7::t_1a1152d4b45725 231
+src/TrayQuotaApp.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 24,87,91-92,212,215-217,233,236,245-246,256,272,281
+src/lib/workNotesPreference.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,76
+src/lib/priceImport.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,37,43
+src/components/WorkNotesStatus.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,14,16,29,40
+src/i18n/messages/ui01.ts
+  s_d51fc2ae3520b7::t_f6c29c985cd57d 195-196,205,233-234,245,287,298-301,313,315-320,322-323
+  s_d51fc2ae3520b7::t_cb9a1482f4487b 202-203,247
+  s_d51fc2ae3520b7::t_a5404dd5cb8e45 1-194,197-201,204,206-232,235-244,246,248-286,288-297,302-312,314,321,324-366
+src/components/BreakdownTableParts.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 20,45,47,49,67,70,82,86,91,93,99,101,171,181,184,190,193,218,286-288,300,330-332,344
+src/components/TrendDetailTable.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 27,33,37,74,81,89,105,150-151,163,169-178,202,240
+  s_d51fc2ae3520b7::t_8c9e25f5242a6a 35-36
+src/components/LiteLlmSnapshotPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,44,60,73,75,79,85,93,95,98,101,105
+src/lib/chartTheme.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 16,113-117,120,136,165,190,229,258,269,294,323,334,345,489,541-542,550,566,577,704
+  s_d51fc2ae3520b7::t_fb50e7edd7f25a 692-693
+src/lib/conversationTimelineVirtual.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 7,222
+src/components/BackupPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,19,29,40,54,56,60,63
+src/lib/trayQuotaLayout.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,127,135
+src/components/OfficialQuotaPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 27,41,86-87,101,260,347-348,379,439,455,459,467
+src/components/ConversationEventItem.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 31,186,220,227,231,270,277,287,292,310,322,338,350,371
+src/views/ViewFallback.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,8
+src/main.tsx
+  s_d51fc2ae3520b7::t_4a87b87f7651ff 5,31-35
+src/lib/instructionAccess.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,29
+src/components/QuotaAccountAddDialog.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 20,241,277,463,556,558,560,565,585,601-602,610,618,625,628,636-637,640,644,653,666,669,675-676,681,684-685,696,700-701,707,709,717,719,723-724,729,735,747,755,757,761-762,767,772-773,777,786
+src/components/ConversationChatTurn.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 12,67,80,158,160,162-163,224,273
+src/components/ui/Select.tsx
+  s_d51fc2ae3520b7::t_7735be2842b3de 4,35,46,68
+src/lib/quotaAccountMeta.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 9,83-85,152,154-156,164-169,185,187,189,191,193,195,197,199,201,203,210,212,214,216,218,220,222,224
+src/report/lightGlassPoster.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,47,63,69,86-87
+src/lib/conversationCatalogItems.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,66-67,72-73,78-79,84-85,89-90
+src/components/ConversationPushDialog.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 29,74,77,80,289,296,304,313,320,322,331-333,341,347,351,355,359,363-364,369,373,376,379,381,392,395,408,412,415-416,428,443,453,457,461
+src/lib/lowCacheHit.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 1,7,10,12,20,23,26
+src/i18n/messages/ui02.ts
+  s_d51fc2ae3520b7::t_f6c29c985cd57d 337
+  s_d51fc2ae3520b7::t_cb9a1482f4487b 307
+  s_d51fc2ae3520b7::t_a5404dd5cb8e45 1-306,308-336,338-366
+src/components/FilterPresetMenu.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 16,21,23,25,28,81-82,99,106,108,115,141-142,160-161,170,178,181
+src/components/WorkNotesEstimateStrip.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,11,18,20,24,26-27,32,34,37,40-41,43
+src/i18n/messages/index.ts
+  s_d51fc2ae3520b7::t_a5404dd5cb8e45 2-10,12-13
+  s_d51fc2ae3520b7::t_1fc0751ecc8c06 1,11,14
+src/components/ActivityHeatmap.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 20,39,41,53,56,127,137,141
+  s_d51fc2ae3520b7::t_a8a6e8d0f1943a 13,105,110
+src/components/ApplicationAnalyticsParts.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 8,28,30,33,42,52,83
+src/components/QuotaAccountCard.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 22,89,139-140,142-143,162,171-172,178,191,195,201,203,221,223,230,232,248,269-270,274,276,297,303,306,308,330,332-333,336,345,349,356,358,366-367,377-378
+src/components/RangeBackButton.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,18-19,22
+src/components/SessionTableParts.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,10,15,17,53,82-83
+src/components/ui/DatePicker.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 14,67,76
+src/components/ConversationImageDialog.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,81
+src/components/CursorSessionDetail.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 17,36,40,42-43,50,53,60,62,72-73,87,93,95,101,103-104,110,112,117,123-125,140,149
+src/components/SessionResumeCommand.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,36-37,46-47,53
+src/lib/breakdownTable.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 8,22-23,25-30,32
+src/components/WorkTimelineWeek.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 11,23
+src/components/OverviewLayoutControls.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 24,48-49,57,63,70,77-78,86,92,114-115,123,130,136,142,152,166
+src/lib/conversationEventDisplay.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 8,35,39,65,82,85,87,141,148,153
+src/lib/calendar.ts
+  s_d51fc2ae3520b7::t_5dddf687494109 14,56-61
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 43
+  s_d51fc2ae3520b7::t_3144373908d6cf 2-11,49-51,55,198,205
+src/components/ui/GrainSwitch.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,48
+src/lib/copyReportImage.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,8,12
+src/lib/overviewBudget.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,40-41,53-54
+src/workNotes/folioRuledPoster.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,13,20
+src/i18n/messages/ui07.ts
+  s_d51fc2ae3520b7::t_f6c29c985cd57d 229
+  s_d51fc2ae3520b7::t_a5404dd5cb8e45 1-228,230-366
+src/components/Kpi.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,57
+src/components/Conversations.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 36,332,335-336
+src/report/bauhausPoster.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,39
+src/components/OverviewPanels.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 20,115,119,122,131,135,137,145,147,165,170-171,174,182,184
+src/components/WorkTimelineSegment.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 17,80,137,139,144,152,156,160
+src/components/OverviewLayoutBar.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 13,50,57,92,96,100,104
+src/report/castConcretePoster.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,39
+src/i18n/catalog.test.ts
+  s_d51fc2ae3520b7::t_2ca86fa61ad085 1,13-21,23-25,63-64
+  s_d51fc2ae3520b7::t_44ed39b0154649 2-12,22,26-62,65-83
+src-tauri/src/instructions/mod.rs
+  s_d51fc2ae3520b7::t_3eff1d4428de62 6
+src/lib/conversationDisplay.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 8,17,62,66,83,119
+src/report/CursorAccountSlot.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 2,18,21
+src/lib/workNotesRange.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 4,87,90,93,95,102,104-105,110,121-122,127-128,133-134,138-139
+src/lib/onboardingChecklist.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 16,161-163,173-175,187-189,198,200-202,216-218,226-228,236-238,245-247,263-265
+src/components/ConversationTimeline.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 36,434,444,446
+src/components/LoadingOverlay.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 3,11
+src/components/SessionCheckupPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 7,73,80,84,95,122
+src/components/ProviderAnalyticsParts.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 33,71,73,79,96,98,110,119-120,139,141-142,177,201,205,208,214,220,223,229,235,241,274,285,308
+src/components/ConversationCatalog.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 28,147-148,154-155,159,167-169,173,175,178,185-186,192,202-205,217,222,225-226,233,252,254
+src/components/CustomQuotaProviderForm.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 21,176-177,182,191,208-209,224-225,227-228,231,241,245,252,257,260-261,266,270,273,289,295-296,314,318
+src/components/ExportButton.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,17,46,50,55,62,64,79
+src/lib/reportCopy.ts
+  s_d51fc2ae3520b7::t_d14eabdd683e5a 233,238-242,264,266,271,273
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 47,49
+  s_d51fc2ae3520b7::t_76537cec93ff11 2,17-18,29-33,40-45,55,58,61,63,70-78,89-92,97-100,104-107,112-113,124,127,131,139,144,147,150
+  s_d51fc2ae3520b7::t_65d7ea5fdc4dca 272
+src/components/CollapsibleSection.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 5,56-57
+src/components/ConversationContextManifest.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 32,62,70-71,140,197,216,233,297
+src/hooks/usage/usageBackendFake.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 35,451,723,744
+src/components/CursorAccountUsagePanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 16,47,93,96,102-103,107,117,119,121-123,126,141-142,147-148,158,164,170,176,182,184,198,200,226,233,239
+src/components/ConversationDetailHead.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 19,48,72,76,78,88,105,136,142,146-147,150,154,158,162,166
+src/components/BudgetPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,165,167,170,175,183,191,195,200-201,206-207,212,224,227,234,245-246,249,260,278,289,298,302,306,310-311,314
+  s_d51fc2ae3520b7::t_2fbbf8c849bb8f 316-319
+src/components/CursorAccountSettingsPanel.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 6,22-23,26-27,74,86,88,96,102,104-105,112,115
+src/components/ReportDialog.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 32,137,159,175-176,184,217-218,228,251,265,267,286,298,311,343,345,374-375
+src/components/WorkNotesHistory.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 13,133,139-140,142,151,153,155,214,226,258,260,266,276,281
+src/lib/exportRows.ts
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 15,33-43,70,86-97,118,120,133,135,137-146,153,165,172,179,186,193,200,202-203,210,217,226,233
+src/components/ConversationSummaryDialog.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 21,177,182,190,192,196,208,211-212,228-229,232,239-240,245,255,258,261
+src/components/WorkTimeline.tsx
+  s_d51fc2ae3520b7::t_39fe2039c59e9a 46,269,277,281,286,295,298,301-302,307-309,318,322-323,353-354,366,405,407,411,418
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "b6ef8a63fcf71660d90bae1dd6e2ffcbc0c80d88",
+  "prompts": {},
+  "sessions": {
+    "s_d51fc2ae3520b7": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b9c-cad9-7713-a799-b2fc09972e02",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
