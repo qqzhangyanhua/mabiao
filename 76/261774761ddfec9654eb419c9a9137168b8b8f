@@ -1,0 +1,41 @@
+src-tauri/src/adapters/kiro.rs
+  s_c49710e2d7be1e::t_a18f83a23a7d41 34-48,118-119
+  s_c49710e2d7be1e::t_83d2442b444123 122
+src-tauri/src/tests/plaintext_adapters.rs
+  s_c49710e2d7be1e::t_3f327c6f7dff9c 177
+  s_c49710e2d7be1e::t_f21b80a9693699 159,187-235
+  s_c49710e2d7be1e::t_96df29a996ac0f 236
+src-tauri/src/conversation/mod.rs
+  s_c49710e2d7be1e::t_2c9cb3a447e957 614
+src-tauri/src/adapters/continue_dev.rs
+  s_c49710e2d7be1e::t_a1bdc1313f20cd 50
+  s_c49710e2d7be1e::t_36b91c0bd7a862 46-47
+src-tauri/src/conversation/continue_dev.rs
+  s_c49710e2d7be1e::t_5888fa405c802d 63-64
+src-tauri/src/conversation/kiro.rs
+  s_c49710e2d7be1e::t_7b9a261103235d 268
+  s_c49710e2d7be1e::t_be9f1063287acc 269-289
+  s_c49710e2d7be1e::t_44f5b132deaf0c 21-28,290
+src-tauri/src/adapters/copilot_chat.rs
+  s_c49710e2d7be1e::t_911b821e77b139 5-7,10,70-72,74,101-111
+  s_c49710e2d7be1e::t_42dc0384585925 168-201,203-224,227-242,245-249,252-254,256-290,292-367
+  s_c49710e2d7be1e::t_f23e10277f97cb 368
+src-tauri/src/conversation/copilot_chat.rs
+  s_c49710e2d7be1e::t_e1b8f6d37bb2e2 59-60,91-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "76261774761ddfec9654eb419c9a9137168b8b8f",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
