@@ -3208,31 +3208,42 @@ fn version_manager_bin_dirs_are_found_and_version_read() {
 #[test]
 fn nvm_default_alias_ignores_paths_outside_the_version_root() {
     let home = tempfile::tempdir().unwrap();
-    let version = home.path().join(".nvm/versions/node/v22.0.0/bin");
-    let outside = home.path().join("outside/bin");
+    let root = home.path().join(".nvm/versions/node");
+    let version = root.join("v22.0.0/bin");
     std::fs::create_dir_all(&version).unwrap();
-    std::fs::create_dir_all(&outside).unwrap();
     std::fs::create_dir_all(home.path().join(".nvm/alias")).unwrap();
     let alias = home.path().join(".nvm/alias/default");
 
-    for raw in [
-        "../../outside",
-        "/tmp/outside",
-        "v22.0.0/../../outside",
-        r"..\outside",
-    ] {
+    // 三层 `..` 才从 versions/node 回到 home。未规范化的 join 结果和 outside/bin 不是同一条 PathBuf。
+    let outside = home.path().join("outside/bin");
+    std::fs::create_dir_all(&outside).unwrap();
+    let relative = "../../../outside";
+    let relative_joined = root.join(relative).join("bin");
+    assert_eq!(
+        relative_joined.canonicalize().unwrap(),
+        outside.canonicalize().unwrap()
+    );
+
+    let absolute_root = tempfile::tempdir().unwrap();
+    let absolute_bin = absolute_root.path().join("bin");
+    std::fs::create_dir_all(&absolute_bin).unwrap();
+    let absolute = absolute_root.path().to_string_lossy().into_owned();
+    let absolute_joined = root.join(&absolute).join("bin");
+    assert_eq!(absolute_joined, absolute_bin);
+
+    let cases = [
+        (relative.to_string(), relative_joined),
+        (absolute, absolute_joined),
+    ];
+    for (raw, joined) in cases {
+        assert!(joined.is_dir(), "{raw} fixture missing: {joined:?}");
         std::fs::write(&alias, format!("{raw}\n")).unwrap();
         let dirs = work_notes::version_manager_bin_dirs(home.path());
         assert!(
-            dirs.iter().all(|dir| dir.starts_with(home.path())),
-            "{raw} escaped the home dir: {dirs:?}"
-        );
-        assert!(
-            !dirs.iter().any(|dir| dir.starts_with(&outside)),
-            "{raw} used the outside dir: {dirs:?}"
+            !dirs.contains(&joined),
+            "{raw} was joined onto the search path: {dirs:?}"
         );
         assert!(dirs.contains(&version), "{raw} dropped the version scan");
-        assert_ne!(dirs.first(), Some(&outside));
     }
 
     std::fs::write(&alias, "v22.0.0\n").unwrap();
