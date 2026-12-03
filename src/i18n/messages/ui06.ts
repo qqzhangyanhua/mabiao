@@ -329,7 +329,7 @@ export const ui06En: { [K in keyof typeof ui06Zh]: string } = {
   "正在检测…": "Detecting…",
   "正在检测本机官方额度…": "Detecting local official quota…",
   "正在检索对话记录…": "Searching conversations…",
-  "正在清理{v0}已归档记录…": "Cleaning{v0}archived records…",
+  "正在清理{v0}已归档记录…": "Cleaning {v0}archived records…",
   "正在清理…": "Cleaning…",
   "正在生成…": "Generating…",
   "正在生成缩略图": "Building the thumbnail",

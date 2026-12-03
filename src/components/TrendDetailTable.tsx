@@ -23,18 +23,32 @@ import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { KpiCard } from "./Kpi";
 import { Pagination } from "./Pagination";
-import { grainDetailTitle, grainSparsePrev, grainUnit } from "./ui/GrainSwitch";
+import { grainDetailTitle, grainSparsePrev } from "./ui/GrainSwitch";
 import { t } from "../i18n/index";
 
 const TABLE_COLUMNS = 10;
 
+const TOKEN_AVERAGE: Record<Grain, string> = {
+  hour: "平均每小时 Token",
+  day: "平均每天 Token",
+  week: "平均每周 Token",
+  month: "平均每月 Token",
+};
+
+const METRIC_AVERAGE: Record<Grain, string> = {
+  hour: "平均每小时{v0}",
+  day: "平均每天{v0}",
+  week: "平均每周{v0}",
+  month: "平均每月{v0}",
+};
+
 function metricAverageLabel(metric: TrendMetric, grain: Grain): string {
   if (metric === "total") {
-    return t("平均每{v0} Token", { v0: t(grainUnit[grain]) });
+    return t(TOKEN_AVERAGE[grain]);
   }
   const metricLabel = TREND_METRICS.find((item) => item.value === metric)?.label;
   const label = metricLabel ? t(metricLabel) : "";
-  return t("平均每{v0}{v1}", { v0: t(grainUnit[grain]), v1: label });
+  return t(METRIC_AVERAGE[grain], { v0: label });
 }
 
 function formatMetricAmount(metric: TrendMetric, value: number): string {

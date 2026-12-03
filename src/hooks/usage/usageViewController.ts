@@ -1,6 +1,14 @@
 import { heatmapFilter } from "../../lib/calendar";
 import { customRangeFilter, humanStatus, previousFilter, rangeFromPreset } from "../../lib/format";
-import { ingestFailureStatus, usageStageStatus } from "../../lib/ingestStatus";
+import {
+  cacheRebuildDoneStatus,
+  cacheRebuildFailedStatus,
+  cacheRebuildRunningStatus,
+  ingestFailureStatus,
+  purgeRunningStatus,
+  usageRunningStatus,
+  usageStageStatus,
+} from "../../lib/ingestStatus";
 import { sanitizeHiddenOfficialProviders } from "../../lib/overviewLayout";
 import {
   popRangeHistory,
@@ -172,6 +180,10 @@ function deriveSnapshot(
   };
 }
 
+type StoredStatus =
+  | { mode: "usage"; label: string; report: IngestReport }
+  | { mode: "plain"; render: () => string; text: string };
+
 export class UsageViewController {
   private readonly backend: UsageBackend;
   private readonly legacyQuotaVisibility: LegacyQuotaVisibilityMigrator;
@@ -179,6 +191,9 @@ export class UsageViewController {
   private readonly onClearSessionDetailCache: () => void;
   private onBeginUsageStage: () => void;
   private onPublishUsageStatus: (text: string) => void;
+  private onRelocalizeUsage: (previous: string, next: string) => void;
+  private statusRender: StoredStatus | null = null;
+  private renderedUsage = "";
   private readonly listeners = new Set<() => void>();
 
   private viewScopes: Record<View, ViewScope>;
@@ -208,6 +223,11 @@ export class UsageViewController {
       ((text: string) => {
         this.patch({ status: text });
       });
+    this.onRelocalizeUsage = (previous, next) => {
+      if (this.state.status === previous) {
+        this.patch({ status: next });
+      }
+    };
     const initialView = options.initialView ?? "overview";
     this.viewScopes = initialViewScopes(options.initialPreset ?? DEFAULT_RANGE_PRESET);
     const heat = heatmapFilter(emptyFilter);
@@ -281,16 +301,51 @@ export class UsageViewController {
   }
 
   reportError = (error: unknown): void => {
+    this.statusRender = null;
     this.patch({ status: humanStatus(error) });
   };
 
   setCatalogStatusHandlers = (handlers: {
     beginUsageStage: () => void;
     publishUsageStatus: (text: string) => void;
+    relocalizeUsage: (previous: string, next: string) => void;
   }): void => {
     this.onBeginUsageStage = handlers.beginUsageStage;
     this.onPublishUsageStatus = handlers.publishUsageStatus;
+    this.onRelocalizeUsage = handlers.relocalizeUsage;
   };
+
+  relocalizeStatus = (): void => {
+    const stored = this.statusRender;
+    if (!stored) {
+      return;
+    }
+    if (stored.mode === "usage") {
+      const previous = this.renderedUsage;
+      const next = usageStageStatus(stored.label, stored.report);
+      this.renderedUsage = next;
+      this.onRelocalizeUsage(previous, next);
+      return;
+    }
+    const next = stored.render();
+    if (this.state.status !== stored.text) {
+      return;
+    }
+    stored.text = next;
+    this.patch({ status: next });
+  };
+
+  private showPlain(render: () => string, extra?: Partial<InternalState>): void {
+    const text = render();
+    this.statusRender = { mode: "plain", render, text };
+    this.patch({ status: text, ...extra });
+  }
+
+  private showUsageDone(label: string, report: IngestReport): void {
+    this.statusRender = { mode: "usage", label, report };
+    this.renderedUsage = usageStageStatus(label, report);
+    this.onPublishUsageStatus(this.renderedUsage);
+  }
 
   setStatus = (next: StateUpdater<string>): void => {
     this.patch({ status: resolveUpdater(this.state.status, next) });
@@ -458,7 +513,7 @@ export class UsageViewController {
         this.reportError(error);
         this.patch({ loading: false });
       }
-      await this.runIngest(t("启动摄取"));
+      await this.runIngest("启动摄取");
     } catch (error: unknown) {
       this.patch({
         connected: false,
@@ -568,7 +623,7 @@ export class UsageViewController {
     this.onClearSessionDetailCache();
     this.ingestOperationInFlight = true;
     this.requestGeneration += 1;
-    this.patch({ busy: true, status: t("{v0}中…", { v0: label }) });
+    this.showPlain(() => usageRunningStatus(label), { busy: true });
     this.onBeginUsageStage();
     try {
       const report = await this.backend.ingest();
@@ -577,7 +632,7 @@ export class UsageViewController {
         sessionsRevision: this.state.sessionsRevision + 1,
         lastIngestReport: report,
       });
-      this.onPublishUsageStatus(usageStageStatus(label, report));
+      this.showUsageDone(label, report);
       await this.refreshActiveView();
       try {
         await this.backend.refreshTray();
@@ -585,10 +640,8 @@ export class UsageViewController {
         // 菜单栏刷新失败不阻断主界面
       }
     } catch (error) {
-      this.patch({
-        status: ingestFailureStatus(label, humanStatus(error)),
-        loading: false,
-      });
+      const reason = humanStatus(error);
+      this.showPlain(() => ingestFailureStatus(label, reason), { loading: false });
     } finally {
       this.ingestOperationInFlight = false;
       this.patch({ busy: false });
@@ -603,20 +656,14 @@ export class UsageViewController {
     this.ingestOperationInFlight = true;
     this.requestGeneration += 1;
     const target = source ?? "all";
-    this.patch({
-      rebuilding: target,
-      busy: true,
-      status: t("{v0}缓存重建中…", { v0: source ? `${source} ` : t("全部") }),
-    });
+    this.showPlain(() => cacheRebuildRunningStatus(source), { rebuilding: target, busy: true });
     try {
       const report = await this.backend.rebuildCache(source);
       this.revisions = { ...this.revisions, data: this.revisions.data + 1 };
-      const archived = report.records_archived > 0 ? t("，归档 {v0}", { v0: report.records_archived }) : "";
-      this.patch({
+      this.showPlain(() => cacheRebuildDoneStatus(report), {
         sessionsRevision: this.state.sessionsRevision + 1,
         lastIngestReport: report,
         conversationIssues: report.conversation_issues,
-        status: t("缓存重建{v0}：写入 {v1}{v2}，清理 {v3}，失败 {v4}", { v0: report.partial_success ? t("部分完成") : t("完成"), v1: report.records_written, v2: archived, v3: report.records_removed, v4: report.files_failed }),
       });
       await this.refreshActiveView();
       try {
@@ -625,10 +672,8 @@ export class UsageViewController {
         // 菜单栏刷新失败不阻断主界面
       }
     } catch (error) {
-      this.patch({
-        status: t("缓存重建失败：{v0}", { v0: humanStatus(error) }),
-        loading: false,
-      });
+      const reason = humanStatus(error);
+      this.showPlain(() => cacheRebuildFailedStatus(reason), { loading: false });
     } finally {
       this.ingestOperationInFlight = false;
       this.patch({ rebuilding: null, busy: false });
@@ -641,21 +686,17 @@ export class UsageViewController {
     }
     this.ingestOperationInFlight = true;
     const target = source ?? "all";
-    this.patch({
-      purging: target,
-      busy: true,
-      status: t("正在清理{v0}已归档记录…", { v0: source ? `${source} ` : t("全部") }),
-    });
+    this.showPlain(() => purgeRunningStatus(source), { purging: target, busy: true });
     try {
       const removed = await this.backend.purgeArchivedRecords(source);
       this.revisions = { ...this.revisions, data: this.revisions.data + 1 };
-      this.patch({
+      this.showPlain(() => t("已永久删除 {v0} 条归档记录", { v0: removed }), {
         sessionsRevision: this.state.sessionsRevision + 1,
-        status: t("已永久删除 {v0} 条归档记录", { v0: removed }),
       });
       await this.refreshActiveView();
     } catch (error) {
-      this.patch({ status: t("清理归档记录失败：{v0}", { v0: humanStatus(error) }) });
+      const reason = humanStatus(error);
+      this.showPlain(() => t("清理归档记录失败：{v0}", { v0: reason }));
     } finally {
       this.ingestOperationInFlight = false;
       this.patch({ purging: null, busy: false });

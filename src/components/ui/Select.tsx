@@ -17,6 +17,7 @@ export function Select({
   displayLabel,
   align = "right",
   variant = "chip",
+  translate = true,
   onChange,
 }: {
   value: string;
@@ -27,12 +28,15 @@ export function Select({
   displayLabel?: string;
   align?: "left" | "right";
   variant?: "chip" | "plain";
+  /** 项目文件夹名不是词条。关掉后标签按原文显示。 */
+  translate?: boolean;
   onChange: (value: string) => void;
 }) {
   const { open, setOpen, rootRef } = useDismissible();
   const panelStyle = useAnchoredPanel(open, rootRef, align);
   const selected = options.find((option) => option.value === value);
-  const summary = t(displayLabel ?? selected?.label ?? value);
+  const rawSummary = displayLabel ?? selected?.label ?? value;
+  const summary = translate ? t(rawSummary) : rawSummary;
 
   return (
     <div className={`select ${variant === "plain" ? "select-plain" : ""}`} ref={rootRef}>
@@ -65,7 +69,7 @@ export function Select({
                   setOpen(false);
                 }}
               >
-                <span>{t(option.label)}</span>
+                <span>{translate ? t(option.label) : option.label}</span>
                 {active ? <Icon name="check" size={13} /> : null}
               </button>
             );

@@ -246,6 +246,7 @@ export function WorkNotesSessionPicker({
             value={projectFilter}
             options={projectOptions}
             align="left"
+            translate={false}
             onChange={setProjectFilter}
           />
           <Button variant="text" onClick={() => setKeys((current) => addSessionKeys(current, visible))}>

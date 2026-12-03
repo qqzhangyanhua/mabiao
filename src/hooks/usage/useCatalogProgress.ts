@@ -103,9 +103,20 @@ export function useCatalogProgress({
     [setStatus],
   );
 
+  const relocalizeUsage = useCallback(
+    (previous: string, next: string) => {
+      usageStatusRef.current = next;
+      setStatus((current) =>
+        isCatalogManagedStatus(current, previous) ? composeStatus(next, latestRef.current) : current,
+      );
+    },
+    [setStatus],
+  );
+
   return {
     catalogSyncing: isCatalogSyncing(progress),
     beginUsageStage,
     publishUsageStatus,
+    relocalizeUsage,
   };
 }
