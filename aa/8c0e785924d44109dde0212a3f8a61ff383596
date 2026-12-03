@@ -1,0 +1,97 @@
+src-tauri/src/cli/mod.rs
+  s_2a86833484bc03::t_5131b7231b94e0 1-208,214-216,219-222
+  s_2a86833484bc03::t_7fa63aea41ea10 209-213,217
+  s_2a86833484bc03::t_d72e79ea370225 218
+src-tauri/src/main.rs
+  s_2a86833484bc03::t_492479d440a0a1 4-10
+src-tauri/src/bin/quota.rs
+  s_2a86833484bc03::t_36752d56216ee8 12,15,17-21
+docs/adr/0034-cli-mcp-and-no-local-otlp-listener.md
+  s_2a86833484bc03::t_b4dcd82383d4a4 1-14
+src-tauri/src/cli/mcp.rs
+  s_2a86833484bc03::t_d7eb237cff6b19 1-65,67-87,89-99,110-148,154-158,163-168,172-175,177-209,215-219,224-254
+  s_2a86833484bc03::t_d72e79ea370225 100-109,149-153,159-162,169-171,210-214,220-223
+  s_2a86833484bc03::t_ea753b7112c9b2 66
+  s_2a86833484bc03::t_8d27ccebb7b61d 176
+  s_2a86833484bc03::t_9f8cba63a2d587 88
+CONTEXT.md
+  s_2a86833484bc03::t_d49e3353ce344e 31-34
+src-tauri/src/cli/quota.rs
+  s_2a86833484bc03::t_7c74c1b18d341e 148
+  s_2a86833484bc03::t_c2e4c347b6b7be 5
+  s_2a86833484bc03::t_ef4b8a917a9e5e 1-4,6-147,149-150
+src-tauri/src/cli/args.rs
+  s_2a86833484bc03::t_d72e79ea370225 90
+  s_2a86833484bc03::t_cd2a7718be8336 1-6,8-11,13-66,68-77,79-84,86-88,91-92,94-100,102-112
+  s_2a86833484bc03::t_1ae6ee4587f227 7,12,67,78,85,89,93,101
+src-tauri/src/cli/search.rs
+  s_2a86833484bc03::t_d72e79ea370225 41-42,52-54,76-83,173-176,180-186
+  s_2a86833484bc03::t_642a7ec521d4ad 1-40,43,45-51,55-57,59-75,84-172,177-179,187-191
+  s_2a86833484bc03::t_844d3848bd33ec 44
+  s_2a86833484bc03::t_72f633220fb406 58
+src-tauri/src/tests/cli_secrets.rs
+  s_2a86833484bc03::t_86d6cc3496001c 87-94,101,112,124
+  s_2a86833484bc03::t_d72e79ea370225 15-22,128-130
+  s_2a86833484bc03::t_0b7614c6fd885b 24,37,44,46-86,96-100,102-111,113-123,125-127,131-133,135
+  s_2a86833484bc03::t_9ec86009f7b4ad 1-14,23,25-36,38-43,45,95,134
+src-tauri/src/tests/mod.rs
+  s_2a86833484bc03::t_41df79bbbeeb46 16-21
+src-tauri/src/tests/cli_dispatch.rs
+  s_2a86833484bc03::t_7b431ce538dc79 85
+  s_2a86833484bc03::t_d72e79ea370225 32-40,105-113
+  s_2a86833484bc03::t_5bea61b66f3990 1-31,41-84,86-104,114-116
+src-tauri/src/tests/cli_query.rs
+  s_2a86833484bc03::t_d72e79ea370225 18-185
+  s_2a86833484bc03::t_71fb70822137cd 187-191
+  s_2a86833484bc03::t_1e0d9a3b868df8 1-17,186,192-193
+src-tauri/src/lib.rs
+  s_2a86833484bc03::t_d72e79ea370225 8
+src-tauri/src/cli/export_cmd.rs
+  s_2a86833484bc03::t_1fa12db73ca2ed 1-17,19-44,48-86,92-99
+  s_2a86833484bc03::t_d72e79ea370225 18
+  s_2a86833484bc03::t_475da41853c4b1 45-47,87-91
+src-tauri/src/cli/stats.rs
+  s_2a86833484bc03::t_d72e79ea370225 47-51,59-63,73,125-127
+  s_2a86833484bc03::t_6f3ac518288df2 1-11,13-46,68-72,74-77,79-124,128-181
+  s_2a86833484bc03::t_4a6f79334d4571 52-58,64-67,78
+  s_2a86833484bc03::t_478093fa4cfc18 12
+docs/agent-layers.md
+  s_2a86833484bc03::t_ba1f0439a0ca23 125-131
+src-tauri/src/tests/cli_mcp.rs
+  s_2a86833484bc03::t_d72e79ea370225 18-174
+  s_2a86833484bc03::t_c79d89d389bc0b 3
+  s_2a86833484bc03::t_e42b718f8401e1 1-2,4-17,175-177
+src-tauri/src/cli/readonly.rs
+  s_2a86833484bc03::t_38502cf69c495e 1-9,13-15,17-23,25-35,37-40,42-57
+  s_2a86833484bc03::t_0c2ba1cddeaa59 10-11
+  s_2a86833484bc03::t_49ca7f987e1fb6 12,16,24,36,41
+src-tauri/src/cli/push_cmd.rs
+  s_2a86833484bc03::t_fa2432df50103e 47-60,72-73,75,79-80,82-89,129-143
+  s_2a86833484bc03::t_b1efd5813b9cde 1-46,61-71,74,76-78,81,90-128,144-145
+src-tauri/src/cli/format.rs
+  s_2a86833484bc03::t_920b1eaeb55910 1-4,8-12,14-16,18-28
+  s_2a86833484bc03::t_d72e79ea370225 6-7
+  s_2a86833484bc03::t_1bc141ae813070 5,13,17
+src-tauri/src/tests/cli_push.rs
+  s_2a86833484bc03::t_d72e79ea370225 56-60
+  s_2a86833484bc03::t_d2f956b678eaab 8
+  s_2a86833484bc03::t_0c39dc88ac4fa8 1-7,9-55,61-97
+src-tauri/src/tests/cli_support.rs
+  s_2a86833484bc03::t_d72e79ea370225 1-176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "aa8c0e785924d44109dde0212a3f8a61ff383596",
+  "prompts": {},
+  "sessions": {
+    "s_2a86833484bc03": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b9c-c0b9-7d30-a95d-08d5c347d0c5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
