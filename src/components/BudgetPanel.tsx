@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { formatUsd } from "../lib/format";
+import { formatDisplayMoney } from "../lib/format";
 import type { BudgetConfig, BudgetScope, BudgetStatusDto, SubBudget } from "../types";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
@@ -296,14 +296,26 @@ export function BudgetPanel({
           <dl className="budget-metrics">
             <div>
               <dt>{t("本月（")}{status.month}{t("）已花费")}</dt>
-              <dd>{formatUsd(status.month_to_date_cost, status.unpriced)}</dd>
+              <dd>
+                {formatDisplayMoney(
+                  status.display_month_to_date_cost,
+                  status.month_to_date_cost,
+                  status.unpriced,
+                  status.display_fx,
+                  status.display_symbol,
+                )}
+              </dd>
             </div>
             <div>
-              <dt>{t("展示金额")}</dt>
+              <dt>{t("预算额")}</dt>
               <dd>
-                {status.display_month_to_date_cost != null
-                  ? `${status.display_symbol ?? ""}${status.display_month_to_date_cost.toFixed(2)}`
-                  : t("与美元相同")}
+                {formatDisplayMoney(
+                  status.display_monthly_budget,
+                  status.monthly_budget,
+                  false,
+                  status.display_fx,
+                  status.display_symbol,
+                )}
               </dd>
             </div>
             <div>

@@ -33,12 +33,14 @@ pub(crate) struct PeriodAmounts {
     pub month_usd: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BudgetAlert {
     pub scope: String,
     pub key: String,
     pub period: String,
     pub percent: u32,
+    /// 触发这条提醒时，该范围自己的花费。月度正文用它，不用全部来源的合计。
+    pub spent_usd: f64,
 }
 
 /// 日 / 周 / 月各自只报一次。跨过的档位记进对应周期的钥匙里，周期钥匙变了就清空。
@@ -203,6 +205,7 @@ fn take_period(hit: PeriodHit<'_>, percents: &[u32]) -> Vec<BudgetAlert> {
             key: hit.key.to_string(),
             period: hit.period.to_string(),
             percent,
+            spent_usd: hit.spent,
         })
         .collect()
 }
@@ -226,6 +229,7 @@ fn take_overrun(
         key: String::new(),
         period: "month_end".to_string(),
         percent: 100,
+        spent_usd: spend.month_usd,
     })
 }
 
@@ -236,11 +240,7 @@ fn scope_name(scope: BudgetScope) -> &'static str {
     }
 }
 
-pub(super) fn alert_body(
-    alert: &BudgetAlert,
-    spend: &BudgetSpend,
-    config: &BudgetConfig,
-) -> String {
+pub(crate) fn alert_body(alert: &BudgetAlert, config: &BudgetConfig) -> String {
     let who = if alert.key.is_empty() {
         String::new()
     } else {
@@ -255,7 +255,7 @@ pub(super) fn alert_body(
         "week" => format!("{who}本周费用已达预算的 {}%", alert.percent),
         "month" => format!(
             "{who}本月费用已达预算的 {}%（${:.2}）",
-            alert.percent, spend.month_usd
+            alert.percent, alert.spent_usd
         ),
         _ => format!("{who}费用已达预算的 {}%", alert.percent),
     }

@@ -9,7 +9,7 @@ import { Button } from "./components/ui/Button";
 import { useOfficialQuotaUpdates } from "./hooks/useOfficialQuotaUpdates";
 import { useTheme } from "./hooks/useTheme";
 import { Icon } from "./icons";
-import { formatUsd } from "./lib/format";
+import { formatDisplayMoney } from "./lib/format";
 import { officialQuotaEmptyCopy } from "./lib/officialQuotaDisplay";
 import { visibleOfficialQuotaRows } from "./lib/overviewLayout";
 import { readSectionOpen, writeSectionOpen } from "./lib/sectionCollapse";
@@ -85,7 +85,9 @@ function TraySpendBar({ onReady }: { onReady: () => void }) {
     <div className="tray-spend">
       <div className="tray-spend-row">
         <span>{t("今日")}</span>
-        <strong>{formatUsd(today, unpriced)}</strong>
+        <strong>
+          {formatDisplayMoney(null, today, unpriced, budget?.display_fx, budget?.display_symbol)}
+        </strong>
       </div>
       <div className="tray-spend-row">
         <span>{t("本月预算")}</span>
