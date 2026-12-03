@@ -56,6 +56,48 @@ export interface SummaryResponse {
   by_source: Breakdown[];
   by_model: Breakdown[];
   by_project: Breakdown[];
+  /** 按接口拆分。旧响应可以不带。 */
+  by_provider?: Breakdown[];
+  /** 模型与接口的首字、解码、输出速度。旧响应可以不带。 */
+  timing?: TimingRow[];
+}
+
+export interface TimingRow {
+  group_name: string;
+  key: string;
+  ttft_mean: number | null;
+  ttft_p50: number | null;
+  ttft_p95: number | null;
+  decode_mean: number | null;
+  decode_p50: number | null;
+  decode_p95: number | null;
+  speed_mean: number | null;
+  speed_p50: number | null;
+  speed_p95: number | null;
+}
+
+export interface NoiseRow {
+  class: string;
+  kind: string;
+  label: string;
+  sessions: number;
+}
+
+export interface BudgetView {
+  id: number;
+  project_id: number | null;
+  monthly_usd: number;
+}
+
+export interface WebhookView {
+  id: number;
+  provider: string;
+  url: string;
+}
+
+export interface AlertSettings {
+  budgets: BudgetView[];
+  webhooks: WebhookView[];
 }
 
 export interface ResponseTiming {

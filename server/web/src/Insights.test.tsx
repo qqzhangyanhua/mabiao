@@ -112,6 +112,9 @@ function stub(role: "admin" | "member") {
       if (url.startsWith("/api/v1/usage")) {
         return Promise.resolve(json(200, { records: [RECORD], totals: SUMMARY.totals }));
       }
+      if (url.startsWith("/api/v1/sessions/noise")) return Promise.resolve(json(200, []));
+      if (url.startsWith("/api/v1/sessions/export"))
+        return Promise.resolve(json(200, { sessions: [], total: 0 }));
       if (url.startsWith("/api/v1/sessions/behavior")) return Promise.resolve(json(200, BEHAVIOR));
       if (url.startsWith("/api/v1/sessions")) return Promise.resolve(json(200, { sessions: [], total: 0 }));
       if (/\/api\/v1\/accounts\/\d+\/devices$/.test(url)) return Promise.resolve(json(200, DEVICES));

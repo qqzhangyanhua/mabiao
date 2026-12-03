@@ -213,6 +213,9 @@ pub struct SummaryQuery {
     pub to: Option<String>,
     /// 按天切日界用的 UTC 偏移（分钟，东为正）。默认 0，即 UTC。
     pub tz_offset_minutes: Option<i32>,
+    /// `hour` / `day` / `week` / `month`。默认 `day`。
+    #[serde(default)]
+    pub grain: Option<String>,
 }
 
 impl SummaryQuery {
@@ -233,6 +236,13 @@ pub struct SessionListQuery {
     pub project_id: Option<i64>,
     /// 按「码表生成」标记过滤：`true` 只看它们，`false` 排除它们，不传不过滤。
     pub generated_by_work_notes: Option<bool>,
+    /// 标题与事件正文关键词。中英文都走全文索引，并子串兜底。
+    #[serde(default)]
+    pub q: Option<String>,
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
     pub from: Option<String>,
     pub to: Option<String>,
     pub limit: Option<i64>,

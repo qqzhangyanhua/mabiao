@@ -1,9 +1,11 @@
 import {
+  Bell,
   Bot,
   ChartColumn,
   Clock,
   Download,
   Folder,
+  Search,
   Moon,
   Settings,
   Sun,
@@ -68,6 +70,12 @@ function navGroups(route: Route, accountId: number, role: "admin" | "member"): N
           route: { page: "timeline" },
           active: route.page === "timeline",
         },
+        {
+          label: "全部会话",
+          icon: Search,
+          route: { page: "sessions" },
+          active: route.page === "sessions",
+        },
       ],
     });
   }
@@ -89,6 +97,12 @@ function navGroups(route: Route, accountId: number, role: "admin" | "member"): N
               icon: Clock,
               route: { page: "timeline" as const },
               active: route.page === "timeline",
+            },
+            {
+              label: "全部会话",
+              icon: Search,
+              route: { page: "sessions" as const },
+              active: route.page === "sessions",
             },
           ]),
       {
@@ -120,6 +134,12 @@ function navGroups(route: Route, accountId: number, role: "admin" | "member"): N
           icon: Settings,
           route: { page: "pricing" },
           active: route.page === "pricing",
+        },
+        {
+          label: "预算告警",
+          icon: Bell,
+          route: { page: "alerts" },
+          active: route.page === "alerts",
         },
       ],
     });
@@ -292,7 +312,11 @@ function TopBar({ hideRange }: { hideRange: boolean }) {
 }
 
 export function Layout({ route, children }: { route: Route; children: ReactNode }) {
-  const hideRange = route.page === "session" || route.page === "pricing";
+  const hideRange =
+    route.page === "session" ||
+    route.page === "sessions" ||
+    route.page === "alerts" ||
+    route.page === "pricing";
   return (
     <BackTrail route={route}>
       <div className="flex min-h-screen flex-col md:flex-row">

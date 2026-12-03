@@ -1,8 +1,10 @@
 import { Users } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import type { SummaryGrain } from "../api/client";
 import { useAuth } from "../auth";
 import { Empty, ErrorNote, Loading } from "../components/Feedback";
 import { PageHeader } from "../components/PageHeader";
+import { GrainSwitch, NoiseList, ProviderTable, TimingTable } from "../components/SummaryExtras";
 import { SummaryView } from "../components/SummaryView";
 import { BehaviorPanel } from "../components/BehaviorPanel";
 import { UsageSection } from "../components/UsageSection";
@@ -17,9 +19,10 @@ export function OverviewPage() {
   const { api } = useAuth();
   const view = useView();
   const { bounds, offset } = view;
+  const [grain, setGrain] = useState<SummaryGrain>("day");
   const load = useMemo(
-    () => (bounds ? () => api.summary(bounds, offset) : null),
-    [api, bounds, offset],
+    () => (bounds ? () => api.summary(bounds, offset, grain) : null),
+    [api, bounds, offset, grain],
   );
   const summary = useAsync(load);
   const loadSessions = useMemo(
@@ -27,6 +30,8 @@ export function OverviewPage() {
     [api, bounds],
   );
   const sessions = useAsync(loadSessions);
+  const loadNoise = useMemo(() => (bounds ? () => api.noise(bounds) : null), [api, bounds]);
+  const noise = useAsync(loadNoise);
   const insights = useScopeComposition(bounds);
   const behavior = useScopeBehavior(bounds);
 
@@ -59,6 +64,9 @@ export function OverviewPage() {
         <Loading />
       ) : (
         <>
+          <div className="flex justify-end">
+            <GrainSwitch value={grain} onChange={setGrain} />
+          </div>
           <SummaryView
             summary={data}
             mode={view.mode}
@@ -72,6 +80,9 @@ export function OverviewPage() {
             sourceSplits={insights.sourceSplits}
             projectSplits={insights.projectSplits}
           />
+          <ProviderTable rows={data.by_provider ?? []} />
+          <TimingTable rows={data.timing ?? []} />
+          <NoiseList rows={noise.data ?? []} />
           {insights.scope && (
             <>
               <BehaviorPanel report={behavior} />

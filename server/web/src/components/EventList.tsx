@@ -9,6 +9,7 @@ import {
 import { COST_MODE_LABEL, costOf, type CostMode } from "../lib/cost";
 import { formatCost, formatDateTime, formatTokens } from "../lib/format";
 import { cn } from "../lib/cn";
+import { SafeMarkdown } from "../lib/safeMarkdown";
 import { sourceLabel } from "../lib/source";
 import { EventTimeline } from "./EventTimeline";
 import { SourceIcon } from "./SourceIcon";
@@ -26,9 +27,6 @@ function headingOf(event: SessionEvent): string {
 function eventDomId(eventId: string): string {
   return `session-event-${eventId}`;
 }
-
-const BODY_TEXT =
-  "min-w-0 max-w-full whitespace-pre-wrap font-sans text-sm [overflow-wrap:anywhere]";
 
 function TurnBlock({
   turn,
@@ -100,9 +98,11 @@ function TurnBlock({
                         {step.call.name && (
                           <p className="text-xs text-muted-foreground">{step.call.name}</p>
                         )}
-                        {step.call.text && <pre className={BODY_TEXT}>{step.call.text}</pre>}
+                        {step.call.text && <SafeMarkdown text={step.call.text} />}
                         {step.result?.text && (
-                          <pre className={cn(BODY_TEXT, "text-muted-foreground")}>{step.result.text}</pre>
+                          <div className="text-muted-foreground">
+                            <SafeMarkdown text={step.result.text} />
+                          </div>
                         )}
                       </div>
                     ))}
@@ -133,7 +133,7 @@ function TurnBlock({
                   <p className="text-xs text-muted-foreground">{EVENT_KIND_LABEL[part.event.kind]}</p>
                 )}
                 {part.event.text ? (
-                  <pre className={BODY_TEXT}>{part.event.text}</pre>
+                  <SafeMarkdown text={part.event.text} />
                 ) : (
                   <p className="text-sm text-muted-foreground">（没有正文）</p>
                 )}

@@ -10,7 +10,9 @@ export type Route =
   | { page: "project"; projectId: number }
   | { page: "session"; sessionId: number }
   | { page: "pricing" }
-  | { page: "timeline" };
+  | { page: "timeline" }
+  | { page: "sessions" }
+  | { page: "alerts" };
 
 function parseId(text: string | undefined): number | null {
   if (!text) return null;
@@ -27,6 +29,8 @@ export function parseRoute(hash: string): Route | null {
   if (path === "sources") return { page: "sources" };
   if (path === "pricing") return { page: "pricing" };
   if (path === "timeline") return { page: "timeline" };
+  if (path === "sessions") return { page: "sessions" };
+  if (path === "alerts") return { page: "alerts" };
   const member = parseId(/^member\/(\d+)$/.exec(path)?.[1]);
   if (member !== null) return { page: "member", accountId: member };
   const project = parseId(/^project\/(\d+)$/.exec(path)?.[1]);
@@ -56,6 +60,10 @@ export function routeHash(route: Route): string {
       return "#/pricing";
     case "timeline":
       return "#/timeline";
+    case "sessions":
+      return "#/sessions";
+    case "alerts":
+      return "#/alerts";
   }
 }
 
@@ -73,7 +81,7 @@ export function homeRoute(role: Role, accountId: number): Route {
 
 /**
  * 成员不能进总览、成员管理与价目，也不能看别人；越界一律拉回自己的页面（服务端仍会 403）。
- * 项目页、来源页、会话页与工作时间线成员也能进：项目页、来源页与时间线只统计自己的用量，会话由服务端按归属放行。
+ * 项目页、来源页、会话页、全部会话与工作时间线成员也能进：项目页、来源页与时间线只统计自己的用量，会话由服务端按归属放行。
  */
 export function allowedRoute(route: Route | null, role: Role, accountId: number): Route {
   const home = homeRoute(role, accountId);
@@ -86,6 +94,7 @@ export function allowedRoute(route: Route | null, role: Role, accountId: number)
     case "project":
     case "sources":
     case "session":
+    case "sessions":
     case "timeline":
       return route;
     default:
@@ -114,6 +123,10 @@ export function routeLabel(route: Route): string {
       return "价目";
     case "timeline":
       return "工作时间线";
+    case "sessions":
+      return "全部会话";
+    case "alerts":
+      return "预算告警";
   }
 }
 

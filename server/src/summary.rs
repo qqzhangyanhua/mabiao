@@ -43,7 +43,54 @@ pub struct Summary {
     pub by_account: Vec<BreakdownRow>,
     pub by_source: Vec<BreakdownRow>,
     pub by_model: Vec<BreakdownRow>,
+    pub by_provider: Vec<BreakdownRow>,
     pub by_project: Vec<BreakdownRow>,
+    pub timing: Vec<TimingRow>,
+}
+
+/// 汇总的时间粒度。默认按天，和原来的 `by_day` 键一致。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Grain {
+    Hour,
+    Day,
+    Week,
+    Month,
+}
+
+impl Grain {
+    pub fn parse(value: Option<&str>) -> Result<Self, AppError> {
+        match value.unwrap_or("day") {
+            "hour" => Ok(Self::Hour),
+            "day" => Ok(Self::Day),
+            "week" => Ok(Self::Week),
+            "month" => Ok(Self::Month),
+            _ => Err(AppError::invalid("grain 只能是 hour、day、week 或 month")),
+        }
+    }
+
+    fn sql(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Hour => ("hour", "YYYY-MM-DD HH24:00"),
+            Self::Day => ("day", "YYYY-MM-DD"),
+            Self::Week => ("week", "IYYY-\"W\"IW"),
+            Self::Month => ("month", "YYYY-MM"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow)]
+pub struct TimingRow {
+    pub group_name: String,
+    pub key: String,
+    pub ttft_mean: Option<f64>,
+    pub ttft_p50: Option<f64>,
+    pub ttft_p95: Option<f64>,
+    pub decode_mean: Option<f64>,
+    pub decode_p50: Option<f64>,
+    pub decode_p95: Option<f64>,
+    pub speed_mean: Option<f64>,
+    pub speed_p50: Option<f64>,
+    pub speed_p95: Option<f64>,
 }
 
 const USAGE_METRICS: &str = "count(*)::bigint AS record_count,
@@ -76,12 +123,14 @@ async fn by_day(
     pool: &PgPool,
     filter: &Scope,
     tz_offset_minutes: i32,
+    grain: Grain,
 ) -> Result<Vec<BreakdownRow>, AppError> {
+    let (unit, fmt) = grain.sql();
     let sql = format!(
-        "SELECT to_char((u.occurred_at AT TIME ZONE 'UTC') + $5::int * interval '1 minute',
-                        'YYYY-MM-DD') AS key,
-                to_char((u.occurred_at AT TIME ZONE 'UTC') + $5::int * interval '1 minute',
-                        'YYYY-MM-DD') AS label,
+        "SELECT to_char(date_trunc('{unit}', (u.occurred_at AT TIME ZONE 'UTC')
+                        + $5::int * interval '1 minute'), '{fmt}') AS key,
+                to_char(date_trunc('{unit}', (u.occurred_at AT TIME ZONE 'UTC')
+                        + $5::int * interval '1 minute'), '{fmt}') AS label,
                 NULL::bigint AS id, {METRICS}
          FROM usage_records u WHERE {usage_where}
          GROUP BY 1 ORDER BY key ASC LIMIT {MAX_DAYS}",
@@ -99,6 +148,7 @@ pub async fn build(
     pool: &PgPool,
     filter: &Scope,
     tz_offset_minutes: i32,
+    grain: Grain,
 ) -> Result<Summary, AppError> {
     let usage_where = scope::USAGE_WHERE;
     let totals = crate::usage_query::totals(pool, filter).await?;
@@ -113,6 +163,15 @@ pub async fn build(
     )
     .await?;
     let by_source = source_rows(pool, filter).await?;
+    let by_provider = dimension(
+        pool,
+        filter,
+        &format!(
+            "SELECT u.provider AS key, u.provider AS label, NULL::bigint AS id, {METRICS}
+             FROM usage_records u WHERE {usage_where} GROUP BY u.provider"
+        ),
+    )
+    .await?;
     let by_model = dimension(
         pool,
         filter,
@@ -135,12 +194,42 @@ pub async fn build(
     .await?;
     Ok(Summary {
         totals,
-        by_day: by_day(pool, filter, tz_offset_minutes).await?,
+        by_day: by_day(pool, filter, tz_offset_minutes, grain).await?,
         by_account,
         by_source,
         by_model,
+        by_provider,
         by_project,
+        timing: timing(pool, filter).await?,
     })
+}
+
+async fn timing(pool: &PgPool, filter: &Scope) -> Result<Vec<TimingRow>, AppError> {
+    let usage_where = scope::USAGE_WHERE;
+    let metrics = "avg(u.ttft_ms)::float8 AS ttft_mean,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY u.ttft_ms)::float8 AS ttft_p50,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY u.ttft_ms)::float8 AS ttft_p95,
+        avg(u.decode_ms)::float8 AS decode_mean,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY u.decode_ms)::float8 AS decode_p50,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY u.decode_ms)::float8 AS decode_p95,
+        avg(u.tokens_per_second)::float8 AS speed_mean,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY u.tokens_per_second)::float8 AS speed_p50,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY u.tokens_per_second)::float8 AS speed_p95";
+    let sql = format!(
+        "SELECT 'model' AS group_name, u.model AS key, {metrics}
+         FROM usage_records u
+         WHERE {usage_where}
+           AND (u.ttft_ms IS NOT NULL OR u.decode_ms IS NOT NULL OR u.tokens_per_second IS NOT NULL)
+         GROUP BY u.model
+         UNION ALL
+         SELECT 'provider' AS group_name, u.provider AS key, {metrics}
+         FROM usage_records u
+         WHERE {usage_where}
+           AND (u.ttft_ms IS NOT NULL OR u.decode_ms IS NOT NULL OR u.tokens_per_second IS NOT NULL)
+         GROUP BY u.provider
+         ORDER BY group_name ASC, key ASC"
+    );
+    Ok(filter.bind_query_as(&sql).fetch_all(pool).await?)
 }
 
 /// 按来源：消耗记录与已推送会话取并集。
