@@ -107,10 +107,11 @@ pub(crate) fn cached(env: &Env, providers: &[String]) -> Result<OfficialQuotaDto
                 let Some(stored) = stored else {
                     continue;
                 };
-                let name = OfficialQuotaProvider::parse(&id)
-                    .map(|provider| provider.display_name().to_string())
-                    .unwrap_or_else(|| id.clone());
-                rows.push(official_quota::row_from_stored(&id, &name, stored, env.now));
+                let name = match OfficialQuotaProvider::parse(&id) {
+                    Some(provider) => provider.display_name(),
+                    None => id.as_str(),
+                };
+                rows.push(official_quota::row_from_stored(&id, name, stored, env.now));
             }
             Ok(dto_with_config(rows, &config))
         },
