@@ -56,6 +56,9 @@ pub struct UsageRecordPayload {
     /// 规范化前的仓库远程地址（凭据已由客户端剥掉）。空则省略。不进入 [`usage_fingerprint`]。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git_remote_url: Option<String>,
+    /// 规范化加速档位。缺键是旧客户端；显式空串是标准档。不进入 [`usage_fingerprint`]。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_tier: Option<String>,
 }
 
 const FINGERPRINT_TAG: &[u8] = b"mabiao.usage.fingerprint.v1";
@@ -70,6 +73,7 @@ fn put_str(hasher: &mut Sha256, value: &str) {
 /// 字符串字段带长度前缀、数字定宽，不同字段拼接不会撞出同一字节流。
 /// `tokens.total` 必须是桌面端 `UsageRecord::with_total` 之后的值，否则两端会算出不同指纹。
 /// 同一源文件同一时刻 model 与各口径 token 全相同的两条会得到同一指纹，服务端会当重复丢掉。
+/// `service_tier` 不参与计算。以后不要把它加进来。
 pub fn usage_fingerprint(
     source: &str,
     source_file: &str,
@@ -301,6 +305,37 @@ mod tests {
                 "total",
             ]
         );
+        assert_eq!(
+            fp(
+                "codex",
+                "/a.jsonl",
+                "2026-01-01T00:00:00Z",
+                "gpt-5",
+                &tokens()
+            ),
+            "16dd737050410e368ff1eb42ddfb725e954f148971f7f0e55fe58babacc958ff"
+        );
+    }
+
+    #[test]
+    fn service_tier_is_optional_and_stays_out_of_the_pinned_fingerprint() {
+        assert_eq!(crate::PROTOCOL_VERSION, 1);
+        let old: UsageRecordPayload = serde_json::from_value(payload_json(None)).unwrap();
+        assert_eq!(old.service_tier, None);
+        assert!(serde_json::to_value(&old)
+            .unwrap()
+            .get("service_tier")
+            .is_none());
+
+        let mut standard = old.clone();
+        standard.service_tier = Some(String::new());
+        assert_eq!(serde_json::to_value(&standard).unwrap()["service_tier"], "");
+
+        let mut fast = old.clone();
+        fast.service_tier = Some("fast".into());
+        assert_eq!(serde_json::to_value(&fast).unwrap()["service_tier"], "fast");
+        assert_eq!(fast.fingerprint, old.fingerprint);
+        assert_eq!(standard.fingerprint, old.fingerprint);
         assert_eq!(
             fp(
                 "codex",

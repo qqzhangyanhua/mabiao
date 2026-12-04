@@ -134,8 +134,8 @@
 `crates/push-protocol/`：推送的线上传输格式，桌面端与远程服务共用。它是传输格式，不是平行数据模型（ADR 0026、0017）。
 
 1. 只依赖 serde / sha2，不依赖 `mabiao`；桌面端把 `domain` 转换成它的类型，不反过来。
-2. 改了字段语义或删了字段就递增 `PROTOCOL_VERSION`；只加带 `#[serde(default)]` 的可选字段不用。消耗记录上的 `decode_ms` 和 `git_remote_url` 就是这种字段：空则省略，不进 `usage_fingerprint`。
-3. 消耗记录指纹 `usage_fingerprint` 有钉死的期望值测试。改算法等于让历史指纹全部失配，必须同时递增 `FINGERPRINT_TAG`。`decode_ms`、`git_remote_url`、1 小时缓存拆分都不进指纹。
+2. 改了字段语义或删了字段就递增 `PROTOCOL_VERSION`；只加带 `#[serde(default)]` 的可选字段不用。消耗记录上的 `decode_ms`、`git_remote_url` 和 `service_tier` 就是这种字段：空则省略，不进 `usage_fingerprint`。`service_tier` 的显式空串是标准档，桌面推送不能省。
+3. 消耗记录指纹 `usage_fingerprint` 有钉死的期望值测试。改算法等于让历史指纹全部失配，必须同时递增 `FINGERPRINT_TAG`。`decode_ms`、`git_remote_url`、`service_tier`、1 小时缓存拆分都不进指纹。
 4. 服务端入口先调 `PushSessionRequest::validate`：版本检查，且只有 `injected` 层可带原文。
 5. 它不在 workspace 里，`src-tauri` 的命令不覆盖它，用 `AGENTS.md` 里 `--manifest-path crates/<crate>/Cargo.toml` 那三条。
 
@@ -206,7 +206,7 @@
 
 1. 账号永远取自 token，body 里没有账号字段。会话键是 (账号, 设备, 来源, session_id)，同一个 `session_id` 在不同设备、成员、来源下是不同的行。
 2. 会话整场覆盖：同键再推就替换整条（变长、变短都一样），events 存 JSONB，不做增量合并。
-3. 消耗记录按 `usage_fingerprint` 去重（账号 + 设备 + 指纹唯一，`ON CONFLICT DO NOTHING`）。费用快照与定价来源按客户端发来的原样存，不改写；统一费用另算另存（见「团队价目与统一费用」）。`decode_ms` 为正才入库，重复指纹可以补上缺着的计时，不会把已有值清掉。一批里有一条非法就整批拒绝。
+3. 消耗记录按 `usage_fingerprint` 去重（账号 + 设备 + 指纹唯一，`ON CONFLICT DO NOTHING`）。费用快照与定价来源按客户端发来的原样存，不改写；统一费用另算另存（见「团队价目与统一费用」）。`decode_ms` 为正才入库，重复指纹可以补上缺着的计时，不会把已有值清掉。`service_tier` 缺键时新行写标准档，冲突不改已存档位；键存在时（含空串）更新该列并按该档重算统一费用，不覆盖本机费用快照。一批里有一条非法就整批拒绝。
 4. 项目：优先按规范化 git remote 归并（去凭据、协议、端口、大小写、`.git`，凭据不入库）。会话带 `git_remote_url`，消耗记录也可以带，空则仍按目录兜底，都没有则不挂项目。同一路径原先只有目录兜底、后来拿到 git remote 时，`projects::point_path_at` 把历史会话与用量一并改挂；已归到 git 项目的路径不降级，路径换了 remote 也只影响之后的推送，旧历史留在旧项目。原始路径保留在 `project_paths`。
 5. 「最后推送时间」「已覆盖到哪天」由 `coverage.rs` 实时从数据算，不单独存，删除后自动跟着变。
 6. 删除：成员删自己的，管理员删任意的（走 `can_access`）；只删会话，不动消耗记录和项目。服务端不自动删任何东西；桌面端本机删除不得触发远端删除。

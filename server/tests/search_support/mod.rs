@@ -148,6 +148,7 @@ pub async fn push_usage(app: &Router, token: &str) {
         tokens_per_second: Some(10.0),
         decode_ms: Some(40),
         git_remote_url: None,
+        service_tier: None,
     };
     let mut fast = slow.clone();
     fast.fingerprint =

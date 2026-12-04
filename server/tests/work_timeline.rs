@@ -118,6 +118,7 @@ async fn push_usage(
         tokens_per_second: None,
         decode_ms: None,
         git_remote_url: None,
+        service_tier: None,
     };
     let (status, body) = call(
         app,

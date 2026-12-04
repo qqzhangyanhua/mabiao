@@ -214,6 +214,7 @@ fn push_usage_round_trip() {
         tokens_per_second: None,
         decode_ms: None,
         git_remote_url: None,
+        service_tier: None,
     };
     let request = PushUsageRequest {
         protocol_version: PROTOCOL_VERSION,
@@ -271,6 +272,7 @@ fn old_usage_payload_without_decode_or_remote_deserializes() {
     let request: PushUsageRequest = serde_json::from_value(wire).unwrap();
     assert_eq!(request.records[0].decode_ms, None);
     assert_eq!(request.records[0].git_remote_url, None);
+    assert_eq!(request.records[0].service_tier, None);
     assert_eq!(request.records[0].ttft_ms, None);
 }
 

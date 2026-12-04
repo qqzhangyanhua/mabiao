@@ -302,6 +302,8 @@ pub fn build_usage_canonical<'a>(
             tokens_per_second: timing.tokens_per_second,
             decode_ms: record.decode_ms.filter(|ms| *ms > 0),
             git_remote_url: project_remote(&mut remotes, &record.project, canonical),
+            // 标准档也显式传空串，服务端才能和旧客户端的缺键区分开。
+            service_tier: Some(record.service_tier.clone()),
         });
     }
     BuiltUsage {
