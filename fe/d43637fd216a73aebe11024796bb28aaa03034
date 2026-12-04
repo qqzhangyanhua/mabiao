@@ -1,0 +1,19 @@
+src/lib/appCopy.test.ts
+  s_9994951e165089::t_6e4274455f2565 122-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "fed43637fd216a73aebe11024796bb28aaa03034",
+  "prompts": {},
+  "sessions": {
+    "s_9994951e165089": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23f9c-ea97-76b2-a8af-718cfa01fa66",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
