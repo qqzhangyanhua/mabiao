@@ -1,0 +1,56 @@
+src/lib/format.test.ts
+  s_2908f101111d94::t_aeed0e250d5dd1 407
+  s_2908f101111d94::t_5d7ab15f048dc7 405-406,408-419
+src/lib/format.ts
+  s_2908f101111d94::t_45eb7fe63ade59 316
+  s_2908f101111d94::t_4641f05493aa11 312-315,317-323,329-334
+server/web/src/components/KpiColumn.test.tsx
+  s_2908f101111d94::t_260950975065d1 1-33
+server/web/src/lib/format.ts
+  s_2908f101111d94::t_23f41f390a7a41 58-70
+  s_c63b5db1f68d50::t_f57e4ba401955a 56-57
+src/lib/overviewMetrics.ts
+  s_2908f101111d94::t_beaa63d53c5c94 63-64
+src/lib/overviewMetrics.test.ts
+  s_2908f101111d94::t_70f7c2ceb8693f 1-54
+src/lib/trendComparison.test.ts
+  s_2908f101111d94::t_d7c1ecfdced583 185-207
+src/lib/exportRows.ts
+  s_2908f101111d94::t_f9ca798eda75ad 1-7,36-43,74,90,121
+server/web/src/lib/format.test.ts
+  s_2908f101111d94::t_6a2736691fef93 78
+  s_2908f101111d94::t_baeb28e3a1e282 3,68-77,79-83
+src/lib/trendComparison.ts
+  s_2908f101111d94::t_a4f6a9d9247049 2,221-222
+src/lib/exportRows.test.ts
+  s_2908f101111d94::t_5e6dbb23fd5b3a 6,22,125-150
+  s_2908f101111d94::t_25abe3eafab003 169-215
+  s_2908f101111d94::t_2980a5120fb030 151,225-261
+  s_2908f101111d94::t_2dd3d92ec8fa70 216
+server/web/src/components/KpiColumn.tsx
+  s_2908f101111d94::t_f6b60bf2354dfd 3,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "63b0e1936eea111f9efecefb963fa7e88b091b4a",
+  "prompts": {},
+  "sessions": {
+    "s_2908f101111d94": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23fab-27f7-7ba2-b0bd-be2bf2e8a241",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_c63b5db1f68d50": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23fab-27f7-7ba2-b0bd-be1e8f13288f",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
