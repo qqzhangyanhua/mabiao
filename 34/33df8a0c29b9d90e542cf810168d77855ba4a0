@@ -1,0 +1,19 @@
+src-tauri/src/rollup_source.rs
+  s_9994951e165089::t_cd8d6d68f6727a 66-67,86,98,104-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "3433df8a0c29b9d90e542cf810168d77855ba4a0",
+  "prompts": {},
+  "sessions": {
+    "s_9994951e165089": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23f9c-ea97-76b2-a8af-718cfa01fa66",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
