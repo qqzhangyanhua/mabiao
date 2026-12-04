@@ -4,7 +4,10 @@ pub const ADAPTER_VERSION: i64 = 44;
 pub(crate) const LOWERCASE_MODEL_VERSION: i64 = 1;
 /// `user_version` 记账：2 = 正文倒排的维护已改为整份重灌，老库的维护基准已清空过一次。
 pub(crate) const FTS_REBUILD_VERSION: i64 = 2;
+/// `user_version` 记账：3 = 消耗、会话已回填规范项目，预聚合主键含该列。
+pub(crate) const CANONICAL_PROJECT_VERSION: i64 = 3;
 
+mod canonical_migrate;
 mod connect;
 pub(crate) mod conversation_fts;
 pub mod cursor_account;

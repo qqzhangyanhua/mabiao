@@ -532,6 +532,7 @@ mod tests {
             last_seen_at: Some(last_seen_at.to_string()),
             files_touched: 1,
             source_file: format!("/tmp/{session_id}.jsonl"),
+            canonical_project: String::new(),
         }
     }
 

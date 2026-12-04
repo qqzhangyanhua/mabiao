@@ -35,7 +35,7 @@ pub(crate) fn attribution_sessions(
     let mut statement = conn
         .prepare(&format!(
             "SELECT source, session_id, title, project, model, {}, {}, source_file,
-                capabilities_json, support_status, file_available, 0, -1
+                capabilities_json, support_status, file_available, 0, -1, canonical_project
          FROM conversation_sessions sessions WHERE ({predicate}) AND project <> ''",
             catalog_session_start_sql(),
             catalog_session_end_sql(),

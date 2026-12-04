@@ -38,6 +38,8 @@ export function ConversationDetailHead({
   const exporting = exportFormat !== null;
   const cannotExport = exporting || exportDisabled;
   const workNotesSummaries = conversationWorkNotesSummaries(session);
+  const project = session.canonical_project?.trim() || session.project;
+  const worktree = project !== session.project ? session.project : "";
 
   return (
     <section className="panel conversation-detail-head">
@@ -140,8 +142,14 @@ export function ConversationDetailHead({
           </div>
           <div>
             <dt>{t("项目")}</dt>
-            <dd title={session.project}>{projectLabel(session.project)}</dd>
+            <dd title={project}>{projectLabel(project)}</dd>
           </div>
+          {worktree ? (
+            <div>
+              <dt>{t("工作树")}</dt>
+              <dd title={worktree}>{worktree}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>{t("模型")}</dt>
             <dd>{session.model || t("未标注")}</dd>

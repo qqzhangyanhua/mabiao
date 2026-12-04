@@ -74,7 +74,7 @@ fn sql_queries_match_in_memory_aggregates() {
             "source" => r.source.as_str().to_string(),
             "model" => r.model.clone(),
             "provider" => r.provider.clone(),
-            "project" => r.project.clone(),
+            "project" => crate::canonical_project::canonical_project(&r.project),
             _ => unreachable!(),
         });
         assert_eq!(sql_bd.len(), mem_bd.len(), "breakdown dim={dim} 行数不一致");
@@ -605,7 +605,7 @@ fn breakdown_key(record: &UsageRecord, dim: &str) -> String {
         "source" => record.source.as_str().to_string(),
         "model" => record.model.clone(),
         "provider" => record.provider.clone(),
-        "project" => record.project.clone(),
+        "project" => crate::canonical_project::canonical_project(&record.project),
         _ => unreachable!("未知分布维度：{dim}"),
     }
 }

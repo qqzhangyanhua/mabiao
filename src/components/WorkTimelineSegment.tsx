@@ -128,6 +128,11 @@ export function WorkTimelineTooltip({ id, segment, anchor }: TimelinePreview & {
     <div ref={tooltipRef} className="worktime-tooltip" id={id} role="tooltip">
       <div className="worktime-tooltip-heading">
         <div className="worktime-tooltip-title">{projectLabel(segment.project)}</div>
+        {segment.worktree_path ? (
+          <div className="worktime-tooltip-model">
+            {t("工作树")} {segment.worktree_path}
+          </div>
+        ) : null}
         <div className="worktime-tooltip-source">
           <SourceLabel source={segment.source} size={14} />
           <span className="worktime-tooltip-model">{segment.model || "—"}</span>

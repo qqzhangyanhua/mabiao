@@ -33,7 +33,12 @@ pub(crate) fn matches_filter(record: &UsageRecord, filter: &Filter) -> bool {
     if !filter.models.is_empty() && !filter.models.iter().any(|m| m == &record.model) {
         return false;
     }
-    if !filter.projects.is_empty() && !filter.projects.iter().any(|p| p == &record.project) {
+    if !filter.projects.is_empty()
+        && !filter
+            .projects
+            .iter()
+            .any(|p| p == &crate::canonical_project::canonical_project(&record.project))
+    {
         return false;
     }
     if !filter.providers.is_empty() && !filter.providers.iter().any(|p| p == &record.provider) {
@@ -301,10 +306,11 @@ pub(crate) fn application_analytics_with_prices(
         trend_point.total_tokens += record.total_tokens;
         *trend_point.values.entry(source.clone()).or_default() += record.total_tokens;
 
-        let project = if record.project.is_empty() {
+        let canonical = crate::canonical_project::canonical_project(&record.project);
+        let project = if canonical.is_empty() {
             "（未标注）".to_string()
         } else {
-            record.project.clone()
+            canonical
         };
         let project_row =
             projects
@@ -555,7 +561,7 @@ pub(crate) fn top_sessions(
         assign_latest(
             &mut entry.project,
             &mut entry.project_at,
-            &record.project,
+            &crate::canonical_project::canonical_project(&record.project),
             &record.occurred_at,
         );
         assign_latest(
@@ -677,8 +683,9 @@ pub(crate) fn filter_options(records: &[UsageRecord]) -> FilterOptions {
         if !record.model.is_empty() {
             models.insert(record.model.clone());
         }
-        if !record.project.is_empty() {
-            projects.insert(record.project.clone());
+        let canonical = crate::canonical_project::canonical_project(&record.project);
+        if !canonical.is_empty() {
+            projects.insert(canonical);
         }
         if !record.provider.is_empty() {
             providers.insert(record.provider.clone());
