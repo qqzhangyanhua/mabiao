@@ -1,0 +1,17 @@
+# cargo-audit 只认 CWD 下的 `.cargo/audit.toml`（CI 在 server/ 里跑）。
+# ignore 数组只能写 advisory ID；原因和复查日期写在注释里。
+#
+# 复查日期：2026-12-18。
+
+[advisories]
+ignore = [
+    # RUSTSEC-2023-0071（2023-11-22）rsa 0.9 Marvin 计时侧信道。修补线是 >=0.10.0。
+    # 只出现在未启用的 sqlx-mysql 上。服务端 Cargo.toml 只开 postgres，不编译这个驱动。
+    # sqlx 0.8.6 把 rsa 钉在 0.9，cargo update 升不到 0.10。
+    "RUSTSEC-2023-0071",
+
+    # RUSTSEC-2026-0459（2026-10-30）libsqlite3-sys 经由 C SQLite CVE-2026-119375。
+    # 修补线是 >=0.39.0。只出现在未启用的 sqlx-sqlite 0.8.6 上，锁的是 0.30.1。
+    # 服务端不编译 sqlite。与 src-tauri 同一条 advisory。
+    "RUSTSEC-2026-0459",
+]
