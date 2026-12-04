@@ -156,6 +156,7 @@ fn make_usage(session_id: &str, project: &str, at: &str, input: i64) -> UsageRec
         tokens_per_second: None,
         decode_ms: None,
         git_remote_url: None,
+        service_tier: None,
     }
 }
 

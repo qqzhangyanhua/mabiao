@@ -1198,6 +1198,43 @@ fn usage_payload_sends_one_hour_split_without_putting_it_in_the_fingerprint() {
 }
 
 #[test]
+fn usage_payload_sends_standard_and_accelerated_service_tier_explicitly() {
+    let prices = diverse_prices();
+    let standard = usage_row("2026-09-01T00:00:00Z", "s1", 1000);
+    let mut fast = usage_row("2026-09-01T00:01:00Z", "s2", 1000);
+    fast.service_tier = "fast".into();
+
+    let built = build_usage(&[standard, fast], &prices);
+    assert_eq!(built.records.len(), 2);
+    assert_eq!(built.records[0].service_tier.as_deref(), Some(""));
+    assert_eq!(built.records[1].service_tier.as_deref(), Some("fast"));
+
+    let standard_wire = serde_json::to_value(&built.records[0]).unwrap();
+    let fast_wire = serde_json::to_value(&built.records[1]).unwrap();
+    assert_eq!(standard_wire["service_tier"], "");
+    assert_eq!(fast_wire["service_tier"], "fast");
+
+    let tokens = UsageTokens {
+        input: 1000,
+        output: 0,
+        cache_read: 0,
+        cache_creation: 0,
+        reasoning: 0,
+        total: 1000,
+    };
+    assert_eq!(
+        built.records[1].fingerprint,
+        usage_fingerprint(
+            "codex",
+            &built.records[1].source_file,
+            "2026-09-01T00:01:00Z",
+            "gpt-5.5",
+            &tokens
+        )
+    );
+}
+
+#[test]
 fn usage_with_unparseable_time_is_dropped_locally_and_duplicates_collapse() {
     let prices = diverse_prices();
     let good = usage_row("2026-09-01T00:00:00Z", "s1", 5);

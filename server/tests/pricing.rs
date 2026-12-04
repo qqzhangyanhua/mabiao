@@ -84,6 +84,7 @@ impl<'a> Spec<'a> {
             tokens_per_second: None,
             decode_ms: None,
             git_remote_url: None,
+            service_tier: None,
         }
     }
 }
