@@ -156,6 +156,9 @@ pub struct PriceEntry {
     /// 只读输入上下文上限。不从 `max_tokens` 推断；缺字段即为空。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_input_tokens: Option<u64>,
+    /// 映射到的标准模型。有值时与手工单价互斥，保存时清空数字字段。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alias_of: Option<String>,
     /// 旧文件没有该字段时视为用户单价。
     #[serde(default, skip_serializing_if = "PriceOrigin::is_user")]
     pub origin: PriceOrigin,
@@ -198,10 +201,12 @@ mod tests {
         assert_eq!(entry.cache_creation, 0.0);
         assert_eq!(entry.service_tiers, None);
         assert_eq!(entry.max_input_tokens, None);
+        assert_eq!(entry.alias_of, None);
 
         let value = serde_json::to_value(&entry).unwrap();
         assert!(value.get("service_tiers").is_none());
         assert!(value.get("max_input_tokens").is_none());
+        assert!(value.get("alias_of").is_none());
     }
 
     #[test]

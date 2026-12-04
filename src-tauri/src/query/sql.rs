@@ -137,6 +137,9 @@ pub(crate) const PRICE_JOINS: &str = "
 ///
 /// 库内去重模型数经 `idx_usage_model` 跳跃索引扫描通常只有几十个，比原先把 1400+ 条快照整张灌入
 /// 临时表更快，且免掉了在 SQL 里逐行做字符串归一的开销。
+///
+/// 别名在 [`PriceIndex`] 里展成目标单价后再写入。临时行带上目标的阶梯价、1h 缓存写、
+/// `max_input_tokens` 和 `service_tiers`。展不开的别名不插入，避免被当成 $0。
 pub(crate) fn install_prices(conn: &Connection, prices: &PriceTable) -> Result<(), String> {
     conn.execute_batch(
         "DROP TABLE IF EXISTS price_rows;
@@ -153,6 +156,8 @@ pub(crate) fn install_prices(conn: &Connection, prices: &PriceTable) -> Result<(
              cache_read_above_200k REAL NOT NULL DEFAULT 0,
              cache_creation_above_200k REAL NOT NULL DEFAULT 0,
              cache_creation_1h_above_200k REAL NOT NULL DEFAULT 0,
+             max_input_tokens INTEGER,
+             service_tiers TEXT,
              origin TEXT NOT NULL DEFAULT 'user'
          );
          CREATE UNIQUE INDEX price_rows_exact
@@ -174,12 +179,23 @@ pub(crate) fn install_prices(conn: &Connection, prices: &PriceTable) -> Result<(
             "INSERT INTO price_rows (
                 model, provider, input, output, cache_read, cache_creation, cache_creation_1h,
                 input_above_200k, output_above_200k, cache_read_above_200k,
-                cache_creation_above_200k, cache_creation_1h_above_200k, origin
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                cache_creation_above_200k, cache_creation_1h_above_200k,
+                max_input_tokens, service_tiers, origin
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         )
         .map_err(|e| e.to_string())?;
     let mut insert =
         |model: &str, provider: Option<&str>, entry: &PriceEntry| -> Result<(), String> {
+            let max_input_tokens = entry
+                .max_input_tokens
+                .map(|value| i64::try_from(value).map_err(|err| err.to_string()))
+                .transpose()?;
+            let service_tiers = entry
+                .service_tiers
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()
+                .map_err(|err| err.to_string())?;
             stmt.execute(params![
                 model,
                 provider,
@@ -193,6 +209,8 @@ pub(crate) fn install_prices(conn: &Connection, prices: &PriceTable) -> Result<(
                 entry.cache_read_above_200k,
                 entry.cache_creation_above_200k,
                 entry.cache_creation_1h_above_200k,
+                max_input_tokens,
+                service_tiers,
                 entry.origin.as_str(),
             ])
             .map(|_| ())

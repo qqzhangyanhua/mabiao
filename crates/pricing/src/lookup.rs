@@ -4,11 +4,13 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use crate::alias::{resolve_alias, AliasResolution};
 use crate::{PriceEntry, PriceOrigin, PriceTable};
 
 /// 按小写模型名索引的价目表，供批量预解多个模型（如 SQL `install_prices`）复用，
 /// 语义与 [`find_price`] 逐条一致，避免在 SQL 层复制归一或匹配规则。
 pub struct PriceIndex<'a> {
+    table: &'a PriceTable,
     by_model: HashMap<String, Vec<&'a PriceEntry>>,
 }
 
@@ -22,7 +24,10 @@ impl<'a> PriceIndex<'a> {
                 .or_default()
                 .push(entry);
         }
-        Self { by_model }
+        Self {
+            table: prices,
+            by_model,
+        }
     }
 
     /// 预解某个模型对应的兜底条目（`provider = None`）以及所有可能命中的 `(provider_lower, entry)`。
@@ -64,15 +69,20 @@ impl<'a> PriceIndex<'a> {
 
     fn find_with_keys(&self, keys: &[String], provider: Option<&str>) -> Option<&'a PriceEntry> {
         for key in keys {
-            if let Some(entry) = self.lookup_key(key, provider) {
-                return Some(entry);
+            match self.lookup_key(key, provider) {
+                Lookup::Hit { rates, .. } => return Some(rates),
+                // 这一跳已经命中别名但展不开。不能再试更短的键，否则会套上别的价。
+                Lookup::Unresolved => return None,
+                Lookup::Miss => continue,
             }
         }
         None
     }
 
-    fn lookup_key(&self, key_lower: &str, provider: Option<&str>) -> Option<&'a PriceEntry> {
-        let entries = self.by_model.get(key_lower)?;
+    fn lookup_key(&self, key_lower: &str, provider: Option<&str>) -> Lookup<'a> {
+        let Some(entries) = self.by_model.get(key_lower) else {
+            return Lookup::Miss;
+        };
         if let Some(provider) = provider {
             if let Some(found) = entries.iter().copied().find(|entry| {
                 entry
@@ -80,13 +90,17 @@ impl<'a> PriceIndex<'a> {
                     .as_deref()
                     .is_some_and(|prov| provider_matches(prov, provider))
             }) {
-                return Some(found);
+                return hit_or_unresolved(found, self.table, true);
             }
         }
-        entries
+        match entries
             .iter()
             .copied()
             .find(|entry| entry.provider.is_none())
+        {
+            Some(found) => hit_or_unresolved(found, self.table, false),
+            None => Lookup::Miss,
+        }
     }
 }
 
@@ -100,7 +114,7 @@ impl<'a> PriceIndex<'a> {
 pub struct PriceCache<'p, 'r> {
     prices: &'p PriceTable,
     /// `allow_signature` 会改变查找结果，必须进键，否则宽松与严格两条路径会互相污染。
-    entries: HashMap<(&'r str, &'r str, bool), Option<&'p PriceEntry>>,
+    entries: HashMap<(&'r str, &'r str, bool), Option<PriceHit<'p>>>,
 }
 
 impl<'p, 'r> PriceCache<'p, 'r> {
@@ -117,11 +131,49 @@ impl<'p, 'r> PriceCache<'p, 'r> {
         provider: &'r str,
         allow_signature_match: bool,
     ) -> Option<&'p PriceEntry> {
+        self.resolve_hit(model, provider, allow_signature_match)
+            .map(|hit| hit.rates)
+    }
+
+    pub(crate) fn resolve_hit(
+        &mut self,
+        model: &'r str,
+        provider: &'r str,
+        allow_signature_match: bool,
+    ) -> Option<PriceHit<'p>> {
         let prices = self.prices;
         *self
             .entries
             .entry((model, provider, allow_signature_match))
-            .or_insert_with(|| resolve_entry(model, provider, prices, allow_signature_match))
+            .or_insert_with(|| resolve_price_hit(model, provider, prices, allow_signature_match))
+    }
+}
+
+/// 命中的价目。`exact` 看的是别名行自己的 provider，不是目标行。
+#[derive(Clone, Copy)]
+pub(crate) struct PriceHit<'a> {
+    pub rates: &'a PriceEntry,
+    pub exact: bool,
+}
+
+enum Lookup<'a> {
+    Hit {
+        rates: &'a PriceEntry,
+        exact: bool,
+    },
+    /// 命中了别名，但目标缺失、成环或超过 8 跳。不要再改走签名匹配。
+    Unresolved,
+    Miss,
+}
+
+fn hit_or_unresolved<'a>(
+    matched: &'a PriceEntry,
+    prices: &'a PriceTable,
+    exact: bool,
+) -> Lookup<'a> {
+    match resolve_alias(matched, prices) {
+        AliasResolution::Rates(rates) => Lookup::Hit { rates, exact },
+        AliasResolution::Unpriced => Lookup::Unresolved,
     }
 }
 
@@ -132,13 +184,41 @@ pub fn resolve_entry<'p>(
     prices: &'p PriceTable,
     allow_signature_match: bool,
 ) -> Option<&'p PriceEntry> {
-    find_price(model, provider, prices).or_else(|| {
-        if allow_signature_match {
-            find_price_by_signature(model, prices)
-        } else {
-            None
+    resolve_price_hit(model, provider, prices, allow_signature_match).map(|hit| hit.rates)
+}
+
+pub(crate) fn resolve_price_hit<'p>(
+    model: &str,
+    provider: &str,
+    prices: &'p PriceTable,
+    allow_signature_match: bool,
+) -> Option<PriceHit<'p>> {
+    match lookup_across_keys(model, provider, prices) {
+        Lookup::Hit { rates, exact } => return Some(PriceHit { rates, exact }),
+        Lookup::Unresolved => return None,
+        Lookup::Miss => {}
+    }
+    if !allow_signature_match {
+        return None;
+    }
+    let entry = find_price_by_signature(model, prices)?;
+    match resolve_alias(entry, prices) {
+        AliasResolution::Rates(rates) => Some(PriceHit {
+            rates,
+            exact: false,
+        }),
+        AliasResolution::Unpriced => None,
+    }
+}
+
+fn lookup_across_keys<'a>(model: &str, provider: &str, prices: &'a PriceTable) -> Lookup<'a> {
+    for key in model_lookup_keys(model) {
+        match lookup_one_key(&key, provider, prices) {
+            Lookup::Miss => continue,
+            other => return other,
         }
-    })
+    }
+    Lookup::Miss
 }
 
 /// 一次 [`find_price`] 按优先级尝试的确定性模型查找键：原名、去厂商前后缀、去末尾日期、版本收点分。
@@ -165,31 +245,27 @@ pub fn find_price<'a>(
     provider: &str,
     prices: &'a PriceTable,
 ) -> Option<&'a PriceEntry> {
-    for key in model_lookup_keys(model) {
-        if let Some(entry) = lookup_price(&key, provider, prices) {
-            return Some(entry);
-        }
-    }
-    None
+    resolve_price_hit(model, provider, prices, false).map(|hit| hit.rates)
 }
 
-fn lookup_price<'a>(model: &str, provider: &str, prices: &'a PriceTable) -> Option<&'a PriceEntry> {
-    prices
+fn lookup_one_key<'a>(model: &str, provider: &str, prices: &'a PriceTable) -> Lookup<'a> {
+    if let Some(matched) = prices.prices.iter().find(|entry| {
+        model_matches(&entry.model, model)
+            && entry
+                .provider
+                .as_deref()
+                .is_some_and(|prov| provider_matches(prov, provider))
+    }) {
+        return hit_or_unresolved(matched, prices, true);
+    }
+    if let Some(matched) = prices
         .prices
         .iter()
-        .find(|p| {
-            model_matches(&p.model, model)
-                && p.provider
-                    .as_deref()
-                    .map(|prov| provider_matches(prov, provider))
-                    .unwrap_or(false)
-        })
-        .or_else(|| {
-            prices
-                .prices
-                .iter()
-                .find(|p| model_matches(&p.model, model) && p.provider.is_none())
-        })
+        .find(|entry| model_matches(&entry.model, model) && entry.provider.is_none())
+    {
+        return hit_or_unresolved(matched, prices, false);
+    }
+    Lookup::Miss
 }
 
 /// 精确匹配优先；大小写不一致（如来源上报 `"GPT-4o"`、用户价目表填 `"gpt-4o"`）时仍按同一模型兜底。
@@ -208,7 +284,7 @@ pub fn find_price_by_signature<'a>(model: &str, prices: &'a PriceTable) -> Optio
     let want = model_signature(model)?;
     let mut best: Option<(MatchScore, &'a PriceEntry)> = None;
     for entry in &prices.prices {
-        if entry.provider.is_some() {
+        if entry.provider.is_some() || entry.alias_of.is_some() {
             continue;
         }
         let Some(got) = model_signature(&entry.model) else {

@@ -407,6 +407,7 @@ pub fn run() {
             commands::get_unpriced_diagnosis,
             commands::get_prices,
             commands::save_price_table,
+            commands::list_alias_targets,
             commands::get_budget_status,
             commands::save_budget,
             commands::get_tray_label_prefs,

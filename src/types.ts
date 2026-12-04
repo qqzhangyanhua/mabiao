@@ -924,6 +924,8 @@ export type PriceEntry = {
   service_tiers?: ServiceTiers | null;
   /** 只读输入上下文上限。缺省为空，不从 max_tokens 推断。 */
   max_input_tokens?: number | null;
+  /** 映射到的标准模型。有值时与手工单价互斥。 */
+  alias_of?: string | null;
   origin?: PriceOrigin;
 };
 

@@ -1,6 +1,6 @@
 //! 把价目套到 token 数上，得出费用与来源。
 
-use crate::lookup::{resolve_entry, PriceCache};
+use crate::lookup::{resolve_price_hit, PriceCache, PriceHit};
 use crate::{CostSource, DerivedCost, PriceEntry, PriceOrigin, PriceTable};
 
 pub struct PricedUsage<'a> {
@@ -188,8 +188,8 @@ pub fn price_usage(
     prices: &PriceTable,
     allow_signature_match: bool,
 ) -> PricedCost {
-    let entry = resolve_entry(usage.model, usage.provider, prices, allow_signature_match);
-    priced_with_entry(&usage, entry)
+    let hit = resolve_price_hit(usage.model, usage.provider, prices, allow_signature_match);
+    priced_with_hit(&usage, hit)
 }
 
 /// 批量版 [`price_usage`]：同一 (model, provider) 只查一次价目，结果与单条路径逐条一致。
@@ -198,22 +198,22 @@ pub fn price_usage_cached<'p, 'r>(
     usage: PricedUsage<'r>,
     allow_signature_match: bool,
 ) -> PricedCost {
-    let entry = cache.resolve(usage.model, usage.provider, allow_signature_match);
-    priced_with_entry(&usage, entry)
+    let hit = cache.resolve_hit(usage.model, usage.provider, allow_signature_match);
+    priced_with_hit(&usage, hit)
 }
 
-fn priced_with_entry(usage: &PricedUsage<'_>, entry: Option<&PriceEntry>) -> PricedCost {
+fn priced_with_hit(usage: &PricedUsage<'_>, hit: Option<PriceHit<'_>>) -> PricedCost {
     let basis = if usage.native_cost.is_some() {
         PricingBasis::Native
     } else {
-        match entry {
+        match hit {
             None => PricingBasis::Unpriced,
-            Some(entry) if entry.provider.is_some() => PricingBasis::Exact,
+            Some(hit) if hit.exact => PricingBasis::Exact,
             Some(_) => PricingBasis::Fallback,
         }
     };
     PricedCost {
-        derived: apply_entry(usage, entry),
+        derived: apply_entry(usage, hit.map(|hit| hit.rates)),
         basis,
     }
 }

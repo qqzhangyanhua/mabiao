@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { formatTokens, humanStatus } from "../lib/format";
-import { prefillCandidatePrice, priceRowKey } from "../lib/priceCandidate";
+import { prefillAliasPrice, prefillCandidatePrice, priceRowKey } from "../lib/priceCandidate";
 import { formatPerMillionInput } from "../lib/priceUnits";
 import type { PriceEntry, PriceTable, UnpricedGroupDto } from "../types";
 import { EmptyState } from "./EmptyState";
@@ -24,10 +24,10 @@ function formatCalibers(entry: PriceEntry): string {
 
 function CandidateCell({
   group,
-  onPrefill,
+  onDraft,
 }: {
   group: UnpricedGroupDto;
-  onPrefill: (group: UnpricedGroupDto, candidate: PriceEntry) => void;
+  onDraft: (group: UnpricedGroupDto, candidate: PriceEntry, mode: "alias" | "manual") => void;
 }) {
   const candidate = group.candidate;
   if (!candidate) {
@@ -48,13 +48,14 @@ function CandidateCell({
       <p className="unpriced-candidate-price">{formatCalibers(candidate)} {t("每百万 Token")}</p>
       <p className="panel-note tone-warn unpriced-candidate-warn">
         {t("签名匹配可能对上 flavor 不同的邻居，单价往往不一样。请核对后再保存。")}</p>
-      <Button
-        size="sm"
-        onClick={() => {
-          onPrefill(group, candidate);
-        }}
-      >
-        {t("预填到价目表")}</Button>
+      <div className="row-actions">
+        <Button size="sm" variant="accent" onClick={() => onDraft(group, candidate, "alias")}>
+          {t("映射为别名（推荐）")}
+        </Button>
+        <Button size="sm" onClick={() => onDraft(group, candidate, "manual")}>
+          {t("预填手改")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -63,12 +64,12 @@ function GroupTable({
   rows,
   showModel,
   showCandidate,
-  onPrefill,
+  onDraft,
 }: {
   rows: UnpricedGroupDto[];
   showModel: boolean;
   showCandidate: boolean;
-  onPrefill?: (group: UnpricedGroupDto, candidate: PriceEntry) => void;
+  onDraft?: (group: UnpricedGroupDto, candidate: PriceEntry, mode: "alias" | "manual") => void;
 }) {
   return (
     <div className="table-scroll">
@@ -97,9 +98,9 @@ function GroupTable({
               </td>
               <td>{formatTokens(row.total_tokens)}</td>
               <td>{formatTokens(row.record_count)}</td>
-              {showCandidate && onPrefill ? (
+              {showCandidate && onDraft ? (
                 <td>
-                  <CandidateCell group={row} onPrefill={onPrefill} />
+                  <CandidateCell group={row} onDraft={onDraft} />
                 </td>
               ) : null}
             </tr>
@@ -144,13 +145,18 @@ export function UnpricedDiagnosisPanel({
   const pricable = groups?.filter((row) => row.reason === "pricable") ?? [];
   const structural = groups?.filter((row) => row.reason === "structurally_unbillable") ?? [];
 
-  function prefill(group: UnpricedGroupDto, candidate: PriceEntry) {
+  function draft(group: UnpricedGroupDto, candidate: PriceEntry, mode: "alias" | "manual") {
     onChange({
-      prices: prefillCandidatePrice(prices.prices, group, candidate),
+      prices:
+        mode === "alias"
+          ? prefillAliasPrice(prices.prices, group, candidate)
+          : prefillCandidatePrice(prices.prices, group, candidate),
     });
     onPrefillHighlight(priceRowKey(group.model, group.provider || null));
     setPrefillNote(
-      t("已把 {v0} 的四个口径预填进下方价目表，尚未写入价目文件。请核对后点保存。", { v0: group.model }),
+      mode === "alias"
+        ? t("已把 {v0} 预填成别名草稿，尚未写入价目文件。请核对后点保存。", { v0: group.model })
+        : t("已把 {v0} 的单价预填成手工草稿，尚未写入价目文件。请核对后点保存。", { v0: group.model }),
     );
     document.getElementById("settings-prices")?.scrollIntoView({ block: "start" });
   }
@@ -161,7 +167,7 @@ export function UnpricedDiagnosisPanel({
         <div>
           <h2>{t("未定价诊断")}</h2>
           <p className="panel-note">
-            {t("全库范围，不跟随分析页的时间、来源、模型或项目筛选，因此数量可能与拆分页「单价未配置」KPI 不一致。补单价是一次性全局配置；可补区若有 LiteLLM 价目快照的签名候选，点一下只预填表单，确认保存后才会写入。")}</p>
+            {t("全库范围，不跟随分析页的时间、来源、模型或项目筛选，因此数量可能与拆分页「单价未配置」KPI 不一致。补单价是一次性全局配置；可补区若有 LiteLLM 价目快照的签名候选，可以预填成别名草稿或手工草稿，确认保存后才会写入，没有全部套用。")}</p>
         </div>
       </div>
       {error ? (
@@ -175,7 +181,7 @@ export function UnpricedDiagnosisPanel({
       <div className="unpriced-zone">
         <h3>{t("可补单价")}</h3>
         <p className="panel-note">
-          {t("模型名非空，但精确查价未命中。候选来自 LiteLLM 价目快照，不是你自己配的单价； 每一条都要单独预填并确认，没有「全部套用」。手填后保存，这一区可以清零。")}</p>
+          {t("模型名非空，但精确查价未命中。候选来自 LiteLLM 价目快照，不是你自己配的单价；可以预填成别名草稿或手工草稿，每一条都要单独确认，没有「全部套用」。手填后保存，这一区可以清零。")}</p>
         {groups !== null && pricable.length === 0 ? (
           <EmptyState
             compact
@@ -185,7 +191,7 @@ export function UnpricedDiagnosisPanel({
           />
         ) : null}
         {pricable.length > 0 ? (
-          <GroupTable rows={pricable} showModel showCandidate onPrefill={prefill} />
+          <GroupTable rows={pricable} showModel showCandidate onDraft={draft} />
         ) : null}
       </div>
 

@@ -7,12 +7,14 @@
 //! `aggregate.rs` 与 `query.rs` 各有一份 SQL / 内存聚合，语义必须与这里一致，
 //! 由桌面端 `cargo test parity` 守住。
 
+mod alias;
 mod apply;
 mod catalog;
 mod lookup;
 mod sql_frag;
 mod types;
 
+pub use alias::{concrete_targets, normalize_user_prices, MAX_ALIAS_HOPS};
 pub use apply::{
     apply_entry, apply_entry_attribution, cache_savings_usd, derive_priced, price_usage,
     price_usage_cached, CostAttribution, PricedCost, PricedUsage, PricingBasis,

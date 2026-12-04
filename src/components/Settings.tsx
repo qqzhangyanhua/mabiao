@@ -96,7 +96,7 @@ export function Settings({
   cursorAccountAutoRefresh: boolean;
   cursorAccountRefreshError: string | null;
   onChange: (prices: PriceTable) => void;
-  onSave: () => void | Promise<void>;
+  onSave: (prices?: PriceTable) => void | Promise<void>;
   onRebuild: (source: string | null) => void;
   onPurgeArchived: (source: string | null) => void;
   onScanPathsSaved: () => void;
@@ -272,8 +272,8 @@ export function Settings({
               prices={prices}
               highlightKey={prefillKey}
               onChange={onChange}
-              onSave={() => {
-                void Promise.resolve(onSave()).finally(() => {
+              onSave={(next) => {
+                void Promise.resolve(onSave(next)).finally(() => {
                   setPrefillKey(null);
                 });
               }}

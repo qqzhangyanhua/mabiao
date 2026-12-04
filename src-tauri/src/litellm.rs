@@ -126,6 +126,7 @@ pub fn parse_litellm_raw(raw: &str, as_of: &str) -> Result<PriceSnapshot, String
             .unwrap_or(0.0),
             service_tiers: service_tiers(obj),
             max_input_tokens: max_input_tokens(obj),
+            alias_of: None,
             origin: PriceOrigin::Snapshot,
         };
         // 脏单价先丢掉，否则更高前缀排名的错价会挤掉同名的合理价。
