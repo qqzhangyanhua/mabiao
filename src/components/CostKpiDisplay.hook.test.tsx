@@ -47,6 +47,8 @@ function makeOverview(cost: number | null, unpriced = false): OverviewDto {
       snapshot: null,
       unpriced_records: unpriced ? 1 : 0,
     },
+    speed_premium_usd: 0,
+    speed_tier_unmet: false,
   };
 }
 

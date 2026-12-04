@@ -12,6 +12,7 @@ mod apply;
 mod catalog;
 mod lookup;
 mod sql_frag;
+mod tier;
 mod types;
 
 pub use alias::{concrete_targets, normalize_user_prices, MAX_ALIAS_HOPS};
@@ -29,6 +30,7 @@ pub use sql_frag::{
     one_hour_above_rate_sql, one_hour_rate_sql, one_hour_tokens_sql, tiered_preaggregated_sql,
     tiered_sql,
 };
+pub use tier::{service_tier_prices, ServiceTierPrice};
 pub use types::{
     CostSource, DerivedCost, PriceEntry, PriceOrigin, PriceTable, ServiceTierRate, ServiceTiers,
 };

@@ -24,6 +24,10 @@ _Avoid_: parser、解析器、插件；不要用它指对话正文/事件的解�
 token 的分类计量：输入 (input)、输出 (output)、缓存读 (cache read)、缓存写/创建 (cache creation)、推理 (reasoning)、总量 (total)。不同工具暴露的口径不完全一致。
 _Avoid_: token 类型
 
+**加速档位 (Service Tier)**：
+消耗记录上的规范化服务档位。空串是标准档，否则只保留 `priority`、`fast`、`ultrafast`、`flex`。Codex 读用量对象的 `service_tier`，Claude Code 读 `usage.speed` 里的 `fast`；未知值记成空串。没有来源自带费用时按模型、provider 和档位查价，`fast` 没有自己的单价时用 `priority`。仍然没有则按标准价估算，并标明加速档位未命中溢价单价，不写死倍率。加速溢价只在命中档位单价且高于标准价时为正；`flex` 更低时不是负溢价，也不从自带费用里扣。见 ADR 0036。
+_Avoid_: 把未知档位当成另一种费率、把弹性折价记成负溢价、从 `native_cost` 里扣溢价、把 `service_tier` 放进推送指纹
+
 **响应耗时估算 (Response Timing Estimate)**：
 单条消耗记录上的首字响应时间与输出速度近似值。多数来源由本机会话时间戳推算。agy 直接读来源自记的首字等待与流式时长。Grok 的用量按轮记录，首字取首个模型调用的等待，速度按扣除各次首字等待的模型总耗时估算。缺少对应证据的指标留空。见 ADR 0031。
 _Avoid_: 网络实测延迟、网关 TTFT、把单点整轮总耗时冒充首字响应时间

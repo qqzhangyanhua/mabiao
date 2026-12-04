@@ -193,6 +193,7 @@ fn parse_turn_completed(
                     native_cost: ticks_to_usd(&counters),
                     ttft_ms,
                     decode_ms,
+                    service_tier: String::new(),
                 }),
             );
         }
@@ -260,6 +261,7 @@ fn parse_context_totals(
                 native_cost: None,
                 ttft_ms: None,
                 decode_ms: None,
+                service_tier: String::new(),
             }),
         );
     }

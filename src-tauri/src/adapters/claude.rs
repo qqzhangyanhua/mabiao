@@ -171,6 +171,12 @@ fn parse_claude_shaped_jsonl_with(
             native_cost: native_cost_from_event(&value),
             ttft_ms: None,
             decode_ms: None,
+            service_tier: crate::domain::normalize_service_tier(
+                usage
+                    .get("speed")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or(""),
+            ),
         };
         if !has_billable_tokens(&record) {
             continue;
@@ -459,6 +465,7 @@ fn advisor_records_from_usage(
                 native_cost: None,
                 ttft_ms: None,
                 decode_ms: None,
+                service_tier: String::new(),
             });
             has_billable_tokens(&record).then_some(record)
         })

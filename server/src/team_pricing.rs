@@ -372,6 +372,7 @@ pub async fn recompute(
                     cache_creation_tokens: row.cache_creation_tokens,
                     cache_creation_1h_tokens: row.cache_creation_1h_tokens,
                     native_cost: row.native_cost,
+                    service_tier: "",
                 },
             );
             ids.push(row.id);
@@ -442,6 +443,7 @@ mod tests {
             cache_creation_tokens: 0,
             cache_creation_1h_tokens: 0,
             native_cost: native,
+            service_tier: "",
         }
     }
 

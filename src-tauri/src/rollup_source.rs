@@ -81,7 +81,8 @@ fn raw_projection() -> String {
     1 AS record_count,
     r.occurred_at AS first_at,
     r.occurred_at AS last_at,
-    CASE WHEN r.source_file != '' THEN r.occurred_at || char(31) || r.source_file END AS file_key",
+    CASE WHEN r.source_file != '' THEN r.occurred_at || char(31) || r.source_file END AS file_key,
+    r.service_tier AS service_tier",
         input_above = raw_input_above(),
         output_above = raw_output_above(),
         cache_read_above = raw_cache_read_above(),
@@ -93,7 +94,7 @@ fn raw_projection() -> String {
 
 /// `usage_rollup` 的列，顺序与 `raw_projection` 一致。老库靠 ALTER TABLE 补出的列排在表尾，
 /// 物理列序与新建表不同；UNION ALL 按位置对齐，所以预聚合侧必须按名取列，不能 `SELECT *`。
-const ROLLUP_COLUMNS: [&str; 24] = [
+const ROLLUP_COLUMNS: [&str; 25] = [
     "day",
     "source",
     "model",
@@ -118,6 +119,7 @@ const ROLLUP_COLUMNS: [&str; 24] = [
     "first_at",
     "last_at",
     "file_key",
+    "service_tier",
 ];
 
 fn rollup_projection() -> String {

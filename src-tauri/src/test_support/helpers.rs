@@ -104,6 +104,7 @@ pub fn rec(
         native_cost: None,
         ttft_ms: None,
         decode_ms: None,
+        service_tier: String::new(),
     }
 }
 
@@ -459,6 +460,16 @@ pub fn assert_overview_cost_split_eq(
     assert_eq!(
         sql.cost_sources.unpriced_records, mem.cost_sources.unpriced_records,
         "{label} unpriced_records"
+    );
+    assert!(
+        (sql.speed_premium_usd - mem.speed_premium_usd).abs() < 1e-9,
+        "{label} speed_premium_usd {} vs {}",
+        sql.speed_premium_usd,
+        mem.speed_premium_usd
+    );
+    assert_eq!(
+        sql.speed_tier_unmet, mem.speed_tier_unmet,
+        "{label} speed_tier_unmet"
     );
 }
 

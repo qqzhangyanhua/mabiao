@@ -32,6 +32,18 @@ export function formatCostBucketLine(
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
+/** 加速溢价金额，以及档位单价缺失时的明示。溢价为 0 或未缺失时不写。 */
+export function formatSpeedTierLine(premium: number, unmet: boolean): string | null {
+  const parts: string[] = [];
+  if (skipAmount(premium)) {
+    parts.push(t("加速溢价 {v0}", { v0: formatUsdAmount(premium) }));
+  }
+  if (unmet) {
+    parts.push(t("加速档位未命中溢价单价"));
+  }
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
 /** 费用旁一句话：已计价三档按金额占比，未配置按记录数。 */
 export function formatCostSourceLine(sources: OverviewCostSources): string | null {
   const priced: [string, number | null][] = [

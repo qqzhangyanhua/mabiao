@@ -683,6 +683,7 @@ fn tier_usage() -> PricedUsage<'static> {
         cache_creation_tokens: 100,
         cache_creation_1h_tokens: 40,
         native_cost: None,
+        service_tier: "",
     }
 }
 

@@ -94,20 +94,28 @@ fn alias_flat_price_table_matches_memory_parity() {
     assert_eq!(sql.cost_sources.user, None);
     assert_eq!(mem.cost_sources.user, None);
 
-    let (input, origin, window, tiers): (f64, String, Option<i64>, Option<String>) = conn
+    let (input, origin, window): (f64, String, Option<i64>) = conn
         .query_row(
-            "SELECT input, origin, max_input_tokens, service_tiers
-             FROM price_rows WHERE model = 'my-gpt' AND provider = 'openrouter'",
+            "SELECT input, origin, max_input_tokens
+             FROM price_rows
+             WHERE model = 'my-gpt' AND provider = 'openrouter' AND service_tier = ''",
             [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .unwrap();
     assert_eq!(input, 3e-6);
     assert_eq!(origin, "snapshot");
     assert_eq!(window, Some(128_000));
-    let stored: serde_json::Value = serde_json::from_str(tiers.as_deref().unwrap()).unwrap();
-    let expected = serde_json::to_value(snapshot_target().service_tiers).unwrap();
-    assert_eq!(stored, expected);
+    let (fast_input, fast_output): (f64, f64) = conn
+        .query_row(
+            "SELECT input, output FROM price_rows
+             WHERE model = 'my-gpt' AND provider = 'openrouter' AND service_tier = 'fast'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(fast_input, 3e-6);
+    assert_eq!(fast_output, 3e-5);
 }
 
 #[test]
@@ -180,7 +188,7 @@ fn unresolved_alias_stays_unpriced_not_zero_parity() {
     let (input, origin): (f64, String) = conn
         .query_row(
             "SELECT input, origin FROM price_rows
-             WHERE model = 'other-provider' AND provider = 'openai'",
+             WHERE model = 'other-provider' AND provider = 'openai' AND service_tier = ''",
             [],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )

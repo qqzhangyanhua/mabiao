@@ -36,6 +36,8 @@ export type OverviewDto = {
   unpriced: boolean;
   cost_breakdown: OverviewCostBreakdown;
   cost_sources: OverviewCostSources;
+  speed_premium_usd: number;
+  speed_tier_unmet: boolean;
 };
 
 export type OverviewBundleRequest = {

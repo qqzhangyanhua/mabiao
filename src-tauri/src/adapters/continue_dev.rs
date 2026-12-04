@@ -180,6 +180,7 @@ fn record_from_usage(
         native_cost,
         ttft_ms: None,
         decode_ms: None,
+        service_tier: String::new(),
     }
 }
 

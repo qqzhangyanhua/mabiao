@@ -178,7 +178,7 @@ pub(crate) fn load_usage_records(
             SELECT occurred_at, model, provider, project, session_id, source_file,
                    input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                    cache_creation_1h_tokens, reasoning_tokens, total_tokens, native_cost,
-                   ttft_ms, decode_ms
+                   ttft_ms, decode_ms, service_tier
             FROM usage_records
             WHERE source = ?1 AND session_id = ?2
             ORDER BY occurred_at ASC, source_file ASC, rowid ASC
@@ -205,6 +205,7 @@ pub(crate) fn load_usage_records(
                 native_cost: row.get(13)?,
                 ttft_ms: row.get(14)?,
                 decode_ms: row.get(15)?,
+                service_tier: row.get(16)?,
             })
         })
         .map_err(|error| error.to_string())?;

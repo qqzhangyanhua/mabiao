@@ -980,6 +980,160 @@ fn application_analytics_matches_memory_across_rollup_window_shapes() {
     assert_eq!(not_ready.projects, split_sql.projects);
 }
 
+fn tier_usage_record(
+    session_id: &str,
+    model: &str,
+    service_tier: &str,
+    native_cost: Option<f64>,
+) -> UsageRecord {
+    let mut record = rec(
+        "2026-08-01T00:00:00Z",
+        crate::domain::Source::Codex,
+        model,
+        "p",
+        "/proj/a",
+        session_id,
+        3,
+    );
+    record.input_tokens = 2;
+    record.output_tokens = 1;
+    record.service_tier = service_tier.to_string();
+    record.native_cost = native_cost;
+    record
+}
+
+fn rate(input: f64, output: f64) -> crate::domain::ServiceTierRate {
+    crate::domain::ServiceTierRate {
+        input,
+        output,
+        ..Default::default()
+    }
+}
+
+/// 四档标准基准 + 加速溢价 + 自带整笔 = 已计价总额。
+///
+/// fast 2×3+1×5=11，相对标准 4 溢价 7。flex 2×0.5+1×1=2，溢价不是负数。
+/// ultrafast 没有单价，按标准 4 并标未命中。priority 回退的 fast 是 2×4+1×4=12，溢价 8。
+/// 别名沿用目标 fast，实收 11、溢价 7。native 9 不二次乘价。空档位仍是标准 4。
+#[test]
+fn overview_standard_buckets_plus_speed_premium_plus_native_equals_priced_total() {
+    use crate::domain::{PriceEntry, PriceOrigin, PriceTable, ServiceTiers};
+
+    let records = vec![
+        tier_usage_record("fast", "m", "fast", None),
+        tier_usage_record("flex", "m", "flex", None),
+        tier_usage_record("ultra", "m", "ultrafast", None),
+        tier_usage_record("native", "m", "fast", Some(9.0)),
+        tier_usage_record("prio", "prio", "fast", None),
+        tier_usage_record("alias", "my-gpt", "fast", None),
+        tier_usage_record("std", "m", "", None),
+    ];
+    let prices = PriceTable {
+        prices: vec![
+            PriceEntry {
+                model: "m".into(),
+                provider: Some("p".into()),
+                input: 1.0,
+                output: 2.0,
+                origin: PriceOrigin::User,
+                service_tiers: Some(ServiceTiers {
+                    fast: Some(rate(3.0, 5.0)),
+                    flex: Some(rate(0.5, 1.0)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "prio".into(),
+                provider: Some("p".into()),
+                input: 1.0,
+                output: 2.0,
+                origin: PriceOrigin::User,
+                service_tiers: Some(ServiceTiers {
+                    priority: Some(rate(4.0, 4.0)),
+                    fast: Some(crate::domain::ServiceTierRate::default()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "gpt-4o".into(),
+                provider: None,
+                input: 1.0,
+                output: 2.0,
+                origin: PriceOrigin::Snapshot,
+                service_tiers: Some(ServiceTiers {
+                    fast: Some(rate(3.0, 5.0)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "my-gpt".into(),
+                provider: Some("p".into()),
+                input: 9.0,
+                output: 9.0,
+                alias_of: Some("gpt-4o".into()),
+                origin: PriceOrigin::User,
+                service_tiers: Some(ServiceTiers {
+                    priority: Some(rate(9.0, 9.0)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+    };
+
+    let conn = store::open_memory().unwrap();
+    store::insert_records(&conn, &records).unwrap();
+    store::rebuild_rollup(&conn).unwrap();
+
+    let assert_identity = |overview: &crate::domain::OverviewDto, label: &str| {
+        assert_eq!(overview.cost, Some(53.0), "{label} cost");
+        assert_eq!(overview.speed_premium_usd, 22.0, "{label} premium");
+        assert!(overview.speed_tier_unmet, "{label} unmet");
+        assert_eq!(overview.cost_breakdown.input, Some(11.0), "{label} input");
+        assert_eq!(overview.cost_breakdown.output, Some(11.0), "{label} output");
+        assert_eq!(
+            overview.cost_breakdown.cache_read,
+            Some(0.0),
+            "{label} cache"
+        );
+        assert_eq!(
+            overview.cost_breakdown.cache_creation,
+            Some(0.0),
+            "{label} creation"
+        );
+        assert_eq!(overview.cost_sources.native, Some(9.0), "{label} native");
+        assert_eq!(overview.cost_sources.user, Some(33.0), "{label} user");
+        assert_eq!(
+            overview.cost_sources.snapshot,
+            Some(11.0),
+            "{label} snapshot"
+        );
+        let buckets = overview.cost_breakdown.input.unwrap_or(0.0)
+            + overview.cost_breakdown.output.unwrap_or(0.0)
+            + overview.cost_breakdown.cache_read.unwrap_or(0.0)
+            + overview.cost_breakdown.cache_creation.unwrap_or(0.0);
+        let total =
+            buckets + overview.speed_premium_usd + overview.cost_sources.native.unwrap_or(0.0);
+        assert!(
+            (total - overview.cost.unwrap()).abs() < 1e-9,
+            "{label} identity"
+        );
+    };
+
+    let sql = query::overview(&conn, &Filter::default(), &prices).unwrap();
+    let mem = aggregate::overview(&records, &Filter::default(), &prices);
+    assert_identity(&sql, "rollup");
+    assert_identity(&mem, "memory");
+
+    conn.execute("UPDATE rollup_state SET ready = 0 WHERE id = 1", [])
+        .unwrap();
+    let raw = query::overview(&conn, &Filter::default(), &prices).unwrap();
+    assert_identity(&raw, "raw");
+}
+
 /// 查询走只读连接（lock_read），切分窗也必须能算出结果。
 #[test]
 fn application_analytics_runs_on_readonly_connection() {

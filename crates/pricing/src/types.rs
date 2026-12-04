@@ -177,6 +177,12 @@ pub struct DerivedCost {
     pub cost_source: CostSource,
     #[serde(default)]
     pub cache_savings_usd: Option<f64>,
+    /// 非自带费用、命中档位单价、且档位总价高于标准价时的差额。弹性档更低时为 0。
+    #[serde(default)]
+    pub speed_premium_usd: f64,
+    /// 记录带规范档位，但价目没有该档（`fast` 也没有 `priority` 可回退）。
+    #[serde(default)]
+    pub speed_tier_unmet: bool,
 }
 
 impl DerivedCost {

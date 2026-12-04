@@ -47,6 +47,8 @@ describe("Cache savings USD display across Overview, Application, and Provider v
       unpriced: false,
       cost_breakdown: { input: 1.2, output: 1.8, cache_read: 0.2, cache_creation: null },
       cost_sources: { native: null, user: 3.2, snapshot: null, unpriced_records: 0 },
+      speed_premium_usd: 0,
+      speed_tier_unmet: false,
     };
 
     render(

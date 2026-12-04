@@ -1,4 +1,4 @@
-pub const ADAPTER_VERSION: i64 = 44;
+pub const ADAPTER_VERSION: i64 = 45;
 
 /// `user_version` 记账：1 = usage_records.model 已归一化成小写。
 pub(crate) const LOWERCASE_MODEL_VERSION: i64 = 1;
@@ -6,6 +6,8 @@ pub(crate) const LOWERCASE_MODEL_VERSION: i64 = 1;
 pub(crate) const FTS_REBUILD_VERSION: i64 = 2;
 /// `user_version` 记账：3 = 消耗、会话已回填规范项目，预聚合主键含该列。
 pub(crate) const CANONICAL_PROJECT_VERSION: i64 = 3;
+/// `user_version` 记账：4 = 消耗记录已回填加速档位，预聚合主键含该列。
+pub(crate) const SERVICE_TIER_VERSION: i64 = 4;
 
 mod canonical_migrate;
 mod connect;
@@ -16,6 +18,7 @@ pub mod official_quota;
 pub mod records;
 pub mod rollup;
 mod schema;
+mod service_tier_migrate;
 
 pub use connect::{open_db, open_memory, open_readonly, shrink_memory, vacuum, ConnectionSource};
 pub(crate) use conversation_fts::{

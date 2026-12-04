@@ -378,6 +378,8 @@ export class StatefulUsageBackendFake implements UsageBackend {
         snapshot: hasSnap ? snapCost : null,
         unpriced_records: unpricedRecords,
       },
+      speed_premium_usd: 0,
+      speed_tier_unmet: false,
     };
   }
 

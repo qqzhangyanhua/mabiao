@@ -32,6 +32,7 @@ pub use report::*;
 pub use session_checkup::*;
 pub use stats::*;
 pub use tray::*;
+pub(crate) use usage::normalize_service_tier;
 pub use usage::*;
 pub use work_notes::*;
 pub use work_timeline::*;

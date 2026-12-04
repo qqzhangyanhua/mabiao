@@ -141,7 +141,7 @@ fn opening_legacy_cache_backfills_canonical_project_after_older_migrations() {
     let version: i64 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
 
     let model: String = conn
         .query_row(
@@ -182,6 +182,15 @@ fn opening_legacy_cache_backfills_canonical_project_after_older_migrations() {
     assert_eq!(plain.0, PLAIN);
     assert_eq!(plain.1, PLAIN);
 
+    let tier: String = conn
+        .query_row(
+            "SELECT service_tier FROM usage_records WHERE session_id = 's-arch'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(tier, "");
+
     let session: (String, String) = conn
         .query_row(
             "SELECT project, canonical_project FROM conversation_sessions WHERE session_id = 's-arch'",
@@ -215,6 +224,19 @@ fn opening_legacy_cache_backfills_canonical_project_after_older_migrations() {
         .find_map(|(name, pk)| (name == "canonical_project").then_some(pk))
         .unwrap();
     assert!(canonical_pk > 0);
+    let tier_pk: i64 = conn
+        .prepare("PRAGMA table_info(usage_rollup)")
+        .unwrap()
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(1)?, row.get::<_, i64>(5)?))
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .into_iter()
+        .find_map(|(name, pk)| (name == "service_tier").then_some(pk))
+        .unwrap();
+    assert!(tier_pk > 0);
 
     let ready: i64 = conn
         .query_row("SELECT ready FROM rollup_state WHERE id = 1", [], |row| {
@@ -237,7 +259,26 @@ fn opening_legacy_cache_backfills_canonical_project_after_older_migrations() {
     let version: i64 = reopened
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
+}
+
+#[test]
+fn insert_records_stores_service_tier() {
+    let conn = store::open_memory().unwrap();
+    let mut record = rec(
+        "2026-08-01T00:00:00Z",
+        Source::Codex,
+        "gpt-5.1-codex",
+        "openai",
+        PLAIN,
+        "s-tier",
+        10,
+    );
+    record.service_tier = "fast".into();
+    store::insert_records(&conn, &[record]).unwrap();
+    let loaded = store::load_all(&conn).unwrap();
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded[0].service_tier, "fast");
 }
 
 #[test]

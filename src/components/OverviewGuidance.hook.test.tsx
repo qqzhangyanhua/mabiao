@@ -26,6 +26,8 @@ function makeOverview(overrides: Partial<OverviewDto> = {}): OverviewDto {
     unpriced: false,
     cost_breakdown: { input: 20, output: 20, cache_read: null, cache_creation: null },
     cost_sources: { native: 40, user: null, snapshot: null, unpriced_records: 0 },
+    speed_premium_usd: 0,
+    speed_tier_unmet: false,
     ...overrides,
   };
 }

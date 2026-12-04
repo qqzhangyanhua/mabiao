@@ -122,6 +122,7 @@ impl ParsedUsage {
             native_cost: native_cost(self.cost_source.as_deref(), self.actual_cost_usd),
             ttft_ms: None,
             decode_ms: None,
+            service_tier: String::new(),
         })
     }
 }

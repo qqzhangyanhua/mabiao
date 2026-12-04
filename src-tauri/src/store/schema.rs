@@ -28,7 +28,8 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             total_tokens INTEGER NOT NULL,
             native_cost REAL,
             ttft_ms INTEGER,
-            decode_ms INTEGER
+            decode_ms INTEGER,
+            service_tier TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS idx_usage_occurred ON usage_records(occurred_at);
         CREATE INDEX IF NOT EXISTS idx_usage_source ON usage_records(source);
@@ -63,6 +64,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             provider TEXT NOT NULL,
             project TEXT NOT NULL,
             canonical_project TEXT NOT NULL DEFAULT '',
+            service_tier TEXT NOT NULL DEFAULT '',
             session_id TEXT NOT NULL,
             has_native INTEGER NOT NULL,
             input_tokens INTEGER NOT NULL,
@@ -85,7 +87,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             -- 这样上层还能继续用 MAX() 跨行归并出会话级的展示标签。
             file_key TEXT,
             PRIMARY KEY (
-                day, source, session_id, model, provider, project, canonical_project, has_native
+                day, source, session_id, model, provider, project, canonical_project, service_tier, has_native
             )
         );
         CREATE INDEX IF NOT EXISTS idx_usage_rollup_day ON usage_rollup(day);
@@ -252,6 +254,12 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
         conn,
         "usage_records",
         "canonical_project",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+    ensure_column(
+        conn,
+        "usage_records",
+        "service_tier",
         "TEXT NOT NULL DEFAULT ''",
     )?;
     ensure_column(
@@ -437,7 +445,10 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
     migrate_fts_maintenance_to_rebuild(conn)?;
     // 必须晚于上面两次 user_version 记账。本迁移把版本写成 3；若提前执行，
     // 版本 0 的库会跳过小写模型和倒排维护基准清理。
-    super::canonical_migrate::migrate_canonical_project(conn)
+    super::canonical_migrate::migrate_canonical_project(conn)?;
+    // 必须晚于规范项目迁移。本迁移把版本写成 4；若提前执行，
+    // 版本 0 的库会跳过规范项目回填（那一步只在 version < 3 时运行）。
+    super::service_tier_migrate::migrate_service_tier(conn)
 }
 
 fn ensure_work_notes_tables(conn: &Connection) -> Result<(), String> {

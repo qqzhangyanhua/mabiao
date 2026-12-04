@@ -344,6 +344,20 @@ pub struct UsageRecord {
     /// 本机流式事件估算的解码生成耗时（毫秒，首块到达点 t1 → 响应完成点 t2）。
     #[serde(default)]
     pub decode_ms: Option<i64>,
+    /// 规范化加速档位：空串是标准档，否则为 `priority` / `fast` / `ultrafast` / `flex`。
+    #[serde(default)]
+    pub service_tier: String,
+}
+
+const SERVICE_TIERS: [&str; 4] = ["priority", "fast", "ultrafast", "flex"];
+
+/// 只保留规范档位。未知值、标准档和空串都记成 `""`。
+pub(crate) fn normalize_service_tier(raw: &str) -> String {
+    if SERVICE_TIERS.contains(&raw) {
+        raw.to_string()
+    } else {
+        String::new()
+    }
 }
 
 /// 首字等待耗时护栏上限（10 分钟），过滤休眠/挂起导致的失真差值。

@@ -57,6 +57,7 @@ pub async fn insert_new(
                         cache_creation_tokens: r.tokens.cache_creation,
                         cache_creation_1h_tokens: one_hour.unwrap_or(0),
                         native_cost: r.native_cost,
+                        service_tier: "",
                     },
                 );
                 (one_hour, unified)

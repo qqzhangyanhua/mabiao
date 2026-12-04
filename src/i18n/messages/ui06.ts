@@ -180,6 +180,8 @@ export const ui06Zh = {
   "每日自动推送": "每日自动推送",
   "每次进入或切回应用时重新读盘，不缓存。": "每次进入或切回应用时重新读盘，不缓存。",
   "每百万 Token": "每百万 Token",
+  "加速溢价 {v0}": "加速溢价 {v0}",
+  "加速档位未命中溢价单价": "加速档位未命中溢价单价",
 } as const;
 
 export const ui06En: { [K in keyof typeof ui06Zh]: string } = {
@@ -363,4 +365,6 @@ export const ui06En: { [K in keyof typeof ui06Zh]: string } = {
   "每日自动推送": "Daily automatic push",
   "每次进入或切回应用时重新读盘，不缓存。": "Re-read from disk every time you enter or return to the app. Not cached.",
   "每百万 Token": "Per million tokens",
+  "加速溢价 {v0}": "Speed premium {v0}",
+  "加速档位未命中溢价单价": "No premium rate for this speed tier",
 };

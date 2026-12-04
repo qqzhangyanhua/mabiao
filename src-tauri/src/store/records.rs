@@ -15,8 +15,8 @@ pub fn insert_records(conn: &Connection, records: &[UsageRecord]) -> Result<u64,
                 occurred_at, source, model, provider, project, canonical_project, session_id, source_file,
                 input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                 cache_creation_1h_tokens, reasoning_tokens, total_tokens, native_cost,
-                ttft_ms, decode_ms
-            ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
+                ttft_ms, decode_ms, service_tier
+            ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
             "#,
         )
         .map_err(|e| e.to_string())?;
@@ -46,6 +46,7 @@ pub fn insert_records(conn: &Connection, records: &[UsageRecord]) -> Result<u64,
             record.native_cost,
             record.ttft_ms,
             record.decode_ms,
+            record.service_tier,
         ])
         .map_err(|e| e.to_string())?;
         written += 1;
@@ -315,7 +316,7 @@ pub fn load_all(conn: &Connection) -> Result<Vec<UsageRecord>, String> {
             SELECT occurred_at, source, model, provider, project, session_id, source_file,
                    input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                    cache_creation_1h_tokens, reasoning_tokens, total_tokens, native_cost,
-                   ttft_ms, decode_ms
+                   ttft_ms, decode_ms, service_tier
             FROM usage_records
             "#,
         )
@@ -348,6 +349,7 @@ pub fn load_all(conn: &Connection) -> Result<Vec<UsageRecord>, String> {
                 native_cost: row.get(14)?,
                 ttft_ms: row.get(15)?,
                 decode_ms: row.get(16)?,
+                service_tier: row.get(17)?,
             })
         })
         .map_err(|e| e.to_string())?;

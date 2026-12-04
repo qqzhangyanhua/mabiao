@@ -77,6 +77,8 @@ pub(crate) fn overview(
         unpriced: false,
         cost_breakdown: OverviewCostBreakdown::default(),
         cost_sources: OverviewCostSources::default(),
+        speed_premium_usd: 0.0,
+        speed_tier_unmet: false,
     };
     for record in &filtered {
         dto.total_tokens += record.total_tokens;
@@ -97,6 +99,8 @@ pub(crate) fn overview(
     dto.unpriced = rolled.unpriced;
     dto.cost_breakdown = rolled.breakdown;
     dto.cost_sources = rolled.sources;
+    dto.speed_premium_usd = rolled.speed_premium_usd;
+    dto.speed_tier_unmet = rolled.speed_tier_unmet;
     dto
 }
 

@@ -170,6 +170,7 @@ mod tests {
             cache_creation_tokens: 0,
             cache_creation_1h_tokens: 0,
             native_cost: None,
+            service_tier: "",
         }
     }
 

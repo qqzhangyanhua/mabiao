@@ -105,6 +105,8 @@ fn empty_report() -> StatsReport {
             unpriced: false,
             cost_breakdown: OverviewCostBreakdown::default(),
             cost_sources: OverviewCostSources::default(),
+            speed_premium_usd: 0.0,
+            speed_tier_unmet: false,
         },
         cache_savings_usd: None,
         timing: Vec::new(),

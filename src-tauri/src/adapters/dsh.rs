@@ -127,6 +127,7 @@ pub fn parse_dsh_jsonl(content: &str, source_file: &str) -> Vec<UsageRecord> {
                     native_cost: None,
                     ttft_ms,
                     decode_ms,
+                    service_tier: String::new(),
                 }));
             }
             _ => {}

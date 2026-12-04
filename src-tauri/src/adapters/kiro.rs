@@ -152,6 +152,7 @@ fn records_from_sidecar(sidecar: &Value, path: &Path) -> Vec<UsageRecord> {
             native_cost: usd_cost(turn),
             ttft_ms: None,
             decode_ms: None,
+            service_tier: String::new(),
         });
         if has_billable_tokens(&record) {
             records.push(record);

@@ -273,6 +273,7 @@ pub fn build_usage_canonical<'a>(
                 cache_creation_tokens: record.cache_creation_tokens,
                 cache_creation_1h_tokens: record.cache_creation_1h_tokens,
                 native_cost: record.native_cost,
+                service_tier: &record.service_tier,
             },
             false,
         );

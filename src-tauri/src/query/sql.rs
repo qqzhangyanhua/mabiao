@@ -7,6 +7,13 @@ use rusqlite::{params, params_from_iter, types::Value, Connection};
 use crate::domain::{Filter, PriceEntry, PriceTable};
 use crate::rollup_source::dimension_clauses;
 
+#[path = "tier_sql.rs"]
+mod tier_sql;
+
+pub(crate) use tier_sql::{
+    PRICE_JOINS, ROLLUP_PRICE_JOINS, ROLLUP_SPEED_TIER_UNMET_EXPR, ROLLUP_TIER_HIT,
+};
+
 /// `COALESCE(pe.col, pf.col)`：精确条目优先，否则兜底。
 macro_rules! p {
     ($col:ident) => {
@@ -30,15 +37,26 @@ macro_rules! p0 {
         )
     };
 }
-
-macro_rules! one_h_rate {
-    () => {
-        &pricing::one_hour_rate_sql(p0!(cache_creation_1h), p!(input))
+macro_rules! pb {
+    ($col:ident) => {
+        concat!(
+            "COALESCE(pe_base.",
+            stringify!($col),
+            ", pf_base.",
+            stringify!($col),
+            ")"
+        )
     };
 }
-macro_rules! one_h_above_rate {
-    () => {
-        &pricing::one_hour_above_rate_sql(p0!(cache_creation_1h_above_200k), p0!(input_above_200k))
+macro_rules! pb0 {
+    ($col:ident) => {
+        concat!(
+            "COALESCE(pe_base.",
+            stringify!($col),
+            ", pf_base.",
+            stringify!($col),
+            ", 0)"
+        )
     };
 }
 
@@ -74,7 +92,30 @@ impl std::fmt::Display for SqlText {
     }
 }
 
+/// 档位行的 1h 单价已经叠好；标准行仍按未配置时 `2 × input` 回落。
+fn charged_rate(stored: &str, fallback: &str) -> String {
+    format!(
+        "(CASE WHEN COALESCE(pe.service_tier, pf.service_tier, '') != '' THEN {stored} ELSE {fallback} END)"
+    )
+}
+
+fn charged_one_h_rate() -> String {
+    charged_rate(
+        p0!(cache_creation_1h),
+        &pricing::one_hour_rate_sql(p0!(cache_creation_1h), p!(input)),
+    )
+}
+
+fn charged_one_h_above() -> String {
+    charged_rate(
+        p0!(cache_creation_1h_above_200k),
+        &pricing::one_hour_above_rate_sql(p0!(cache_creation_1h_above_200k), p0!(input_above_200k)),
+    )
+}
+
 fn build_cost_expr() -> String {
+    let one_h_rate = charged_one_h_rate();
+    let one_h_above = charged_one_h_above();
     format!(
         "
     CASE
@@ -94,7 +135,7 @@ fn build_cost_expr() -> String {
             p!(cache_creation),
             p0!(cache_creation_above_200k)
         ),
-        one_h = tiered_raw!(raw_one_h!(), one_h_rate!(), one_h_above_rate!()),
+        one_h = tiered_raw!(raw_one_h!(), &one_h_rate, &one_h_above),
     )
 }
 
@@ -117,35 +158,27 @@ pub(crate) const COST_SOURCE_EXPR: &str = "
         ELSE 'none'
     END";
 
-/// 价格表两次 LEFT JOIN：pe 匹配 model+provider，pf 兜底 model 且 provider 为空。
-/// 键在 `install_prices` 里已折成 ASCII 小写，与 `cost::model_matches` 一致。
-///
-/// `r.model` 不套 `lower()`：`store::insert_records` 写入时已归一化，`migrate_lowercase_model`
-/// 也补齐了历史数据，两边同口径。对全表逐行调函数会让 17 万行各多付两次调用。
-/// `r.provider` 仍要 `lower()`——历史值里有 `cpaApi` 这类混合大小写，归一化会改到界面显示。
-pub(crate) const PRICE_JOINS: &str = "
-    LEFT JOIN price_rows pe ON pe.model = r.model AND pe.provider = lower(r.provider)
-    LEFT JOIN price_rows pf ON pf.model = r.model AND pf.provider IS NULL";
-
 /// 把价目表按库内实际出现过的模型预解后装进临时表 `price_rows`，供 `PRICE_JOINS` 取价。
 ///
 /// 两个关键不变量：
 /// 1. 每模型经 [`pricing::PriceIndex::resolve_model_rows`] 预解，与内存路径 [`pricing::find_price`]
 ///    共用同一套确定性归一（去厂商前缀、去末尾日期、版本收点分）与精确/兜底优先级；
-/// 2. 两条部分唯一索引把 `(model, provider)`（非空）与 `(model)`（`provider IS NULL`）各钉死为
-///    至多一行，从表结构上杜绝 `LEFT JOIN` 笛卡尔翻倍（哪怕用户价表里填了大小写重复项）。
+/// 2. 两条部分唯一索引把 `(model, provider, service_tier)`（非空 provider）与
+///    `(model, service_tier)`（`provider IS NULL`）各钉死为至多一行，从表结构上杜绝
+///    `LEFT JOIN` 笛卡尔翻倍（哪怕用户价表里填了大小写重复项）。
 ///
 /// 库内去重模型数经 `idx_usage_model` 跳跃索引扫描通常只有几十个，比原先把 1400+ 条快照整张灌入
 /// 临时表更快，且免掉了在 SQL 里逐行做字符串归一的开销。
 ///
-/// 别名在 [`PriceIndex`] 里展成目标单价后再写入。临时行带上目标的阶梯价、1h 缓存写、
-/// `max_input_tokens` 和 `service_tiers`。展不开的别名不插入，避免被当成 $0。
+/// 别名在 [`PriceIndex`] 里展成目标单价后再写入。标准行带目标的阶梯价和 `max_input_tokens`。
+/// 加速行另写，`fast` 没有自己的单价时写入 `priority`。展不开的别名不插入，避免被当成 $0。
 pub(crate) fn install_prices(conn: &Connection, prices: &PriceTable) -> Result<(), String> {
     conn.execute_batch(
         "DROP TABLE IF EXISTS price_rows;
          CREATE TEMP TABLE price_rows (
              model TEXT NOT NULL,
              provider TEXT,
+             service_tier TEXT NOT NULL DEFAULT '',
              input REAL NOT NULL DEFAULT 0,
              output REAL NOT NULL DEFAULT 0,
              cache_read REAL NOT NULL DEFAULT 0,
@@ -157,13 +190,12 @@ pub(crate) fn install_prices(conn: &Connection, prices: &PriceTable) -> Result<(
              cache_creation_above_200k REAL NOT NULL DEFAULT 0,
              cache_creation_1h_above_200k REAL NOT NULL DEFAULT 0,
              max_input_tokens INTEGER,
-             service_tiers TEXT,
              origin TEXT NOT NULL DEFAULT 'user'
          );
          CREATE UNIQUE INDEX price_rows_exact
-             ON price_rows(model, provider) WHERE provider IS NOT NULL;
+             ON price_rows(model, provider, service_tier) WHERE provider IS NOT NULL;
          CREATE UNIQUE INDEX price_rows_fallback
-             ON price_rows(model) WHERE provider IS NULL;",
+             ON price_rows(model, service_tier) WHERE provider IS NULL;",
     )
     .map_err(|e| e.to_string())?;
     if prices.prices.is_empty() {
@@ -177,10 +209,10 @@ pub(crate) fn install_prices(conn: &Connection, prices: &PriceTable) -> Result<(
     let mut stmt = conn
         .prepare(
             "INSERT INTO price_rows (
-                model, provider, input, output, cache_read, cache_creation, cache_creation_1h,
-                input_above_200k, output_above_200k, cache_read_above_200k,
+                model, provider, service_tier, input, output, cache_read, cache_creation,
+                cache_creation_1h, input_above_200k, output_above_200k, cache_read_above_200k,
                 cache_creation_above_200k, cache_creation_1h_above_200k,
-                max_input_tokens, service_tiers, origin
+                max_input_tokens, origin
              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         )
         .map_err(|e| e.to_string())?;
@@ -190,31 +222,28 @@ pub(crate) fn install_prices(conn: &Connection, prices: &PriceTable) -> Result<(
                 .max_input_tokens
                 .map(|value| i64::try_from(value).map_err(|err| err.to_string()))
                 .transpose()?;
-            let service_tiers = entry
-                .service_tiers
-                .as_ref()
-                .map(serde_json::to_string)
-                .transpose()
-                .map_err(|err| err.to_string())?;
-            stmt.execute(params![
-                model,
-                provider,
-                entry.input,
-                entry.output,
-                entry.cache_read,
-                entry.cache_creation,
-                entry.cache_creation_1h,
-                entry.input_above_200k,
-                entry.output_above_200k,
-                entry.cache_read_above_200k,
-                entry.cache_creation_above_200k,
-                entry.cache_creation_1h_above_200k,
-                max_input_tokens,
-                service_tiers,
-                entry.origin.as_str(),
-            ])
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+            for tier in pricing::service_tier_prices(entry) {
+                stmt.execute(params![
+                    model,
+                    provider,
+                    tier.service_tier,
+                    tier.input,
+                    tier.output,
+                    tier.cache_read,
+                    tier.cache_creation,
+                    tier.cache_creation_1h,
+                    tier.input_above_200k,
+                    tier.output_above_200k,
+                    tier.cache_read_above_200k,
+                    tier.cache_creation_above_200k,
+                    tier.cache_creation_1h_above_200k,
+                    max_input_tokens,
+                    entry.origin.as_str(),
+                ])
+                .map(|_| ())
+                .map_err(|e| e.to_string())?;
+            }
+            Ok(())
         };
     for model in &models {
         let (fallback, exact) = index.resolve_model_rows(model);
@@ -351,43 +380,88 @@ fn rollup_case(native: &str, body: String) -> String {
     )
 }
 
-fn build_rollup_cost_expr() -> String {
-    rollup_case(
-        "d.native_cost",
-        format!(
-            "{} + {} + {} + {} + {}",
-            tiered_split!(
-                "d.input_tokens",
-                "d.input_tokens_above_200k",
-                p!(input),
-                p0!(input_above_200k)
-            ),
-            tiered_split!(
-                "d.output_tokens",
-                "d.output_tokens_above_200k",
-                p!(output),
-                p0!(output_above_200k)
-            ),
-            tiered_split!(
-                "d.cache_read_tokens",
-                "d.cache_read_tokens_above_200k",
-                p!(cache_read),
-                p0!(cache_read_above_200k)
-            ),
-            tiered_split!(
-                "(MAX(d.cache_creation_tokens, 0) - MAX(d.cache_creation_1h_tokens, 0))",
-                "d.cache_creation_tokens_above_200k",
-                p!(cache_creation),
-                p0!(cache_creation_above_200k)
-            ),
-            tiered_split!(
-                "MAX(d.cache_creation_1h_tokens, 0)",
-                "d.cache_creation_1h_tokens_above_200k",
-                one_h_rate!(),
-                one_h_above_rate!()
-            ),
+fn rollup_parts(rates: [&str; 10]) -> String {
+    format!(
+        "{} + {} + {} + {} + {}",
+        tiered_split!(
+            "d.input_tokens",
+            "d.input_tokens_above_200k",
+            rates[0],
+            rates[1]
+        ),
+        tiered_split!(
+            "d.output_tokens",
+            "d.output_tokens_above_200k",
+            rates[2],
+            rates[3]
+        ),
+        tiered_split!(
+            "d.cache_read_tokens",
+            "d.cache_read_tokens_above_200k",
+            rates[4],
+            rates[5]
+        ),
+        tiered_split!(
+            "(MAX(d.cache_creation_tokens, 0) - MAX(d.cache_creation_1h_tokens, 0))",
+            "d.cache_creation_tokens_above_200k",
+            rates[6],
+            rates[7]
+        ),
+        tiered_split!(
+            "MAX(d.cache_creation_1h_tokens, 0)",
+            "d.cache_creation_1h_tokens_above_200k",
+            rates[8],
+            rates[9]
         ),
     )
+}
+
+fn rollup_charged_body() -> String {
+    let one_h = charged_one_h_rate();
+    let one_h_above = charged_one_h_above();
+    rollup_parts([
+        p!(input),
+        p0!(input_above_200k),
+        p!(output),
+        p0!(output_above_200k),
+        p!(cache_read),
+        p0!(cache_read_above_200k),
+        p!(cache_creation),
+        p0!(cache_creation_above_200k),
+        &one_h,
+        &one_h_above,
+    ])
+}
+
+fn rollup_standard_body() -> String {
+    let one_h = pricing::one_hour_rate_sql(pb0!(cache_creation_1h), pb!(input));
+    let one_h_above = pricing::one_hour_above_rate_sql(
+        pb0!(cache_creation_1h_above_200k),
+        pb0!(input_above_200k),
+    );
+    rollup_parts([
+        pb!(input),
+        pb0!(input_above_200k),
+        pb!(output),
+        pb0!(output_above_200k),
+        pb!(cache_read),
+        pb0!(cache_read_above_200k),
+        pb!(cache_creation),
+        pb0!(cache_creation_above_200k),
+        &one_h,
+        &one_h_above,
+    ])
+}
+
+fn rollup_standard_total() -> String {
+    format!(
+        "CASE WHEN COALESCE(pe_base.input, pf_base.input) IS NOT NULL THEN {} ELSE NULL END",
+        rollup_standard_body()
+    )
+}
+
+fn build_rollup_cost_expr() -> String {
+    rollup_case("d.native_cost", rollup_charged_body())
 }
 
 pub(crate) static ROLLUP_COST_EXPR: SqlText = SqlText(LazyLock::new(build_rollup_cost_expr));
@@ -399,7 +473,7 @@ fn build_rollup_cache_savings_expr() -> String {
         WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN {}
         ELSE NULL
     END",
-        pricing::cache_savings_sql("d.cache_read_tokens", p!(input), p0!(cache_read)),
+        pricing::cache_savings_sql("d.cache_read_tokens", pb!(input), pb0!(cache_read)),
     )
 }
 
@@ -414,10 +488,6 @@ pub(crate) const ROLLUP_UNPRICED_EXPR: &str = "
         ELSE d.record_count
     END";
 
-pub(crate) const ROLLUP_PRICE_JOINS: &str = "
-    LEFT JOIN price_rows pe ON pe.model = d.model AND pe.provider = lower(d.provider)
-    LEFT JOIN price_rows pf ON pf.model = d.model AND pf.provider IS NULL";
-
 /// 预聚合表上的费用来源，与逐行 `COST_SOURCE_EXPR` 同口径。
 pub(crate) const ROLLUP_COST_SOURCE_EXPR: &str = "
     CASE
@@ -427,63 +497,128 @@ pub(crate) const ROLLUP_COST_SOURCE_EXPR: &str = "
         ELSE 'none'
     END";
 
+fn rollup_component(tier_component: String, standard_component: String) -> String {
+    tier_sql::bucket_sql(
+        "d.has_native = 1",
+        ROLLUP_TIER_HIT,
+        &build_rollup_cost_expr(),
+        &rollup_standard_total(),
+        &tier_component,
+        &standard_component,
+    )
+}
+
+fn cache_creation_parts(
+    creation: &str,
+    creation_above: &str,
+    one_h: &str,
+    one_h_above: &str,
+) -> String {
+    format!(
+        "{} + {}",
+        tiered_split!(
+            "(MAX(d.cache_creation_tokens, 0) - MAX(d.cache_creation_1h_tokens, 0))",
+            "d.cache_creation_tokens_above_200k",
+            creation,
+            creation_above
+        ),
+        tiered_split!(
+            "MAX(d.cache_creation_1h_tokens, 0)",
+            "d.cache_creation_1h_tokens_above_200k",
+            one_h,
+            one_h_above
+        ),
+    )
+}
+
 /// 用户单价 / 快照按口径拆出的费用。native 整笔不进这四档。
+/// 档位高于标准时这里是标准基准；弹性档更低时改记弹性档本身。
 fn build_rollup_cost_input_expr() -> String {
-    rollup_case(
-        "NULL",
+    rollup_component(
         tiered_split!(
             "d.input_tokens",
             "d.input_tokens_above_200k",
             p!(input),
             p0!(input_above_200k)
         ),
+        tiered_split!(
+            "d.input_tokens",
+            "d.input_tokens_above_200k",
+            pb!(input),
+            pb0!(input_above_200k)
+        ),
     )
 }
 
 fn build_rollup_cost_output_expr() -> String {
-    rollup_case(
-        "NULL",
+    rollup_component(
         tiered_split!(
             "d.output_tokens",
             "d.output_tokens_above_200k",
             p!(output),
             p0!(output_above_200k)
         ),
+        tiered_split!(
+            "d.output_tokens",
+            "d.output_tokens_above_200k",
+            pb!(output),
+            pb0!(output_above_200k)
+        ),
     )
 }
 
 fn build_rollup_cost_cache_read_expr() -> String {
-    rollup_case(
-        "NULL",
+    rollup_component(
         tiered_split!(
             "d.cache_read_tokens",
             "d.cache_read_tokens_above_200k",
             p!(cache_read),
             p0!(cache_read_above_200k)
         ),
+        tiered_split!(
+            "d.cache_read_tokens",
+            "d.cache_read_tokens_above_200k",
+            pb!(cache_read),
+            pb0!(cache_read_above_200k)
+        ),
     )
 }
 
 fn build_rollup_cost_cache_creation_expr() -> String {
-    rollup_case(
-        "NULL",
-        format!(
-            "{} + {}",
-            tiered_split!(
-                "(MAX(d.cache_creation_tokens, 0) - MAX(d.cache_creation_1h_tokens, 0))",
-                "d.cache_creation_tokens_above_200k",
-                p!(cache_creation),
-                p0!(cache_creation_above_200k)
-            ),
-            tiered_split!(
-                "MAX(d.cache_creation_1h_tokens, 0)",
-                "d.cache_creation_1h_tokens_above_200k",
-                one_h_rate!(),
-                one_h_above_rate!()
-            ),
+    let charged_one_h = charged_one_h_rate();
+    let charged_one_h_above = charged_one_h_above();
+    let standard_one_h = pricing::one_hour_rate_sql(pb0!(cache_creation_1h), pb!(input));
+    let standard_one_h_above = pricing::one_hour_above_rate_sql(
+        pb0!(cache_creation_1h_above_200k),
+        pb0!(input_above_200k),
+    );
+    rollup_component(
+        cache_creation_parts(
+            p!(cache_creation),
+            p0!(cache_creation_above_200k),
+            &charged_one_h,
+            &charged_one_h_above,
+        ),
+        cache_creation_parts(
+            pb!(cache_creation),
+            pb0!(cache_creation_above_200k),
+            &standard_one_h,
+            &standard_one_h_above,
         ),
     )
 }
+
+fn build_rollup_speed_premium_expr() -> String {
+    tier_sql::premium_sql(
+        "d.has_native = 1",
+        ROLLUP_TIER_HIT,
+        &build_rollup_cost_expr(),
+        &rollup_standard_total(),
+    )
+}
+
+pub(crate) static ROLLUP_SPEED_PREMIUM_EXPR: SqlText =
+    SqlText(LazyLock::new(build_rollup_speed_premium_expr));
 
 pub(crate) static ROLLUP_COST_INPUT_EXPR: SqlText =
     SqlText(LazyLock::new(build_rollup_cost_input_expr));

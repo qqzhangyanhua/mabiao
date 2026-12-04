@@ -145,6 +145,7 @@ pub fn parse_copilot_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Us
                 native_cost: None,
                 ttft_ms: None,
                 decode_ms: None,
+                service_tier: String::new(),
             });
             if !has_billable_tokens(&record) {
                 continue;

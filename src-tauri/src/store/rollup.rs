@@ -10,7 +10,7 @@ use crate::rollup_source::{
 /// 预聚合 INSERT 的列与 SELECT 列表。与 `usage_rollup` 建表、`RAW_PROJECTION` 同序。
 const ROLLUP_INSERT_HEAD: &str = r#"
             INSERT INTO usage_rollup (
-                day, source, model, provider, project, canonical_project, session_id, has_native,
+                day, source, model, provider, project, canonical_project, service_tier, session_id, has_native,
                 input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                 cache_creation_1h_tokens,
                 input_tokens_above_200k, output_tokens_above_200k,
@@ -23,6 +23,7 @@ const ROLLUP_INSERT_HEAD: &str = r#"
                 substr(r.occurred_at, 1, 10),
                 r.source, r.model, r.provider, r.project,
                 COALESCE(NULLIF(r.canonical_project, ''), r.project),
+                r.service_tier,
                 r.session_id,
                 CASE WHEN r.native_cost IS NOT NULL THEN 1 ELSE 0 END,
                 SUM(r.input_tokens), SUM(r.output_tokens), SUM(r.cache_read_tokens),
@@ -125,7 +126,7 @@ pub fn rebuild_rollup_days(conn: &Connection, days: &BTreeSet<String>) -> Result
         let sql = format!(
             "{}
             WHERE {predicate}
-            GROUP BY 1, 2, 3, 4, 5, 6, 7, 8",
+            GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9",
             rollup_insert_select()
         );
         conn.execute(&sql, rusqlite::params_from_iter(bounds.iter()))
@@ -147,7 +148,7 @@ pub fn rebuild_rollup(conn: &Connection) -> Result<u64, String> {
         .execute(
             &format!(
                 "{}
-            GROUP BY 1, 2, 3, 4, 5, 6, 7, 8",
+            GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9",
                 rollup_insert_select()
             ),
             [],
