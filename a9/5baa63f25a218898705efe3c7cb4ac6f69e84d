@@ -1,0 +1,49 @@
+src/i18n/locale.ts
+  s_c49710e2d7be1e::t_733f1761ce52b5 6
+src/i18n/messages/ui09.ts
+  s_c49710e2d7be1e::t_92f4eabe283c8b 91-129,246-284
+  s_c49710e2d7be1e::t_659b2788fcbe87 130-154,285-309
+src/TrayQuotaApp.tsx
+  s_c49710e2d7be1e::t_a4b6eccba441cf 24,102
+src/components/TrendDetailTable.tsx
+  s_c49710e2d7be1e::t_9fdfa5c9ebb7ea 33,37,148,150,154
+src/App.tsx
+  s_c49710e2d7be1e::t_45519ba4d77158 33,36
+src/components/SessionCheckupPanel.tsx
+  s_c49710e2d7be1e::t_39693eb41dca9e 91-92
+src/components/CursorSessionPanel.tsx
+  s_c49710e2d7be1e::t_870616918bb807 88
+src/i18n/index.ts
+  s_c49710e2d7be1e::t_064b48c5b7b63a 1,4
+src/components/Trend.tsx
+  s_c49710e2d7be1e::t_50c662c93b684f 191
+src/i18n/catalog.test.ts
+  s_c49710e2d7be1e::t_ae481acc7dcc3b 41-52,76-77
+src/components/ProviderAnalyticsParts.tsx
+  s_c49710e2d7be1e::t_d73a9550e3ed80 33,57-58,65
+src/i18n/provider.tsx
+  s_c49710e2d7be1e::t_55d8e99a48fc05 3,32
+  s_c49710e2d7be1e::t_e1c36b2ba880fa 10
+src/components/CursorPanel.tsx
+  s_c49710e2d7be1e::t_69a92125c36f71 60
+src/components/Overview.tsx
+  s_c49710e2d7be1e::t_6bee4f82f9fc29 164-165,252
+src/i18n/runtime.ts
+  s_c49710e2d7be1e::t_da7edb40345f3d 26-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "a95baa63f25a218898705efe3c7cb4ac6f69e84d",
+  "prompts": {},
+  "sessions": {
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
