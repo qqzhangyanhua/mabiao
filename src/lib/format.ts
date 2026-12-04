@@ -1,6 +1,7 @@
 import { DISPLAY_NAMES } from "../generated/displayIdentity";
 import { activeLocale, t } from "../i18n/runtime";
 import type { Filter, Grain, LatencyQuantiles } from "../types";
+import { appCopy } from "./appCopy";
 import { bucketToDateRange, parseDateValue } from "./calendar";
 
 export function humanStatus(error: unknown): string {
@@ -8,7 +9,7 @@ export function humanStatus(error: unknown): string {
   if (/ipc|webview|transformCallback|not allowed|unavailable|Cannot read/i.test(text)) {
     return t("IPC 未连通");
   }
-  return t(text);
+  return appCopy(text);
 }
 
 const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;

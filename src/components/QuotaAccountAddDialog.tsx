@@ -788,7 +788,7 @@ export function QuotaAccountAddDialog({
           </div>
         ) : null}
 
-        {error ? <p className="panel-note tone-danger">{error}</p> : null}
+        {error ? <p className="panel-note tone-danger">{t(error)}</p> : null}
       </div>
     </div>
   );

@@ -34,7 +34,10 @@ export function mergePricePresets(
     return {
       additions,
       skipped,
-      message: t("已添加 {v0} 条{v1}，别忘了点保存", { v0: additions.length, v1: skipped > 0 ? `，跳过 ${skipped} 条已存在` : "" }),
+      message:
+        skipped > 0
+          ? t("已添加 {v0} 条，跳过 {v1} 条已存在，别忘了点保存", { v0: additions.length, v1: skipped })
+          : t("已添加 {v0} 条，别忘了点保存", { v0: additions.length }),
     };
   }
   return {

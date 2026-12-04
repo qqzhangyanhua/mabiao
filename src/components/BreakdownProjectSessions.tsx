@@ -181,7 +181,7 @@ function ProjectSessionRow({
       className={canOpen ? "clickable" : undefined}
       tabIndex={canOpen ? 0 : undefined}
       title={canOpen ? t(SESSION_ENTRY_COPY.openConversationRowTitle) : undefined}
-      aria-label={canOpen ? `${t(SESSION_ENTRY_COPY.openConversationRow)}：${row.title}` : undefined}
+      aria-label={canOpen ? `${t(SESSION_ENTRY_COPY.openConversationRow)}${t("：")}${row.title}` : undefined}
       onClick={canOpen ? open : undefined}
       onKeyDown={canOpen ? onKeyDown : undefined}
     >

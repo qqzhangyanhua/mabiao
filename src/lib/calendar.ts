@@ -52,8 +52,8 @@ export function monthTitle(year: number, month: number): string {
   return `${year} 年 ${month + 1} 月`;
 }
 
-export function weekdayLabels(): string[] {
-  return activeLocale() === "en" ? [...EN_WEEKDAYS] : [...WEEKDAYS];
+export function weekdayLabels(): readonly string[] {
+  return activeLocale() === "en" ? EN_WEEKDAYS : WEEKDAYS;
 }
 
 /** 热力图左侧只标周一、周三、周五，避免七行都挤在窄列里。 */

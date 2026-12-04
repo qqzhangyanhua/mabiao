@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useI18n } from "../i18n";
 import { clearCursorSessionDetailCache } from "../lib/cursorSessionDetailCache";
 import { resolveFilterPreset, viewHasSharedFilters, type FilterPreset } from "../lib/filterPresets";
 import { conversationFocusFromSession } from "../lib/sessionEntryCopy";
@@ -54,7 +55,8 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
 
   const loadCatalogIssues = useCallback(() => backend.getConversationCatalogIssues(), [backend]);
 
-  const { catalogSyncing, beginUsageStage, publishUsageStatus } = useCatalogProgress({
+  const { locale } = useI18n();
+  const { catalogSyncing, beginUsageStage, publishUsageStatus, relocalizeUsage } = useCatalogProgress({
     bumpSessionsRevision: controller.bumpSessionsRevision,
     setStatus: controller.setStatus,
     setConversationIssues: controller.setConversationIssues,
@@ -62,8 +64,12 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
   });
 
   useEffect(() => {
-    controller.setCatalogStatusHandlers({ beginUsageStage, publishUsageStatus });
-  }, [controller, beginUsageStage, publishUsageStatus]);
+    controller.setCatalogStatusHandlers({ beginUsageStage, publishUsageStatus, relocalizeUsage });
+  }, [controller, beginUsageStage, publishUsageStatus, relocalizeUsage]);
+
+  useEffect(() => {
+    controller.relocalizeStatus();
+  }, [controller, locale]);
 
   const { autoRefresh, setAutoRefresh } = useAutoRefresh(
     controller.runIngest,

@@ -181,8 +181,8 @@ export function implementedPresetLabels(
 ): string {
   return presets
     .filter((preset) => preset.supported)
-    .map((preset) => `「${t(preset.label)}」`)
-    .join("、");
+    .map((preset) => t("「{v0}」", { v0: t(preset.label) }))
+    .join(t("、"));
 }
 
 /** 密钥框的占位符：编辑时一律「留空不改」；换了主机则必须重填；新建一律提示 `sk-…`。 */

@@ -50,7 +50,7 @@ export function PricePresetPanel({
             {t("价格来自各官网公开信息，仅作配置起点，请以官方最新价目为准；能匹配到本地已出现的模型名时会自动带入。")}</p>
         </div>
         <Button variant="accent" disabled={selectedCount === 0} onClick={importSelected}>
-          {t("导入所选（")}{selectedCount}）
+          {t("导入所选（{v0}）", { v0: selectedCount })}
         </Button>
       </div>
       {message ? <p className="panel-note preset-message">{message}</p> : null}

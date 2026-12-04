@@ -20,6 +20,7 @@ import { OfficialQuotaPlanMark } from "./OfficialQuotaPanel";
 import { SourceIcon } from "./SourceIcon";
 import { Button } from "./ui/Button";
 import { t } from "../i18n/index";
+import { appCopy } from "../lib/appCopy";
 
 export type QuotaCardEditDraft = {
   id: string;
@@ -242,7 +243,7 @@ export function QuotaAccountCard({
           className={noticeIsError ? "quota-card-notice is-error" : "quota-card-notice"}
           role={noticeIsError ? "alert" : undefined}
         >
-          <span>{noticeText}</span>
+          <span>{noticeText ? appCopy(noticeText) : null}</span>
           {canRecoverNotice ? (
             <Button size="sm" onClick={onReauthorize}>
               {supportsOauthAdd(card.provider) ? t("重新授权") : t("导入凭证")}
@@ -266,8 +267,8 @@ export function QuotaAccountCard({
             return (
               <div className="quota-card-window" key={window.kind}>
                 <div className="quota-card-window-top">
-                  <span className="quota-card-window-label" title={t(window.label)}>
-                    {t(window.label)}
+                  <span className="quota-card-window-label" title={appCopy(window.label)}>
+                    {appCopy(window.label)}
                   </span>
                   <strong
                     className={`quota-card-window-pct tone-${tone}`}

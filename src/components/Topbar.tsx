@@ -50,7 +50,7 @@ function chipLabel(chip: FilterChip): string {
   }
   if (chip.kind === "provider") {
     const name = chip.value || t("（未标注）");
-    return `${name}（${providerChannel(chip.value)}）`;
+    return t("{v0}（{v1}）", { v0: name, v1: providerChannel(chip.value) });
   }
   return chip.value;
 }
@@ -228,7 +228,7 @@ export function Topbar({
               options={options.providers}
               selected={filter.providers}
               disabled={disabled}
-              renderLabel={(name) => `${name}（${providerChannel(name)}）`}
+              renderLabel={(name) => t("{v0}（{v1}）", { v0: name, v1: providerChannel(name) })}
               onChange={(providers) => onChange({ ...filter, providers })}
             />
           </div>

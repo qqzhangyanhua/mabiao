@@ -45,7 +45,7 @@ export function formatCostSourceLine(sources: OverviewCostSources): string | nul
     if (!skipAmount(amount)) {
       continue;
     }
-    const pct = total > 0 ? `（${((amount / total) * 100).toFixed(0)}%）` : "";
+    const pct = total > 0 ? t("（{v0}%）", { v0: ((amount / total) * 100).toFixed(0) }) : "";
     parts.push(`${label} ${formatUsdAmount(amount)}${pct}`);
   }
   if (sources.unpriced_records > 0) {

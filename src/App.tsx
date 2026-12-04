@@ -30,9 +30,10 @@ import {
   LazyWorkNotes,
 } from "./views/lazyViews";
 import { ViewFallback } from "./views/ViewFallback";
-import { t } from "./i18n/index";
+import { useI18n, t } from "./i18n/index";
 
 export default function App() {
+  useI18n();
   const data = useUsageData();
   const { theme, mode: themeMode, setMode: setThemeMode } = useTheme();
   const { layout: overviewLayout, setLayout: setOverviewLayout } = useOverviewLayout();
@@ -52,7 +53,7 @@ export default function App() {
     },
     onToggleCommandPalette: () => setPaletteOpen((open) => !open),
     onRefresh: () => {
-      void data.runIngest(t("刷新"));
+      void data.runIngest("刷新");
     },
     onClearFilters: () => data.applyFilter(clearDimensionFilters(data.filter)),
   });
@@ -81,7 +82,7 @@ export default function App() {
           onPreset={data.applyPreset}
           onChange={data.applyFilter}
           onRangeBack={data.canGoBack ? data.popRange : undefined}
-          onRefresh={() => data.runIngest(t("刷新"))}
+          onRefresh={() => data.runIngest("刷新")}
           onApplyFilterPreset={data.applyFilterPreset}
           onSaveFilterPreset={filterPresets.savePreset}
           onDeleteFilterPreset={filterPresets.removePreset}
@@ -275,7 +276,7 @@ export default function App() {
                     onPurgeArchived={data.runPurgeArchived}
                     onSave={() => data.savePrices().catch(() => undefined)}
                     onScanPathsSaved={() => {
-                      void data.runIngest(t("刷新"));
+                      void data.runIngest("刷新");
                     }}
                     onPriceSnapshotChanged={() => {
                       void data.invalidatePricing().catch(data.reportError);
@@ -319,7 +320,7 @@ export default function App() {
         onNavigate={data.navigate}
         onOpenSettingsAnchor={data.openSettingsAnchor}
         onRefresh={() => {
-          void data.runIngest(t("刷新"));
+          void data.runIngest("刷新");
         }}
         onClearFilters={() => data.applyFilter(clearDimensionFilters(data.filter))}
         onRestoreOnboarding={() => {

@@ -188,7 +188,7 @@ export const Trend = memo(function Trend({
   const chartPoints = comparison ? comparison.chartPoints : points;
   const option = useMemo(
     () => metricTrendOption(chartPoints, metric, theme, comparison?.previousSeries),
-    [chartPoints, metric, theme, comparison],
+    [chartPoints, metric, theme, comparison, locale],
   );
   const stats = useMemo(() => summarizeTrend(points), [points]);
   const mean = useMemo(() => metricMean(points, metric), [points, metric]);
@@ -292,7 +292,7 @@ export const Trend = memo(function Trend({
           <div>
             <h2>{t("时间趋势")}</h2>
             <p className="panel-note">
-              {t("趋势叠加 Cursor 账号用量。账号部分只跟随时间和模型筛选；本机部分跟随当前全部筛选。 点击数据点查看该时段的本机会话")}{onRangeBack ? t("。返回上一级可回到之前的范围") : ""}。
+              {t("趋势叠加 Cursor 账号用量。账号部分只跟随时间和模型筛选；本机部分跟随当前全部筛选。 点击数据点查看该时段的本机会话")}{onRangeBack ? t("。返回上一级可回到之前的范围") : ""}{t("。")}
             </p>
           </div>
           <div className="panel-head-actions">

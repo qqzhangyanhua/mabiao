@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setActiveLocale } from "../i18n/runtime";
 import {
   BLANK_CUSTOM_QUOTA_DRAFT,
   accessKeyPlaceholder,
@@ -163,6 +164,20 @@ describe("implementedPresetLabels", () => {
         { label: "OpenRouter", supported: false },
       ]),
     ).toBe("「OpenAI 兼容计费」");
+  });
+
+  it("uses catalog quotes and the catalog separator", () => {
+    setActiveLocale("en");
+    try {
+      expect(
+        implementedPresetLabels([
+          { label: "甲", supported: true },
+          { label: "乙", supported: true },
+        ]),
+      ).toBe("“甲”, “乙”");
+    } finally {
+      setActiveLocale("zh-CN");
+    }
   });
 });
 

@@ -43,7 +43,7 @@ export function CursorSessionDetail({ detail, embedded = false }: CursorSessionD
           {session.sources.join(", ") || t("无来源")}
           {duration ? ` · ${duration}` : ""}
           {session.last_seen_at
-            ? ` · ${relativeTime(session.last_seen_at)}（${formatClock(session.last_seen_at)}）`
+            ? ` · ${relativeTime(session.last_seen_at)}${t("（{v0}）", { v0: formatClock(session.last_seen_at) })}`
             : ""}
         </p>
         <p className="note">

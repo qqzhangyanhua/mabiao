@@ -195,7 +195,7 @@ function LowCacheHitRow({
       tabIndex={canOpen ? 0 : undefined}
       title={canOpen ? t(SESSION_ENTRY_COPY.openConversationRowTitle) : undefined}
       aria-label={
-        canOpen ? `${t(SESSION_ENTRY_COPY.openConversationRow)}：${row.session_id}` : undefined
+        canOpen ? `${t(SESSION_ENTRY_COPY.openConversationRow)}${t("：")}${row.session_id}` : undefined
       }
       onClick={canOpen ? open : undefined}
       onKeyDown={canOpen ? onKeyDown : undefined}

@@ -49,7 +49,7 @@ export function OverviewBudgetStrip({
         <div className="overview-budget-stats">
           <span className="overview-budget-stat">
             {t("已花费")} <strong>{model.spentLabel}</strong> / {model.budgetLabel}
-            <em className="overview-budget-pct">（{model.usedPercentLabel}）</em>
+            <em className="overview-budget-pct">{t("（{v0}）", { v0: model.usedPercentLabel })}</em>
           </span>
           <span className="overview-budget-sep" aria-hidden="true">
             ·
@@ -57,7 +57,7 @@ export function OverviewBudgetStrip({
           <span className="overview-budget-stat">
             {t("预计月末")} <strong>{model.projectedCostLabel}</strong>
             {model.projectedPercentLabel ? (
-              <em className="overview-budget-pct">（{model.projectedPercentLabel}）</em>
+              <em className="overview-budget-pct">{t("（{v0}）", { v0: model.projectedPercentLabel })}</em>
             ) : null}
           </span>
           <span className="overview-budget-cta">

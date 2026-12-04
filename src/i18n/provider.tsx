@@ -1,25 +1,24 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  LOCALE_STORAGE_KEY,
   loadLocalePreference,
   saveLocalePreference,
   systemLocale,
   type Locale,
   type LocalePreference,
 } from "./locale";
-import { setActiveLocale, t, type MessageVars } from "./runtime";
+import { setActiveLocale } from "./runtime";
 
 type I18nValue = {
   preference: LocalePreference;
   locale: Locale;
   setPreference: (preference: LocalePreference) => void;
-  t: (key: string, vars?: MessageVars) => string;
 };
 
 const I18nContext = createContext<I18nValue>({
   preference: "zh-CN",
   locale: "zh-CN",
   setPreference: () => undefined,
-  t,
 });
 
 export function I18nProvider({ children }: { children: ReactNode }) {
@@ -30,7 +29,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key == null || event.key === "mabiao:locale") {
+      if (event.key == null || event.key === LOCALE_STORAGE_KEY) {
         setPreferenceState(loadLocalePreference());
       }
     };
@@ -51,7 +50,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         saveLocalePreference(next);
         setPreferenceState(next);
       },
-      t,
     }),
     [preference, locale],
   );

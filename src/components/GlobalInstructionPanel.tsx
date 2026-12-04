@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { appCopy } from "../lib/appCopy";
 import { formatBytes, formatClock, humanStatus } from "../lib/format";
 import type {
   GlobalInstructionDto,
@@ -328,7 +329,7 @@ function InstructionRow({
       <div className="instruction-row-bar">
         <button type="button" className="instruction-row-head" onClick={onToggle}>
           <div className="instruction-row-title">
-            <strong>{file.display_path}</strong>
+            <strong>{t(file.display_path)}</strong>
             {showsLoadBadge(file) || showsEvidenceBadge(file) ? (
               <span className="instruction-badges">
                 {showsLoadBadge(file) ? (
@@ -344,7 +345,7 @@ function InstructionRow({
             <span>{file.kind === "directory" ? t("目录") : formatBytes(file.byte_size)}</span>
             <span>{formatClock(file.modified_at)}</span>
           </div>
-          {file.note ? <p className="instruction-note">{file.note}</p> : null}
+          {file.note ? <p className="instruction-note">{t(file.note)}</p> : null}
         </button>
         <div className="instruction-row-action">
           {canOpenInstruction(file) ? (
@@ -355,7 +356,7 @@ function InstructionRow({
       </div>
       {open ? (
         <div className="instruction-body">
-          {file.error ? <p className="instruction-error">{file.error}</p> : null}
+          {file.error ? <p className="instruction-error">{appCopy(file.error)}</p> : null}
           {file.action === "cursor_settings" ? (
             <Button type="button" variant="ghost" onClick={onCursorSettings}>
               {t("在 Cursor 中打开设置")}</Button>

@@ -5,6 +5,7 @@ import type {
   OfficialQuotaWindow,
   QuotaExhaustDto,
 } from "../types";
+import { appCopy } from "./appCopy";
 import { formatClock, formatUtcClock, formatWindowClock, relativeTime } from "./format";
 import { officialQuotaAttributionId, officialQuotaProviderLabel } from "./overviewLayout";
 import { t } from "../i18n/index";
@@ -24,7 +25,7 @@ export function officialQuotaStatusLabel(
   if (row.error) {
     return row.windows.length > 0 ? t("上次成功") : t("失败");
   }
-  return OFFICIAL_QUOTA_FRESHNESS_STATUS[row.freshness];
+  return t(OFFICIAL_QUOTA_FRESHNESS_STATUS[row.freshness]);
 }
 
 /** 行色：有 error 时 freshness=official 也不能走绿。 */
@@ -96,7 +97,7 @@ export function officialQuotaResetLabel(
   if (slug === "copilot") {
     return {
       text: t("重置 {v0}", { v0: formatUtcClock(resetsAt, compact) }),
-      title: COPILOT_RESET_TITLE,
+      title: t(COPILOT_RESET_TITLE),
     };
   }
   return {
@@ -251,7 +252,7 @@ export function officialQuotaUndetectedNote(undetected: string[]): string | null
   if (undetected.length === 0) {
     return null;
   }
-  const names = undetected.map((id) => officialQuotaProviderLabel(id)).join("、");
+  const names = undetected.map((id) => officialQuotaProviderLabel(id)).join(t("、"));
   return t("未检测到本机登录态、暂不显示：{v0}。登录对应客户端后会自动出现。", { v0: names });
 }
 
@@ -306,14 +307,14 @@ export function officialQuotaNotice(row: {
   windows: { length: number };
 }): OfficialQuotaNotice | null {
   if (row.todo) {
-    return { kind: "todo", text: row.todo };
+    return { kind: "todo", text: appCopy(row.todo) };
   }
   if (row.error) {
     const hasWindows = row.windows.length > 0;
     return {
       kind: "error",
       summary: hasWindows ? t("刷新失败，当前展示上次缓存") : t("取数失败"),
-      detail: row.error,
+      detail: appCopy(row.error),
       canRetryInline: !hasWindows,
     };
   }

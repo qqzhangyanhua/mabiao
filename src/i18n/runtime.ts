@@ -23,16 +23,10 @@ function fill(template: string, vars: MessageVars | undefined): string {
   });
 }
 
-export function translate(locale: Locale, key: string, vars?: MessageVars): string {
-  const table = locale === "en" ? en : zh;
+export function t(key: string, vars?: MessageVars): string {
+  const table = current === "en" ? en : zh;
   const template = Object.prototype.hasOwnProperty.call(table, key)
     ? table[key as MessageKey]
     : key;
   return fill(template, vars);
 }
-
-export function t(key: string, vars?: MessageVars): string {
-  return translate(current, key, vars);
-}
-
-export type { MessageKey };

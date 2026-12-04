@@ -235,7 +235,7 @@ export const ui02En: { [K in keyof typeof ui02Zh]: string } = {
   "会话明细已在抽屉中打开": "Session details are open in the drawer",
   "会话详情": "Session detail",
   "会话较多或时间范围较大时需要读取本机全部会话文件，可能要等一会儿，没有卡住。 也可以换个更短的时间范围。": "A large session set or a wide range has to read every local session file. It may take a moment. It is not stuck. A shorter range is faster.",
-  "估算{v0}": "Estimate{v0}",
+  "估算{v0}": "Estimate {v0}",
   "低余额提醒": "Low-balance reminder",
   "低命中会话已在抽屉中打开": "Low-hit sessions are open in the drawer",
   "低缓存命中会话": "low cache-hit sessions",

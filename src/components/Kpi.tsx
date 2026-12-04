@@ -80,7 +80,7 @@ export function KpiCard({
       <button
         type="button"
         className={cardClassName}
-        aria-label={[label, value, hint, actionLabel, title].filter(Boolean).join("，")}
+        aria-label={[label, value, hint, actionLabel, title].filter(Boolean).join(t("，"))}
         title={cardTitle}
         onClick={onClick}
       >

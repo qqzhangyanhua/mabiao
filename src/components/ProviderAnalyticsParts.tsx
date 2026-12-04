@@ -30,7 +30,7 @@ import { SortArrow } from "./SessionTableParts";
 import { GrainSwitch } from "./ui/GrainSwitch";
 import { Segmented } from "./ui/Segmented";
 import { ModelLabel, VendorIcon } from "./VendorIcon";
-import { t } from "../i18n/index";
+import { useI18n, t } from "../i18n/index";
 
 const TREND_METRIC_OPTIONS = [
   { value: "tokens", label: "Token" },
@@ -54,14 +54,15 @@ export function ProviderTrendPanel({
   setGrain: (grain: Grain) => void;
   theme: ResolvedTheme;
 }) {
-  const seriesItems = useMemo(() => providerTrendSeries(providers), [providers]);
+  const { locale } = useI18n();
+  const seriesItems = useMemo(() => providerTrendSeries(providers), [providers, locale]);
   const hasTrendCost = useMemo(
     () => trend.some((point) => (point.total_cost ?? 0) > 0),
     [trend],
   );
   const option = useMemo(
     () => providerStackedTrendOption(trend, providers, metric, theme),
-    [trend, providers, metric, theme],
+    [trend, providers, metric, theme, locale],
   );
 
   return (
@@ -224,13 +225,13 @@ export function ProviderTableHead({
             <SortArrow active={sortBy === "cache_hit_rate"} dir={sortDir} />
           </button>
         </th>
-        <th scope="col" className="timing-col-head num-col" title={RESPONSE_TIMING_HEADER_HINT}>
+        <th scope="col" className="timing-col-head num-col" title={t(RESPONSE_TIMING_HEADER_HINT)}>
           <button type="button" className="sort-th" onClick={() => onSort("tokens_per_second")}>
             <span>{t("速度")}</span>
             <SortArrow active={sortBy === "tokens_per_second"} dir={sortDir} />
           </button>
         </th>
-        <th scope="col" className="timing-col-head num-col" title={RESPONSE_TIMING_HEADER_HINT}>
+        <th scope="col" className="timing-col-head num-col" title={t(RESPONSE_TIMING_HEADER_HINT)}>
           <button type="button" className="sort-th" onClick={() => onSort("ttft_ms")}>
             <span>{t("首字")}</span>
             <SortArrow active={sortBy === "ttft_ms"} dir={sortDir} />

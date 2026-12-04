@@ -22,9 +22,9 @@ export function InstructionCompare({ diffs }: { diffs: InstructionCrossDiff[] })
         <ul className="instruction-compare-list">
           {diffs.map((diff) => (
             <li key={diff.theme} className="instruction-compare-item">
-              <p className="instruction-compare-theme">「{diff.theme}」</p>
-              <p>{t("出现在")} {diff.present_in.join("、")}</p>
-              <p>{t("未出现在")} {diff.absent_in.join("、")}</p>
+              <p className="instruction-compare-theme">{t("「{v0}」", { v0: diff.theme })}</p>
+              <p>{t("出现在")} {diff.present_in.join(t("、"))}</p>
+              <p>{t("未出现在")} {diff.absent_in.join(t("、"))}</p>
             </li>
           ))}
         </ul>

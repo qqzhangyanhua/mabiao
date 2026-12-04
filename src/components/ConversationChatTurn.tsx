@@ -19,7 +19,7 @@ function clockLabel(iso: string | null): string {
 
 function stepNames(steps: ChatToolStep[]): string {
   const names = steps.map((step) => step.call.name || step.result?.name).filter(Boolean);
-  return names.slice(0, 3).join("、");
+  return names.slice(0, 3).join(t("、"));
 }
 
 function ToolRun({

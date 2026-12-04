@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setActiveLocale } from "../i18n";
 import type { ConversationCatalogProgressDto, IngestReport } from "../types";
 import {
+  cacheRebuildRunningStatus,
   catalogFinishedStatus,
   catalogProgressStatus,
   catalogStatus,
@@ -8,6 +10,8 @@ import {
   ingestFailureStatus,
   isCatalogManagedStatus,
   isCatalogSyncing,
+  purgeRunningStatus,
+  usageRunningStatus,
   usageStageStatus,
 } from "./ingestStatus";
 
@@ -32,6 +36,10 @@ const progress = (patch: Partial<ConversationCatalogProgressDto>): ConversationC
 });
 
 describe("ingestStatus", () => {
+  afterEach(() => {
+    setActiveLocale("zh-CN");
+  });
+
   it("formats usage stage completion without conversation issues", () => {
     expect(usageStageStatus("启动摄取", report)).toBe(
       "启动摄取完成：解析 3，跳过 5，写入 42",
@@ -101,5 +109,25 @@ describe("ingestStatus", () => {
     expect(isCatalogManagedStatus("启动摄取中…", "")).toBe(false);
     expect(isCatalogManagedStatus("单价已保存", usage)).toBe(false);
     expect(isCatalogManagedStatus("", "")).toBe(false);
+  });
+
+  it("uses full English sentences and still recognises the catalog line", () => {
+    setActiveLocale("en");
+    expect(usageRunningStatus("启动摄取")).toBe("Start ingest…");
+    expect(usageStageStatus("启动摄取", report)).toBe(
+      "Start ingest done: parsed 3, skipped 5, wrote 42",
+    );
+    expect(ingestFailureStatus("刷新", "boom")).toBe("Refresh failed: boom");
+    expect(catalogProgressStatus(progress({ done: 3, total: 21 }))).toBe(
+      "Syncing conversation catalog 3/21",
+    );
+    expect(catalogFinishedStatus("Start ingest done: parsed 3", 2)).toBe(
+      "Start ingest done: parsed 3, Conversation catalog kept 2 issues",
+    );
+    expect(isCatalogManagedStatus("Syncing conversation catalog 3/21", "Start ingest done: parsed 3")).toBe(
+      true,
+    );
+    expect(cacheRebuildRunningStatus(null)).toBe("Rebuilding all caches…");
+    expect(purgeRunningStatus(null)).toBe("Cleaning archived records for all sources…");
   });
 });

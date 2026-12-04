@@ -245,6 +245,7 @@ export function CursorSessionTable({
                         variant="plain"
                         ariaLabel={t("项目")}
                         align="left"
+                        translate={false}
                         value={selectedProject ?? ALL_PROJECTS}
                         options={projectOptions}
                         onChange={(project) =>
@@ -281,7 +282,7 @@ export function CursorSessionTable({
                 className="clickable"
                 tabIndex={0}
                 title={t(SESSION_ENTRY_COPY.openConversationRowTitle)}
-                aria-label={`${t(SESSION_ENTRY_COPY.openConversationRow)}：${row.session_id}`}
+                aria-label={`${t(SESSION_ENTRY_COPY.openConversationRow)}${t("：")}${row.session_id}`}
                 onClick={() => onSelectSession(row)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {

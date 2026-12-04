@@ -51,7 +51,7 @@ export function SourceDiagnosticsPanel({
         <div>
           <h2>{t("数据源健康")}</h2>
           <p className="panel-note">
-            {t("只展示扫描状态和用量元数据，不读取或保存会话正文。关闭窗口后应用会留在菜单栏，显示今日花费。 安装位置非默认路径时，优先在上方「扫描路径」填写绝对路径（从 Dock 打开也能生效）。 环境变量（如")}<code>CODEX_HOME</code>、<code>CLAUDE_CONFIG_DIR</code>{t("，逗号分隔可指定多个目录）仍然可用，设置页未填时才会用到。 源文件被工具自身清理后，对应记录会转为「已归档」但仍计入统计，不会静默消失。")}</p>
+            {t("只展示扫描状态和用量元数据，不读取或保存会话正文。关闭窗口后应用会留在菜单栏，显示今日花费。 安装位置非默认路径时，优先在上方「扫描路径」填写绝对路径（从 Dock 打开也能生效）。 环境变量（如")}<code>CODEX_HOME</code>{t("、")}<code>CLAUDE_CONFIG_DIR</code>{t("，逗号分隔可指定多个目录）仍然可用，设置页未填时才会用到。 源文件被工具自身清理后，对应记录会转为「已归档」但仍计入统计，不会静默消失。")}</p>
         </div>
         <div className="row-actions">
           {totalArchived > 0 ? (

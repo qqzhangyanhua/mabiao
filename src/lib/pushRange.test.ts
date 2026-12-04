@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setActiveLocale } from "../i18n/runtime";
 import type { AutoPushDto, Filter, PushHistoryEntry, PushOutcome } from "../types";
 import {
   autoPushProgressLine,
@@ -98,6 +99,17 @@ describe("push summaries", () => {
     expect(pushOutcomeSummary(outcome({ usage_inserted: 0, usage_duplicates: 0, usage_unchanged: 7 }))).toBe(
       "已推送 3 场会话，消耗记录新增 0 条，已存在 0 条，7 条已推过未重复发送",
     );
+  });
+
+  it("joins clauses with the active locale comma", () => {
+    setActiveLocale("en");
+    try {
+      expect(pushOutcomeSummary(outcome())).toBe(
+        "Pushed 3 sessions, Added 10 usage records, 2 already present",
+      );
+    } finally {
+      setActiveLocale("zh-CN");
+    }
   });
 
   it("names failures, skips and a usage error", () => {

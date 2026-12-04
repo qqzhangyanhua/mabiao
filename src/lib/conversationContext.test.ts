@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setActiveLocale } from "../i18n";
 import type { ConversationContextFirstUse, ConversationContextManifest } from "../types";
 import { formatClock } from "./format";
 import {
@@ -354,5 +355,51 @@ describe("conversationContext", () => {
       contextItemKey("injected", "skill", "/tmp/home/.cursor/skills/review/SKILL.md"),
     );
     expect(firstUseMarkerText(marker)).not.toContain("AGENTS.md");
+  });
+
+  it("translates context chrome when the locale is English", () => {
+    setActiveLocale("en");
+    try {
+      expect(contextLayerTitle("observed", manifest)).toBe("Seen in this session");
+      expect(contextLayerTitle("on_disk_possible", manifest)).toBe("May apply / on disk");
+      expect(contextLayerBadge("injected", manifest)).toBe("Injected");
+      expect(contextLayerBadge("observed", manifest)).toBe("Observed");
+      expect(contextLayerBadge("on_disk_possible", manifest)).toBe("May apply / on disk");
+      expect(contextLayerHint("observed", manifest)).toBe(
+        "Only from this session's transcript or event index, not proof of injection.",
+      );
+      expect(contextLayerHint("injected", manifest)).toBe(
+        "From this session's first-turn injection snapshot, not a disk scan.",
+      );
+      expect(contextKindLabel("tool")).toBe("Tool");
+      expect(contextKindLabel("system_status")).toBe("System status");
+      expect(contextKindLabel("instruction")).toBe("Instruction");
+      expect(contextKindLabel("rule")).toBe("Rule");
+      expect(
+        contextItemMetaText({
+          layer: "on_disk_possible",
+          kind: "skill",
+          id: "editor_builtin:env-setup",
+          label: "env-setup",
+          load_mode: "always",
+          char_count: 20,
+          meta: { config_scope: "editor_builtin", changed_after_session: true },
+        }),
+      ).toBe(
+        "Always on · about 5 tok · Changed after the session, so the text at the time may differ · Built into the editor",
+      );
+      expect(
+        contextItemMetaText({
+          layer: "on_disk_possible",
+          kind: "mcp_server",
+          id: "docs",
+          label: "docs",
+          injection_status: "auth_required",
+          meta: { config_scope: "cursor-project" },
+        }),
+      ).toBe("Needs auth · does not use tokens · Cursor project");
+    } finally {
+      setActiveLocale("zh-CN");
+    }
   });
 });

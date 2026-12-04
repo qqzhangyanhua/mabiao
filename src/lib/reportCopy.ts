@@ -49,18 +49,14 @@ export function periodRangeLabel(startDate: string, endDate: string): string {
   return t("{v0}年{v1}月{v2}日 – {v3}年{v4}月{v5}日", { v0: start.year, v1: start.month, v2: start.day, v3: end.year, v4: end.month, v5: end.day });
 }
 
-function periodPhrases(periodKind: ReportPeriodKind): {
-  kicker: string;
-  totalUnit: string;
-  burned: "week" | "month" | "custom";
-} {
+function periodPhrases(periodKind: ReportPeriodKind): { kicker: string; totalUnit: string } {
   if (periodKind === "month") {
-    return { kicker: t("码表 · 月报"), totalUnit: t("本月 token"), burned: "month" };
+    return { kicker: t("码表 · 月报"), totalUnit: t("本月 token") };
   }
   if (periodKind === "custom") {
-    return { kicker: t("码表 · 区间"), totalUnit: t("区间 token"), burned: "custom" };
+    return { kicker: t("码表 · 区间"), totalUnit: t("区间 token") };
   }
-  return { kicker: t(REPORT_KICKER), totalUnit: t(REPORT_TOTAL_UNIT), burned: "week" };
+  return { kicker: t(REPORT_KICKER), totalUnit: t(REPORT_TOTAL_UNIT) };
 }
 
 export function totalsComment(
@@ -68,11 +64,10 @@ export function totalsComment(
   periodKind: ReportPeriodKind = "week",
 ): string {
   const tokens = formatCompact(totalTokens);
-  const burned = periodPhrases(periodKind).burned;
-  if (burned === "month") {
+  if (periodKind === "month") {
     return t("你这月烧掉了 {tokens} token。", { tokens });
   }
-  if (burned === "custom") {
+  if (periodKind === "custom") {
     return t("你这段时间烧掉了 {tokens} token。", { tokens });
   }
   return t("你这周烧掉了 {tokens} token。", { tokens });

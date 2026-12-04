@@ -7,6 +7,7 @@ import type {
   ConversationContextLoadMode,
   ConversationContextManifest,
 } from "../types";
+import { appCopy } from "./appCopy";
 import { formatClock, formatTokens } from "./format";
 import { t } from "../i18n/index";
 
@@ -106,12 +107,16 @@ export function contextLayerNote(
   layer: ConversationContextLayer,
 ): string | null | undefined {
   if (layer === "injected") {
-    return manifest.injected_note;
+    return copyNote(manifest.injected_note);
   }
   if (layer === "observed") {
-    return manifest.observed_note;
+    return copyNote(manifest.observed_note);
   }
-  return manifest.on_disk_note;
+  return copyNote(manifest.on_disk_note);
+}
+
+function copyNote(note: string | null | undefined): string | null | undefined {
+  return note == null ? note : appCopy(note);
 }
 
 export function contextLacksInjectionSnapshot(manifest: ConversationContextManifest): boolean {
@@ -182,7 +187,7 @@ export function contextLayerBadge(
   if (layer === "injected" && contextMetricsFromCache(manifest)) {
     return t("缓存");
   }
-  return CONTEXT_LAYER_BADGE[layer];
+  return t(CONTEXT_LAYER_BADGE[layer]);
 }
 
 export function contextLayerHint(
@@ -204,7 +209,7 @@ export function contextLayerHint(
 
 export function contextCompletenessNote(manifest: ConversationContextManifest): string | null {
   const note = manifest.completeness_note?.trim();
-  return note ? note : null;
+  return note ? appCopy(note) : null;
 }
 
 function volumeText(chars: number, estimated: boolean): string {
@@ -257,7 +262,7 @@ export function contextItemMetaText(
     parts.push(formatClock(modifiedAt));
   }
   if (meta?.changed_after_session === true) {
-    parts.push(CHANGED_AFTER_SESSION_NOTE);
+    parts.push(t(CHANGED_AFTER_SESSION_NOTE));
   }
   const scope = meta ? readString(meta.config_scope) : null;
   if (scope) {
@@ -296,7 +301,7 @@ export function contextMcpInitSummary(
   manifest: ConversationContextManifest,
 ): string | null {
   const summary = manifest.mcp_init_summary?.trim();
-  return summary ? summary : null;
+  return summary ? appCopy(summary) : null;
 }
 
 export function isDisconnectedMcp(item: ConversationContextItem): boolean {
