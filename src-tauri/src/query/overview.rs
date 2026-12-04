@@ -51,7 +51,9 @@ pub(super) fn overview_installed(
             SUM(CASE WHEN ({ROLLUP_COST_SOURCE_EXPR}) = 'native' THEN ({ROLLUP_COST_EXPR}) END),
             SUM(CASE WHEN ({ROLLUP_COST_SOURCE_EXPR}) = 'user' THEN ({ROLLUP_COST_EXPR}) END),
             SUM(CASE WHEN ({ROLLUP_COST_SOURCE_EXPR}) = 'snapshot' THEN ({ROLLUP_COST_EXPR}) END),
-            SUM({ROLLUP_CACHE_SAVINGS_EXPR})
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR}),
+            COALESCE(SUM({ROLLUP_SPEED_PREMIUM_EXPR}), 0),
+            COALESCE(SUM({ROLLUP_SPEED_TIER_UNMET_EXPR}), 0)
         FROM ({}) d
         {ROLLUP_PRICE_JOINS}",
         inner.sql,
@@ -81,6 +83,8 @@ pub(super) fn overview_installed(
                 snapshot: row.get(15)?,
                 unpriced_records,
             },
+            speed_premium_usd: row.get(17)?,
+            speed_tier_unmet: row.get::<_, i64>(18)? > 0,
         })
     })
     .map_err(|e| e.to_string())

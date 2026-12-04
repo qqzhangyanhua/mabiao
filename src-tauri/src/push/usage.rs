@@ -7,10 +7,15 @@ use rusqlite::{params_from_iter, Connection};
 use super::PushRange;
 use crate::domain::{Source, UsageRecord};
 
+pub struct UsageForPush {
+    pub record: UsageRecord,
+    pub canonical_project: String,
+}
+
 pub fn load_usage_in_range(
     conn: &Connection,
     range: &PushRange,
-) -> Result<Vec<UsageRecord>, String> {
+) -> Result<Vec<UsageForPush>, String> {
     let mut clauses = Vec::new();
     let mut params: Vec<rusqlite::types::Value> = Vec::new();
     if let Some(from) = range.from.as_deref().filter(|value| !value.is_empty()) {
@@ -38,7 +43,7 @@ pub fn load_usage_in_range(
         SELECT occurred_at, source, model, provider, project, session_id, source_file,
                input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                cache_creation_1h_tokens, reasoning_tokens, total_tokens, native_cost,
-               ttft_ms, decode_ms
+               ttft_ms, decode_ms, service_tier, canonical_project
         FROM usage_records
         {filter}
         ORDER BY occurred_at ASC, source_file ASC, rowid ASC
@@ -51,24 +56,28 @@ pub fn load_usage_in_range(
             let Some(source) = Source::parse(&source_value) else {
                 return Ok(None);
             };
-            Ok(Some(UsageRecord {
-                occurred_at: row.get(0)?,
-                source,
-                model: row.get(2)?,
-                provider: row.get(3)?,
-                project: row.get(4)?,
-                session_id: row.get(5)?,
-                source_file: row.get(6)?,
-                input_tokens: row.get(7)?,
-                output_tokens: row.get(8)?,
-                cache_read_tokens: row.get(9)?,
-                cache_creation_tokens: row.get(10)?,
-                cache_creation_1h_tokens: row.get(11)?,
-                reasoning_tokens: row.get(12)?,
-                total_tokens: row.get(13)?,
-                native_cost: row.get(14)?,
-                ttft_ms: row.get(15)?,
-                decode_ms: row.get(16)?,
+            Ok(Some(UsageForPush {
+                record: UsageRecord {
+                    occurred_at: row.get(0)?,
+                    source,
+                    model: row.get(2)?,
+                    provider: row.get(3)?,
+                    project: row.get(4)?,
+                    session_id: row.get(5)?,
+                    source_file: row.get(6)?,
+                    input_tokens: row.get(7)?,
+                    output_tokens: row.get(8)?,
+                    cache_read_tokens: row.get(9)?,
+                    cache_creation_tokens: row.get(10)?,
+                    cache_creation_1h_tokens: row.get(11)?,
+                    reasoning_tokens: row.get(12)?,
+                    total_tokens: row.get(13)?,
+                    native_cost: row.get(14)?,
+                    ttft_ms: row.get(15)?,
+                    decode_ms: row.get(16)?,
+                    service_tier: row.get(17)?,
+                },
+                canonical_project: row.get(18)?,
             }))
         })
         .map_err(|e| e.to_string())?;

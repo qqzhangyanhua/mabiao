@@ -322,6 +322,7 @@ pub fn build_cursor_session_record(
         last_seen_at: seen_at,
         files_touched: 0,
         source_file: source_file.to_string(),
+        canonical_project: String::new(),
     })
 }
 

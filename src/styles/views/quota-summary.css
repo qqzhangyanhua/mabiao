@@ -1,0 +1,130 @@
+.quota-summary-slot {
+  min-width: 0;
+  list-style: none;
+}
+
+.quota-summary {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--overlay-recessed);
+}
+
+.quota-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.quota-summary-count {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.quota-summary-caret {
+  transition: transform 0.15s ease;
+}
+
+.quota-summary.is-open .quota-summary-caret {
+  transform: rotate(180deg);
+}
+
+.quota-summary-kinds {
+  display: grid;
+  gap: 6px;
+}
+
+.quota-summary-kind {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.quota-summary-kind-label {
+  overflow: hidden;
+  color: var(--text-faint-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quota-summary-segments {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.quota-summary-segment {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.quota-summary-pct {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quota-summary-pct.tone-ok {
+  color: var(--green-fg);
+}
+
+.quota-summary-pct.tone-warn {
+  color: var(--orange-fg);
+}
+
+.quota-summary-pct.tone-danger {
+  color: var(--red-fg);
+}
+
+.quota-summary-track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--overlay-2);
+}
+
+.quota-summary-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.quota-summary-track i.tone-ok {
+  background: var(--green, #22c55e);
+}
+
+.quota-summary-track i.tone-warn {
+  background: var(--orange, #f59e0b);
+}
+
+.quota-summary-track i.tone-danger {
+  background: var(--red, #ef4444);
+}
+
+.quota-summary-segment.is-stale {
+  opacity: 0.55;
+  outline: 1px dashed var(--text-faint-2);
+  outline-offset: 2px;
+}
+
+.quota-summary-segment.is-stale .quota-summary-track i {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.28) 2px,
+    rgba(0, 0, 0, 0.28) 4px
+  );
+}
+
+.quota-summary-span {
+  grid-column: 1 / -1;
+}

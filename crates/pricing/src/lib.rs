@@ -7,12 +7,15 @@
 //! `aggregate.rs` 与 `query.rs` 各有一份 SQL / 内存聚合，语义必须与这里一致，
 //! 由桌面端 `cargo test parity` 守住。
 
+mod alias;
 mod apply;
 mod catalog;
 mod lookup;
 mod sql_frag;
+mod tier;
 mod types;
 
+pub use alias::{concrete_targets, normalize_user_prices, MAX_ALIAS_HOPS};
 pub use apply::{
     apply_entry, apply_entry_attribution, cache_savings_usd, derive_priced, price_usage,
     price_usage_cached, CostAttribution, PricedCost, PricedUsage, PricingBasis,
@@ -27,4 +30,10 @@ pub use sql_frag::{
     one_hour_above_rate_sql, one_hour_rate_sql, one_hour_tokens_sql, tiered_preaggregated_sql,
     tiered_sql,
 };
-pub use types::{CostSource, DerivedCost, PriceEntry, PriceOrigin, PriceTable};
+pub use tier::{
+    canonical_service_tier, service_tier_prices, service_tier_sql_list, ServiceTierPrice,
+    SERVICE_TIERS,
+};
+pub use types::{
+    CostSource, DerivedCost, PriceEntry, PriceOrigin, PriceTable, ServiceTierRate, ServiceTiers,
+};

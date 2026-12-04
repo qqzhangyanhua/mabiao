@@ -68,7 +68,10 @@ pub fn parse_statusline(raw: &str) -> Result<(Vec<OfficialQuotaWindow>, String),
     if windows.is_empty() {
         return Err("Claude rate_limits 没有可用的已用百分比".to_string());
     }
-    Ok((windows, Utc::now().to_rfc3339()))
+    Ok((
+        crate::domain::stamp_quota_windows("claude", windows),
+        Utc::now().to_rfc3339(),
+    ))
 }
 
 fn parse_window(node: Option<&Value>, kind: &str, label: &str) -> Option<OfficialQuotaWindow> {

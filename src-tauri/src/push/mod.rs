@@ -12,7 +12,7 @@ pub mod history;
 pub mod ledger;
 pub mod payload;
 pub mod redact;
-mod usage;
+pub(crate) mod usage;
 
 use std::fs::{File, OpenOptions};
 use std::path::Path;
@@ -269,7 +269,12 @@ fn build_usage(env: &PushEnv<'_>, range: &PushRange) -> Result<payload::BuiltUsa
         let conn = env.conns.read()?;
         usage::load_usage_in_range(&conn, range)?
     };
-    Ok(payload::build_usage(&records, env.prices))
+    Ok(payload::build_usage_canonical(
+        records
+            .iter()
+            .map(|row| (&row.record, row.canonical_project.as_str())),
+        env.prices,
+    ))
 }
 
 fn saved_redaction(env: &PushEnv<'_>) -> Result<Option<regex::Regex>, String> {

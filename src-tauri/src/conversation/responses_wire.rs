@@ -112,6 +112,15 @@ pub(crate) fn response_semantic_event(
             None,
             payload.clone(),
         )),
+        "compact" => Some(semantic_event(
+            sequence,
+            EventKind::SystemStatus,
+            occurred_at,
+            None,
+            Some("compact".to_string()),
+            None,
+            payload.clone(),
+        )),
         "developer" | "system" | "agent_message" => None,
         _ => Some(unadapted_event(
             sequence,

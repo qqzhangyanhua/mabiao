@@ -40,6 +40,11 @@ pub fn refresh_claude(
     refresh(conn, Source::Claude, &roots)
 }
 
+pub fn refresh_dsh(conn: &Connection, home: &Path) -> Result<Vec<ConversationIndexIssue>, String> {
+    let roots = ScanEnv::capture_for_home(home).conversation_catalog_roots(Source::Dsh);
+    refresh(conn, Source::Dsh, &roots)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RefreshMode {
     /// 需要整份解析的会话连事件、正文倒排一起重写。

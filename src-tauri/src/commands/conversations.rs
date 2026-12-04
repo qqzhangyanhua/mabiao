@@ -3,11 +3,11 @@ use tauri::Manager;
 
 use crate::domain::{
     ConversationAttachmentContentDto, ConversationCatalogExportRow,
-    ConversationContextItemContentDto, ConversationDetailDto, ConversationDetailStateDto,
-    ConversationEventAnchor, ConversationEventCategory, ConversationEventContentDto,
-    ConversationEventPage, ConversationEventSearchHit, ConversationExportFormat,
-    ConversationIndexProgressDto, ConversationPage, ConversationQuery, ConversationUsagePage,
-    SessionCheckupReport,
+    ConversationContextItemContentDto, ConversationContextSeries, ConversationDetailDto,
+    ConversationDetailStateDto, ConversationEventAnchor, ConversationEventCategory,
+    ConversationEventContentDto, ConversationEventPage, ConversationEventSearchHit,
+    ConversationExportFormat, ConversationIndexProgressDto, ConversationPage, ConversationQuery,
+    ConversationUsagePage, SessionCheckupReport,
 };
 use crate::AppState;
 
@@ -172,7 +172,44 @@ pub async fn get_conversation_usage_records(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
-        conversation::usage_records_page(&conn, &source, &session_id, page, page_size)
+        let prices = state.effective_prices();
+        conversation::usage_records_page_with_prices(
+            &conn,
+            &source,
+            &session_id,
+            page,
+            page_size,
+            &prices,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_conversation_context_series(
+    app: tauri::AppHandle,
+    source: String,
+    session_id: String,
+) -> Result<ConversationContextSeries, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.lock_read()?;
+        let prices = state.effective_prices();
+        let snapshot = state
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entries
+            .clone();
+        conversation::context_series(
+            &conn,
+            &ingest::default_home(),
+            &source,
+            &session_id,
+            &prices,
+            &snapshot,
+        )
     })
     .await
     .map_err(|e| e.to_string())?

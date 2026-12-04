@@ -323,6 +323,7 @@ fn record_from_step(
         native_cost: None,
         ttft_ms: generation.and_then(|generation| generation.ttft_ms),
         decode_ms: generation.and_then(|generation| generation.decode_ms),
+        service_tier: String::new(),
     });
     Some((request_id, record))
 }

@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
-import { formatClock, formatTokens } from "../lib/format";
+import { formatClock, formatCost, formatTokens } from "../lib/format";
 import type { ConversationUsagePage, ConversationUsageRecord } from "../types";
+import { ConversationContextChart } from "./ConversationContextChart";
 import { EmptyState } from "./EmptyState";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { Pagination } from "./Pagination";
@@ -65,6 +66,7 @@ export function ConversationUsageTable({
 
   return (
     <div className="conversation-usage-panel">
+      <ConversationContextChart source={source} sessionId={sessionId} refreshKey={refreshKey} />
       <Pagination page={page} pageCount={pageCount} totalCount={data.total} onPageChange={setPage} />
       <LoadingOverlay
         active={loading && data.rows.length > 0}
@@ -82,6 +84,7 @@ export function ConversationUsageTable({
               <th>{t("缓存写")}</th>
               <th>{t("推理")}</th>
               <th>{t("总量")}</th>
+              <th>{t("费用")}</th>
               <ResponseTimingHeaders />
             </tr>
           </thead>
@@ -94,7 +97,7 @@ export function ConversationUsageTable({
             ))}
             {data.rows.length === 0 ? (
               <tr>
-                <td colSpan={11} className="analytics-empty">
+                <td colSpan={12} className="analytics-empty">
                   {loading ? (
                     <EmptyState icon="chat" title={t("正在读取用量明细…")} />
                   ) : (
@@ -125,6 +128,13 @@ function UsageRecordRow({ record }: { record: ConversationUsageRecord }) {
       <td>{formatTokens(record.reasoning_tokens)}</td>
       <td>
         <strong>{formatTokens(record.total_tokens)}</strong>
+      </td>
+      <td>
+        {formatCost(record.cost, record.unpriced)}
+        {record.unpriced ? <span className="muted"> *</span> : null}
+        {record.speed_tier_unmet ? (
+          <span className="usage-tier-unmet">{t("加速档位未命中溢价单价")}</span>
+        ) : null}
       </td>
       <ResponseTimingCells timing={record} />
     </tr>

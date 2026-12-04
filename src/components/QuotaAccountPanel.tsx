@@ -1,7 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTickingNow } from "../hooks/useTickingNow";
-import { Icon } from "../icons";
 import { humanStatus } from "../lib/format";
 import { officialQuotaProviderLabel } from "../lib/overviewLayout";
 import {
@@ -23,7 +22,10 @@ import {
 } from "../lib/quotaAccountMeta";
 import type { OfficialQuotaDto } from "../types";
 import { QuotaAccountAddDialog } from "./QuotaAccountAddDialog";
-import { QuotaAccountCard, type QuotaCardEditDraft } from "./QuotaAccountCard";
+import { QuotaAccountToolbar } from "./QuotaAccountToolbar";
+import { QuotaDisplayModeProvider } from "./QuotaDisplayMode";
+import { QuotaAccountCardGrid } from "./QuotaAccountCardGrid";
+import { type QuotaCardEditDraft } from "./QuotaAccountCard";
 import { SourceIcon } from "./SourceIcon";
 import { Button } from "./ui/Button";
 import { t } from "../i18n/index";
@@ -33,7 +35,6 @@ type SaveQuotaAccount = {
   name: string | null;
   enabled: boolean | null;
 };
-
 type SaveProfileDirAccount = {
   id: string | null;
   provider: string;
@@ -274,287 +275,168 @@ export function QuotaAccountPanel({
   }
 
   return (
-    <div className="quota-board">
-      <div className="quota-board-toolbar">
-        <div className="quota-board-search">
-          <Icon name="search" size={14} />
-          <input
-            value={query}
-            aria-label={t("搜索额度账号")}
-            placeholder={t("搜索账号、邮箱或平台…")}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
-        <select
-          className="quota-board-sort"
-          aria-label={t("排序方式")}
-          value={sortBy}
-          onChange={(event) => setSortBy(event.target.value as QuotaCardSortMode)}
-        >
-          <option value="default">{t("默认排序")}</option>
-          <option value="headroom_desc">{t("剩余额度最充裕")}</option>
-          <option value="used_desc">{t("已用比例最高")}</option>
-          <option value="reset_asc">{t("最快重置优先")}</option>
-        </select>
-        <div className="quota-board-actions">
-          <Button
-            variant="accent"
-            disabled={busy}
-            onClick={() => setAddingProvider(defaultAddProvider)}
-          >
-            {t("+ 添加账号")}</Button>
-          {onRefreshAll ? (
-            <Button disabled={busy || refreshingAll} onClick={onRefreshAll}>
-              {refreshingAll ? t("刷新中…") : t("刷新全部")}
-            </Button>
-          ) : null}
-          {onToggleSettingsDrawer ? (
-            <Button
-              aria-expanded={settingsDrawerOpen}
-              onClick={onToggleSettingsDrawer}
-            >
-              {alertsEnabled ? t("告警与 Hook（已开）") : t("告警与 Hook")}
-            </Button>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="quota-board-facets" role="tablist" aria-label={t("按平台筛选账号")}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activePlatform === "all"}
-          className={activePlatform === "all" ? "quota-facet-pill is-active" : "quota-facet-pill"}
-          onClick={() => setPlatformFilter("all")}
-        >
-          <span>{t("全部")}</span>
-          <span className="quota-facet-count">{cards.length}</span>
-        </button>
-        {facets.map((facet) => {
-          const active = activePlatform === facet.provider;
-          return (
-            <button
-              key={facet.provider}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={active ? "quota-facet-pill is-active" : "quota-facet-pill"}
-              onClick={() => setPlatformFilter(facet.provider)}
-            >
-              <SourceIcon source={facet.provider} size={13} />
-              <span>{t(facet.label)}</span>
-              <span className="quota-facet-count">{facet.count}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className="quota-facet-pill"
-          aria-label={
-            activePlatform === "all"
-              ? t("添加新平台账号")
-              : t("添加 {v0} 账号", { v0: officialQuotaProviderLabel(activePlatform) })
-          }
-          title={
-            activePlatform === "all"
-              ? t("添加新账号")
-              : t("添加 {v0} 账号", { v0: officialQuotaProviderLabel(activePlatform) })
-          }
-          disabled={busy}
-          onClick={() => setAddingProvider(defaultAddProvider)}
-        >
-          +
-        </button>
-      </div>
-
-      {visibleRecommendations.length > 0 ? (
-        <div className="quota-recommend-list" role="region" aria-label={t("推荐切换账号")}>
-          {visibleRecommendations.map((rec) => {
-            const targetId = rec.recommendedCard.account?.id;
-            const currentSummary =
-              rec.currentRemaining != null
-                ? t("当前「{v0}」剩余 {v1}%", { v0: rec.currentCard.title, v1: rec.currentRemaining.toFixed(0) })
-                : t("当前「{v0}」取数异常", { v0: rec.currentCard.title });
-            return (
-              <div className="quota-recommend-banner" key={rec.provider}>
-                <div className="quota-recommend-copy">
-                  <SourceIcon source={rec.provider} size={14} />
-                  <span>
-                    <strong>{rec.providerLabel}</strong>
-                    {t("：")}
-                    {currentSummary}
-                    {t("，建议切到「")}
-                    <strong>{rec.recommendedCard.title}</strong>
-                    {t("」（剩余 {v0}%）", { v0: rec.recommendedRemaining.toFixed(0) })}
-                  </span>
-                </div>
-                {targetId ? (
-                  <Button
-                    size="sm"
-                    variant="accent"
-                    disabled={busy || switchingId !== null}
-                    onClick={() => {
-                      if (rec.actionKind === "switch") {
-                        void switchAccount(targetId);
-                      } else {
-                        void launchInstance(targetId);
-                      }
-                    }}
-                  >
-                    {switchingId === targetId
-                      ? t("切换中…")
-                      : rec.actionKind === "switch"
-                        ? switchActionLabel(rec.provider)
-                        : t("启动隔离实例")}
-                  </Button>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {switchBanner ? (
-        <div className="quota-switch-banner" role="status">
-          <span>{t(switchBanner.note)}</span>
-          <div className="row-actions">
-            {switchBanner.previous_account_id ? (
-              <Button
-                size="sm"
-                disabled={busy || switchingId !== null}
-                onClick={() => {
-                  if (switchBanner.previous_account_id) {
-                    void switchAccount(switchBanner.previous_account_id);
-                  }
-                }}
-              >
-                {t("切回上一个")}</Button>
-            ) : null}
-            <Button size="sm" onClick={() => setSwitchBanner(null)}>
-              {t("知道了")}</Button>
-          </div>
-        </div>
-      ) : null}
-
-      {launchNotice ? (
-        <div className="quota-switch-banner" role="status">
-          <span>{launchNotice}</span>
-          <Button size="sm" onClick={() => setLaunchNotice(null)}>
-            {t("关闭")}</Button>
-        </div>
-      ) : null}
-
-      {error ? <p className="panel-note tone-danger">{error}</p> : null}
-
-      {cards.length === 0 ? (
-        <div className="quota-card-empty">
-          {t("还没有检测到本机或已添加的额度账号，点击「+ 添加账号」通过浏览器授权、文件或 JSON 快速添加。")}</div>
-      ) : visibleCards.length === 0 ? (
-        <div className="quota-card-empty">
-          <span>{t("没有匹配当前筛选条件的账号。")}</span>
-          <Button
-            size="sm"
-            onClick={() => {
-              setQuery("");
-              setPlatformFilter("all");
-            }}
-          >
-            {t("清除筛选")}</Button>
-        </div>
-      ) : (
-        <div className="quota-card-grid">
-          {visibleCards.map((card) => {
-            const acct = card.account;
-            const isEditing = acct !== null && draft?.id === acct.id;
-            return (
-              <QuotaAccountCard
-                key={card.key}
-                card={card}
-                staleAfterMinutes={staleAfterMinutes}
-                nowMs={nowMs}
-                busy={busy || switchingId !== null}
-                refreshing={card.refreshTarget !== null && refreshingCards.has(card.refreshTarget)}
-                switching={acct !== null && switchingId === acct.id}
-                recommended={recommendedCardKeys.has(card.key)}
-                copiedLaunch={copiedLaunchId === card.key}
-                editing={isEditing}
-                pendingDelete={acct !== null && pendingDeleteId === acct.id}
-                draft={isEditing ? draft : null}
-                onDraftChange={setDraft}
-                onStartEdit={() => {
-                  if (!acct) return;
-                  setPendingDeleteId(null);
-                  setDraft({
-                    id: acct.id,
-                    name: acct.name,
-                    provider: acct.provider,
-                    dir: acct.profile_dir ?? "",
-                  });
-                }}
-                onCancelEdit={() => setDraft(null)}
-                onSaveEdit={() => {
-                  if (!acct || !draft) return;
-                  if (acct.source === "profile_dir") {
-                    saveProfile({
-                      id: acct.id,
-                      provider: draft.provider,
-                      name: draft.name,
-                      profile_dir: draft.dir,
-                    });
-                    return;
-                  }
-                  save({ id: acct.id, name: draft.name, enabled: null });
-                }}
-                onBrowseDraftDir={() => void browseDraftDir()}
-                onToggleEnabled={() => {
-                  if (!acct) return;
-                  save({ id: acct.id, name: null, enabled: !acct.enabled });
-                }}
-                onRefreshCard={() => {
-                  if (card.refreshTarget) {
-                    void refreshCard(card.refreshTarget);
-                  }
-                }}
-                onSwitchAccount={acct ? () => void switchAccount(acct.id) : undefined}
-                onLaunchInstance={acct ? () => void launchInstance(acct.id) : undefined}
-                onCopyLaunchCommand={card.profileDir ? () => void copyLaunchCommand(card) : undefined}
-                onRequestDelete={() => {
-                  if (!acct) return;
-                  setDraft(null);
-                  setPendingDeleteId(acct.id);
-                }}
-                onCancelDelete={() => setPendingDeleteId(null)}
-                onConfirmDelete={() => {
-                  if (acct) remove(acct.id);
-                }}
-                onSaveBuiltinLocal={() => saveBuiltinLocal(card.provider)}
-                onReauthorize={() => setAddingProvider(card.provider)}
-              />
-            );
-          })}
-          <button
-            type="button"
-            className="quota-card-add-tile"
-            disabled={busy}
-            onClick={() => setAddingProvider(defaultAddProvider)}
-          >
-            <span>
-              {activePlatform === "all"
-                ? t("+ 添加账号")
-                : t("+ 添加 {v0} 账号", { v0: officialQuotaProviderLabel(activePlatform) })}
-            </span>
-          </button>
-        </div>
-      )}
-
-      {addingProvider ? (
-        <QuotaAccountAddDialog
-          key={addingProvider}
-          initialProvider={addingProvider}
-          onSaved={reload}
-          onClose={() => setAddingProvider(null)}
+    <QuotaDisplayModeProvider mode={quota?.display_mode}>
+      <div className="quota-board">
+        <QuotaAccountToolbar
+          query={query}
+          sortBy={sortBy}
+          busy={busy}
+          refreshingAll={refreshingAll}
+          alertsEnabled={alertsEnabled}
+          settingsDrawerOpen={settingsDrawerOpen}
+          facets={facets}
+          activePlatform={activePlatform}
+          cardCount={cards.length}
+          onQuery={setQuery}
+          onSort={setSortBy}
+          onPlatform={setPlatformFilter}
+          onAdd={() => setAddingProvider(defaultAddProvider)}
+          onRefreshAll={onRefreshAll}
+          onToggleSettingsDrawer={onToggleSettingsDrawer}
         />
-      ) : null}
-    </div>
+
+        {visibleRecommendations.length > 0 ? (
+          <div className="quota-recommend-list" role="region" aria-label={t("推荐切换账号")}>
+            {visibleRecommendations.map((rec) => {
+              const targetId = rec.recommendedCard.account?.id;
+              const currentSummary =
+                rec.currentRemaining != null
+                  ? t("当前「{v0}」剩余 {v1}%", {
+                      v0: rec.currentCard.title,
+                      v1: rec.currentRemaining.toFixed(0),
+                    })
+                  : t("当前「{v0}」取数异常", { v0: rec.currentCard.title });
+              return (
+                <div className="quota-recommend-banner" key={rec.provider}>
+                  <div className="quota-recommend-copy">
+                    <SourceIcon source={rec.provider} size={14} />
+                    <span>
+                      <strong>{rec.providerLabel}</strong>
+                      {t("：")}
+                      {currentSummary}
+                      {t("，建议切到「")}
+                      <strong>{rec.recommendedCard.title}</strong>
+                      {t("」（剩余 {v0}%）", { v0: rec.recommendedRemaining.toFixed(0) })}
+                    </span>
+                  </div>
+                  {targetId ? (
+                    <Button
+                      size="sm"
+                      variant="accent"
+                      disabled={busy || switchingId !== null}
+                      onClick={() => {
+                        if (rec.actionKind === "switch") {
+                          void switchAccount(targetId);
+                        } else {
+                          void launchInstance(targetId);
+                        }
+                      }}
+                    >
+                      {switchingId === targetId
+                        ? t("切换中…")
+                        : rec.actionKind === "switch"
+                          ? switchActionLabel(rec.provider)
+                          : t("启动隔离实例")}
+                    </Button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {switchBanner ? (
+          <div className="quota-switch-banner" role="status">
+            <span>{t(switchBanner.note)}</span>
+            <div className="row-actions">
+              {switchBanner.previous_account_id ? (
+                <Button
+                  size="sm"
+                  disabled={busy || switchingId !== null}
+                  onClick={() => {
+                    if (switchBanner.previous_account_id) {
+                      void switchAccount(switchBanner.previous_account_id);
+                    }
+                  }}
+                >
+                  {t("切回上一个")}
+                </Button>
+              ) : null}
+              <Button size="sm" onClick={() => setSwitchBanner(null)}>
+                {t("知道了")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {launchNotice ? (
+          <div className="quota-switch-banner" role="status">
+            <span>{launchNotice}</span>
+            <Button size="sm" onClick={() => setLaunchNotice(null)}>
+              {t("关闭")}
+            </Button>
+          </div>
+        ) : null}
+
+        {error ? <p className="panel-note tone-danger">{error}</p> : null}
+
+        {cards.length === 0 ? (
+          <div className="quota-card-empty">
+            {t(
+              "还没有检测到本机或已添加的额度账号，点击「+ 添加账号」通过浏览器授权、文件或 JSON 快速添加。",
+            )}
+          </div>
+        ) : visibleCards.length === 0 ? (
+          <div className="quota-card-empty">
+            <span>{t("没有匹配当前筛选条件的账号。")}</span>
+            <Button
+              size="sm"
+              onClick={() => {
+                setQuery("");
+                setPlatformFilter("all");
+              }}
+            >
+              {t("清除筛选")}
+            </Button>
+          </div>
+        ) : (
+          <QuotaAccountCardGrid
+            cards={visibleCards}
+            activePlatform={activePlatform}
+            staleAfterMinutes={staleAfterMinutes}
+            nowMs={nowMs}
+            busy={busy}
+            switchingId={switchingId}
+            refreshingCards={refreshingCards}
+            recommendedCardKeys={recommendedCardKeys}
+            copiedLaunchId={copiedLaunchId}
+            pendingDeleteId={pendingDeleteId}
+            draft={draft}
+            onDraftChange={setDraft}
+            onSaveAccount={save}
+            onSaveProfile={saveProfile}
+            onBrowseDraftDir={() => void browseDraftDir()}
+            onRefreshCard={(target) => void refreshCard(target)}
+            onSwitchAccount={(id) => void switchAccount(id)}
+            onLaunchInstance={(id) => void launchInstance(id)}
+            onCopyLaunchCommand={(card) => void copyLaunchCommand(card)}
+            onDelete={remove}
+            onPendingDelete={setPendingDeleteId}
+            onSaveBuiltinLocal={saveBuiltinLocal}
+            onReauthorize={setAddingProvider}
+            onAdd={() => setAddingProvider(defaultAddProvider)}
+          />
+        )}
+
+        {addingProvider ? (
+          <QuotaAccountAddDialog
+            key={addingProvider}
+            initialProvider={addingProvider}
+            onSaved={reload}
+            onClose={() => setAddingProvider(null)}
+          />
+        ) : null}
+      </div>
+    </QuotaDisplayModeProvider>
   );
 }

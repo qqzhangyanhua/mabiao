@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-pub use pricing::{CostSource, DerivedCost, PriceEntry, PriceOrigin, PriceTable};
+pub use pricing::{
+    CostSource, DerivedCost, PriceEntry, PriceOrigin, PriceTable, ServiceTierRate, ServiceTiers,
+};
 
 /// 未定价诊断的原因分档。判定在聚合层完成：空模型名无法按价目表补单价。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -159,6 +159,7 @@ pub fn parse_openclaw_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<U
                     native_cost,
                     ttft_ms: None,
                     decode_ms: None,
+                    service_tier: String::new(),
                 });
                 if !has_billable_tokens(&record) {
                     continue;

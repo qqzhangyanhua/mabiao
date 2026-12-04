@@ -182,6 +182,7 @@ fn record_from_request_fields(
         native_cost: None,
         ttft_ms: None,
         decode_ms: None,
+        service_tier: String::new(),
     }
 }
 
@@ -261,6 +262,7 @@ fn record_from_usage(
         native_cost: usd_cost(usage),
         ttft_ms: None,
         decode_ms: None,
+        service_tier: String::new(),
     }
 }
 

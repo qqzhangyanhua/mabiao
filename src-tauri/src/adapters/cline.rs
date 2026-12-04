@@ -84,6 +84,7 @@ pub fn parse_cline_messages(content: &str, source_file: &str) -> Vec<UsageRecord
             native_cost: native_cost_from_metrics(metrics),
             ttft_ms: None,
             decode_ms: None,
+            service_tier: String::new(),
         });
         if has_billable_tokens(&record) {
             records.push(record);

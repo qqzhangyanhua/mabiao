@@ -14,9 +14,10 @@ use crate::{ingest, official_quota, query, staged, tray_popup, AppState};
 
 mod label;
 pub use label::{
-    format_title, format_title_with_quota, label_prefs_path, label_prefs_view, load_label_prefs,
-    menu_bar_text_enabled, menu_bar_title_default, menu_bar_title_text, save_label_prefs,
-    TrayLabelPrefs, TrayLabelPrefsView, LABEL_PREFS_NAME,
+    format_title, format_title_with_quota, format_title_with_quota_in, label_prefs_path,
+    label_prefs_view, load_label_prefs, menu_bar_text_enabled, menu_bar_title_default,
+    menu_bar_title_text, menu_bar_title_text_in, save_label_prefs, TrayLabelPrefs,
+    TrayLabelPrefsView, LABEL_PREFS_NAME,
 };
 
 const TRAY_ID: &str = "today-cost";
@@ -475,13 +476,22 @@ pub fn load_quota_dto(app: &AppHandle) -> Result<OfficialQuotaDto, String> {
 
 fn apply_labels_now(app: &AppHandle, overview: &OverviewDto, quota: Option<&OfficialQuotaDto>) {
     let tightest = quota.and_then(official_quota::tightest_window);
-    let title = format_title_with_quota(overview.cost, overview.unpriced, tightest.as_ref());
+    let mode = quota
+        .map(|item| item.display_mode)
+        .unwrap_or(crate::domain::OfficialQuotaDisplayMode::Used);
+    let title =
+        format_title_with_quota_in(overview.cost, overview.unpriced, tightest.as_ref(), mode);
     let enabled = menu_bar_text_enabled(
         load_label_prefs(&label_prefs_path()).menu_bar_text,
         std::env::consts::OS,
     );
-    let menu_title =
-        menu_bar_title_text(enabled, overview.cost, overview.unpriced, tightest.as_ref());
+    let menu_title = menu_bar_title_text_in(
+        enabled,
+        overview.cost,
+        overview.unpriced,
+        tightest.as_ref(),
+        mode,
+    );
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_title(menu_title.as_deref());
         let _ = tray.set_tooltip(Some(format!("今日花费 {title}")));

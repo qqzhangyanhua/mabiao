@@ -98,6 +98,10 @@ function deriveQuotaConfig(
     reset_reminder_max_used_percent:
       explicit?.reset_reminder_max_used_percent ??
       DEFAULT_OFFICIAL_QUOTA_CONFIG.reset_reminder_max_used_percent,
+    display_mode:
+      explicit?.display_mode ??
+      quota.display_mode ??
+      DEFAULT_OFFICIAL_QUOTA_CONFIG.display_mode,
   };
 }
 
@@ -252,6 +256,9 @@ export class StatefulUsageBackendFake implements UsageBackend {
         ...next.officialQuota,
         alerts_enabled: officialQuotaConfig.alerts_enabled,
         hidden_providers: [...officialQuotaConfig.hidden_providers],
+        ...(officialQuotaConfig.display_mode
+          ? { display_mode: officialQuotaConfig.display_mode }
+          : {}),
       },
       officialQuotaConfig,
       conversationIssues: [...next.conversationIssues],
@@ -371,6 +378,8 @@ export class StatefulUsageBackendFake implements UsageBackend {
         snapshot: hasSnap ? snapCost : null,
         unpriced_records: unpricedRecords,
       },
+      speed_premium_usd: 0,
+      speed_tier_unmet: false,
     };
   }
 
@@ -420,15 +429,25 @@ export class StatefulUsageBackendFake implements UsageBackend {
   }
 
   private computeBreakdown(filter: Filter, dimension: BreakdownDimension): NamedAmount[] {
-    const groups = new Map<string, { tokens: number; cost: number; hasCost: boolean; unpriced: boolean }>();
+    const groups = new Map<
+      string,
+      { tokens: number; cost: number; hasCost: boolean; unpriced: boolean; pricedTokens: number }
+    >();
     for (const r of this.filterRecords(filter)) {
       const key = dimension === "model" ? r.model : dimension === "provider" ? r.provider : r.project;
-      const entry = groups.get(key) ?? { tokens: 0, cost: 0, hasCost: false, unpriced: false };
+      const entry = groups.get(key) ?? {
+        tokens: 0,
+        cost: 0,
+        hasCost: false,
+        unpriced: false,
+        pricedTokens: 0,
+      };
       entry.tokens += r.tokens;
       const c = this.recordCost(r).cost;
       if (c != null) {
         entry.cost += c;
         entry.hasCost = true;
+        entry.pricedTokens += r.tokens;
       } else {
         entry.unpriced = true;
       }
@@ -437,13 +456,14 @@ export class StatefulUsageBackendFake implements UsageBackend {
     if (dimension === "project") {
       const cursorEvents = this.filterCursorEvents(filter);
       if (cursorEvents.length > 0) {
-        const entry = { tokens: 0, cost: 0, hasCost: false, unpriced: false };
+        const entry = { tokens: 0, cost: 0, hasCost: false, unpriced: false, pricedTokens: 0 };
         for (const e of cursorEvents) {
           entry.tokens += e.tokens;
           const p = this.effectivePrice(e.model);
           if (p) {
             entry.cost += e.tokens * p.rate;
             entry.hasCost = true;
+            entry.pricedTokens += e.tokens;
           } else {
             entry.unpriced = true;
           }
@@ -460,6 +480,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         cost: item.hasCost ? item.cost : null,
         cache_savings_usd: item.hasCost ? 0 : null,
         unpriced: item.unpriced,
+        priced_tokens: item.pricedTokens,
       }))
       .sort((a, b) => b.total_tokens - a.total_tokens || a.name.localeCompare(b.name));
   }
@@ -610,24 +631,69 @@ export class StatefulUsageBackendFake implements UsageBackend {
   async getApplicationAnalytics(filter: Filter, grain: Grain): Promise<ApplicationAnalyticsDto> {
     await this.intercept("getApplicationAnalytics", [filter, grain]);
     const matched = this.filterRecords(filter);
-    const bySource = new Map<string, number>();
+    const bySource = new Map<
+      string,
+      { tokens: number; cost: number; hasCost: boolean; unpriced: boolean; pricedTokens: number }
+    >();
+    let summaryCost = 0;
+    let summaryHasCost = false;
+    let summaryUnpriced = false;
+    let summaryPriced = 0;
     for (const r of matched) {
-      bySource.set(r.source, (bySource.get(r.source) ?? 0) + r.tokens);
+      const entry = bySource.get(r.source) ?? {
+        tokens: 0,
+        cost: 0,
+        hasCost: false,
+        unpriced: false,
+        pricedTokens: 0,
+      };
+      entry.tokens += r.tokens;
+      const c = this.recordCost(r).cost;
+      if (c != null) {
+        entry.cost += c;
+        entry.hasCost = true;
+        entry.pricedTokens += r.tokens;
+        summaryCost += c;
+        summaryHasCost = true;
+        summaryPriced += r.tokens;
+      } else {
+        entry.unpriced = true;
+        summaryUnpriced = true;
+      }
+      bySource.set(r.source, entry);
     }
     const cursorEvents = this.filterCursorEvents(filter);
-    const cursorTokens = cursorEvents.reduce((s, e) => s + e.tokens, 0);
+    let cursorTokens = 0;
+    let cursorCost = 0;
+    let cursorHasCost = false;
+    let cursorUnpriced = false;
+    let cursorPriced = 0;
+    for (const e of cursorEvents) {
+      cursorTokens += e.tokens;
+      const p = this.effectivePrice(e.model);
+      if (p) {
+        cursorCost += e.tokens * p.rate;
+        cursorHasCost = true;
+        cursorPriced += e.tokens;
+      } else {
+        cursorUnpriced = true;
+      }
+    }
     const localTotal = matched.reduce((s, r) => s + r.tokens, 0);
     const byApplication: ApplicationAnalyticsDto["by_application"] = [...bySource.entries()].map(
-      ([source, tokens]) => ({
+      ([source, item]) => ({
         source,
         application: source,
         metrics: {
-          total_tokens: tokens,
+          total_tokens: item.tokens,
           session_count: 1,
           cache_hit_rate: null,
-          average_session_tokens: tokens,
+          average_session_tokens: item.tokens,
           reasoning_share: 0,
           cache_savings_usd: 0,
+          priced_tokens: item.pricedTokens,
+          cost: item.hasCost ? item.cost : null,
+          unpriced: item.unpriced,
         },
       }),
     );
@@ -642,6 +708,9 @@ export class StatefulUsageBackendFake implements UsageBackend {
           average_session_tokens: null,
           reasoning_share: null,
           cache_savings_usd: 0,
+          priced_tokens: cursorPriced,
+          cost: cursorHasCost ? cursorCost : null,
+          unpriced: cursorUnpriced,
         },
       });
     }
@@ -653,6 +722,9 @@ export class StatefulUsageBackendFake implements UsageBackend {
         average_session_tokens: matched.length > 0 ? localTotal / matched.length : null,
         reasoning_share: 0,
         cache_savings_usd: matched.length > 0 ? 0 : null,
+        priced_tokens: summaryPriced,
+        cost: summaryHasCost ? summaryCost : null,
+        unpriced: summaryUnpriced,
       },
       by_application: byApplication,
       trend: [],
@@ -669,7 +741,10 @@ export class StatefulUsageBackendFake implements UsageBackend {
         tokens: number;
         calls: number;
         sessions: Set<string>;
-        models: Map<string, { tokens: number; cost: number; hasCost: boolean; unpriced: boolean }>;
+        models: Map<
+          string,
+          { tokens: number; cost: number; hasCost: boolean; unpriced: boolean; pricedTokens: number }
+        >;
         sources: Map<string, number>;
         cost: number;
         hasCost: boolean;
@@ -685,7 +760,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         sessions: new Set<string>(),
         models: new Map<
           string,
-          { tokens: number; cost: number; hasCost: boolean; unpriced: boolean }
+          { tokens: number; cost: number; hasCost: boolean; unpriced: boolean; pricedTokens: number }
         >(),
         sources: new Map<string, number>(),
         cost: 0,
@@ -701,6 +776,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         cost: 0,
         hasCost: false,
         unpriced: false,
+        pricedTokens: 0,
       };
       modelEntry.tokens += r.tokens;
       const c = this.recordCost(r).cost;
@@ -709,6 +785,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
         entry.hasCost = true;
         modelEntry.cost += c;
         modelEntry.hasCost = true;
+        modelEntry.pricedTokens += r.tokens;
       } else {
         entry.unpriced = true;
         modelEntry.unpriced = true;
@@ -747,6 +824,7 @@ export class StatefulUsageBackendFake implements UsageBackend {
             cost: m.hasCost ? m.cost : null,
             cache_savings_usd: m.hasCost ? 0 : null,
             unpriced: m.unpriced,
+            priced_tokens: m.pricedTokens,
           }))
           .sort((a, b) => b.total_tokens - a.total_tokens || a.name.localeCompare(b.name)),
         sources: [...item.sources.entries()]
@@ -877,26 +955,24 @@ export class StatefulUsageBackendFake implements UsageBackend {
 
   async getOfficialQuota(): Promise<OfficialQuotaDto> {
     await this.intercept("getOfficialQuota", []);
-    return {
-      ...this.state.officialQuota,
-      alerts_enabled: this.state.officialQuotaConfig.alerts_enabled,
-      hidden_providers: [...this.state.officialQuotaConfig.hidden_providers],
-    };
+    return this.quotaFromConfig(this.state.officialQuota);
   }
 
   async refreshOfficialQuota(): Promise<OfficialQuotaDto> {
     await this.intercept("refreshOfficialQuota", []);
     if (this.refreshedOfficialQuota) {
-      this.state.officialQuota = {
-        ...this.refreshedOfficialQuota,
-        alerts_enabled: this.state.officialQuotaConfig.alerts_enabled,
-        hidden_providers: [...this.state.officialQuotaConfig.hidden_providers],
-      };
+      this.state.officialQuota = this.quotaFromConfig(this.refreshedOfficialQuota);
     }
+    return this.quotaFromConfig(this.state.officialQuota);
+  }
+
+  private quotaFromConfig(quota: OfficialQuotaDto): OfficialQuotaDto {
+    const mode = this.state.officialQuotaConfig.display_mode;
     return {
-      ...this.state.officialQuota,
+      ...quota,
       alerts_enabled: this.state.officialQuotaConfig.alerts_enabled,
       hidden_providers: [...this.state.officialQuotaConfig.hidden_providers],
+      ...(mode ? { display_mode: mode } : {}),
     };
   }
 
@@ -930,12 +1006,16 @@ export class StatefulUsageBackendFake implements UsageBackend {
           patch.reset_reminder_max_used_percent ?? current.reset_reminder_max_used_percent,
         ),
       ),
+      ...(patch.display_mode ?? current.display_mode
+        ? { display_mode: patch.display_mode ?? current.display_mode }
+        : {}),
     };
     this.state.officialQuotaConfig = next;
     this.state.officialQuota = {
       ...this.state.officialQuota,
       alerts_enabled: next.alerts_enabled,
       hidden_providers: [...next.hidden_providers],
+      ...(next.display_mode ? { display_mode: next.display_mode } : {}),
     };
     return {
       ...next,

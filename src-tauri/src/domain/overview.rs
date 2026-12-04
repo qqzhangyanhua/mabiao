@@ -49,6 +49,12 @@ pub struct OverviewDto {
     pub unpriced: bool,
     pub cost_breakdown: OverviewCostBreakdown,
     pub cost_sources: OverviewCostSources,
+    /// 非自带费用里，命中档位单价且高于标准价的差额。没有溢价时为 0。
+    #[serde(default)]
+    pub speed_premium_usd: f64,
+    /// 有记录带规范档位，但价目没有该档单价。
+    #[serde(default)]
+    pub speed_tier_unmet: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

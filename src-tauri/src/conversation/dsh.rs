@@ -24,11 +24,12 @@ pub(super) fn source_revision(path: &Path) -> Result<String, String> {
     let revision = super::regular_source_revision(path)?;
     let is_v4 = path.file_name().and_then(|name| name.to_str())
         == Some(crate::adapters::dsh::V4_SESSION_FILE);
-    Ok(if is_v4 {
+    let revision = if is_v4 {
         format!("{revision}:range-v2")
     } else {
         revision
-    })
+    };
+    Ok(format!("{revision}:compact-v1"))
 }
 
 pub(super) fn index(path: &Path) -> Result<ConversationIndexBatch, ConversationIndexIssue> {
@@ -236,6 +237,21 @@ fn parse(
                 sequence += 1;
             }
             "assistant/chunk" | "request/context" | "session/end-seed" => {}
+            compaction_kind
+                if compaction_kind == "compaction"
+                    || compaction_kind.starts_with("compaction/") =>
+            {
+                events.push(semantic_event(
+                    sequence,
+                    EventKind::SystemStatus,
+                    &occurred_at,
+                    None,
+                    Some(compaction_kind.to_string()),
+                    None,
+                    structural_details(line, &value),
+                ));
+                sequence += 1;
+            }
             raw_kind => {
                 events.push(unadapted_event(
                     sequence,

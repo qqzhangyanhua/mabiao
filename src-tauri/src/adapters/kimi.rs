@@ -277,6 +277,7 @@ fn parse_kimi_wire_inner(
                 native_cost: None,
                 ttft_ms: None,
                 decode_ms: None,
+                service_tier: String::new(),
             }),
         );
     }
@@ -344,6 +345,7 @@ fn counted_usage(
             native_cost: None,
             ttft_ms: None,
             decode_ms: None,
+            service_tier: String::new(),
         }),
     })
 }

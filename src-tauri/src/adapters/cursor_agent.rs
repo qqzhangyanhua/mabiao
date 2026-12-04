@@ -83,6 +83,7 @@ pub fn parse_cursor_agent_jsonl(lines: &LineFactory<'_>, source_file: &str) -> V
             native_cost: None,
             ttft_ms: None,
             decode_ms: None,
+            service_tier: String::new(),
         });
         let request_id = text_field(&value, &["request_id"]);
         if request_id.is_empty() {

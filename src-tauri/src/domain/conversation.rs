@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::cursor::CursorSessionDetailDto;
+use super::price::CostSource;
 use super::usage::{call_latency_metrics, Source, UsageRecord};
 
 /// 与 Topbar 共用时间 / 模型 / provider / 项目；来源仍与用量筛选隔离。
@@ -49,6 +50,9 @@ pub struct ConversationSessionRow {
     pub session_id: String,
     pub title: String,
     pub project: String,
+    /// 规范主仓库路径。空串表示与 `project` 相同。目录筛选用它，恢复命令仍用 `project`。
+    #[serde(default)]
+    pub canonical_project: String,
     pub model: String,
     pub started_at: String,
     pub ended_at: String,
@@ -156,6 +160,11 @@ pub struct ConversationUsageRow {
     pub native_cost: Option<f64>,
     pub ttft_ms: Option<i64>,
     pub tokens_per_second: Option<f64>,
+    pub cost: Option<f64>,
+    pub unpriced: bool,
+    pub cost_source: CostSource,
+    pub service_tier: String,
+    pub speed_tier_unmet: bool,
 }
 
 impl From<UsageRecord> for ConversationUsageRow {
@@ -185,6 +194,11 @@ impl From<UsageRecord> for ConversationUsageRow {
             native_cost: record.native_cost,
             ttft_ms: metrics.ttft_ms,
             tokens_per_second: metrics.tokens_per_second,
+            cost: None,
+            unpriced: true,
+            cost_source: CostSource::None,
+            service_tier: record.service_tier,
+            speed_tier_unmet: false,
         }
     }
 }

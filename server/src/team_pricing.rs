@@ -288,6 +288,7 @@ pub async fn load_table(conn: &mut PgConnection) -> Result<PriceTable, AppError>
             cache_creation_above_200k: row.cache_creation_above_200k,
             cache_creation_1h_above_200k: row.cache_creation_1h_above_200k,
             origin: PriceOrigin::User,
+            ..Default::default()
         })
         .collect();
     let snapshot = match crate::price_snapshot::load(conn).await? {
@@ -320,6 +321,7 @@ struct UsageForPricing {
     cache_creation_tokens: i64,
     cache_creation_1h_tokens: i64,
     native_cost: Option<f64>,
+    service_tier: String,
 }
 
 /// 按 `table` 重算范围内的记录，返回更新的行数。调用方负责持有排他锁并放进事务。
@@ -338,7 +340,7 @@ pub async fn recompute(
     loop {
         let rows: Vec<UsageForPricing> = sqlx::query_as(
             "SELECT id, model, provider, input_tokens, output_tokens, cache_read_tokens,
-                    cache_creation_tokens, cache_creation_1h_tokens, native_cost
+                    cache_creation_tokens, cache_creation_1h_tokens, native_cost, service_tier
              FROM usage_records
              WHERE id > $1
                AND ($2::text IS NULL OR lower(model) = lower($2))
@@ -371,6 +373,7 @@ pub async fn recompute(
                     cache_creation_tokens: row.cache_creation_tokens,
                     cache_creation_1h_tokens: row.cache_creation_1h_tokens,
                     native_cost: row.native_cost,
+                    service_tier: &row.service_tier,
                 },
             );
             ids.push(row.id);
@@ -441,6 +444,7 @@ mod tests {
             cache_creation_tokens: 0,
             cache_creation_1h_tokens: 0,
             native_cost: native,
+            service_tier: "",
         }
     }
 

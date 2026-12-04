@@ -74,7 +74,7 @@ fn sql_queries_match_in_memory_aggregates() {
             "source" => r.source.as_str().to_string(),
             "model" => r.model.clone(),
             "provider" => r.provider.clone(),
-            "project" => r.project.clone(),
+            "project" => crate::canonical_project::canonical_project(&r.project),
             _ => unreachable!(),
         });
         assert_eq!(sql_bd.len(), mem_bd.len(), "breakdown dim={dim} 行数不一致");
@@ -83,6 +83,10 @@ fn sql_queries_match_in_memory_aggregates() {
             assert_eq!(s.total_tokens, m.total_tokens);
             assert!((s.share - m.share).abs() < 1e-9);
             assert_eq!(s.unpriced, m.unpriced);
+            assert_eq!(
+                s.priced_tokens, m.priced_tokens,
+                "breakdown dim={dim} priced_tokens"
+            );
             assert_opt_f64_eq(s.cost, m.cost);
             assert_opt_f64_eq(s.cache_savings_usd, m.cache_savings_usd);
         }
@@ -605,7 +609,7 @@ fn breakdown_key(record: &UsageRecord, dim: &str) -> String {
         "source" => record.source.as_str().to_string(),
         "model" => record.model.clone(),
         "provider" => record.provider.clone(),
-        "project" => record.project.clone(),
+        "project" => crate::canonical_project::canonical_project(&record.project),
         _ => unreachable!("未知分布维度：{dim}"),
     }
 }
@@ -638,6 +642,11 @@ fn assert_breakdown_parity(
         assert_eq!(
             s.unpriced, m.unpriced,
             "{label} dim={dim} {} unpriced",
+            s.name
+        );
+        assert_eq!(
+            s.priced_tokens, m.priced_tokens,
+            "{label} dim={dim} {} priced_tokens",
             s.name
         );
         match (s.cost, m.cost) {
@@ -978,6 +987,166 @@ fn application_analytics_matches_memory_across_rollup_window_shapes() {
     assert_eq!(not_ready.by_application, split_sql.by_application);
     assert_eq!(not_ready.trend, split_sql.trend);
     assert_eq!(not_ready.projects, split_sql.projects);
+}
+
+fn tier_usage_record(
+    session_id: &str,
+    model: &str,
+    service_tier: &str,
+    native_cost: Option<f64>,
+) -> UsageRecord {
+    let mut record = rec(
+        "2026-08-01T00:00:00Z",
+        crate::domain::Source::Codex,
+        model,
+        "p",
+        "/proj/a",
+        session_id,
+        3,
+    );
+    record.input_tokens = 2;
+    record.output_tokens = 1;
+    record.service_tier = service_tier.to_string();
+    record.native_cost = native_cost;
+    record
+}
+
+fn rate(input: f64, output: f64) -> crate::domain::ServiceTierRate {
+    crate::domain::ServiceTierRate {
+        input,
+        output,
+        ..Default::default()
+    }
+}
+
+/// 四档按标准基准价，加速溢价只记高于标准的差额，自带整笔另列。
+///
+/// fast 2×3+1×5=11，相对标准 4 溢价 7。flex 实收 2，四档仍是标准 4，溢价不是负数。
+/// ultrafast 没有单价，按标准 4 并标未命中。priority 回退的 fast 是 2×4+1×4=12，溢价 8。
+/// 别名沿用目标 fast，实收 11、溢价 7。native 9 不二次乘价。空档位仍是标准 4。
+/// 六条非原生记录各贡献标准输入 2、输出 2。四档 24 + 溢价 22 + 原生 9 = 55，
+/// 比实收 53 多 2，那是 flex 的标准价 4 减实收 2，不记成负溢价。
+#[test]
+fn overview_standard_buckets_plus_speed_premium_plus_native_equals_priced_total() {
+    use crate::domain::{PriceEntry, PriceOrigin, PriceTable, ServiceTiers};
+
+    let records = vec![
+        tier_usage_record("fast", "m", "fast", None),
+        tier_usage_record("flex", "m", "flex", None),
+        tier_usage_record("ultra", "m", "ultrafast", None),
+        tier_usage_record("native", "m", "fast", Some(9.0)),
+        tier_usage_record("prio", "prio", "fast", None),
+        tier_usage_record("alias", "my-gpt", "fast", None),
+        tier_usage_record("std", "m", "", None),
+    ];
+    let prices = PriceTable {
+        prices: vec![
+            PriceEntry {
+                model: "m".into(),
+                provider: Some("p".into()),
+                input: 1.0,
+                output: 2.0,
+                origin: PriceOrigin::User,
+                service_tiers: Some(ServiceTiers {
+                    fast: Some(rate(3.0, 5.0)),
+                    flex: Some(rate(0.5, 1.0)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "prio".into(),
+                provider: Some("p".into()),
+                input: 1.0,
+                output: 2.0,
+                origin: PriceOrigin::User,
+                service_tiers: Some(ServiceTiers {
+                    priority: Some(rate(4.0, 4.0)),
+                    fast: Some(crate::domain::ServiceTierRate::default()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "gpt-4o".into(),
+                provider: None,
+                input: 1.0,
+                output: 2.0,
+                origin: PriceOrigin::Snapshot,
+                service_tiers: Some(ServiceTiers {
+                    fast: Some(rate(3.0, 5.0)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "my-gpt".into(),
+                provider: Some("p".into()),
+                input: 9.0,
+                output: 9.0,
+                alias_of: Some("gpt-4o".into()),
+                origin: PriceOrigin::User,
+                service_tiers: Some(ServiceTiers {
+                    priority: Some(rate(9.0, 9.0)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+    };
+
+    let conn = store::open_memory().unwrap();
+    store::insert_records(&conn, &records).unwrap();
+    store::rebuild_rollup(&conn).unwrap();
+
+    let assert_identity = |overview: &crate::domain::OverviewDto, label: &str| {
+        assert_eq!(overview.cost, Some(53.0), "{label} cost");
+        assert_eq!(overview.speed_premium_usd, 22.0, "{label} premium");
+        assert!(overview.speed_tier_unmet, "{label} unmet");
+        assert_eq!(overview.cost_breakdown.input, Some(12.0), "{label} input");
+        assert_eq!(overview.cost_breakdown.output, Some(12.0), "{label} output");
+        assert_eq!(
+            overview.cost_breakdown.cache_read,
+            Some(0.0),
+            "{label} cache"
+        );
+        assert_eq!(
+            overview.cost_breakdown.cache_creation,
+            Some(0.0),
+            "{label} creation"
+        );
+        assert_eq!(overview.cost_sources.native, Some(9.0), "{label} native");
+        assert_eq!(overview.cost_sources.user, Some(33.0), "{label} user");
+        assert_eq!(
+            overview.cost_sources.snapshot,
+            Some(11.0),
+            "{label} snapshot"
+        );
+        let buckets = overview.cost_breakdown.input.unwrap_or(0.0)
+            + overview.cost_breakdown.output.unwrap_or(0.0)
+            + overview.cost_breakdown.cache_read.unwrap_or(0.0)
+            + overview.cost_breakdown.cache_creation.unwrap_or(0.0);
+        let composed =
+            buckets + overview.speed_premium_usd + overview.cost_sources.native.unwrap_or(0.0);
+        assert!(
+            (composed - 55.0).abs() < 1e-9,
+            "{label} buckets + premium + native"
+        );
+        assert!(
+            (composed - overview.cost.unwrap() - 2.0).abs() < 1e-9,
+            "{label} flex discount"
+        );
+    };
+
+    let sql = query::overview(&conn, &Filter::default(), &prices).unwrap();
+    let mem = aggregate::overview(&records, &Filter::default(), &prices);
+    assert_identity(&sql, "rollup");
+    assert_identity(&mem, "memory");
+
+    conn.execute("UPDATE rollup_state SET ready = 0 WHERE id = 1", [])
+        .unwrap();
+    let raw = query::overview(&conn, &Filter::default(), &prices).unwrap();
+    assert_identity(&raw, "raw");
 }
 
 /// 查询走只读连接（lock_read），切分窗也必须能算出结果。
@@ -1597,4 +1766,256 @@ fn model_latency_benchmarks_match_in_memory_quantiles_and_skip_missing_samples()
     assert_eq!(silent.ttft_ms.p95, None);
     assert_eq!(silent.tokens_per_second.sample_count, 0);
     assert_eq!(silent.tokens_per_second.mean, None);
+}
+
+/// 已定价 Token 只计有费用的行。同一模型里官方 8 token × $0.50 = $4，中转 4 token 无单价。
+/// 来源摘要不含 Cursor 账号：已知模型 8 × $0.25 = $2，未知模型 2 token 不计入。
+#[test]
+fn priced_tokens_ignore_unpriced_rows_and_source_summary_excludes_cursor() {
+    use crate::domain::CursorUsageEvent;
+
+    let mut native = rec(
+        "2026-08-16T11:00:00Z",
+        Source::Pi,
+        "native-model",
+        "",
+        "/proj/b",
+        "s-native",
+        2,
+    );
+    native.native_cost = Some(1.5);
+    let records = vec![
+        rec(
+            "2026-08-16T09:00:00Z",
+            Source::Claude,
+            "mix",
+            "official",
+            "/proj/a",
+            "s-priced",
+            8,
+        ),
+        rec(
+            "2026-08-16T10:00:00Z",
+            Source::Codex,
+            "mix",
+            "relay",
+            "/proj/a",
+            "s-open",
+            4,
+        ),
+        native,
+    ];
+    let prices = PriceTable {
+        prices: vec![
+            PriceEntry {
+                model: "mix".into(),
+                provider: Some("official".into()),
+                input: 0.5,
+                origin: PriceOrigin::User,
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "cursor-known".into(),
+                provider: None,
+                input: 0.25,
+                origin: PriceOrigin::User,
+                ..Default::default()
+            },
+        ],
+    };
+    let conn = store::open_memory().unwrap();
+    store::insert_records(&conn, &records).unwrap();
+    store::rebuild_rollup(&conn).unwrap();
+    store::upsert_cursor_account_events(
+        &conn,
+        &[
+            CursorUsageEvent {
+                occurred_at: "2026-08-16T12:00:00Z".into(),
+                model: "cursor-known".into(),
+                input_tokens: 8,
+                output_tokens: 0,
+                cache_read_tokens: 0,
+                cache_creation_tokens: 0,
+                is_headless: false,
+            },
+            CursorUsageEvent {
+                occurred_at: "2026-08-16T12:30:00Z".into(),
+                model: "cursor-unknown".into(),
+                input_tokens: 2,
+                output_tokens: 0,
+                cache_read_tokens: 0,
+                cache_creation_tokens: 0,
+                is_headless: false,
+            },
+        ],
+    )
+    .unwrap();
+
+    for ready in [1_i64, 0] {
+        conn.execute("UPDATE rollup_state SET ready = ?1 WHERE id = 1", [ready])
+            .unwrap();
+        let label = if ready == 1 { "rollup" } else { "raw" };
+        assert_priced_token_split(&conn, &records, &prices, label);
+    }
+}
+
+fn assert_priced_token_split(
+    conn: &rusqlite::Connection,
+    records: &[UsageRecord],
+    prices: &PriceTable,
+    label: &str,
+) {
+    let filter = Filter::default();
+    let sql_models = query::breakdown(conn, &filter, prices, "model").unwrap();
+    let mem_models = aggregate::by_name(records, &filter, prices, |record| record.model.clone());
+    assert_named_priced(
+        &sql_models,
+        &mem_models,
+        priced("mix", 12, 8, Some(4.0), true),
+        label,
+    );
+    assert_named_priced(
+        &sql_models,
+        &mem_models,
+        priced("native-model", 2, 2, Some(1.5), false),
+        label,
+    );
+    assert!(sql_models.iter().all(|row| row.name != "cursor-known"));
+
+    let sql_sources = query::breakdown(conn, &filter, prices, "source").unwrap();
+    let mem_sources = aggregate::by_name(records, &filter, prices, |record| {
+        record.source.as_str().to_string()
+    });
+    assert_named_priced(
+        &sql_sources,
+        &mem_sources,
+        priced("claude", 8, 8, Some(4.0), false),
+        label,
+    );
+    assert_named_priced(
+        &sql_sources,
+        &mem_sources,
+        priced("codex", 4, 0, None, true),
+        label,
+    );
+    assert_named_priced(
+        &sql_sources,
+        &mem_sources,
+        priced("pi", 2, 2, Some(1.5), false),
+        label,
+    );
+
+    let events = crate::cursor_account::events_for_application_analytics(conn, &filter).unwrap();
+    let sql_projects = query::breakdown(conn, &filter, prices, "project").unwrap();
+    let mem_projects = crate::cursor_overlay::attach_cursor_project_breakdown(
+        aggregate::by_name(records, &filter, prices, |record| {
+            crate::canonical_project::canonical_project(&record.project)
+        }),
+        &events,
+        prices,
+    );
+    assert_named_priced(
+        &sql_projects,
+        &mem_projects,
+        priced("Cursor", 10, 8, Some(2.0), true),
+        label,
+    );
+
+    let sql_apps = query::application_analytics_with_prices(conn, &filter, prices, "day").unwrap();
+    let mem_apps = crate::cursor_overlay::attach_cursor_application(
+        aggregate::application_analytics_with_prices(records, &filter, prices, "day"),
+        &events,
+        prices,
+        "day",
+    );
+    assert_eq!(
+        sql_apps.summary.total_tokens, 14,
+        "{label} summary tokens exclude cursor"
+    );
+    assert_eq!(sql_apps.summary.priced_tokens, 10, "{label} summary priced");
+    assert_opt_f64_eq(sql_apps.summary.cost, Some(5.5));
+    assert!(sql_apps.summary.unpriced, "{label} summary unpriced");
+    assert_eq!(sql_apps.summary, mem_apps.summary, "{label} summary parity");
+
+    let sql_cursor = sql_apps
+        .by_application
+        .iter()
+        .find(|row| row.source == "cursor")
+        .expect("cursor row");
+    let mem_cursor = mem_apps
+        .by_application
+        .iter()
+        .find(|row| row.source == "cursor")
+        .expect("cursor row");
+    assert_eq!(sql_cursor.metrics.total_tokens, 10, "{label} cursor tokens");
+    assert_eq!(sql_cursor.metrics.priced_tokens, 8, "{label} cursor priced");
+    assert_opt_f64_eq(sql_cursor.metrics.cost, Some(2.0));
+    assert!(sql_cursor.metrics.unpriced, "{label} cursor unpriced");
+    assert_eq!(
+        sql_cursor.metrics, mem_cursor.metrics,
+        "{label} cursor parity"
+    );
+    let sql_claude = sql_apps
+        .by_application
+        .iter()
+        .find(|row| row.source == "claude")
+        .expect("claude row");
+    assert_eq!(sql_claude.metrics.priced_tokens, 8);
+    assert_opt_f64_eq(sql_claude.metrics.cost, Some(4.0));
+    assert!(!sql_claude.metrics.unpriced);
+    assert_eq!(
+        sql_apps.by_application, mem_apps.by_application,
+        "{label} application parity"
+    );
+}
+
+struct NamedPriced {
+    name: &'static str,
+    total_tokens: i64,
+    priced_tokens: i64,
+    cost: Option<f64>,
+    unpriced: bool,
+}
+
+fn priced(
+    name: &'static str,
+    total_tokens: i64,
+    priced_tokens: i64,
+    cost: Option<f64>,
+    unpriced: bool,
+) -> NamedPriced {
+    NamedPriced {
+        name,
+        total_tokens,
+        priced_tokens,
+        cost,
+        unpriced,
+    }
+}
+
+fn assert_named_priced(
+    sql_rows: &[crate::domain::NamedAmount],
+    mem_rows: &[crate::domain::NamedAmount],
+    expect: NamedPriced,
+    label: &str,
+) {
+    let NamedPriced {
+        name,
+        total_tokens,
+        priced_tokens,
+        cost,
+        unpriced,
+    } = expect;
+    let sql = sql_rows.iter().find(|row| row.name == name).expect(name);
+    let mem = mem_rows.iter().find(|row| row.name == name).expect(name);
+    assert_eq!(sql.total_tokens, total_tokens, "{label} {name} total");
+    assert_eq!(sql.priced_tokens, priced_tokens, "{label} {name} priced");
+    assert_opt_f64_eq(sql.cost, cost);
+    assert_eq!(sql.unpriced, unpriced, "{label} {name} unpriced");
+    assert_eq!(
+        sql.priced_tokens, mem.priced_tokens,
+        "{label} {name} parity"
+    );
+    assert_eq!(sql.cost, mem.cost, "{label} {name} cost parity");
+    assert_eq!(sql.unpriced, mem.unpriced, "{label} {name} flag parity");
 }

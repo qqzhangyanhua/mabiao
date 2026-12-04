@@ -8,6 +8,31 @@ use std::path::{Path, PathBuf};
 
 /// `origin` 优先，没有 origin 取第一个有 `url` 的 remote。
 pub fn git_remote_url(project: &str) -> Option<String> {
+    read_remote(project)
+}
+
+/// 先读原始工作目录。工作树目录已删除时，改读已存的规范项目；没有存过则再解析一次。
+pub fn git_remote_for(project: &str, canonical: &str) -> Option<String> {
+    if let Some(url) = read_remote(project) {
+        return Some(url);
+    }
+    let fallback = if !canonical.is_empty() && canonical != project {
+        canonical.to_string()
+    } else {
+        let resolved = crate::canonical_project::canonical_project(project);
+        if resolved == project {
+            return None;
+        }
+        resolved
+    };
+    if fallback == project {
+        None
+    } else {
+        read_remote(&fallback)
+    }
+}
+
+fn read_remote(project: &str) -> Option<String> {
     let project = project.trim();
     if project.is_empty() {
         return None;

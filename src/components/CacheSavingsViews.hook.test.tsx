@@ -47,6 +47,8 @@ describe("Cache savings USD display across Overview, Application, and Provider v
       unpriced: false,
       cost_breakdown: { input: 1.2, output: 1.8, cache_read: 0.2, cache_creation: null },
       cost_sources: { native: null, user: 3.2, snapshot: null, unpriced_records: 0 },
+      speed_premium_usd: 0,
+      speed_tier_unmet: false,
     };
 
     render(
@@ -93,6 +95,9 @@ describe("Cache savings USD display across Overview, Application, and Provider v
         average_session_tokens: 333,
         reasoning_share: 0.1,
         cache_savings_usd: 2.75,
+        priced_tokens: 1000,
+        cost: null,
+        unpriced: false,
       },
       by_application: [
         {
@@ -105,6 +110,9 @@ describe("Cache savings USD display across Overview, Application, and Provider v
             average_session_tokens: 400,
             reasoning_share: 0.1,
             cache_savings_usd: 2.75,
+            priced_tokens: 800,
+            cost: null,
+            unpriced: false,
           },
         },
         {
@@ -117,6 +125,9 @@ describe("Cache savings USD display across Overview, Application, and Provider v
             average_session_tokens: 200,
             reasoning_share: null,
             cache_savings_usd: null,
+            priced_tokens: 0,
+            cost: null,
+            unpriced: true,
           },
         },
       ],

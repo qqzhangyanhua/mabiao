@@ -74,13 +74,14 @@ pub fn upsert_cursor_session(
     conn.execute(
         r#"
         INSERT INTO cursor_sessions (
-            source_file, session_id, project, turn_count, success_count, error_count, aborted_count,
+            source_file, session_id, project, canonical_project, turn_count, success_count, error_count, aborted_count,
             user_prompt_count, subagent_count, tool_calls_json, models_json, sources_json,
             extensions_json, first_seen_at, last_seen_at, files_touched
-        ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
+        ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)
         ON CONFLICT(source_file) DO UPDATE SET
             session_id = excluded.session_id,
             project = excluded.project,
+            canonical_project = excluded.canonical_project,
             turn_count = excluded.turn_count,
             success_count = excluded.success_count,
             error_count = excluded.error_count,
@@ -99,6 +100,7 @@ pub fn upsert_cursor_session(
             record.source_file,
             record.session_id,
             record.project,
+            crate::canonical_project::canonical_project(&record.project),
             record.turn_count,
             record.success_count,
             record.error_count,
@@ -141,7 +143,7 @@ pub fn load_cursor_sessions(conn: &Connection) -> Result<Vec<CursorSessionRecord
             r#"
             SELECT source_file, session_id, project, turn_count, success_count, error_count, aborted_count,
                    user_prompt_count, subagent_count, tool_calls_json, models_json, sources_json,
-                   extensions_json, first_seen_at, last_seen_at, files_touched
+                   extensions_json, first_seen_at, last_seen_at, files_touched, canonical_project
             FROM cursor_sessions
             ORDER BY last_seen_at ASC, source_file ASC
             "#,
@@ -166,6 +168,7 @@ pub fn load_cursor_sessions(conn: &Connection) -> Result<Vec<CursorSessionRecord
                 first_seen_at: row.get(13)?,
                 last_seen_at: row.get(14)?,
                 files_touched: row.get(15)?,
+                canonical_project: row.get(16)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -181,7 +184,7 @@ pub fn load_cursor_session(
         r#"
         SELECT source_file, session_id, project, turn_count, success_count, error_count, aborted_count,
                user_prompt_count, subagent_count, tool_calls_json, models_json, sources_json,
-               extensions_json, first_seen_at, last_seen_at, files_touched
+               extensions_json, first_seen_at, last_seen_at, files_touched, canonical_project
         FROM cursor_sessions
         WHERE source_file = ?1
         "#,
@@ -204,6 +207,7 @@ pub fn load_cursor_session(
                 first_seen_at: row.get(13)?,
                 last_seen_at: row.get(14)?,
                 files_touched: row.get(15)?,
+                canonical_project: row.get(16)?,
             })
         },
     )

@@ -205,6 +205,7 @@ fn quota_dto(rows: Vec<OfficialQuotaRow>) -> OfficialQuotaDto {
         stale_after_minutes: 10,
         undetected: Vec::new(),
         hidden_providers: Vec::new(),
+        display_mode: crate::domain::OfficialQuotaDisplayMode::Used,
     }
 }
 

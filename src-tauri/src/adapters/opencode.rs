@@ -193,6 +193,7 @@ fn parse_one_with_timing(
         native_cost,
         ttft_ms,
         decode_ms,
+        service_tier: String::new(),
     });
     has_billable_tokens(&record).then_some(record)
 }

@@ -176,6 +176,16 @@ describe("conversationDetailSummary", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-21T10:01:00Z"));
     expect(conversationDetailSummary(session())).toBe("Codex · project · gpt-test · 10 小时前");
+    expect(
+      conversationDetailSummary(
+        session({
+          project: "/repo/.claude/worktrees/feature",
+          canonical_project: "/repo",
+          started_at: "",
+          ended_at: "",
+        }),
+      ),
+    ).toBe("Codex · repo · gpt-test");
   });
 
   it("falls back when model or project is empty and omits missing time", () => {

@@ -177,6 +177,7 @@ pub(crate) fn assemble_dto(
         stale_after_minutes: STALE_AFTER_MINUTES,
         undetected,
         hidden_providers: config.hidden_providers.clone(),
+        display_mode: config.display_mode,
     }
 }
 
@@ -537,6 +538,7 @@ pub fn run_cli_in(
             stale_after_minutes: STALE_AFTER_MINUTES,
             undetected: Vec::new(),
             hidden_providers: Vec::new(),
+            display_mode: crate::domain::OfficialQuotaDisplayMode::Used,
         });
     }
     let path = db_path.to_string_lossy().to_string();

@@ -120,6 +120,7 @@ fn bucket_models(events: &[CursorUsageEvent], grand: i64) -> Vec<NamedAmount> {
             cost: None,
             cache_savings_usd: None,
             unpriced: true,
+            priced_tokens: 0,
         })
         .collect();
     rows.sort_by(|a, b| {

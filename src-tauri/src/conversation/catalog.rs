@@ -71,7 +71,7 @@ pub(crate) fn catalog_filter_sql(
     push_in_filter(
         &mut clauses,
         &mut params,
-        "sessions.project",
+        &crate::canonical_project::sql_expr("sessions"),
         &query.projects,
     );
     if !query.models.is_empty() {
@@ -215,6 +215,24 @@ pub fn usage_records_page(
     page: u32,
     page_size: u32,
 ) -> Result<ConversationUsagePage, String> {
+    usage_records_page_with_prices(
+        conn,
+        source,
+        session_id,
+        page,
+        page_size,
+        &PriceTable::default(),
+    )
+}
+
+pub fn usage_records_page_with_prices(
+    conn: &Connection,
+    source: &str,
+    session_id: &str,
+    page: u32,
+    page_size: u32,
+    prices: &PriceTable,
+) -> Result<ConversationUsagePage, String> {
     let source = Source::parse(source).filter(|source| CONVERSATION_SOURCES.contains(source));
     let Some(source) = source else {
         return Err("该来源尚未支持对话详情".to_string());
@@ -232,10 +250,23 @@ pub fn usage_records_page(
             .into_iter()
             .skip(start)
             .take(end - start)
-            .map(ConversationUsageRow::from)
+            .map(|record| priced_usage_row(record, prices))
             .collect()
     };
     Ok(ConversationUsagePage { rows, total })
+}
+
+fn priced_usage_row(
+    record: crate::domain::UsageRecord,
+    prices: &PriceTable,
+) -> ConversationUsageRow {
+    let derived = crate::cost::derive_cost(&record, prices);
+    let mut row = ConversationUsageRow::from(record);
+    row.cost = derived.amount;
+    row.unpriced = derived.unpriced;
+    row.cost_source = derived.cost_source;
+    row.speed_tier_unmet = derived.speed_tier_unmet;
+    row
 }
 
 pub fn sessions_page_with_prices(
@@ -318,7 +349,8 @@ fn sessions_page_limited(
                COALESCE(NULLIF(sessions.ended_at, ''), cursor_times.last_seen_at, cursor_times.first_seen_at, '') AS ended_at,
                sessions.source_file, sessions.capabilities_json, sessions.support_status, sessions.file_available,
                {ready_sql},
-               -1
+               -1,
+               sessions.canonical_project
         FROM conversation_sessions AS sessions
         LEFT JOIN cursor_sessions AS cursor_times
           ON sessions.source = 'cursor_agent' AND sessions.session_id = cursor_times.session_id
@@ -370,7 +402,8 @@ pub fn latest_openable_session(
                COALESCE(NULLIF(sessions.ended_at, ''), cursor_times.last_seen_at, cursor_times.first_seen_at, '') AS ended_at,
                sessions.source_file, sessions.capabilities_json, sessions.support_status, sessions.file_available,
                {ready_sql},
-               -1
+               -1,
+               sessions.canonical_project
         FROM conversation_sessions AS sessions
         LEFT JOIN cursor_sessions AS cursor_times
           ON sessions.source = 'cursor_agent' AND sessions.session_id = cursor_times.session_id

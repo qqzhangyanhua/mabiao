@@ -1,4 +1,5 @@
 import { heatmapFilter } from "../../lib/calendar";
+import { normalizeAliasPrices } from "../../lib/priceAlias";
 import { customRangeFilter, humanStatus, previousFilter, rangeFromPreset } from "../../lib/format";
 import {
   cacheRebuildDoneStatus,
@@ -822,7 +823,7 @@ export class UsageViewController {
   }
 
   savePrices = async (prices?: PriceTable): Promise<void> => {
-    const nextPrices = prices ?? this.state.prices;
+    const nextPrices = normalizeAliasPrices(prices ?? this.state.prices);
     try {
       await this.backend.savePriceTable(nextPrices);
       this.patch({ prices: nextPrices, status: t("单价已保存") });

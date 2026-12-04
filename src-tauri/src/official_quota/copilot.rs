@@ -232,7 +232,7 @@ pub fn parse_usage(raw: &str) -> Result<Vec<OfficialQuotaWindow>, String> {
     if windows.is_empty() {
         return Err("Copilot 额度响应里没有可用的已用百分比".to_string());
     }
-    Ok(windows)
+    Ok(crate::domain::stamp_quota_windows("copilot", windows))
 }
 
 /// GitHub 给的重置时间是纯日期（`2026-09-01`），通用解析认不了，补一层按 UTC 零点算。

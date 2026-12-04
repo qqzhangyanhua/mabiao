@@ -1,4 +1,11 @@
-import { overviewCacheHitRate, projectLabel, providerChannelLabel } from "./format";
+import { effectiveRate } from "./effectiveRate";
+import {
+  cacheHitPercentPoints,
+  formatCacheHitRate,
+  overviewCacheHitRate,
+  projectLabel,
+  providerChannelLabel,
+} from "./format";
 import { formatBucket } from "./chartTheme";
 import { cacheTokens, trendTableRows } from "./trendStats";
 import type {
@@ -25,6 +32,14 @@ function costCell(cost: number | null): string | number {
 
 function ratioCell(value: number | null): string | number {
   return value ?? "";
+}
+
+/** 缓存命中率列与界面同一文案。其它比率列仍走 ratioCell。 */
+function cacheHitCell(value: number | null): string | number {
+  if (value == null || Number.isNaN(value)) {
+    return "";
+  }
+  return formatCacheHitRate(value);
 }
 
 export function trendSeriesTable(points: SeriesPoint[]): ExportTable {
@@ -57,7 +72,7 @@ export function trendSeriesTable(points: SeriesPoint[]): ExportTable {
         row.point.reasoning_tokens,
         costCell(row.point.cost),
         costCell(row.point.cache_savings_usd ?? null),
-        hitRate == null ? "" : Number((hitRate * 100).toFixed(1)),
+        hitRate == null ? "" : cacheHitPercentPoints(hitRate),
         Number(row.shareOfTotal.toFixed(2)),
         row.periodDelta == null ? "" : Number(row.periodDelta.toFixed(2)),
       ];
@@ -67,13 +82,25 @@ export function trendSeriesTable(points: SeriesPoint[]): ExportTable {
 
 export function applicationEfficiencyTable(data: ApplicationAnalyticsDto): ExportTable {
   return {
-    headers: [t("来源"), t("总 Token"), t("会话数"), t("平均会话 Token"), t("缓存命中率"), t("缓存省钱"), t("推理占比")],
+    headers: [
+      t("来源"),
+      t("总 Token"),
+      t("费用"),
+      t("综合 $/1M"),
+      t("会话数"),
+      t("平均会话 Token"),
+      t("缓存命中率"),
+      t("缓存省钱"),
+      t("推理占比"),
+    ],
     rows: data.by_application.map((row) => [
       row.application,
       row.metrics.total_tokens,
+      costCell(row.metrics.cost),
+      effectiveRate(row.metrics).text,
       row.metrics.session_count,
       ratioCell(row.metrics.average_session_tokens),
-      ratioCell(row.metrics.cache_hit_rate),
+      cacheHitCell(row.metrics.cache_hit_rate),
       costCell(row.metrics.cache_savings_usd ?? null),
       ratioCell(row.metrics.reasoning_share),
     ]),
@@ -104,7 +131,7 @@ export function providerAnalyticsTable(rows: ProviderRow[]): ExportTable {
       row.model_count,
       `${(row.share * 100).toFixed(1)}%`,
       row.total_tokens,
-      ratioCell(row.cache_hit_rate),
+      cacheHitCell(row.cache_hit_rate),
       row.tokens_per_second == null ? "" : Number(row.tokens_per_second.toFixed(1)),
       row.ttft_ms == null ? "" : Math.round(row.ttft_ms),
       costCell(row.cost),

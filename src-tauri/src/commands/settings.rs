@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use tauri::Manager;
 
-use crate::domain::{BudgetConfig, BudgetStatusDto, PriceSnapshotMeta, PriceTable};
+use crate::domain::{BudgetConfig, BudgetStatusDto, PriceEntry, PriceSnapshotMeta, PriceTable};
 use crate::{load_prices, AppState};
 
 fn save_prices(path: &PathBuf, prices: &PriceTable) -> Result<(), String> {
@@ -25,8 +25,18 @@ pub fn get_prices(state: tauri::State<AppState>) -> PriceTable {
 }
 
 #[tauri::command]
-pub fn save_price_table(state: tauri::State<AppState>, prices: PriceTable) -> Result<(), String> {
+pub fn save_price_table(
+    state: tauri::State<AppState>,
+    mut prices: PriceTable,
+) -> Result<(), String> {
+    pricing::normalize_user_prices(&mut prices);
     save_prices(&state.prices_path, &prices)
+}
+
+/// 别名目标：合并价目里 provider 为空、且自己不是别名的条目。
+#[tauri::command]
+pub fn list_alias_targets(state: tauri::State<AppState>) -> Vec<PriceEntry> {
+    pricing::concrete_targets(&state.effective_prices())
 }
 
 /// 当前自然月的预算执行情况：本地估算的月度费用、进度与预测，供设置页展示。

@@ -9,10 +9,11 @@ use crate::billing_window;
 use crate::cost::{derive_cost, finish_unpriced_groups, overview_costs, UnpricedGroupAcc};
 use crate::domain::{
     cache_hit_rate, call_latency_metrics, ApplicationAnalyticsDto, ApplicationEfficiency,
-    ApplicationTrendPoint, BillingWindowsDto, EfficiencyMetrics, Filter, FilterOptions,
-    ModelLatencyAccumulator, ModelLatencyBenchmark, NamedAmount, OverviewCostBreakdown,
-    OverviewCostSources, OverviewDto, PriceTable, ProjectApplicationRow, SeriesPoint,
-    SessionLatencyAccumulator, SessionRow, TurnRow, UnpricedGroupDto, UsageRecord, WorkTimelineDto,
+    ApplicationTrendPoint, BillingWindowsDto, DerivedCost, EfficiencyMetrics, Filter,
+    FilterOptions, ModelLatencyAccumulator, ModelLatencyBenchmark, NamedAmount,
+    OverviewCostBreakdown, OverviewCostSources, OverviewDto, PriceTable, ProjectApplicationRow,
+    SeriesPoint, SessionLatencyAccumulator, SessionRow, TurnRow, UnpricedGroupDto, UsageRecord,
+    WorkTimelineDto,
 };
 use crate::work_timeline::assign_latest;
 
@@ -33,7 +34,12 @@ pub(crate) fn matches_filter(record: &UsageRecord, filter: &Filter) -> bool {
     if !filter.models.is_empty() && !filter.models.iter().any(|m| m == &record.model) {
         return false;
     }
-    if !filter.projects.is_empty() && !filter.projects.iter().any(|p| p == &record.project) {
+    if !filter.projects.is_empty()
+        && !filter
+            .projects
+            .iter()
+            .any(|p| p == &crate::canonical_project::canonical_project(&record.project))
+    {
         return false;
     }
     if !filter.providers.is_empty() && !filter.providers.iter().any(|p| p == &record.provider) {
@@ -72,6 +78,8 @@ pub(crate) fn overview(
         unpriced: false,
         cost_breakdown: OverviewCostBreakdown::default(),
         cost_sources: OverviewCostSources::default(),
+        speed_premium_usd: 0.0,
+        speed_tier_unmet: false,
     };
     for record in &filtered {
         dto.total_tokens += record.total_tokens;
@@ -92,6 +100,8 @@ pub(crate) fn overview(
     dto.unpriced = rolled.unpriced;
     dto.cost_breakdown = rolled.breakdown;
     dto.cost_sources = rolled.sources;
+    dto.speed_premium_usd = rolled.speed_premium_usd;
+    dto.speed_tier_unmet = rolled.speed_tier_unmet;
     dto
 }
 
@@ -283,12 +293,11 @@ pub(crate) fn application_analytics_with_prices(
         let session = (source.clone(), record.session_id.clone());
         let derived = derive_cost(record, prices);
 
-        summary.add(record, session.clone(), derived.cache_savings_usd);
-        applications.entry(source.clone()).or_default().add(
-            record,
-            session,
-            derived.cache_savings_usd,
-        );
+        summary.add(record, session.clone(), &derived);
+        applications
+            .entry(source.clone())
+            .or_default()
+            .add(record, session, &derived);
 
         let bucket = bucket_key(&record.occurred_at, grain);
         let trend_point = trend
@@ -301,10 +310,11 @@ pub(crate) fn application_analytics_with_prices(
         trend_point.total_tokens += record.total_tokens;
         *trend_point.values.entry(source.clone()).or_default() += record.total_tokens;
 
-        let project = if record.project.is_empty() {
+        let canonical = crate::canonical_project::canonical_project(&record.project);
+        let project = if canonical.is_empty() {
             "（未标注）".to_string()
         } else {
-            record.project.clone()
+            canonical
         };
         let project_row =
             projects
@@ -358,23 +368,29 @@ struct EfficiencyAcc {
     cache_creation_tokens: i64,
     reasoning_tokens: i64,
     cache_savings_usd: Option<f64>,
+    priced_tokens: i64,
+    cost: Option<f64>,
+    unpriced: bool,
     sessions: std::collections::BTreeSet<(String, String)>,
 }
 
 impl EfficiencyAcc {
-    fn add(
-        &mut self,
-        record: &UsageRecord,
-        session: (String, String),
-        cache_savings_usd: Option<f64>,
-    ) {
+    fn add(&mut self, record: &UsageRecord, session: (String, String), derived: &DerivedCost) {
         self.total_tokens += record.total_tokens;
         self.input_tokens += record.input_tokens;
         self.cache_read_tokens += record.cache_read_tokens;
         self.cache_creation_tokens += record.cache_creation_tokens;
         self.reasoning_tokens += record.reasoning_tokens;
-        if let Some(saved) = cache_savings_usd {
+        if let Some(saved) = derived.cache_savings_usd {
             self.cache_savings_usd = Some(self.cache_savings_usd.unwrap_or(0.0) + saved);
+        }
+        if let Some(amount) = derived.amount {
+            self.cost = Some(self.cost.unwrap_or(0.0) + amount);
+        }
+        if derived.unpriced {
+            self.unpriced = true;
+        } else {
+            self.priced_tokens += record.total_tokens;
         }
         self.sessions.insert(session);
     }
@@ -396,6 +412,9 @@ impl EfficiencyAcc {
             },
             reasoning_share: ratio(self.reasoning_tokens, self.total_tokens),
             cache_savings_usd: self.cache_savings_usd,
+            priced_tokens: self.priced_tokens,
+            cost: self.cost,
+            unpriced: self.unpriced,
         }
     }
 }
@@ -414,6 +433,7 @@ struct NamedAmountAcc {
     cost: Option<f64>,
     cache_savings_usd: Option<f64>,
     unpriced: bool,
+    priced_tokens: i64,
 }
 
 pub(crate) fn by_name(
@@ -444,6 +464,8 @@ pub(crate) fn by_name(
         }
         if derived.unpriced {
             entry.unpriced = true;
+        } else {
+            entry.priced_tokens += record.total_tokens;
         }
     }
     let mut rows: Vec<NamedAmount> = map
@@ -459,6 +481,7 @@ pub(crate) fn by_name(
             cost: acc.cost,
             cache_savings_usd: acc.cache_savings_usd,
             unpriced: acc.unpriced,
+            priced_tokens: acc.priced_tokens,
         })
         .collect();
     rows.sort_by(|a, b| {
@@ -555,7 +578,7 @@ pub(crate) fn top_sessions(
         assign_latest(
             &mut entry.project,
             &mut entry.project_at,
-            &record.project,
+            &crate::canonical_project::canonical_project(&record.project),
             &record.occurred_at,
         );
         assign_latest(
@@ -677,8 +700,9 @@ pub(crate) fn filter_options(records: &[UsageRecord]) -> FilterOptions {
         if !record.model.is_empty() {
             models.insert(record.model.clone());
         }
-        if !record.project.is_empty() {
-            projects.insert(record.project.clone());
+        let canonical = crate::canonical_project::canonical_project(&record.project);
+        if !canonical.is_empty() {
+            projects.insert(canonical);
         }
         if !record.provider.is_empty() {
             providers.insert(record.provider.clone());

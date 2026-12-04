@@ -83,6 +83,37 @@ fn codex_adapter_splits_reasoning_out_of_output() {
 }
 
 #[test]
+fn codex_adapter_stores_fast_service_tier_from_usage() {
+    let line = r#"{"type":"event_msg","timestamp":"2026-01-01T00:00:01Z","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":10,"cached_input_tokens":0,"output_tokens":10,"reasoning_output_tokens":0,"total_tokens":20,"service_tier":"fast"}}}}"#;
+    let records = codex::parse_codex_jsonl(&fixture_lines(line), "/tmp/rollout.jsonl");
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].service_tier, "fast");
+}
+
+#[test]
+fn codex_adapter_normalizes_priority_ultrafast_flex_and_drops_unknown() {
+    let line = |second: &str, tier: &str, input: u32| {
+        format!(
+            r#"{{"type":"event_msg","timestamp":"2026-01-01T00:00:{second}Z","payload":{{"type":"token_count","info":{{"last_token_usage":{{"input_tokens":{input},"cached_input_tokens":0,"output_tokens":10,"reasoning_output_tokens":0,"total_tokens":{total},"service_tier":"{tier}"}}}}}}}}"#,
+            total = input + 10,
+        )
+    };
+    let body = [
+        line("01", "priority", 10),
+        line("02", "ultrafast", 11),
+        line("03", "flex", 12),
+        line("04", "turbo", 13),
+    ]
+    .join("\n");
+    let records = codex::parse_codex_jsonl(&fixture_lines(&body), "/tmp/rollout.jsonl");
+    assert_eq!(records.len(), 4);
+    assert_eq!(records[0].service_tier, "priority");
+    assert_eq!(records[1].service_tier, "ultrafast");
+    assert_eq!(records[2].service_tier, "flex");
+    assert_eq!(records[3].service_tier, "");
+}
+
+#[test]
 fn codex_adapter_splits_cache_write_out_of_input_after_delta() {
     let records = codex::parse_codex_jsonl(
         &fixture_lines(&fixture("codex-cache-write.jsonl")),
@@ -168,6 +199,21 @@ fn claude_adapter_maps_usage_and_project_dir() {
     assert!((records[0].native_cost.unwrap() - 0.0123).abs() < 1e-9);
     assert!((records[1].native_cost.unwrap() - 0.0081).abs() < 1e-9);
     assert_eq!(records[0].cache_creation_1h_tokens, 0);
+}
+
+#[test]
+fn claude_adapter_stores_usage_speed_as_service_tier() {
+    let records = claude::parse_claude_jsonl(
+        &fixture_lines(
+            r#"{"type":"assistant","sessionId":"s","requestId":"req_fast","timestamp":"2026-04-01T10:00:01Z","message":{"id":"msg_fast","model":"claude-sonnet-4","stop_reason":"end_turn","usage":{"input_tokens":2,"output_tokens":10,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"speed":"fast"}}}
+{"type":"assistant","sessionId":"s","requestId":"req_unknown","timestamp":"2026-04-01T10:00:02Z","message":{"id":"msg_unknown","model":"claude-sonnet-4","stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":4,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"speed":"turbo"}}}
+"#,
+        ),
+        "/tmp/sess.jsonl",
+    );
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0].service_tier, "fast");
+    assert_eq!(records[1].service_tier, "");
 }
 
 #[test]

@@ -86,16 +86,13 @@ pub(super) fn turn_timings(events: &str) -> BTreeMap<i64, TurnTiming> {
                 }
             }
             Some(kind)
-                if kind == "first_token"
-                    || (kind == "phase_changed" && event["phase"] == "waiting_for_model") =>
+                if (kind == "first_token"
+                    || (kind == "phase_changed" && event["phase"] == "waiting_for_model"))
+                    && timestamp()
+                        .and_then(|ms| turn.as_mut().and_then(|turn| turn.record(kind, ms)))
+                        .is_none() =>
             {
-                if turn
-                    .as_mut()
-                    .and_then(|turn| turn.record(kind, timestamp()?))
-                    .is_none()
-                {
-                    turn = None;
-                }
+                turn = None;
             }
             _ => {}
         }

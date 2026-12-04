@@ -22,6 +22,8 @@ pub struct OverviewCostRollup {
     pub unpriced: bool,
     pub breakdown: OverviewCostBreakdown,
     pub sources: OverviewCostSources,
+    pub speed_premium_usd: f64,
+    pub speed_tier_unmet: bool,
 }
 
 fn fold_overview_costs(items: impl IntoIterator<Item = CostAttribution>) -> OverviewCostRollup {
@@ -31,6 +33,8 @@ fn fold_overview_costs(items: impl IntoIterator<Item = CostAttribution>) -> Over
     let mut unpriced = false;
     let mut breakdown = OverviewCostBreakdown::default();
     let mut sources = OverviewCostSources::default();
+    let mut speed_premium_usd = 0.0;
+    let mut speed_tier_unmet = false;
     for item in items {
         if let Some(amount) = item.derived.amount {
             total += amount;
@@ -40,6 +44,8 @@ fn fold_overview_costs(items: impl IntoIterator<Item = CostAttribution>) -> Over
             unpriced = true;
             sources.unpriced_records += 1;
         }
+        speed_premium_usd += item.derived.speed_premium_usd;
+        speed_tier_unmet |= item.derived.speed_tier_unmet;
         add_amount(&mut cache_savings_usd, item.derived.cache_savings_usd);
         add_amount(&mut breakdown.input, item.input);
         add_amount(&mut breakdown.output, item.output);
@@ -58,6 +64,8 @@ fn fold_overview_costs(items: impl IntoIterator<Item = CostAttribution>) -> Over
         unpriced,
         breakdown,
         sources,
+        speed_premium_usd,
+        speed_tier_unmet,
     }
 }
 
@@ -74,6 +82,7 @@ pub fn overview_costs(records: &[&UsageRecord], prices: &PriceTable) -> Overview
             cache_creation_tokens: record.cache_creation_tokens,
             cache_creation_1h_tokens: record.cache_creation_1h_tokens,
             native_cost: record.native_cost,
+            service_tier: &record.service_tier,
         };
         let entry = cache.resolve(&record.model, &record.provider, false);
         apply_entry_attribution(&usage, entry)
@@ -91,6 +100,7 @@ pub fn derive_cost(record: &UsageRecord, prices: &PriceTable) -> DerivedCost {
             cache_creation_tokens: record.cache_creation_tokens,
             cache_creation_1h_tokens: record.cache_creation_1h_tokens,
             native_cost: record.native_cost,
+            service_tier: &record.service_tier,
         },
         prices,
         false,
@@ -186,6 +196,7 @@ pub fn sum_costs(records: &[&UsageRecord], prices: &PriceTable) -> (Option<f64>,
             cache_creation_tokens: record.cache_creation_tokens,
             cache_creation_1h_tokens: record.cache_creation_1h_tokens,
             native_cost: record.native_cost,
+            service_tier: &record.service_tier,
         };
         let entry = cache.resolve(&record.model, &record.provider, false);
         apply_entry(&usage, entry)
@@ -203,25 +214,49 @@ pub fn sum_cursor_event_costs(
     (rolled.cost, rolled.unpriced)
 }
 
+pub struct CursorPricedRollup {
+    pub rollup: CostRollup,
+    pub priced_tokens: i64,
+}
+
+pub fn price_cursor_events(
+    events: &[&CursorUsageEvent],
+    prices: &PriceTable,
+) -> CursorPricedRollup {
+    let mut cache = PriceCache::new(prices);
+    let mut priced_tokens = 0i64;
+    let derived: Vec<_> = events
+        .iter()
+        .map(|event| {
+            let usage = PricedUsage {
+                model: &event.model,
+                provider: "",
+                input_tokens: event.input_tokens,
+                output_tokens: event.output_tokens,
+                cache_read_tokens: event.cache_read_tokens,
+                cache_creation_tokens: event.cache_creation_tokens,
+                cache_creation_1h_tokens: 0,
+                native_cost: None,
+                service_tier: "",
+            };
+            let item = apply_entry(&usage, cache.resolve(&event.model, "", true));
+            if !item.unpriced {
+                priced_tokens += event.total_tokens();
+            }
+            item
+        })
+        .collect();
+    CursorPricedRollup {
+        rollup: accumulate_costs(derived),
+        priced_tokens,
+    }
+}
+
 pub fn sum_cursor_event_costs_with_savings(
     events: &[&CursorUsageEvent],
     prices: &PriceTable,
 ) -> CostRollup {
-    let mut cache = PriceCache::new(prices);
-    accumulate_costs(events.iter().map(|event| {
-        let usage = PricedUsage {
-            model: &event.model,
-            provider: "",
-            input_tokens: event.input_tokens,
-            output_tokens: event.output_tokens,
-            cache_read_tokens: event.cache_read_tokens,
-            cache_creation_tokens: event.cache_creation_tokens,
-            cache_creation_1h_tokens: 0,
-            native_cost: None,
-        };
-        let entry = cache.resolve(&event.model, "", true);
-        apply_entry(&usage, entry)
-    }))
+    price_cursor_events(events, prices).rollup
 }
 
 fn accumulate_costs(derived: impl IntoIterator<Item = DerivedCost>) -> CostRollup {

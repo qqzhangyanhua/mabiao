@@ -332,7 +332,7 @@ pub(super) fn parse_from_values(
                     },
                     &timestamp,
                     None,
-                    Some(kind.to_string()),
+                    Some(claude_status_name(kind, value)),
                     named_title.or_else(|| optional_text(value, &["result", "content", "message"])),
                     value.clone(),
                 )
@@ -410,6 +410,14 @@ pub(super) fn parse_from_values(
         is_top_level,
         ConversationFinishPrep::NONE,
     )
+}
+
+fn claude_status_name(kind: &str, value: &Value) -> String {
+    if kind == "system" && value.get("subtype").and_then(Value::as_str) == Some("compact_boundary")
+    {
+        return "compact_boundary".to_string();
+    }
+    kind.to_string()
 }
 
 fn claude_residue_status_name(value: &Value, role: &str, text: &str) -> Option<&'static str> {

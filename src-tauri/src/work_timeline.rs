@@ -43,6 +43,8 @@ pub(crate) struct SessionAcc {
     pub session_id: String,
     pub project: String,
     pub project_at: Option<String>,
+    pub worktree: String,
+    pub worktree_at: Option<String>,
     pub model: String,
     pub model_at: Option<String>,
     pub start: DateTime<Utc>,
@@ -90,6 +92,8 @@ pub fn build(
             session_id: key.1,
             project: String::new(),
             project_at: None,
+            worktree: String::new(),
+            worktree_at: None,
             model: String::new(),
             model_at: None,
             start: at,
@@ -106,9 +110,16 @@ pub fn build(
         if at > entry.end {
             entry.end = at;
         }
+        let canonical = crate::canonical_project::canonical_project(&record.project);
         assign_latest(
             &mut entry.project,
             &mut entry.project_at,
+            &canonical,
+            &record.occurred_at,
+        );
+        assign_latest(
+            &mut entry.worktree,
+            &mut entry.worktree_at,
             &record.project,
             &record.occurred_at,
         );
@@ -172,7 +183,8 @@ pub(crate) fn assemble(
             WorkSegment {
                 session_id: acc.session_id,
                 source: acc.source,
-                project: acc.project,
+                project: acc.project.clone(),
+                worktree_path: worktree_label(&acc.worktree, &acc.project),
                 model: acc.model,
                 start: iso(clip_start),
                 end: iso(clip_end),
@@ -222,6 +234,8 @@ fn merge_span(sessions: &mut BTreeMap<(String, String), SessionAcc>, span: &Work
         session_id: key.1,
         project: String::new(),
         project_at: None,
+        worktree: String::new(),
+        worktree_at: None,
         model: String::new(),
         model_at: None,
         start,
@@ -244,12 +258,31 @@ fn merge_span(sessions: &mut BTreeMap<(String, String), SessionAcc>, span: &Work
         &span.project,
         &span.ended_at,
     );
+    let raw = if span.worktree_path.is_empty() {
+        span.project.as_str()
+    } else {
+        span.worktree_path.as_str()
+    };
+    assign_latest(
+        &mut entry.worktree,
+        &mut entry.worktree_at,
+        raw,
+        &span.ended_at,
+    );
     assign_latest(
         &mut entry.model,
         &mut entry.model_at,
         &span.model,
         &span.ended_at,
     );
+}
+
+fn worktree_label(raw: &str, canonical: &str) -> Option<String> {
+    if raw.is_empty() || raw == canonical {
+        None
+    } else {
+        Some(raw.to_string())
+    }
 }
 
 /// 取「occurred_at 最晚」的非空字段值；时间并列时取字典序更大者。

@@ -71,6 +71,8 @@ const emptyOverview: OverviewDto = {
     snapshot: null,
     unpriced_records: 0,
   },
+  speed_premium_usd: 0,
+  speed_tier_unmet: false,
 };
 
 export const Overview = memo(function Overview({

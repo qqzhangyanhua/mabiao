@@ -251,6 +251,17 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
                 if usage.is_zero() {
                     continue;
                 }
+                let tier_usage = if last.is_some() {
+                    info.get("last_token_usage")
+                } else {
+                    info.get("total_token_usage")
+                };
+                let service_tier = crate::domain::normalize_service_tier(
+                    tier_usage
+                        .and_then(|value| value.get("service_tier"))
+                        .and_then(Value::as_str)
+                        .unwrap_or(""),
+                );
                 let fingerprint = usage.fingerprint();
                 if last_usage == Some(fingerprint) {
                     continue;
@@ -283,6 +294,7 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
                     native_cost: None,
                     ttft_ms,
                     decode_ms,
+                    service_tier,
                 });
                 if !has_billable_tokens(&record) {
                     continue;

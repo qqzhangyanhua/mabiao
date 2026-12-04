@@ -89,6 +89,7 @@
 5. 就绪判断、权威事件读取（整场 / 分页 / 单条 / 计数 / 导出流式）、ADR 0025 外置正文回水与推导 `event_id` 还原、以及全量刷新 / 未变子集重解析 / 增量追加 / 目录待补建刷新 / 后台补建的原子写入全部集中在 `conversation/event_store/`。就绪只有一条：`adapter_version` 匹配、`event_index_generation` 非空、`event_index_dirty = 0`（读事件时另验可信路径与磁盘修订号）。目录表持久化可空 `event_count` 列，供工作纪要预览在不读正文时判定零星会话。正文搜索与工具筛选仍按 `event_index_generation` 连接事件。补建走 `backfill_event_index_step_prioritized`（优先队列，再 `ended_at` 倒序），成功后清标记；备份把标记置 0。
 6. 本机不存对话正文的来源（如 Aider / Warp / Windsurf）在 `CONVERSATION_ADAPTERS` 声明 `has_conversation_body: false`，由展示身份生成器输出 `BODYLESS_CONVERSATION_SOURCES` 驱动桌面端目录空态文案，不在前端手写名单。
 7. `cargo test conversation` 与 `cargo test backup` 绿（含增量、回填、待补建、正文搜索）。
+8. 用量明细分页经有效价目表补 `cost` / `unpriced` / `cost_source` / `service_tier`；去重键含 `cache_creation_1h_tokens` 与 `service_tier`。`get_conversation_context_series` 返回整场轮次（活跃上下文 = 输入 + 缓存读 + 缓存写，不把 1h 再加一次）和压缩边界。输入上限只读快照 `max_input_tokens`（别名跟着目标），不用 `max_tokens`，也不用用户改过的那条单价上的上限。Claude `compact_boundary`、DSH `compaction/*`、Responses `compact` 只改这三家的 `source_revision`，不改 `CONVERSATION_ADAPTER_VERSION`。索引未就绪时走现成的源文件解析。
 
 ## 全局指令
 
@@ -134,8 +135,8 @@
 `crates/push-protocol/`：推送的线上传输格式，桌面端与远程服务共用。它是传输格式，不是平行数据模型（ADR 0026、0017）。
 
 1. 只依赖 serde / sha2，不依赖 `mabiao`；桌面端把 `domain` 转换成它的类型，不反过来。
-2. 改了字段语义或删了字段就递增 `PROTOCOL_VERSION`；只加带 `#[serde(default)]` 的可选字段不用。消耗记录上的 `decode_ms` 和 `git_remote_url` 就是这种字段：空则省略，不进 `usage_fingerprint`。
-3. 消耗记录指纹 `usage_fingerprint` 有钉死的期望值测试。改算法等于让历史指纹全部失配，必须同时递增 `FINGERPRINT_TAG`。`decode_ms`、`git_remote_url`、1 小时缓存拆分都不进指纹。
+2. 改了字段语义或删了字段就递增 `PROTOCOL_VERSION`；只加带 `#[serde(default)]` 的可选字段不用。消耗记录上的 `decode_ms`、`git_remote_url` 和 `service_tier` 就是这种字段：空则省略，不进 `usage_fingerprint`。`service_tier` 的显式空串是标准档，桌面推送不能省。
+3. 消耗记录指纹 `usage_fingerprint` 有钉死的期望值测试。改算法等于让历史指纹全部失配，必须同时递增 `FINGERPRINT_TAG`。`decode_ms`、`git_remote_url`、`service_tier`、1 小时缓存拆分都不进指纹。
 4. 服务端入口先调 `PushSessionRequest::validate`：版本检查，且只有 `injected` 层可带原文。
 5. 它不在 workspace 里，`src-tauri` 的命令不覆盖它，用 `AGENTS.md` 里 `--manifest-path crates/<crate>/Cargo.toml` 那三条。
 
@@ -206,7 +207,7 @@
 
 1. 账号永远取自 token，body 里没有账号字段。会话键是 (账号, 设备, 来源, session_id)，同一个 `session_id` 在不同设备、成员、来源下是不同的行。
 2. 会话整场覆盖：同键再推就替换整条（变长、变短都一样），events 存 JSONB，不做增量合并。
-3. 消耗记录按 `usage_fingerprint` 去重（账号 + 设备 + 指纹唯一，`ON CONFLICT DO NOTHING`）。费用快照与定价来源按客户端发来的原样存，不改写；统一费用另算另存（见「团队价目与统一费用」）。`decode_ms` 为正才入库，重复指纹可以补上缺着的计时，不会把已有值清掉。一批里有一条非法就整批拒绝。
+3. 消耗记录按 `usage_fingerprint` 去重（账号 + 设备 + 指纹唯一，`ON CONFLICT DO NOTHING`）。费用快照与定价来源按客户端发来的原样存，不改写；统一费用另算另存（见「团队价目与统一费用」）。`decode_ms` 为正才入库，重复指纹可以补上缺着的计时，不会把已有值清掉。`service_tier` 缺键时新行写标准档，冲突不改已存档位；键存在时（含空串）更新该列并按该档重算统一费用，不覆盖本机费用快照。一批里有一条非法就整批拒绝。
 4. 项目：优先按规范化 git remote 归并（去凭据、协议、端口、大小写、`.git`，凭据不入库）。会话带 `git_remote_url`，消耗记录也可以带，空则仍按目录兜底，都没有则不挂项目。同一路径原先只有目录兜底、后来拿到 git remote 时，`projects::point_path_at` 把历史会话与用量一并改挂；已归到 git 项目的路径不降级，路径换了 remote 也只影响之后的推送，旧历史留在旧项目。原始路径保留在 `project_paths`。
 5. 「最后推送时间」「已覆盖到哪天」由 `coverage.rs` 实时从数据算，不单独存，删除后自动跟着变。
 6. 删除：成员删自己的，管理员删任意的（走 `can_access`）；只删会话，不动消耗记录和项目。服务端不自动删任何东西；桌面端本机删除不得触发远端删除。

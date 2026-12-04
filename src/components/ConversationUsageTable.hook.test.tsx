@@ -40,6 +40,11 @@ describe("ConversationUsageTable", () => {
           reasoning_tokens: 321,
           total_tokens: 14435,
           native_cost: null,
+          cost: null,
+          unpriced: true,
+          cost_source: "none",
+          service_tier: "",
+          speed_tier_unmet: false,
           ttft_ms: 450,
           tokens_per_second: 99.7,
         },
@@ -58,6 +63,11 @@ describe("ConversationUsageTable", () => {
           reasoning_tokens: 100,
           total_tokens: 1500,
           native_cost: null,
+          cost: null,
+          unpriced: true,
+          cost_source: "none",
+          service_tier: "",
+          speed_tier_unmet: false,
           ttft_ms: 5500,
           tokens_per_second: 763,
         },
@@ -76,6 +86,11 @@ describe("ConversationUsageTable", () => {
           reasoning_tokens: 281,
           total_tokens: 16394,
           native_cost: null,
+          cost: null,
+          unpriced: true,
+          cost_source: "none",
+          service_tier: "",
+          speed_tier_unmet: false,
           ttft_ms: null,
           tokens_per_second: null,
         },
@@ -98,16 +113,16 @@ describe("ConversationUsageTable", () => {
     expect(rows).toHaveLength(3);
 
     const cells0 = within(rows[0]).getAllByRole("cell");
-    expect(cells0[9].textContent).toBe("≈100 tok/s");
-    expect(cells0[10].textContent).toBe("≈450ms");
+    expect(cells0[10].textContent).toBe("≈100 tok/s");
+    expect(cells0[11].textContent).toBe("≈450ms");
 
     const cells1 = within(rows[1]).getAllByRole("cell");
-    expect(cells1[9].textContent).toBe("≈763 tok/s");
-    expect(cells1[10].textContent).toBe("≈5.5s");
+    expect(cells1[10].textContent).toBe("≈763 tok/s");
+    expect(cells1[11].textContent).toBe("≈5.5s");
 
     const cells2 = within(rows[2]).getAllByRole("cell");
-    expect(cells2[9].textContent).toBe("—");
     expect(cells2[10].textContent).toBe("—");
+    expect(cells2[11].textContent).toBe("—");
   });
 
   it("uses colSpan 11 for the empty state row", async () => {
@@ -120,6 +135,78 @@ describe("ConversationUsageTable", () => {
     });
 
     const emptyCell = screen.getByText("这条会话暂无用量明细").closest("td");
-    expect(emptyCell?.getAttribute("colspan")).toBe("11");
+    expect(emptyCell?.getAttribute("colspan")).toBe("12");
+  });
+
+  it("shows priced cost, an unpriced star, and the unmet tier notice", async () => {
+    const page: ConversationUsagePage = {
+      total: 2,
+      rows: [
+        {
+          occurred_at: "2026-08-13T12:36:21+00:00",
+          source: "codex",
+          model: "priced",
+          provider: "openai",
+          project: "/Users/dev/app",
+          session_id: "s-1",
+          source_file: "/tmp/a.jsonl",
+          input_tokens: 4,
+          output_tokens: 0,
+          cache_read_tokens: 0,
+          cache_creation_tokens: 0,
+          reasoning_tokens: 0,
+          total_tokens: 4,
+          native_cost: null,
+          cost: 1,
+          unpriced: false,
+          cost_source: "user",
+          service_tier: "",
+          speed_tier_unmet: false,
+          ttft_ms: null,
+          tokens_per_second: null,
+        },
+        {
+          occurred_at: "2026-08-13T12:37:00+00:00",
+          source: "codex",
+          model: "priced",
+          provider: "openai",
+          project: "/Users/dev/app",
+          session_id: "s-1",
+          source_file: "/tmp/b.jsonl",
+          input_tokens: 4,
+          output_tokens: 0,
+          cache_read_tokens: 0,
+          cache_creation_tokens: 0,
+          reasoning_tokens: 0,
+          total_tokens: 4,
+          native_cost: null,
+          cost: 1,
+          unpriced: true,
+          cost_source: "user",
+          service_tier: "fast",
+          speed_tier_unmet: true,
+          ttft_ms: null,
+          tokens_per_second: null,
+        },
+      ],
+    };
+    invokeMock.mockResolvedValue(page);
+
+    render(<ConversationUsageTable source="codex" sessionId="s-1" refreshKey="k3" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("columnheader", { name: "费用" })).toBeTruthy();
+    });
+    const rows = screen.getAllByRole("row").slice(1);
+    const priced = rows[0];
+    const unmetRow = rows[1];
+    if (!priced || !unmetRow) {
+      throw new Error("expected two usage rows");
+    }
+    expect(within(priced).getAllByRole("cell")[9]?.textContent).toBe("1.0000");
+    const unmet = within(unmetRow).getAllByRole("cell")[9]?.textContent ?? "";
+    expect(unmet).toContain("1.0000");
+    expect(unmet).toContain("*");
+    expect(unmet).toContain("加速档位未命中溢价单价");
   });
 });

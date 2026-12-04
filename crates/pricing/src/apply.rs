@@ -1,6 +1,6 @@
 //! 把价目套到 token 数上，得出费用与来源。
 
-use crate::lookup::{resolve_entry, PriceCache};
+use crate::lookup::{resolve_price_hit, PriceCache, PriceHit};
 use crate::{CostSource, DerivedCost, PriceEntry, PriceOrigin, PriceTable};
 
 pub struct PricedUsage<'a> {
@@ -13,6 +13,8 @@ pub struct PricedUsage<'a> {
     /// 1h 缓存创建；计入 `cache_creation_tokens`（KPI 仍是 5m+1h），计价时单独乘 1h 单价。
     pub cache_creation_1h_tokens: i64,
     pub native_cost: Option<f64>,
+    /// 规范档位：`""` / `priority` / `fast` / `ultrafast` / `flex`。
+    pub service_tier: &'a str,
 }
 
 /// LiteLLM `*_above_200k_tokens` 的默认边际阈值。
@@ -20,6 +22,7 @@ pub const LONG_CONTEXT_THRESHOLD: i64 = 200_000;
 /// ccusage：未配置 1h 单价时用 `2 × input`。
 pub const CACHE_CREATE_1H_MULTIPLIER: f64 = 2.0;
 
+#[derive(Clone, Copy)]
 struct CostParts {
     input: f64,
     output: f64,
@@ -41,46 +44,32 @@ fn tiered(tokens: i64, base: f64, above: f64) -> f64 {
     }
 }
 
-fn cache_creation_1h_rate(entry: &PriceEntry) -> f64 {
-    if entry.cache_creation_1h > 0.0 {
-        entry.cache_creation_1h
-    } else {
-        entry.input * CACHE_CREATE_1H_MULTIPLIER
-    }
-}
-
-fn cache_creation_1h_above(entry: &PriceEntry) -> f64 {
-    if entry.cache_creation_1h_above_200k > 0.0 {
-        entry.cache_creation_1h_above_200k
-    } else if entry.input_above_200k > 0.0 {
-        entry.input_above_200k * CACHE_CREATE_1H_MULTIPLIER
-    } else {
-        0.0
-    }
-}
-
 fn priced_parts(usage: &PricedUsage<'_>, entry: &PriceEntry) -> CostParts {
+    priced_from_rates(usage, &crate::tier::rates_from_entry(entry))
+}
+
+fn priced_from_rates(usage: &PricedUsage<'_>, rates: &crate::tier::ResolvedRates) -> CostParts {
     let one_h = usage
         .cache_creation_1h_tokens
         .max(0)
         .min(usage.cache_creation_tokens.max(0));
     let five_m = usage.cache_creation_tokens.max(0) - one_h;
     CostParts {
-        input: tiered(usage.input_tokens, entry.input, entry.input_above_200k),
-        output: tiered(usage.output_tokens, entry.output, entry.output_above_200k),
+        input: tiered(usage.input_tokens, rates.input, rates.input_above_200k),
+        output: tiered(usage.output_tokens, rates.output, rates.output_above_200k),
         cache_read: tiered(
             usage.cache_read_tokens,
-            entry.cache_read,
-            entry.cache_read_above_200k,
+            rates.cache_read,
+            rates.cache_read_above_200k,
         ),
         cache_creation: tiered(
             five_m,
-            entry.cache_creation,
-            entry.cache_creation_above_200k,
+            rates.cache_creation,
+            rates.cache_creation_above_200k,
         ) + tiered(
             one_h,
-            cache_creation_1h_rate(entry),
-            cache_creation_1h_above(entry),
+            rates.cache_creation_1h,
+            rates.cache_creation_1h_above_200k,
         ),
     }
 }
@@ -120,6 +109,8 @@ pub fn apply_entry_attribution(
                 source_native: true,
                 cost_source: CostSource::Native,
                 cache_savings_usd: cache_savings,
+                speed_premium_usd: 0.0,
+                speed_tier_unmet: false,
             },
             input: None,
             output: None,
@@ -135,6 +126,8 @@ pub fn apply_entry_attribution(
                 source_native: false,
                 cost_source: CostSource::None,
                 cache_savings_usd: None,
+                speed_premium_usd: 0.0,
+                speed_tier_unmet: false,
             },
             input: None,
             output: None,
@@ -142,10 +135,24 @@ pub fn apply_entry_attribution(
             cache_creation: None,
         };
     };
-    let parts = priced_parts(usage, entry);
+    let standard = priced_parts(usage, entry);
+    let (charged, buckets, premium, unmet) =
+        match crate::tier::pick(usage.service_tier, entry.service_tiers.as_ref()) {
+            crate::tier::TierPick::Standard => (standard, standard, 0.0, false),
+            crate::tier::TierPick::Unmet => (standard, standard, 0.0, true),
+            crate::tier::TierPick::Hit(rate) => {
+                let tier_parts = priced_from_rates(usage, &crate::tier::overlay_rates(entry, rate));
+                let premium = if tier_parts.total() > standard.total() {
+                    tier_parts.total() - standard.total()
+                } else {
+                    0.0
+                };
+                (tier_parts, standard, premium, false)
+            }
+        };
     CostAttribution {
         derived: DerivedCost {
-            amount: Some(parts.total()),
+            amount: Some(charged.total()),
             unpriced: false,
             source_native: false,
             cost_source: match entry.origin {
@@ -153,11 +160,13 @@ pub fn apply_entry_attribution(
                 PriceOrigin::User => CostSource::User,
             },
             cache_savings_usd: cache_savings,
+            speed_premium_usd: premium,
+            speed_tier_unmet: unmet,
         },
-        input: Some(parts.input),
-        output: Some(parts.output),
-        cache_read: Some(parts.cache_read),
-        cache_creation: Some(parts.cache_creation),
+        input: Some(buckets.input),
+        output: Some(buckets.output),
+        cache_read: Some(buckets.cache_read),
+        cache_creation: Some(buckets.cache_creation),
     }
 }
 
@@ -188,8 +197,8 @@ pub fn price_usage(
     prices: &PriceTable,
     allow_signature_match: bool,
 ) -> PricedCost {
-    let entry = resolve_entry(usage.model, usage.provider, prices, allow_signature_match);
-    priced_with_entry(&usage, entry)
+    let hit = resolve_price_hit(usage.model, usage.provider, prices, allow_signature_match);
+    priced_with_hit(&usage, hit)
 }
 
 /// 批量版 [`price_usage`]：同一 (model, provider) 只查一次价目，结果与单条路径逐条一致。
@@ -198,22 +207,22 @@ pub fn price_usage_cached<'p, 'r>(
     usage: PricedUsage<'r>,
     allow_signature_match: bool,
 ) -> PricedCost {
-    let entry = cache.resolve(usage.model, usage.provider, allow_signature_match);
-    priced_with_entry(&usage, entry)
+    let hit = cache.resolve_hit(usage.model, usage.provider, allow_signature_match);
+    priced_with_hit(&usage, hit)
 }
 
-fn priced_with_entry(usage: &PricedUsage<'_>, entry: Option<&PriceEntry>) -> PricedCost {
+fn priced_with_hit(usage: &PricedUsage<'_>, hit: Option<PriceHit<'_>>) -> PricedCost {
     let basis = if usage.native_cost.is_some() {
         PricingBasis::Native
     } else {
-        match entry {
+        match hit {
             None => PricingBasis::Unpriced,
-            Some(entry) if entry.provider.is_some() => PricingBasis::Exact,
+            Some(hit) if hit.exact => PricingBasis::Exact,
             Some(_) => PricingBasis::Fallback,
         }
     };
     PricedCost {
-        derived: apply_entry(usage, entry),
+        derived: apply_entry(usage, hit.map(|hit| hit.rates)),
         basis,
     }
 }
@@ -231,6 +240,7 @@ pub fn derive_priced(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{ServiceTierRate, ServiceTiers};
 
     fn entry(model: &str, provider: Option<&str>, input: f64, origin: PriceOrigin) -> PriceEntry {
         PriceEntry {
@@ -255,6 +265,7 @@ mod tests {
             cache_creation_tokens: 0,
             cache_creation_1h_tokens: 0,
             native_cost: native,
+            service_tier: "",
         }
     }
 
@@ -280,6 +291,7 @@ mod tests {
                 cache_creation_tokens: 100,
                 cache_creation_1h_tokens: 40,
                 native_cost: None,
+                service_tier: "",
             },
             Some(&entry),
         );
@@ -311,6 +323,7 @@ mod tests {
                 cache_creation_tokens: 0,
                 cache_creation_1h_tokens: 0,
                 native_cost: None,
+                service_tier: "",
             },
             Some(&entry),
         );
@@ -320,6 +333,231 @@ mod tests {
 
     fn table(prices: Vec<PriceEntry>) -> PriceTable {
         PriceTable { prices }
+    }
+
+    fn tiered_entry(tiers: ServiceTiers) -> PriceEntry {
+        PriceEntry {
+            model: "m".into(),
+            provider: Some("p".into()),
+            input: 1.0,
+            output: 2.0,
+            origin: PriceOrigin::User,
+            service_tiers: Some(tiers),
+            ..Default::default()
+        }
+    }
+
+    fn tier_usage<'a>(service_tier: &'a str, native: Option<f64>) -> PricedUsage<'a> {
+        PricedUsage {
+            model: "m",
+            provider: "p",
+            input_tokens: 2,
+            output_tokens: 1,
+            cache_read_tokens: 0,
+            cache_creation_tokens: 0,
+            cache_creation_1h_tokens: 0,
+            native_cost: native,
+            service_tier,
+        }
+    }
+
+    fn one_hour_cost(fast: ServiceTierRate) -> DerivedCost {
+        apply_entry(
+            &PricedUsage {
+                model: "m",
+                provider: "p",
+                input_tokens: 0,
+                output_tokens: 0,
+                cache_read_tokens: 0,
+                cache_creation_tokens: 10,
+                cache_creation_1h_tokens: 10,
+                native_cost: None,
+                service_tier: "fast",
+            },
+            Some(&tiered_entry(ServiceTiers {
+                fast: Some(fast),
+                ..Default::default()
+            })),
+        )
+    }
+
+    fn rate(input: f64, output: f64) -> ServiceTierRate {
+        ServiceTierRate {
+            input,
+            output,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn service_tier_premium_is_only_the_positive_gap_above_standard() {
+        // 标准：2*1 + 1*2 = 4。fast：2*3 + 1*5 = 11。溢价 7。
+        let fast = apply_entry_attribution(
+            &tier_usage("fast", None),
+            Some(&tiered_entry(ServiceTiers {
+                fast: Some(rate(3.0, 5.0)),
+                ..Default::default()
+            })),
+        );
+        assert_eq!(fast.derived.amount, Some(11.0));
+        assert_eq!(fast.derived.speed_premium_usd, 7.0);
+        assert!(!fast.derived.speed_tier_unmet);
+        assert_eq!(fast.input, Some(2.0));
+        assert_eq!(fast.output, Some(2.0));
+        assert_eq!(fast.cache_read, Some(0.0));
+        assert_eq!(fast.cache_creation, Some(0.0));
+
+        // flex 低于标准：实收 2，溢价不是负数。四档仍是标准价 2+2。
+        let flex = apply_entry_attribution(
+            &tier_usage("flex", None),
+            Some(&tiered_entry(ServiceTiers {
+                flex: Some(rate(0.5, 1.0)),
+                ..Default::default()
+            })),
+        );
+        assert_eq!(flex.derived.amount, Some(2.0));
+        assert_eq!(flex.derived.speed_premium_usd, 0.0);
+        assert!(!flex.derived.speed_tier_unmet);
+        assert_eq!(flex.input, Some(2.0));
+        assert_eq!(flex.output, Some(2.0));
+
+        // 档位单价为 0 的口径继承标准价。fast 输出继承 2：2*3 + 1*2 = 8，溢价 4。
+        let inherited = apply_entry(
+            &tier_usage("fast", None),
+            Some(&tiered_entry(ServiceTiers {
+                fast: Some(rate(3.0, 0.0)),
+                ..Default::default()
+            })),
+        );
+        assert_eq!(inherited.amount, Some(8.0));
+        assert_eq!(inherited.speed_premium_usd, 4.0);
+        assert!(!inherited.speed_tier_unmet);
+
+        // fast 没有自己的单价时用 priority。2*4 + 1*4 = 12，溢价 8。
+        let fallback = apply_entry(
+            &tier_usage("fast", None),
+            Some(&tiered_entry(ServiceTiers {
+                priority: Some(rate(4.0, 4.0)),
+                fast: Some(ServiceTierRate::default()),
+                ..Default::default()
+            })),
+        );
+        assert_eq!(fallback.amount, Some(12.0));
+        assert_eq!(fallback.speed_premium_usd, 8.0);
+        assert!(!fallback.speed_tier_unmet);
+
+        // 仍然没有档位单价：按标准价估算，并标未命中。不乘固定倍数。
+        let unmet = apply_entry(
+            &tier_usage("ultrafast", None),
+            Some(&tiered_entry(ServiceTiers::default())),
+        );
+        assert_eq!(unmet.amount, Some(4.0));
+        assert_eq!(unmet.speed_premium_usd, 0.0);
+        assert!(unmet.speed_tier_unmet);
+
+        // 空档位即使价目里有 fast 也走标准价。
+        let standard = apply_entry(
+            &tier_usage("", None),
+            Some(&tiered_entry(ServiceTiers {
+                fast: Some(rate(3.0, 5.0)),
+                ..Default::default()
+            })),
+        );
+        assert_eq!(standard.amount, Some(4.0));
+        assert_eq!(standard.speed_premium_usd, 0.0);
+        assert!(!standard.speed_tier_unmet);
+
+        // 未知档位不当成未命中，按标准价。
+        let unknown = apply_entry(
+            &tier_usage("turbo", None),
+            Some(&tiered_entry(ServiceTiers {
+                fast: Some(rate(3.0, 5.0)),
+                ..Default::default()
+            })),
+        );
+        assert_eq!(unknown.amount, Some(4.0));
+        assert_eq!(unknown.speed_premium_usd, 0.0);
+        assert!(!unknown.speed_tier_unmet);
+
+        // 10 个 1h token。标准 1h 单价是 2×input = 2。fast 没标 1h 时继承 20，而不是 2×fast input = 60。
+        let inherited_hour = one_hour_cost(ServiceTierRate {
+            input: 3.0,
+            ..Default::default()
+        });
+        assert_eq!(inherited_hour.amount, Some(20.0));
+        assert_eq!(inherited_hour.speed_premium_usd, 0.0);
+        assert!(!inherited_hour.speed_tier_unmet);
+
+        // fast 自己的 1h 单价 4：实收 40，相对标准 20 的溢价 20。
+        let priced_hour = one_hour_cost(ServiceTierRate {
+            cache_creation_1h: 4.0,
+            ..Default::default()
+        });
+        assert_eq!(priced_hour.amount, Some(40.0));
+        assert_eq!(priced_hour.speed_premium_usd, 20.0);
+        assert!(!priced_hour.speed_tier_unmet);
+
+        // native_cost 整笔胜出，不二次乘价，也不扣溢价。
+        let native = apply_entry_attribution(
+            &tier_usage("fast", Some(9.0)),
+            Some(&tiered_entry(ServiceTiers {
+                fast: Some(rate(3.0, 5.0)),
+                ..Default::default()
+            })),
+        );
+        assert_eq!(native.derived.amount, Some(9.0));
+        assert_eq!(native.derived.speed_premium_usd, 0.0);
+        assert!(!native.derived.speed_tier_unmet);
+        assert_eq!(native.input, None);
+        assert_eq!(native.output, None);
+
+        // 别名沿用目标的 fast 单价，不用别名行自己的 priority=9。
+        let prices = table(vec![
+            PriceEntry {
+                model: "gpt-4o".into(),
+                provider: None,
+                input: 1.0,
+                output: 2.0,
+                origin: PriceOrigin::Snapshot,
+                service_tiers: Some(ServiceTiers {
+                    fast: Some(rate(3.0, 5.0)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            PriceEntry {
+                model: "my-gpt".into(),
+                provider: Some("p".into()),
+                input: 9.0,
+                output: 9.0,
+                alias_of: Some("gpt-4o".into()),
+                origin: PriceOrigin::User,
+                service_tiers: Some(ServiceTiers {
+                    priority: Some(rate(9.0, 9.0)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ]);
+        let alias = price_usage(
+            PricedUsage {
+                model: "my-gpt",
+                provider: "p",
+                input_tokens: 2,
+                output_tokens: 1,
+                cache_read_tokens: 0,
+                cache_creation_tokens: 0,
+                cache_creation_1h_tokens: 0,
+                native_cost: None,
+                service_tier: "fast",
+            },
+            &prices,
+            false,
+        );
+        assert_eq!(alias.derived.amount, Some(11.0));
+        assert_eq!(alias.derived.speed_premium_usd, 7.0);
+        assert!(!alias.derived.speed_tier_unmet);
+        assert_eq!(alias.derived.cost_source, CostSource::Snapshot);
     }
 
     #[test]
@@ -473,6 +711,31 @@ mod tests {
     }
 
     #[test]
+    fn signature_match_does_not_strip_fast_onto_the_standard_model() {
+        let both = table(vec![
+            entry("claude-sonnet-4-6", None, 1.0, PriceOrigin::Snapshot),
+            entry("claude-sonnet-4-6-fast", None, 4.0, PriceOrigin::Snapshot),
+        ]);
+        let priced = price_usage(usage("claude-4.6-sonnet-fast", "", None), &both, true);
+        assert_eq!(priced.basis, PricingBasis::Fallback);
+        assert_eq!(priced.derived.amount, Some(40.0));
+
+        let standard_only = table(vec![entry(
+            "claude-sonnet-4-6",
+            None,
+            1.0,
+            PriceOrigin::Snapshot,
+        )]);
+        let missed = price_usage(
+            usage("claude-4.6-sonnet-fast", "", None),
+            &standard_only,
+            true,
+        );
+        assert_eq!(missed.basis, PricingBasis::Unpriced);
+        assert_eq!(missed.derived.amount, None);
+    }
+
+    #[test]
     fn cached_pricing_agrees_with_single_pricing_for_every_basis() {
         let prices = table(vec![
             entry("exact", Some("p"), 1.0, PriceOrigin::User),
@@ -544,6 +807,7 @@ mod tests {
                 cache_creation_tokens: 0,
                 cache_creation_1h_tokens: 0,
                 native_cost,
+                service_tier: "",
             };
 
         // 标准输入单价 > 缓存读取单价：100_000 * (3e-6 - 0.3e-6) = 0.27

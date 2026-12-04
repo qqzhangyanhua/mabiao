@@ -76,12 +76,26 @@ fn query_application_analytics(
             COALESCE(SUM(d.cache_creation_tokens), 0),
             COALESCE(SUM(d.reasoning_tokens), 0),
             COUNT(DISTINCT d.source || char(31) || d.session_id),
-            SUM({ROLLUP_CACHE_SAVINGS_EXPR})
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR}),
+            SUM({ROLLUP_COST_EXPR}),
+            COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0),
+            COALESCE(SUM({ROLLUP_PRICED_TOKENS_EXPR}), 0)
         FROM application_analytics_src d
         {ROLLUP_PRICE_JOINS}"
     );
-    let (total, input, cache_read, cache_creation, reasoning, session_count, cache_savings_usd) =
-        conn.query_row(&summary_sql, [], |row| {
+    let (
+        total,
+        input,
+        cache_read,
+        cache_creation,
+        reasoning,
+        session_count,
+        cache_savings_usd,
+        cost,
+        unpriced_count,
+        priced_tokens,
+    ) = conn
+        .query_row(&summary_sql, [], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
                 row.get::<_, i64>(1)?,
@@ -90,6 +104,9 @@ fn query_application_analytics(
                 row.get::<_, i64>(4)?,
                 row.get::<_, i64>(5)?,
                 row.get::<_, Option<f64>>(6)?,
+                row.get::<_, Option<f64>>(7)?,
+                row.get::<_, i64>(8)?,
+                row.get::<_, i64>(9)?,
             ))
         })
         .map_err(|e| e.to_string())?;
@@ -104,6 +121,9 @@ fn query_application_analytics(
         },
         reasoning_share: ratio(reasoning, total),
         cache_savings_usd,
+        priced_tokens,
+        cost,
+        unpriced: unpriced_count > 0,
     };
 
     let app_sql = format!(
@@ -114,7 +134,10 @@ fn query_application_analytics(
             SUM(d.cache_creation_tokens),
             SUM(d.reasoning_tokens),
             COUNT(DISTINCT d.session_id),
-            SUM({ROLLUP_CACHE_SAVINGS_EXPR})
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR}),
+            SUM({ROLLUP_COST_EXPR}),
+            COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0),
+            COALESCE(SUM({ROLLUP_PRICED_TOKENS_EXPR}), 0)
         FROM application_analytics_src d
         {ROLLUP_PRICE_JOINS}
         GROUP BY d.source"
@@ -131,6 +154,9 @@ fn query_application_analytics(
                 row.get::<_, i64>(5)?,
                 row.get::<_, i64>(6)?,
                 row.get::<_, Option<f64>>(7)?,
+                row.get::<_, Option<f64>>(8)?,
+                row.get::<_, i64>(9)?,
+                row.get::<_, i64>(10)?,
             ))
         })
         .map_err(|e| e.to_string())?
@@ -148,6 +174,9 @@ fn query_application_analytics(
                 reasoning,
                 session_count,
                 cache_savings_usd,
+                cost,
+                unpriced_count,
+                priced_tokens,
             )| {
                 let parsed = Source::parse(&source)?;
                 Some(ApplicationEfficiency {
@@ -164,6 +193,9 @@ fn query_application_analytics(
                         },
                         reasoning_share: ratio(reasoning, total),
                         cache_savings_usd,
+                        priced_tokens,
+                        cost,
+                        unpriced: unpriced_count > 0,
                     },
                 })
             },

@@ -119,8 +119,11 @@ describe("appCopy", () => {
         todo: "未配置密钥，请在设置页重新填写",
         error: null,
         windows: [],
-      })?.text,
-    ).toBe("未配置密钥，请在设置页重新填写");
+      }),
+    ).toEqual({
+      kind: "todo",
+      text: "未配置密钥，请在设置页重新填写",
+    });
 
     setActiveLocale("en");
     try {

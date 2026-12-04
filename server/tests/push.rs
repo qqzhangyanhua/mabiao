@@ -108,6 +108,7 @@ fn usage(file: &str, at: &str, input: i64, project: &str) -> UsageRecordPayload 
         tokens_per_second: None,
         decode_ms: None,
         git_remote_url: None,
+        service_tier: None,
     }
 }
 
@@ -574,6 +575,153 @@ async fn omitted_one_hour_key_inserts_zero_and_a_conflict_keeps_the_stored_split
     .await
     .unwrap();
     assert_eq!(hours, vec![40, 0]);
+}
+
+/// 快照 `gpt-5.4`：标准 input 2.5e-6，priority input 5e-6。1000 个输入 token、其余为 0。
+const GPT54_STANDARD_COST: f64 = 0.0025;
+const GPT54_PRIORITY_COST: f64 = 0.005;
+
+fn tier_usage(file: &str, tier: Option<&str>) -> UsageRecordPayload {
+    let at = "2026-03-01T01:00:00Z";
+    let tokens = UsageTokens {
+        input: 1000,
+        output: 0,
+        cache_read: 0,
+        cache_creation: 0,
+        reasoning: 0,
+        total: 1000,
+    };
+    UsageRecordPayload {
+        fingerprint: usage_fingerprint("codex", file, at, "gpt-5.4", &tokens),
+        occurred_at: at.into(),
+        source: "codex".into(),
+        model: "gpt-5.4".into(),
+        provider: String::new(),
+        project: "/p".into(),
+        session_id: "s-1".into(),
+        source_file: file.into(),
+        tokens,
+        native_cost: None,
+        cost_snapshot: Some(1.11),
+        pricing_source: PricingSource::Exact,
+        cache_creation_1h_tokens: None,
+        ttft_ms: None,
+        tokens_per_second: None,
+        decode_ms: None,
+        git_remote_url: None,
+        service_tier: tier.map(str::to_owned),
+    }
+}
+
+fn close_cost(got: f64, expected: f64) {
+    assert!((got - expected).abs() < 1e-12, "{got} != {expected}");
+}
+
+#[sqlx::test]
+async fn omitted_service_tier_keeps_the_stored_tier_and_explicit_value_recomputes(pool: PgPool) {
+    seed_member(&pool, "alice").await;
+    let app = app(&pool);
+    let token = token_of(&app, "alice").await;
+    let d = device("d1");
+
+    let priority = tier_usage("/a", Some("priority"));
+    let (status, first) = push_usage(&app, &token, &d, vec![priority.clone()]).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let (tier, cost, snapshot): (String, f64, f64) = sqlx::query_as(
+        "SELECT service_tier, unified_cost, cost_snapshot FROM usage_records WHERE source_file = '/a'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(tier, "priority");
+    close_cost(cost, GPT54_PRIORITY_COST);
+    close_cost(snapshot, 1.11);
+
+    let mut again = serde_json::to_value(PushUsageRequest {
+        protocol_version: PROTOCOL_VERSION,
+        device: d.clone(),
+        records: vec![priority],
+    })
+    .unwrap();
+    let record = again["records"][0].as_object_mut().unwrap();
+    record.remove("service_tier");
+    record.insert("cost_snapshot".into(), json!(2.22));
+    assert!(again["records"][0].get("service_tier").is_none());
+    let (status, second) = call(
+        &app,
+        Method::POST,
+        "/api/v1/push/usage",
+        Some(&token),
+        Some(again),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(second, json!({"inserted": 0, "duplicates": 1}));
+    let (tier, cost, snapshot): (String, f64, f64) = sqlx::query_as(
+        "SELECT service_tier, unified_cost, cost_snapshot FROM usage_records WHERE source_file = '/a'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(tier, "priority", "缺键冲突不改已存档位");
+    close_cost(cost, GPT54_PRIORITY_COST);
+    close_cost(snapshot, 1.11);
+
+    let mut standard = tier_usage("/a", Some(""));
+    standard.cost_snapshot = Some(3.33);
+    let (status, third) = push_usage(&app, &token, &d, vec![standard]).await;
+    assert_eq!(status, StatusCode::OK, "{third}");
+    let (tier, cost, snapshot): (String, f64, f64) = sqlx::query_as(
+        "SELECT service_tier, unified_cost, cost_snapshot FROM usage_records WHERE source_file = '/a'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(tier, "");
+    close_cost(cost, GPT54_STANDARD_COST);
+    close_cost(snapshot, 1.11);
+
+    sqlx::query("UPDATE usage_records SET unified_cost = -1 WHERE source_file = '/a'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut fast = tier_usage("/a", Some("fast"));
+    fast.cost_snapshot = Some(4.44);
+    let (status, fourth) = push_usage(&app, &token, &d, vec![fast]).await;
+    assert_eq!(status, StatusCode::OK, "{fourth}");
+    let (tier, cost, snapshot): (String, f64, f64) = sqlx::query_as(
+        "SELECT service_tier, unified_cost, cost_snapshot FROM usage_records WHERE source_file = '/a'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(tier, "fast");
+    close_cost(cost, GPT54_PRIORITY_COST);
+    close_cost(snapshot, 1.11);
+
+    let omitted = tier_usage("/b", None);
+    let wire = serde_json::to_value(PushUsageRequest {
+        protocol_version: PROTOCOL_VERSION,
+        device: d,
+        records: vec![omitted],
+    })
+    .unwrap();
+    assert!(wire["records"][0].get("service_tier").is_none());
+    let (status, body) = call(
+        &app,
+        Method::POST,
+        "/api/v1/push/usage",
+        Some(&token),
+        Some(wire),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let stored: String =
+        sqlx::query_scalar("SELECT service_tier FROM usage_records WHERE source_file = '/b'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, "");
 }
 
 #[sqlx::test]

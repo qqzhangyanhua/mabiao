@@ -331,7 +331,7 @@ pub fn parse_credits(raw: &str) -> Result<Vec<OfficialQuotaWindow>, String> {
     if let Some(window) = parse_on_demand(config, weekly_resets) {
         windows.push(window);
     }
-    Ok(windows)
+    Ok(crate::domain::stamp_quota_windows("grok", windows))
 }
 
 /// 解析 `GET /v1/billing`：月度 included 额度。缺 used 不当成 0%。
@@ -353,7 +353,7 @@ pub fn parse_monthly(raw: &str) -> Result<Vec<OfficialQuotaWindow>, String> {
     let resets_at = period_end(config).or_else(|| period_end(&value));
     let mut windows = Vec::new();
     push_window(&mut windows, percent, "monthly", "月额度", resets_at);
-    Ok(windows)
+    Ok(crate::domain::stamp_quota_windows("grok", windows))
 }
 
 pub fn parse_auth_json(raw: &str, now: DateTime<Utc>) -> Result<GrokSession, String> {

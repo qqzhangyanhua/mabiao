@@ -1,6 +1,6 @@
 import { Coins, MessagesSquare, ShieldCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
-import { formatCost, formatPercent, formatTokens } from "../lib/format";
+import { formatCacheHitRate, formatCost, formatTokens } from "../lib/format";
 import { useI18n } from "../i18n/provider";
 import type { CostMode } from "../lib/cost";
 import { cn } from "../lib/cn";
@@ -130,7 +130,7 @@ export function KpiColumn({
       />
       {cacheHit !== null && (
         <MetricCard
-          value={formatPercent(cacheHit)}
+          value={formatCacheHitRate(cacheHit)}
           label={m.overview.cache}
           hint={m.overview.cacheHint}
           icon={<ShieldCheck size={16} />}

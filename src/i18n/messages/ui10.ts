@@ -108,6 +108,14 @@ export const ui10Zh = {
   "会话数 {v0} 超过 150，请收窄区间或少选一些会话后再试": "会话数 {v0} 超过 150，请收窄区间或少选一些会话后再试",
   "会话数 {v0} 超过 60，生成会花较长时间并消耗额度，确认后才会开始": "会话数 {v0} 超过 60，生成会花较长时间并消耗额度，确认后才会开始",
   "Cursor 账号级偏好": "Cursor 账号级偏好",
+  "综合 $/1M": "综合 $/1M",
+  "按已定价 {v0}% Token 计算": "按已定价 {v0}% Token 计算",
+  "原生整笔费用（未拆口径）": "原生整笔费用（未拆口径）",
+  "当前范围的费用都还没定价": "当前范围的费用都还没定价",
+  "配好单价后，这里会按输入、输出、缓存和加速溢价拆开。": "配好单价后，这里会按输入、输出、缓存和加速溢价拆开。",
+  "来源给的是整笔费用，没有输入、输出和缓存的分项，所以这里不拆成四档。": "来源给的是整笔费用，没有输入、输出和缓存的分项，所以这里不拆成四档。",
+  "Token 与费用构成": "Token 与费用构成",
+  "加速溢价": "加速溢价",
 } as const;
 
 export const ui10En: { [K in keyof typeof ui10Zh]: string } = {
@@ -219,4 +227,12 @@ export const ui10En: { [K in keyof typeof ui10Zh]: string } = {
   "会话数 {v0} 超过 150，请收窄区间或少选一些会话后再试": "Session count {v0} is over 150. Narrow the range or select fewer sessions, then try again.",
   "会话数 {v0} 超过 60，生成会花较长时间并消耗额度，确认后才会开始": "Session count {v0} is over 60. Generation will take a while and spend quota. It starts only after you confirm.",
   "Cursor 账号级偏好": "Cursor account preferences",
+  "综合 $/1M": "Blended $/1M",
+  "按已定价 {v0}% Token 计算": "Calculated on the priced {v0}% of tokens",
+  "原生整笔费用（未拆口径）": "Native lump cost (not split)",
+  "当前范围的费用都还没定价": "Nothing in this range has a price yet",
+  "配好单价后，这里会按输入、输出、缓存和加速溢价拆开。": "After prices are set, this splits into input, output, cache, and speed premium.",
+  "来源给的是整笔费用，没有输入、输出和缓存的分项，所以这里不拆成四档。": "The source reported one lump cost, with no input, output, or cache split, so this is not broken into four buckets.",
+  "Token 与费用构成": "Token and cost composition",
+  "加速溢价": "Speed premium",
 };

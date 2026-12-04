@@ -3,6 +3,7 @@ import {
   applicationEfficiencyTable,
   applicationProjectMatrixTable,
   codeVolumeTable,
+  providerAnalyticsTable,
   cursorAccountDailyTable,
   cursorAccountEventTable,
   cursorAccountModelTable,
@@ -18,6 +19,7 @@ import type {
   CodeVolumeSummary,
   CursorAccountUsageDto,
   CursorSessionSummaryDto,
+  ProviderRow,
 } from "../types";
 
 const analytics: ApplicationAnalyticsDto = {
@@ -28,6 +30,9 @@ const analytics: ApplicationAnalyticsDto = {
     average_session_tokens: 15,
     reasoning_share: 0.1,
     cache_savings_usd: null,
+    priced_tokens: 30,
+    cost: null,
+    unpriced: false,
   },
   by_application: [
     {
@@ -40,6 +45,9 @@ const analytics: ApplicationAnalyticsDto = {
         average_session_tokens: 20,
         reasoning_share: 0.2,
         cache_savings_usd: null,
+        priced_tokens: 20,
+        cost: null,
+        unpriced: false,
       },
     },
     {
@@ -52,6 +60,9 @@ const analytics: ApplicationAnalyticsDto = {
         average_session_tokens: 10,
         reasoning_share: null,
         cache_savings_usd: null,
+        priced_tokens: 10,
+        cost: null,
+        unpriced: false,
       },
     },
   ],
@@ -120,6 +131,33 @@ describe("trend series table", () => {
     ]);
     expect(table.rows[0][6]).toBe(125_432.1);
   });
+
+  it("caps cache hit percent below 1 at 99.9 and writes 100 only at exactly 1", () => {
+    const point = (
+      bucket: string,
+      input: number,
+      cacheRead: number,
+      cacheCreation: number,
+    ) => ({
+      bucket,
+      total_tokens: input + cacheRead,
+      input_tokens: input,
+      output_tokens: 0,
+      cache_read_tokens: cacheRead,
+      cache_creation_tokens: cacheCreation,
+      reasoning_tokens: 0,
+      cost: null,
+      cache_savings_usd: null,
+    });
+    const table = trendSeriesTable([
+      point("2026-08-03", 4, 9996, 1),
+      point("2026-08-04", 1, 9999, 0),
+      point("2026-08-05", 0, 100, 1),
+    ]);
+    expect(table.rows[0][8]).toBe(99.9);
+    expect(table.rows[1][8]).toBe(99.9);
+    expect(table.rows[2][8]).toBe(100);
+  });
 });
 
 describe("application tables", () => {
@@ -128,13 +166,99 @@ describe("application tables", () => {
     expect(table.headers).toEqual([
       "来源",
       "总 Token",
+      "费用",
+      "综合 $/1M",
       "会话数",
       "平均会话 Token",
       "缓存命中率",
       "缓存省钱",
       "推理占比",
     ]);
-    expect(table.rows[1]).toEqual(["Codex", 10, 1, 10, "", "", ""]);
+    expect(table.rows[1]).toEqual(["Codex", 10, "", "—", 1, 10, "", "", ""]);
+  });
+
+  it("exports cache hit as the capped display text and leaves other ratios raw", () => {
+    const table = applicationEfficiencyTable({
+      ...analytics,
+      by_application: [
+        {
+          source: "claude",
+          application: "Claude Code",
+          metrics: {
+            total_tokens: 20,
+            session_count: 1,
+            cache_hit_rate: 0.9996,
+            average_session_tokens: 20,
+            reasoning_share: 0.9996,
+            cache_savings_usd: null,
+            priced_tokens: 20,
+            cost: null,
+            unpriced: false,
+          },
+        },
+        {
+          source: "codex",
+          application: "Codex",
+          metrics: {
+            total_tokens: 10,
+            session_count: 1,
+            cache_hit_rate: 0.9999,
+            average_session_tokens: 10,
+            reasoning_share: 0.2,
+            cache_savings_usd: null,
+            priced_tokens: 10,
+            cost: null,
+            unpriced: false,
+          },
+        },
+        {
+          source: "grok",
+          application: "Grok",
+          metrics: {
+            total_tokens: 5,
+            session_count: 1,
+            cache_hit_rate: 1,
+            average_session_tokens: 5,
+            reasoning_share: null,
+            cache_savings_usd: null,
+            priced_tokens: 5,
+            cost: null,
+            unpriced: false,
+          },
+        },
+      ],
+    });
+    expect(table.rows[0][6]).toBe("99.9%");
+    expect(table.rows[0][8]).toBe(0.9996);
+    expect(table.rows[1][6]).toBe("99.9%");
+    expect(table.rows[2][6]).toBe("100.0%");
+  });
+
+  it("exports source cost and the blended rate text, starred when only part of the tokens are priced", () => {
+    const table = applicationEfficiencyTable({
+      ...analytics,
+      by_application: [
+        {
+          source: "claude",
+          application: "Claude Code",
+          metrics: {
+            total_tokens: 1_000_000,
+            session_count: 1,
+            cache_hit_rate: null,
+            average_session_tokens: 1_000_000,
+            reasoning_share: null,
+            cache_savings_usd: null,
+            priced_tokens: 500_000,
+            cost: 2,
+            unpriced: true,
+          },
+        },
+      ],
+    });
+    expect(table.headers).toContain("费用");
+    expect(table.headers).toContain("综合 $/1M");
+    expect(table.rows[0]?.[2]).toBe(2);
+    expect(table.rows[0]?.[3]).toBe("$4.00*");
   });
 
   it("exports project matrix with application columns", () => {
@@ -142,6 +266,43 @@ describe("application tables", () => {
     expect(table.headers).toEqual(["项目", "Claude Code", "Codex", "总计"]);
     expect(table.rows[0][0]).toBe("app");
     expect(table.rows[0].slice(1)).toEqual([20, 10, 30]);
+  });
+});
+
+describe("provider cache hit export", () => {
+  function row(cacheHit: number | null): ProviderRow {
+    return {
+      provider: "anthropic",
+      display_name: "Anthropic",
+      channel: "official",
+      call_count: 1,
+      session_count: 1,
+      model_count: 1,
+      source_count: 1,
+      input_tokens: 1,
+      output_tokens: 0,
+      cache_read_tokens: 1,
+      cache_creation_tokens: 0,
+      reasoning_tokens: 0,
+      total_tokens: 2,
+      share: 0.995,
+      cost: null,
+      cache_savings_usd: null,
+      unpriced: false,
+      cache_hit_rate: cacheHit,
+      ttft_ms: null,
+      tokens_per_second: null,
+      top_models: [],
+      sources: [],
+    };
+  }
+
+  it("caps cache hit display text and leaves the share column on the old percent format", () => {
+    const table = providerAnalyticsTable([row(0.9996), row(1), row(null)]);
+    expect(table.rows[0][7]).toBe("99.9%");
+    expect(table.rows[1][7]).toBe("100.0%");
+    expect(table.rows[2][7]).toBe("");
+    expect(table.rows[0][5]).toBe("99.5%");
   });
 });
 
@@ -231,7 +392,7 @@ describe("cursor export tables", () => {
         },
       ],
       by_model: [
-        { name: "gpt-5", total_tokens: 10, share: 1, cost: null, cache_savings_usd: null, unpriced: false },
+        { name: "gpt-5", total_tokens: 10, share: 1, cost: null, cache_savings_usd: null, unpriced: false, priced_tokens: 0 },
       ],
       headless_tokens: 4,
       interactive_tokens: 6,

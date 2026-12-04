@@ -270,3 +270,48 @@
   overflow: auto;
 }
 
+.price-row-card {
+  margin-bottom: 10px;
+}
+
+.price-row-card .price-row {
+  margin-bottom: 0;
+}
+
+.price-row-alias {
+  grid-template-columns: 1.2fr 1fr auto;
+}
+
+.price-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.price-row-target {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr);
+  gap: 8px;
+  align-items: end;
+  margin-top: 8px;
+}
+
+.price-row-readonly,
+.price-row-warning {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.price-row-advanced {
+  margin-top: 8px;
+}
+
+.price-row-advanced-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+

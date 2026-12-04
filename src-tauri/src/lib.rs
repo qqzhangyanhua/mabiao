@@ -4,6 +4,7 @@ pub mod aggregate;
 pub mod backup;
 pub mod billing_window;
 pub mod budget;
+pub(crate) mod canonical_project;
 pub(crate) mod ccusage_export;
 pub mod cli;
 pub mod clipboard;
@@ -407,6 +408,7 @@ pub fn run() {
             commands::get_unpriced_diagnosis,
             commands::get_prices,
             commands::save_price_table,
+            commands::list_alias_targets,
             commands::get_budget_status,
             commands::save_budget,
             commands::get_tray_label_prefs,
@@ -498,6 +500,7 @@ pub fn run() {
             commands::search_conversation_events,
             commands::get_conversation_index_progress,
             commands::get_conversation_usage_records,
+            commands::get_conversation_context_series,
             commands::get_conversation_detail_state,
             commands::get_conversation_context_item_content,
             commands::get_conversation_event_content,

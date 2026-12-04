@@ -84,6 +84,7 @@ impl<'a> Spec<'a> {
             tokens_per_second: None,
             decode_ms: None,
             git_remote_url: None,
+            service_tier: None,
         }
     }
 }
@@ -683,6 +684,7 @@ fn tier_usage() -> PricedUsage<'static> {
         cache_creation_tokens: 100,
         cache_creation_1h_tokens: 40,
         native_cost: None,
+        service_tier: "",
     }
 }
 
@@ -701,6 +703,7 @@ fn tier_entry(one_hour: f64) -> PriceEntry {
         cache_creation_above_200k: 6e-6,
         cache_creation_1h_above_200k: 8e-6,
         origin: PriceOrigin::User,
+        ..Default::default()
     }
 }
 

@@ -75,6 +75,7 @@ fn parse_event(value: &Value, source_file: &str) -> Option<UsageRecord> {
         native_cost,
         ttft_ms: None,
         decode_ms: None,
+        service_tier: String::new(),
     });
     has_billable_tokens(&record).then_some(record)
 }

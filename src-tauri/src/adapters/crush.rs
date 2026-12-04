@@ -159,6 +159,7 @@ impl ParsedSession {
             native_cost,
             ttft_ms: None,
             decode_ms: None,
+            service_tier: String::new(),
         });
         if !has_billable_tokens(&record) {
             None

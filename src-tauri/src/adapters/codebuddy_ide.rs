@@ -170,6 +170,7 @@ fn parse_conversation(path: &Path) -> Result<Option<UsageRecord>, String> {
         native_cost: None,
         ttft_ms: None,
         decode_ms: None,
+        service_tier: String::new(),
     });
     Ok(has_billable_tokens(&record).then_some(record))
 }

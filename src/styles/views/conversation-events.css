@@ -172,6 +172,11 @@
   min-height: 0;
 }
 
+.conversation-context-chart {
+  flex: 0 0 auto;
+  height: 220px;
+}
+
 .conversation-usage-panel > .pagination {
   flex: 0 0 auto;
 }
@@ -182,7 +187,14 @@
 }
 
 .conversation-usage-table {
-  min-width: 1120px;
+  min-width: 1280px;
+}
+
+.usage-tier-unmet {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .conversation-usage-table th:not(:first-child),

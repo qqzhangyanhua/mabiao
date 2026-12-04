@@ -18,11 +18,15 @@
     grid-template-columns: 1fr;
   }
 
-  .price-row {
-    grid-template-columns: 1fr 1fr;
+  .price-row,
+  .price-row-alias,
+  .price-row-target,
+  .price-row-advanced-grid {
+    grid-template-columns: 1fr;
   }
 
-  .price-row-delete {
+  .price-row-delete,
+  .price-row-actions {
     grid-column: 1 / -1;
     justify-self: start;
   }

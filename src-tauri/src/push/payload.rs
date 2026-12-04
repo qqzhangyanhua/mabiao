@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use regex::Regex;
 
-use super::git_remote::git_remote_url;
+use super::git_remote::git_remote_for;
 use super::redact::redact_with;
 use crate::conversation::PushSessionSource;
 use crate::domain::{
@@ -117,7 +117,7 @@ pub fn build_session(
             source: session.source.clone(),
             session_id: session.session_id.clone(),
             title,
-            git_remote_url: git_remote_url(&session.project),
+            git_remote_url: git_remote_for(&session.project, &session.canonical_project),
             project: session.project.clone(),
             model: session.model.clone(),
             started_at: session.started_at.clone(),
@@ -225,12 +225,20 @@ pub struct BuiltUsage {
 
 /// 费用快照与定价来源走共享计价（`pricing::price_usage_cached`），不另写规则。
 pub fn build_usage(records: &[UsageRecord], prices: &PriceTable) -> BuiltUsage {
+    build_usage_canonical(records.iter().map(|record| (record, "")), prices)
+}
+
+pub fn build_usage_canonical<'a>(
+    records: impl IntoIterator<Item = (&'a UsageRecord, &'a str)>,
+    prices: &PriceTable,
+) -> BuiltUsage {
+    let records: Vec<_> = records.into_iter().collect();
     let mut cache = PriceCache::new(prices);
     let mut seen = BTreeSet::new();
     let mut skipped_invalid_time = 0u32;
     let mut payloads = Vec::with_capacity(records.len());
     let mut remotes = HashMap::new();
-    for record in records {
+    for (record, canonical) in records {
         if DateTime::parse_from_rfc3339(&record.occurred_at).is_err() {
             skipped_invalid_time += 1;
             continue;
@@ -265,6 +273,7 @@ pub fn build_usage(records: &[UsageRecord], prices: &PriceTable) -> BuiltUsage {
                 cache_creation_tokens: record.cache_creation_tokens,
                 cache_creation_1h_tokens: record.cache_creation_1h_tokens,
                 native_cost: record.native_cost,
+                service_tier: &record.service_tier,
             },
             false,
         );
@@ -292,7 +301,9 @@ pub fn build_usage(records: &[UsageRecord], prices: &PriceTable) -> BuiltUsage {
             ttft_ms: timing.ttft_ms,
             tokens_per_second: timing.tokens_per_second,
             decode_ms: record.decode_ms.filter(|ms| *ms > 0),
-            git_remote_url: project_remote(&mut remotes, &record.project),
+            git_remote_url: project_remote(&mut remotes, &record.project, canonical),
+            // 标准档也显式传空串，服务端才能和旧客户端的缺键区分开。
+            service_tier: Some(record.service_tier.clone()),
         });
     }
     BuiltUsage {
@@ -301,10 +312,14 @@ pub fn build_usage(records: &[UsageRecord], prices: &PriceTable) -> BuiltUsage {
     }
 }
 
-fn project_remote(cache: &mut HashMap<String, Option<String>>, project: &str) -> Option<String> {
+fn project_remote(
+    cache: &mut HashMap<String, Option<String>>,
+    project: &str,
+    canonical: &str,
+) -> Option<String> {
     cache
-        .entry(project.to_string())
-        .or_insert_with(|| git_remote_url(project).filter(|url| !url.is_empty()))
+        .entry(format!("{project}\n{canonical}"))
+        .or_insert_with(|| git_remote_for(project, canonical).filter(|url| !url.is_empty()))
         .clone()
 }
 

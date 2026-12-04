@@ -129,6 +129,7 @@ fn record(model: &str, provider: &str) -> UsageRecord {
         native_cost: None,
         ttft_ms: None,
         decode_ms: None,
+        service_tier: String::new(),
     }
 }
 

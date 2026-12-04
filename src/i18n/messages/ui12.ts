@@ -158,6 +158,11 @@ export const ui12Zh = {
   "标准 周": "标准 周",
   "标准 月": "标准 月",
   "7 天 {v0}": "7 天 {v0}",
+  "已汇总 {v0} / {v1} 账号": "已汇总 {v0} / {v1} 账号",
+  "{v0} · {v1} · {v2}": "{v0} · {v1} · {v2}",
+  "{v0} · {v1} · {v2} · 已过期": "{v0} · {v1} · {v2} · 已过期",
+  "收起多账号汇总": "收起多账号汇总",
+  "展开多账号汇总": "展开多账号汇总",
 };
 
 export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
@@ -319,4 +324,9 @@ export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
   "标准 周": "Standard week",
   "标准 月": "Standard month",
   "7 天 {v0}": "7-day {v0}",
+  "已汇总 {v0} / {v1} 账号": "Summarized {v0} / {v1} accounts",
+  "{v0} · {v1} · {v2}": "{v0} · {v1} · {v2}",
+  "{v0} · {v1} · {v2} · 已过期": "{v0} · {v1} · {v2} · stale",
+  "收起多账号汇总": "Collapse account summary",
+  "展开多账号汇总": "Expand account summary",
 };

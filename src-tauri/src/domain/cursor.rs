@@ -171,6 +171,9 @@ pub struct CursorSessionRecord {
     pub last_seen_at: Option<String>,
     pub files_touched: i64,
     pub source_file: String,
+    /// 规范主仓库路径。空串时展示层回退到 `project`。
+    #[serde(default)]
+    pub canonical_project: String,
 }
 
 /// 单条 Cursor 会话的界面明细（已解析 models / 工具次数，不含正文）。

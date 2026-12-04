@@ -274,7 +274,9 @@ export default function App() {
                     onChange={data.setPrices}
                     onRebuild={data.runRebuild}
                     onPurgeArchived={data.runPurgeArchived}
-                    onSave={() => data.savePrices().catch(() => undefined)}
+                    onSave={(prices) => {
+                      void data.savePrices(prices).catch(() => undefined);
+                    }}
                     onScanPathsSaved={() => {
                       void data.runIngest("刷新");
                     }}

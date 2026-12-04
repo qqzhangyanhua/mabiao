@@ -1,10 +1,9 @@
-import { formatCostBucketLine, formatCostSourceLine } from "./costBreakdown";
+import { formatCostBucketLine, formatCostSourceLine, formatSpeedTierLine } from "./costBreakdown";
 import {
   cacheHitRate,
   deltaPct,
   formatCacheHitRate,
   formatDelta,
-  formatPercent,
   formatUsdCompact,
   formatUsdKpi,
   overviewCacheHitRate,
@@ -41,8 +40,9 @@ export function deriveOverviewMetrics({
   const dailyAvg = data.total_tokens / days;
   const costLink = costEstimateKpiLink(data.unpriced);
   const costBucketLine = formatCostBucketLine(data.cost_breakdown, data.cost_sources.native);
+  const speedTierLine = formatSpeedTierLine(data.speed_premium_usd, data.speed_tier_unmet);
   const costSourceLine = formatCostSourceLine(data.cost_sources);
-  const costExtraLine = [t(costLink.hint), costBucketLine, costSourceLine]
+  const costExtraLine = [t(costLink.hint), costBucketLine, speedTierLine, costSourceLine]
     .filter((part): part is string => Boolean(part))
     .join(" · ");
   const costKpi = formatUsdKpi(data.cost, data.unpriced, costExtraLine || undefined);
@@ -61,7 +61,8 @@ export function deriveOverviewMetrics({
     data.cache_creation_tokens,
     data.input_tokens,
   );
-  const cacheHitRateLabel = formatPercent(cacheHitRate(data.cache_read_tokens, data.input_tokens));
+  const statusRate = cacheHitRate(data.cache_read_tokens, data.input_tokens);
+  const cacheHitRateLabel = statusRate == null ? "—" : formatCacheHitRate(statusRate);
   const cacheHitKpiValue = formatCacheHitRate(cacheHitRateValue);
   const cacheHitHint =
     cacheHitRateValue == null

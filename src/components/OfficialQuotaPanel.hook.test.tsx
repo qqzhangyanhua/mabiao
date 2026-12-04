@@ -322,4 +322,43 @@ describe("TrayQuotaApp shared error disclosure and popup resize", () => {
       expect(setSizeMock.mock.calls.length).toBeGreaterThan(sizeCallsBeforeToggle);
     });
   });
+
+  it("keeps the tray popup a plain per-account list when one provider has two snapshots", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_official_quota") {
+        return Promise.resolve(
+          makeQuota([
+            {
+              provider: "codex",
+              application: "本机 Codex",
+              windows: [makeWindow("session_5h", "5 小时", 80)],
+              freshness: "official",
+              captured_at: "2026-11-30T12:00:00Z",
+              error: null,
+              todo: null,
+              plan: null,
+            },
+            {
+              provider: "acct:codex:aaaaaaaaaaaaaaaa",
+              application: "Codex · 工作号",
+              windows: [makeWindow("session_5h", "5 小时", 40)],
+              freshness: "official",
+              captured_at: "2026-11-30T12:00:00Z",
+              error: null,
+              todo: null,
+              plan: null,
+            },
+          ]),
+        );
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<TrayQuotaApp />);
+
+    expect(await screen.findByText("本机 Codex")).toBeTruthy();
+    expect(screen.getByText("Codex · 工作号")).toBeTruthy();
+    expect(screen.queryByText("已汇总 2 / 2 账号")).toBeNull();
+    expect(document.querySelector("[data-quota-summary]")).toBeNull();
+  });
 });

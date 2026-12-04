@@ -115,7 +115,7 @@ export const ui06Zh = {
   "模型 ·": "模型 ·",
   "模型使用分布": "模型使用分布",
   "模型名": "模型名",
-  "模型名非空，但精确查价未命中。候选来自 LiteLLM 价目快照，不是你自己配的单价； 每一条都要单独预填并确认，没有「全部套用」。手填后保存，这一区可以清零。": "模型名非空，但精确查价未命中。候选来自 LiteLLM 价目快照，不是你自己配的单价； 每一条都要单独预填并确认，没有「全部套用」。手填后保存，这一区可以清零。",
+  "模型名非空，但精确查价未命中。候选来自 LiteLLM 价目快照，不是你自己配的单价；可以预填成别名草稿或手工草稿，每一条都要单独确认，没有「全部套用」。手填后保存，这一区可以清零。": "模型名非空，但精确查价未命中。候选来自 LiteLLM 价目快照，不是你自己配的单价；可以预填成别名草稿或手工草稿，每一条都要单独确认，没有「全部套用」。手填后保存，这一区可以清零。",
   "模型指标摘要": "模型指标摘要",
   "模型构成": "模型构成",
   "模型详情已在抽屉中打开": "模型详情已在抽屉中打开",
@@ -180,6 +180,8 @@ export const ui06Zh = {
   "每日自动推送": "每日自动推送",
   "每次进入或切回应用时重新读盘，不缓存。": "每次进入或切回应用时重新读盘，不缓存。",
   "每百万 Token": "每百万 Token",
+  "加速溢价 {v0}": "加速溢价 {v0}",
+  "加速档位未命中溢价单价": "加速档位未命中溢价单价",
 } as const;
 
 export const ui06En: { [K in keyof typeof ui06Zh]: string } = {
@@ -298,7 +300,7 @@ export const ui06En: { [K in keyof typeof ui06Zh]: string } = {
   "模型 ·": "Model ·",
   "模型使用分布": "Model mix",
   "模型名": "Model name",
-  "模型名非空，但精确查价未命中。候选来自 LiteLLM 价目快照，不是你自己配的单价； 每一条都要单独预填并确认，没有「全部套用」。手填后保存，这一区可以清零。": "The model name is set, but an exact price lookup missed. Candidates come from the LiteLLM snapshot, not a price you set. Each one must be prefilled and confirmed on its own. There is no apply-all. After you fill and save, this area can clear.",
+  "模型名非空，但精确查价未命中。候选来自 LiteLLM 价目快照，不是你自己配的单价；可以预填成别名草稿或手工草稿，每一条都要单独确认，没有「全部套用」。手填后保存，这一区可以清零。": "The model name is set, but an exact price lookup missed. Candidates come from the LiteLLM snapshot, not a price you set. Prefill each one as an alias draft or a hand-written draft, then confirm it on its own. There is no apply-all. After you fill and save, this area can clear.",
   "模型指标摘要": "Model metric summary",
   "模型构成": "Model mix",
   "模型详情已在抽屉中打开": "Model details are open in the drawer",
@@ -363,4 +365,6 @@ export const ui06En: { [K in keyof typeof ui06Zh]: string } = {
   "每日自动推送": "Daily automatic push",
   "每次进入或切回应用时重新读盘，不缓存。": "Re-read from disk every time you enter or return to the app. Not cached.",
   "每百万 Token": "Per million tokens",
+  "加速溢价 {v0}": "Speed premium {v0}",
+  "加速档位未命中溢价单价": "No premium rate for this speed tier",
 };

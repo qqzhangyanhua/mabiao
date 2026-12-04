@@ -243,6 +243,7 @@ fn pure_balance_presets_report_remaining_money_and_stay_off_the_tray_title() {
         stale_after_minutes: 10,
         undetected: Vec::new(),
         hidden_providers: Vec::new(),
+        display_mode: crate::domain::OfficialQuotaDisplayMode::Used,
     };
     let tightest = quota::tightest_window(&dto).unwrap();
     assert_eq!(tightest.provider, "Claude");

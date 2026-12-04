@@ -23,6 +23,8 @@ const emptyTotals: OverviewDto = {
   unpriced: false,
   cost_breakdown: { input: null, output: null, cache_read: null, cache_creation: null },
   cost_sources: { native: null, user: null, snapshot: null, unpriced_records: 0 },
+  speed_premium_usd: 0,
+  speed_tier_unmet: false,
 };
 
 function dto(partial: Partial<ReportDto> & Pick<ReportDto, "has_data" | "totals">): ReportDto {

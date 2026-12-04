@@ -2463,10 +2463,10 @@ fn all_source_ingest_report_matches_behavior_baseline() {
     assert_eq!(report.files_skipped, 0);
     assert_eq!(report.files_parsed, 40);
     assert_eq!(report.files_failed, 0);
-    assert_eq!(report.records_written, 69);
+    assert_eq!(report.records_written, 70);
     assert_eq!(report.records_archived, 0);
-    assert_eq!(stored.len(), 69);
-    assert_eq!(stored.iter().map(|r| r.total_tokens).sum::<i64>(), 681581);
+    assert_eq!(stored.len(), 70);
+    assert_eq!(stored.iter().map(|r| r.total_tokens).sum::<i64>(), 681681);
     assert!(
         report.issues.is_empty(),
         "全来源夹具首次摄取不应产生诊断问题：{:?}",
@@ -2503,7 +2503,6 @@ fn all_source_ingest_report_matches_behavior_baseline() {
             | Source::Kilo
             | Source::ClineIde
             | Source::ContinueDev
-            | Source::CopilotChat
             | Source::Kiro
             | Source::Amp
             | Source::Zed
@@ -2520,7 +2519,7 @@ fn all_source_ingest_report_matches_behavior_baseline() {
             | Source::Windsurf => (1, 0, 1, 1, 0, 0),
             Source::Qwen => (2, 0, 2, 2, 0, 0),
             Source::Agy => (1, 0, 1, 0, 0, 0),
-            Source::Hermes | Source::Copilot => (1, 0, 1, 3, 0, 0),
+            Source::Hermes | Source::Copilot | Source::CopilotChat => (1, 0, 1, 3, 0, 0),
         };
         let entry = report
             .sources
