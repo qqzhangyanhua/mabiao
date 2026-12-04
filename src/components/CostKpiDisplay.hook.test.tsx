@@ -154,6 +154,7 @@ describe("KPI USD compact formatting and exact hover tooltips", () => {
         cost: 125_432.1,
         cache_savings_usd: null,
         unpriced: false,
+        priced_tokens: 1_000_000,
       },
     ];
     render(<Breakdown title="按模型统计" icon="model" rows={rows} theme="dark" />);
@@ -174,6 +175,7 @@ describe("KPI USD compact formatting and exact hover tooltips", () => {
         cost: 94_502.41,
         cache_savings_usd: null,
         unpriced: false,
+        priced_tokens: 500_000,
       },
     ];
     render(<Breakdown title="按模型统计" icon="model" rows={rows} theme="dark" />);

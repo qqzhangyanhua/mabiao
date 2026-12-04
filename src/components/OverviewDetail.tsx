@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { chartPalette, donutOption } from "../lib/chartTheme";
-import { sourceLabel, formatCompact, projectLabel, relativeTime } from "../lib/format";
+import { costComposition } from "../lib/costComposition";
+import { sourceLabel, formatCompact, formatUsdAmount, projectLabel, relativeTime } from "../lib/format";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import type { NamedAmount, OverviewDto, SessionRow } from "../types";
 import { DonutChart } from "./DonutChart";
@@ -8,8 +9,14 @@ import { EmptyState } from "./EmptyState";
 import { LegendRow } from "./Kpi";
 import { SourceIcon } from "./SourceIcon";
 import { Button } from "./ui/Button";
+import { Segmented } from "./ui/Segmented";
 import { ModelLabel } from "./VendorIcon";
 import { useI18n, t } from "../i18n/index";
+
+const COST_MIX_OPTIONS = [
+  { value: "tokens", label: "Token" },
+  { value: "cost", label: "费用" },
+] as const;
 
 export function OverviewDetail({
   data,
@@ -27,7 +34,9 @@ export function OverviewDetail({
   onOpenConversations: () => void;
   onProjectClick?: (project: string) => void;
   onSessionClick?: (session: { id: string; source: string }) => void;
-}) { const { locale } = useI18n();
+}) {
+  const { locale } = useI18n();
+  const [mix, setMix] = useState<"tokens" | "cost">("tokens");
   const palette = chartPalette(theme);
   const tokenItems = useMemo(
     () => [
@@ -68,21 +77,31 @@ export function OverviewDetail({
       <article className="panel">
         <div className="panel-head">
           <h2>{t("Token 使用统计")}</h2>
+          <Segmented
+            value={mix}
+            options={COST_MIX_OPTIONS}
+            ariaLabel="Token 与费用构成"
+            onChange={setMix}
+          />
         </div>
-        <div className="donut-wrap">
-          <DonutChart option={tokenOption} centerValue={tokenTotal} />
-          <div className="legend-col is-dense">
-            {tokenItems.map((item) => (
-              <LegendRow
-                key={item.name}
-                color={item.color}
-                label={item.name}
-                value={formatCompact(item.value)}
-                extra={`${sliceShare(item.value).toFixed(1)}%`}
-              />
-            ))}
+        {mix === "tokens" ? (
+          <div className="donut-wrap">
+            <DonutChart option={tokenOption} centerValue={tokenTotal} />
+            <div className="legend-col is-dense">
+              {tokenItems.map((item) => (
+                <LegendRow
+                  key={item.name}
+                  color={item.color}
+                  label={item.name}
+                  value={formatCompact(item.value)}
+                  extra={`${sliceShare(item.value).toFixed(1)}%`}
+                />
+              ))}
+            </div>
           </div>
-        </div>
+        ) : (
+          <CostCompositionPanel data={data} theme={theme} />
+        )}
       </article>
       <article className="panel">
         <div className="panel-head">
@@ -152,5 +171,66 @@ export function OverviewDetail({
         </ul>
       </article>
     </section>
+  );
+}
+
+function CostCompositionPanel({ data, theme }: { data: OverviewDto; theme: ResolvedTheme }) {
+  const { locale } = useI18n();
+  const palette = chartPalette(theme);
+  const mix = useMemo(() => costComposition(data, palette), [data, palette, locale]);
+  if (mix.kind === "empty") {
+    return (
+      <EmptyState
+        icon="cost"
+        title={t("当前范围的费用都还没定价")}
+        hint={t("配好单价后，这里会按输入、输出、缓存和加速溢价拆开。")}
+      />
+    );
+  }
+  const items =
+    mix.kind === "native_only"
+      ? [{ name: mix.label, value: mix.amount, color: mix.color }]
+      : mix.slices.map((slice) => ({ name: slice.label, value: slice.amount, color: slice.color }));
+  const total = mix.kind === "native_only" ? mix.amount : mix.total;
+  return (
+    <>
+      <CostDonut theme={theme} total={total} items={items} />
+      {mix.kind === "native_only" ? (
+        <p className="panel-note">
+          {t("来源给的是整笔费用，没有输入、输出和缓存的分项，所以这里不拆成四档。")}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function CostDonut({
+  theme,
+  total,
+  items,
+}: {
+  theme: ResolvedTheme;
+  total: number;
+  items: { name: string; value: number; color: string }[];
+}) {
+  const option = useMemo(() => donutOption(items, theme), [items, theme]);
+  return (
+    <div className="donut-wrap">
+      <DonutChart option={option} centerValue={formatUsdAmount(total)} />
+      <div className="legend-col is-dense">
+        {items.map((item) => {
+          const share = total === 0 ? 0 : (item.value / total) * 100;
+          return (
+            <LegendRow
+              key={item.name}
+              color={item.color}
+              label={item.name}
+              value={formatUsdAmount(item.value)}
+              extra={`${share.toFixed(1)}%`}
+            />
+          );
+        })}
+      </div>
+    </div>
   );
 }

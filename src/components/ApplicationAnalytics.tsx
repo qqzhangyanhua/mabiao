@@ -9,10 +9,12 @@ import {
 import { Icon } from "../icons";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import { applicationStackedTrendOption, modelPalette } from "../lib/chartTheme";
+import { effectiveRate } from "../lib/effectiveRate";
 import { applicationEfficiencyTable, applicationProjectMatrixTable } from "../lib/exportRows";
 import {
   formatCacheHitRate,
   formatCompact,
+  formatCost,
   formatPercent,
   formatTokens,
   formatUsdAmount,
@@ -44,6 +46,9 @@ const emptyAnalytics: ApplicationAnalyticsDto = {
     average_session_tokens: null,
     reasoning_share: null,
     cache_savings_usd: null,
+    priced_tokens: 0,
+    cost: null,
+    unpriced: false,
   },
   by_application: [],
   trend: [],
@@ -213,6 +218,8 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
               <tr>
                 <th>{t("来源")}</th>
                 <th>{t("总 Token")}</th>
+                <th>{t("费用")}</th>
+                <th>{t("综合 $/1M")}</th>
                 <th>{t("会话数")}</th>
                 <th>{t("平均会话 Token")}</th>
                 <th>{t("缓存命中率")}</th>
@@ -227,6 +234,9 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
                   source={row.source}
                   application={row.application}
                   totalTokens={row.metrics.total_tokens}
+                  cost={row.metrics.cost}
+                  unpriced={row.metrics.unpriced}
+                  pricedTokens={row.metrics.priced_tokens}
                   sessionCount={row.metrics.session_count}
                   averageSessionTokens={row.metrics.average_session_tokens}
                   cacheHitRate={row.metrics.cache_hit_rate}
@@ -245,7 +255,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
               ))}
               {data.by_application.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="analytics-empty">
+                  <td colSpan={9} className="analytics-empty">
                     <EmptyState icon="source" title={t("暂无来源数据")} />
                   </td>
                 </tr>
@@ -310,6 +320,9 @@ function EfficiencyRow({
   source,
   application,
   totalTokens,
+  cost,
+  unpriced,
+  pricedTokens,
   sessionCount,
   averageSessionTokens,
   cacheHitRate,
@@ -322,6 +335,9 @@ function EfficiencyRow({
   source: string;
   application: string;
   totalTokens: number;
+  cost: number | null;
+  unpriced: boolean;
+  pricedTokens: number;
   sessionCount: number;
   averageSessionTokens: number | null;
   cacheHitRate: number | null;
@@ -331,6 +347,12 @@ function EfficiencyRow({
   rowRef?: (node: HTMLTableRowElement | null) => void;
   onSelect: () => void;
 }) {
+  const rate = effectiveRate({
+    cost,
+    priced_tokens: pricedTokens,
+    total_tokens: totalTokens,
+    unpriced,
+  });
   const onKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -357,6 +379,13 @@ function EfficiencyRow({
         </span>
       </td>
       <td>{formatTokens(totalTokens)}</td>
+      <td>
+        {formatCost(cost, unpriced)}
+        {unpriced ? t(" · 单价未配置") : ""}
+      </td>
+      <td className={rate.rate == null ? "muted" : undefined} title={rate.title}>
+        {rate.text}
+      </td>
       <td>{formatTokens(sessionCount)}</td>
       <td>{formatAverage(averageSessionTokens)}</td>
       <td className={cacheHitRate == null ? "muted" : undefined}>

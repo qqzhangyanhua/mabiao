@@ -30,6 +30,9 @@ const analytics: ApplicationAnalyticsDto = {
     average_session_tokens: 15,
     reasoning_share: 0.1,
     cache_savings_usd: null,
+    priced_tokens: 30,
+    cost: null,
+    unpriced: false,
   },
   by_application: [
     {
@@ -42,6 +45,9 @@ const analytics: ApplicationAnalyticsDto = {
         average_session_tokens: 20,
         reasoning_share: 0.2,
         cache_savings_usd: null,
+        priced_tokens: 20,
+        cost: null,
+        unpriced: false,
       },
     },
     {
@@ -54,6 +60,9 @@ const analytics: ApplicationAnalyticsDto = {
         average_session_tokens: 10,
         reasoning_share: null,
         cache_savings_usd: null,
+        priced_tokens: 10,
+        cost: null,
+        unpriced: false,
       },
     },
   ],
@@ -157,13 +166,15 @@ describe("application tables", () => {
     expect(table.headers).toEqual([
       "来源",
       "总 Token",
+      "费用",
+      "综合 $/1M",
       "会话数",
       "平均会话 Token",
       "缓存命中率",
       "缓存省钱",
       "推理占比",
     ]);
-    expect(table.rows[1]).toEqual(["Codex", 10, 1, 10, "", "", ""]);
+    expect(table.rows[1]).toEqual(["Codex", 10, "", "—", 1, 10, "", "", ""]);
   });
 
   it("exports cache hit as the capped display text and leaves other ratios raw", () => {
@@ -180,6 +191,9 @@ describe("application tables", () => {
             average_session_tokens: 20,
             reasoning_share: 0.9996,
             cache_savings_usd: null,
+            priced_tokens: 20,
+            cost: null,
+            unpriced: false,
           },
         },
         {
@@ -192,6 +206,9 @@ describe("application tables", () => {
             average_session_tokens: 10,
             reasoning_share: 0.2,
             cache_savings_usd: null,
+            priced_tokens: 10,
+            cost: null,
+            unpriced: false,
           },
         },
         {
@@ -204,14 +221,44 @@ describe("application tables", () => {
             average_session_tokens: 5,
             reasoning_share: null,
             cache_savings_usd: null,
+            priced_tokens: 5,
+            cost: null,
+            unpriced: false,
           },
         },
       ],
     });
-    expect(table.rows[0][4]).toBe("99.9%");
-    expect(table.rows[0][6]).toBe(0.9996);
-    expect(table.rows[1][4]).toBe("99.9%");
-    expect(table.rows[2][4]).toBe("100.0%");
+    expect(table.rows[0][6]).toBe("99.9%");
+    expect(table.rows[0][8]).toBe(0.9996);
+    expect(table.rows[1][6]).toBe("99.9%");
+    expect(table.rows[2][6]).toBe("100.0%");
+  });
+
+  it("exports source cost and the blended rate text, starred when only part of the tokens are priced", () => {
+    const table = applicationEfficiencyTable({
+      ...analytics,
+      by_application: [
+        {
+          source: "claude",
+          application: "Claude Code",
+          metrics: {
+            total_tokens: 1_000_000,
+            session_count: 1,
+            cache_hit_rate: null,
+            average_session_tokens: 1_000_000,
+            reasoning_share: null,
+            cache_savings_usd: null,
+            priced_tokens: 500_000,
+            cost: 2,
+            unpriced: true,
+          },
+        },
+      ],
+    });
+    expect(table.headers).toContain("费用");
+    expect(table.headers).toContain("综合 $/1M");
+    expect(table.rows[0]?.[2]).toBe(2);
+    expect(table.rows[0]?.[3]).toBe("$4.00*");
   });
 
   it("exports project matrix with application columns", () => {
@@ -345,7 +392,7 @@ describe("cursor export tables", () => {
         },
       ],
       by_model: [
-        { name: "gpt-5", total_tokens: 10, share: 1, cost: null, cache_savings_usd: null, unpriced: false },
+        { name: "gpt-5", total_tokens: 10, share: 1, cost: null, cache_savings_usd: null, unpriced: false, priced_tokens: 0 },
       ],
       headless_tokens: 4,
       interactive_tokens: 6,

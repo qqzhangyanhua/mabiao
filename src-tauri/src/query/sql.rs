@@ -488,6 +488,14 @@ pub(crate) const ROLLUP_UNPRICED_EXPR: &str = "
         ELSE d.record_count
     END";
 
+/// 已定价行的 Token，条件与 `ROLLUP_UNPRICED_EXPR` 相反。
+pub(crate) const ROLLUP_PRICED_TOKENS_EXPR: &str = "
+    CASE
+        WHEN d.has_native = 1 THEN d.total_tokens
+        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN d.total_tokens
+        ELSE 0
+    END";
+
 /// 预聚合表上的费用来源，与逐行 `COST_SOURCE_EXPR` 同口径。
 pub(crate) const ROLLUP_COST_SOURCE_EXPR: &str = "
     CASE

@@ -9,10 +9,11 @@ use crate::billing_window;
 use crate::cost::{derive_cost, finish_unpriced_groups, overview_costs, UnpricedGroupAcc};
 use crate::domain::{
     cache_hit_rate, call_latency_metrics, ApplicationAnalyticsDto, ApplicationEfficiency,
-    ApplicationTrendPoint, BillingWindowsDto, EfficiencyMetrics, Filter, FilterOptions,
-    ModelLatencyAccumulator, ModelLatencyBenchmark, NamedAmount, OverviewCostBreakdown,
-    OverviewCostSources, OverviewDto, PriceTable, ProjectApplicationRow, SeriesPoint,
-    SessionLatencyAccumulator, SessionRow, TurnRow, UnpricedGroupDto, UsageRecord, WorkTimelineDto,
+    ApplicationTrendPoint, BillingWindowsDto, DerivedCost, EfficiencyMetrics, Filter,
+    FilterOptions, ModelLatencyAccumulator, ModelLatencyBenchmark, NamedAmount,
+    OverviewCostBreakdown, OverviewCostSources, OverviewDto, PriceTable, ProjectApplicationRow,
+    SeriesPoint, SessionLatencyAccumulator, SessionRow, TurnRow, UnpricedGroupDto, UsageRecord,
+    WorkTimelineDto,
 };
 use crate::work_timeline::assign_latest;
 
@@ -292,12 +293,11 @@ pub(crate) fn application_analytics_with_prices(
         let session = (source.clone(), record.session_id.clone());
         let derived = derive_cost(record, prices);
 
-        summary.add(record, session.clone(), derived.cache_savings_usd);
-        applications.entry(source.clone()).or_default().add(
-            record,
-            session,
-            derived.cache_savings_usd,
-        );
+        summary.add(record, session.clone(), &derived);
+        applications
+            .entry(source.clone())
+            .or_default()
+            .add(record, session, &derived);
 
         let bucket = bucket_key(&record.occurred_at, grain);
         let trend_point = trend
@@ -368,23 +368,29 @@ struct EfficiencyAcc {
     cache_creation_tokens: i64,
     reasoning_tokens: i64,
     cache_savings_usd: Option<f64>,
+    priced_tokens: i64,
+    cost: Option<f64>,
+    unpriced: bool,
     sessions: std::collections::BTreeSet<(String, String)>,
 }
 
 impl EfficiencyAcc {
-    fn add(
-        &mut self,
-        record: &UsageRecord,
-        session: (String, String),
-        cache_savings_usd: Option<f64>,
-    ) {
+    fn add(&mut self, record: &UsageRecord, session: (String, String), derived: &DerivedCost) {
         self.total_tokens += record.total_tokens;
         self.input_tokens += record.input_tokens;
         self.cache_read_tokens += record.cache_read_tokens;
         self.cache_creation_tokens += record.cache_creation_tokens;
         self.reasoning_tokens += record.reasoning_tokens;
-        if let Some(saved) = cache_savings_usd {
+        if let Some(saved) = derived.cache_savings_usd {
             self.cache_savings_usd = Some(self.cache_savings_usd.unwrap_or(0.0) + saved);
+        }
+        if let Some(amount) = derived.amount {
+            self.cost = Some(self.cost.unwrap_or(0.0) + amount);
+        }
+        if derived.unpriced {
+            self.unpriced = true;
+        } else {
+            self.priced_tokens += record.total_tokens;
         }
         self.sessions.insert(session);
     }
@@ -406,6 +412,9 @@ impl EfficiencyAcc {
             },
             reasoning_share: ratio(self.reasoning_tokens, self.total_tokens),
             cache_savings_usd: self.cache_savings_usd,
+            priced_tokens: self.priced_tokens,
+            cost: self.cost,
+            unpriced: self.unpriced,
         }
     }
 }
@@ -424,6 +433,7 @@ struct NamedAmountAcc {
     cost: Option<f64>,
     cache_savings_usd: Option<f64>,
     unpriced: bool,
+    priced_tokens: i64,
 }
 
 pub(crate) fn by_name(
@@ -454,6 +464,8 @@ pub(crate) fn by_name(
         }
         if derived.unpriced {
             entry.unpriced = true;
+        } else {
+            entry.priced_tokens += record.total_tokens;
         }
     }
     let mut rows: Vec<NamedAmount> = map
@@ -469,6 +481,7 @@ pub(crate) fn by_name(
             cost: acc.cost,
             cache_savings_usd: acc.cache_savings_usd,
             unpriced: acc.unpriced,
+            priced_tokens: acc.priced_tokens,
         })
         .collect();
     rows.sort_by(|a, b| {

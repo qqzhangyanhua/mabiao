@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LatencyQuantiles, NamedAmount } from "../types";
 import {
+  buildBreakdownExport,
   filterAndSortBreakdownRows,
   formatSpeedQuantilesSummary,
   formatTtftQuantilesSummary,
@@ -8,9 +9,9 @@ import {
 } from "./breakdownTable";
 
 const ROWS: NamedAmount[] = [
-  { name: "claude-sonnet-4", total_tokens: 500, share: 0.5, cost: 2.0, cache_savings_usd: null, unpriced: false },
-  { name: "gpt-5", total_tokens: 300, share: 0.3, cost: 6.0, cache_savings_usd: null, unpriced: false },
-  { name: "unknown-local", total_tokens: 200, share: 0.2, cost: null, cache_savings_usd: null, unpriced: true },
+  { name: "claude-sonnet-4", total_tokens: 500, share: 0.5, cost: 2.0, cache_savings_usd: null, unpriced: false, priced_tokens: 500 },
+  { name: "gpt-5", total_tokens: 300, share: 0.3, cost: 6.0, cache_savings_usd: null, unpriced: false, priced_tokens: 300 },
+  { name: "unknown-local", total_tokens: 200, share: 0.2, cost: null, cache_savings_usd: null, unpriced: true, priced_tokens: 0 },
 ];
 
 describe("breakdownTable filter, sort, and latency formatting", () => {
@@ -20,8 +21,8 @@ describe("breakdownTable filter, sort, and latency formatting", () => {
     ).toEqual(["claude-sonnet-4"]);
 
     const projectRows: NamedAmount[] = [
-      { name: "/Users/dev/workspace/mabiao", total_tokens: 400, share: 0.8, cost: 1, cache_savings_usd: null, unpriced: false },
-      { name: "/Users/dev/workspace/other", total_tokens: 100, share: 0.2, cost: 0.2, cache_savings_usd: null, unpriced: false },
+      { name: "/Users/dev/workspace/mabiao", total_tokens: 400, share: 0.8, cost: 1, cache_savings_usd: null, unpriced: false, priced_tokens: 400 },
+      { name: "/Users/dev/workspace/other", total_tokens: 100, share: 0.2, cost: 0.2, cache_savings_usd: null, unpriced: false, priced_tokens: 100 },
     ];
     expect(
       filterAndSortBreakdownRows(projectRows, "MABIAO", true, "total_tokens", "desc").map(
@@ -65,5 +66,41 @@ describe("breakdownTable filter, sort, and latency formatting", () => {
 
     const speed: LatencyQuantiles = { sample_count: 5, mean: 240, median: 200, p95: 450 };
     expect(formatSpeedQuantilesSummary(speed)).toBe("≈200 / ≈450 / ≈240 tok/s");
+  });
+
+  it("sorts effective rate by priced tokens and keeps a missing rate last", () => {
+    const rows: NamedAmount[] = [
+      { name: "full", total_tokens: 1_000_000, share: 0.5, cost: 6, cache_savings_usd: null, unpriced: false, priced_tokens: 1_000_000 },
+      { name: "partial", total_tokens: 1_000_000, share: 0.5, cost: 4, cache_savings_usd: null, unpriced: true, priced_tokens: 500_000 },
+      { name: "none", total_tokens: 100, share: 0, cost: null, cache_savings_usd: null, unpriced: true, priced_tokens: 0 },
+    ];
+    expect(filterAndSortBreakdownRows(rows, "", false, "effective_rate", "desc").map((row) => row.name)).toEqual([
+      "partial",
+      "full",
+      "none",
+    ]);
+    expect(filterAndSortBreakdownRows(rows, "", false, "effective_rate", "asc").map((row) => row.name)).toEqual([
+      "full",
+      "partial",
+      "none",
+    ]);
+  });
+
+  it("exports the blended rate text the model table shows", () => {
+    const rows: NamedAmount[] = [
+      {
+        name: "partial",
+        total_tokens: 1_000_000,
+        share: 1,
+        cost: 2,
+        cache_savings_usd: null,
+        unpriced: true,
+        priced_tokens: 500_000,
+      },
+    ];
+    const table = buildBreakdownExport(rows, true, new Map());
+    expect(table.headers[4]).toBe("综合 $/1M");
+    expect(table.rows[0]?.[4]).toBe("$4.00*");
+    expect(buildBreakdownExport(rows, false, new Map()).headers).not.toContain("综合 $/1M");
   });
 });

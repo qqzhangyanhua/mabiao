@@ -23,9 +23,9 @@ const BASE_FILTER: Filter = {
 };
 
 const PROJECT_ROWS: NamedAmount[] = [
-  { name: "/work/alpha", total_tokens: 300, share: 0.6, cost: 2, cache_savings_usd: null, unpriced: false },
-  { name: "/work/beta", total_tokens: 150, share: 0.3, cost: 1, cache_savings_usd: null, unpriced: false },
-  { name: "Cursor", total_tokens: 50, share: 0.1, cost: null, cache_savings_usd: null, unpriced: true },
+  { name: "/work/alpha", total_tokens: 300, share: 0.6, cost: 2, cache_savings_usd: null, unpriced: false, priced_tokens: 300 },
+  { name: "/work/beta", total_tokens: 150, share: 0.3, cost: 1, cache_savings_usd: null, unpriced: false, priced_tokens: 150 },
+  { name: "Cursor", total_tokens: 50, share: 0.1, cost: null, cache_savings_usd: null, unpriced: true, priced_tokens: 0 },
 ];
 
 function sessionPage(sessionId: string, project: string): ConversationPage {

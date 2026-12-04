@@ -35,6 +35,9 @@ pub struct NamedAmount {
     #[serde(default)]
     pub cache_savings_usd: Option<f64>,
     pub unpriced: bool,
+    /// 已定价记录的 Token。未定价行不计入，综合百万均价用它做分母。
+    #[serde(default)]
+    pub priced_tokens: i64,
 }
 
 /// Provider / 模型等聚合页下的单条消耗记录（一次调用）。
@@ -73,6 +76,13 @@ pub struct EfficiencyMetrics {
     pub reasoning_share: Option<f64>,
     #[serde(default)]
     pub cache_savings_usd: Option<f64>,
+    /// 已定价记录的 Token。来源页顶摘要只含本机消耗，不含 Cursor 账号用量。
+    #[serde(default)]
+    pub priced_tokens: i64,
+    #[serde(default)]
+    pub cost: Option<f64>,
+    #[serde(default)]
+    pub unpriced: bool,
 }
 
 /// 缓存命中率：`cache_read / (input + cache_read)`。

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use chrono::Datelike;
 
 use crate::billing_window;
-use crate::cost::sum_cursor_event_costs_with_savings;
+use crate::cost::{price_cursor_events, sum_cursor_event_costs_with_savings};
 use crate::domain::{
     cache_hit_rate, ApplicationAnalyticsDto, ApplicationEfficiency, ApplicationTrendPoint,
     CursorUsageEvent, EfficiencyMetrics, NamedAmount, PriceTable, ProjectApplicationRow,
@@ -83,14 +83,15 @@ pub(crate) fn attach_cursor_project_breakdown(
         return rows;
     }
     let event_refs: Vec<&CursorUsageEvent> = events.iter().collect();
-    let rolled = sum_cursor_event_costs_with_savings(&event_refs, prices);
+    let priced = price_cursor_events(&event_refs, prices);
     rows.push(NamedAmount {
         name: billing_window::CURSOR_WEEKLY_APPLICATION.to_string(),
         total_tokens,
         share: 0.0,
-        cost: rolled.cost,
-        cache_savings_usd: rolled.cache_savings_usd,
-        unpriced: rolled.unpriced,
+        cost: priced.rollup.cost,
+        cache_savings_usd: priced.rollup.cache_savings_usd,
+        unpriced: priced.rollup.unpriced,
+        priced_tokens: priced.priced_tokens,
     });
     let grand: i64 = rows.iter().map(|row| row.total_tokens).sum();
     for row in &mut rows {
@@ -132,7 +133,7 @@ pub(crate) fn attach_cursor_application(
         cache_creation_tokens += event.cache_creation_tokens;
     }
     let event_refs: Vec<&CursorUsageEvent> = events.iter().collect();
-    let rolled = sum_cursor_event_costs_with_savings(&event_refs, prices);
+    let priced = price_cursor_events(&event_refs, prices);
     let session_count = events.len() as i64;
     dto.by_application.push(ApplicationEfficiency {
         source: billing_window::CURSOR_WEEKLY_SOURCE.to_string(),
@@ -147,7 +148,10 @@ pub(crate) fn attach_cursor_application(
                 Some(total_tokens as f64 / session_count as f64)
             },
             reasoning_share: ratio(reasoning_tokens, total_tokens),
-            cache_savings_usd: rolled.cache_savings_usd,
+            cache_savings_usd: priced.rollup.cache_savings_usd,
+            priced_tokens: priced.priced_tokens,
+            cost: priced.rollup.cost,
+            unpriced: priced.rollup.unpriced,
         },
     });
     dto.by_application.sort_by(|a, b| {
