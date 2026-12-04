@@ -1,0 +1,60 @@
+server/src/usage.rs
+  s_5c104fea2b8c71::t_2d4d2801b8f175 88,203,205
+  s_5c104fea2b8c71::t_b52ac1322c3634 263
+  s_5c104fea2b8c71::t_1adbc6c0ee25af 8,176-177,183-188,262
+  s_5c104fea2b8c71::t_4fd0434ba6237d 10,33-34,51,54,56-58,79,81-84,158-175,178-182,189-198,206-247,249-252,256-261,264-268,275-276,280-283,291-294
+  s_5c104fea2b8c71::t_5cea226ffa2332 32
+server/tests/scope.rs
+  s_5c104fea2b8c71::t_114f06502df120 159
+server/tests/push.rs
+  s_5c104fea2b8c71::t_a31a0400f2471f 111
+  s_5c104fea2b8c71::t_14fc50e5c87503 580-698,700-718,724-726
+  s_5c104fea2b8c71::t_5e13dba14ecade 699
+  s_5c104fea2b8c71::t_8d67dde12a72df 719-723
+server/tests/detail.rs
+  s_5c104fea2b8c71::t_4d67eab3bd24dc 136
+server/tests/work_timeline.rs
+  s_5c104fea2b8c71::t_3418d8617f11d2 121
+crates/push-protocol/src/usage.rs
+  s_5c104fea2b8c71::t_8b730cd2338d7d 321-324,329-350
+  s_5c104fea2b8c71::t_8d67dde12a72df 325-328
+  s_5c104fea2b8c71::t_e7671adf625d08 59-61,76
+  s_5c104fea2b8c71::t_2276b432b7031f 320
+server/src/team_pricing.rs
+  s_5c104fea2b8c71::t_e71d4d3697aabb 324
+  s_5c104fea2b8c71::t_b1fda0c70548ae 343,376
+crates/push-protocol/tests/round_trip.rs
+  s_5c104fea2b8c71::t_d2cae073d0c9fb 217
+  s_5c104fea2b8c71::t_0a09185e91b5b4 275
+src-tauri/src/tests/push.rs
+  s_5c104fea2b8c71::t_3ac2fcf303d698 1201-1236
+  s_5c104fea2b8c71::t_db752f38907eeb 1200
+server/tests/pricing.rs
+  s_5c104fea2b8c71::t_e5897d8255f008 87
+server/tests/analytics.rs
+  s_5c104fea2b8c71::t_040d0af94be01e 60
+server/tests/summary.rs
+  s_5c104fea2b8c71::t_96e2036cbb1b4a 64
+server/tests/search_support/mod.rs
+  s_5c104fea2b8c71::t_0d9acfa9d46bba 151
+src-tauri/src/push/payload.rs
+  s_5c104fea2b8c71::t_bcb55284c6afc0 305-306
+docs/agent-layers.md
+  s_5c104fea2b8c71::t_ef832e1c814774 137-138,209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "6358dfd403b4ba04a41d621e5b5639b6a90c7f78",
+  "prompts": {},
+  "sessions": {
+    "s_5c104fea2b8c71": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a24049-73b7-7fd2-8553-c535cb740763",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
