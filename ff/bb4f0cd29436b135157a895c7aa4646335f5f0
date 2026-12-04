@@ -1,0 +1,19 @@
+server/web/src/pages/SessionsPage.tsx
+  s_b279f1ee372144::t_12b5ffbd63b22a 32-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "ffbb4f0cd29436b135157a895c7aa4646335f5f0",
+  "prompts": {},
+  "sessions": {
+    "s_b279f1ee372144": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23e3b-2091-77b3-9d58-5dd06b7fe699",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
