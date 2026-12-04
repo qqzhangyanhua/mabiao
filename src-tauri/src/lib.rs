@@ -500,6 +500,7 @@ pub fn run() {
             commands::search_conversation_events,
             commands::get_conversation_index_progress,
             commands::get_conversation_usage_records,
+            commands::get_conversation_context_series,
             commands::get_conversation_detail_state,
             commands::get_conversation_context_item_content,
             commands::get_conversation_event_content,

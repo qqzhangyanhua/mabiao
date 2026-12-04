@@ -138,6 +138,29 @@ fn user_texts(parsed: &ParsedConversation) -> Vec<&str> {
         .collect()
 }
 
+#[test]
+fn adapter_names_system_subtype_compact_boundary() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("claude-compact.jsonl");
+    std::fs::write(
+        &path,
+        concat!(
+            r#"{"type":"user","sessionId":"claude-compact","timestamp":"2026-09-01T03:00:00Z","cwd":"/workspace","message":{"role":"user","content":"hi"}}"#,
+            "\n",
+            r#"{"type":"system","subtype":"compact_boundary","sessionId":"claude-compact","timestamp":"2026-09-01T03:04:05Z"}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+
+    let parsed = parse(&path, false).unwrap();
+    let boundary = named_status(&parsed, "compact_boundary");
+    assert_eq!(
+        boundary.occurred_at.as_deref(),
+        Some("2026-09-01T03:04:05Z")
+    );
+}
+
 fn user_event_texts(parsed: &ParsedConversation) -> Vec<&str> {
     parsed
         .events

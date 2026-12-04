@@ -794,6 +794,30 @@ export type ConversationUsageRecord = {
   native_cost: number | null;
   ttft_ms: number | null;
   tokens_per_second: number | null;
+  cost: number | null;
+  unpriced: boolean;
+  cost_source: CostSource;
+  service_tier: string;
+  speed_tier_unmet: boolean;
+};
+
+export type ConversationContextTurn = {
+  occurred_at: string;
+  model: string;
+  active_tokens: number;
+  max_input_tokens: number | null;
+  percent: number | null;
+  service_tier: string;
+};
+
+export type ConversationCompactionMark = {
+  occurred_at: string;
+  name: string;
+};
+
+export type ConversationContextSeries = {
+  turns: ConversationContextTurn[];
+  compactions: ConversationCompactionMark[];
 };
 
 export type ConversationAgentLinkStatus =

@@ -229,7 +229,9 @@ pub(crate) fn usage_record_identity(record: &UsageRecord) -> String {
         "output_tokens": record.output_tokens,
         "cache_read_tokens": record.cache_read_tokens,
         "cache_creation_tokens": record.cache_creation_tokens,
+        "cache_creation_1h_tokens": record.cache_creation_1h_tokens,
         "reasoning_tokens": record.reasoning_tokens,
+        "service_tier": record.service_tier,
         "total_tokens": record.total_tokens,
         "native_cost_bits": record.native_cost.map(f64::to_bits),
     })

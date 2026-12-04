@@ -171,10 +171,12 @@ fn only_v4_files_get_the_range_revision_suffix() {
     write_compressed(&legacy, "{}\n");
     write_compressed(&v4, "{}\n");
 
-    assert!(!super::source_revision(&legacy)
-        .unwrap()
-        .contains(":range-v2"));
-    assert!(super::source_revision(&v4).unwrap().ends_with(":range-v2"));
+    let legacy_revision = super::source_revision(&legacy).unwrap();
+    let v4_revision = super::source_revision(&v4).unwrap();
+    assert!(!legacy_revision.contains(":range-v2"));
+    assert!(legacy_revision.ends_with(":compact-v1"));
+    assert!(v4_revision.contains(":range-v2"));
+    assert!(v4_revision.ends_with(":compact-v1"));
 }
 
 #[test]
@@ -199,4 +201,29 @@ fn known_v4_runtime_records_stay_as_events_without_diagnostics() {
         .count();
     assert_eq!(unadapted, 3);
     assert_eq!(batch.diagnostics.len(), 1);
+}
+
+#[test]
+fn compaction_kinds_are_system_status_named_with_the_raw_kind() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("session.jsonl.zstd");
+    write_compressed(
+        &path,
+        concat!(
+            "{\"type\":\"session\",\"id\":\"dsh-compact\",\"cwd\":\"/workspace\",\"createdAt\":1750000000000}\n",
+            "{\"type\":\"compaction/start\",\"seq\":1,\"time\":1750000002000,\"data\":{}}\n"
+        ),
+    );
+
+    let parsed = &index(&path).unwrap().conversations[0];
+    let mark = parsed
+        .events
+        .iter()
+        .find(|event| event.name.as_deref() == Some("compaction/start"))
+        .unwrap();
+    assert_eq!(mark.kind, EventKind::SystemStatus);
+    assert_eq!(
+        mark.occurred_at.as_deref(),
+        Some("2025-06-15T15:06:42+00:00")
+    );
 }

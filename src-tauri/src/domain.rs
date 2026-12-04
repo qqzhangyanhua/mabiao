@@ -1,6 +1,7 @@
 mod attribution;
 mod billing;
 mod brand;
+mod context_series;
 mod conversation;
 mod cursor;
 mod ingest;
@@ -20,6 +21,7 @@ mod work_timeline;
 pub use attribution::*;
 pub use billing::*;
 pub use brand::*;
+pub use context_series::*;
 pub use conversation::*;
 pub use cursor::*;
 pub use ingest::*;

@@ -89,6 +89,7 @@
 5. 就绪判断、权威事件读取（整场 / 分页 / 单条 / 计数 / 导出流式）、ADR 0025 外置正文回水与推导 `event_id` 还原、以及全量刷新 / 未变子集重解析 / 增量追加 / 目录待补建刷新 / 后台补建的原子写入全部集中在 `conversation/event_store/`。就绪只有一条：`adapter_version` 匹配、`event_index_generation` 非空、`event_index_dirty = 0`（读事件时另验可信路径与磁盘修订号）。目录表持久化可空 `event_count` 列，供工作纪要预览在不读正文时判定零星会话。正文搜索与工具筛选仍按 `event_index_generation` 连接事件。补建走 `backfill_event_index_step_prioritized`（优先队列，再 `ended_at` 倒序），成功后清标记；备份把标记置 0。
 6. 本机不存对话正文的来源（如 Aider / Warp / Windsurf）在 `CONVERSATION_ADAPTERS` 声明 `has_conversation_body: false`，由展示身份生成器输出 `BODYLESS_CONVERSATION_SOURCES` 驱动桌面端目录空态文案，不在前端手写名单。
 7. `cargo test conversation` 与 `cargo test backup` 绿（含增量、回填、待补建、正文搜索）。
+8. 用量明细分页经有效价目表补 `cost` / `unpriced` / `cost_source` / `service_tier`；去重键含 `cache_creation_1h_tokens` 与 `service_tier`。`get_conversation_context_series` 返回整场轮次（活跃上下文 = 输入 + 缓存读 + 缓存写，不把 1h 再加一次）和压缩边界。输入上限只读快照 `max_input_tokens`（别名跟着目标），不用 `max_tokens`，也不用用户改过的那条单价上的上限。Claude `compact_boundary`、DSH `compaction/*`、Responses `compact` 只改这三家的 `source_revision`，不改 `CONVERSATION_ADAPTER_VERSION`。索引未就绪时走现成的源文件解析。
 
 ## 全局指令
 

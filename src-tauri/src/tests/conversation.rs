@@ -542,7 +542,10 @@ fn conversation_detail_revision_uses_modified_nanoseconds_and_size() {
         .unwrap()
         .as_nanos();
 
-    assert_eq!(detail.revision, format!("{modified_ns}:{}", metadata.len()));
+    assert_eq!(
+        detail.revision,
+        format!("{modified_ns}:{}:compact-v1", metadata.len())
+    );
 }
 
 #[test]

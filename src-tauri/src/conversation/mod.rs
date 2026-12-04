@@ -29,6 +29,7 @@ mod context_cache;
 mod context_content;
 mod context_first_use;
 mod context_manifest;
+mod context_series;
 mod continue_dev;
 mod copilot;
 mod copilot_chat;
@@ -65,6 +66,7 @@ mod qwen;
 mod read;
 mod refresh;
 mod responses_wire;
+mod revisions;
 mod roo;
 mod scan_roots;
 pub(crate) mod session_checkup;
@@ -89,11 +91,13 @@ pub use backfill::{
 pub(crate) use catalog::catalog_filter_sql;
 pub use catalog::{
     catalog_export_rows, catalog_tool_names, latest_openable_session, sessions_page,
-    sessions_page_with_prices, usage_records_page, OpenableConversationRef,
+    sessions_page_with_prices, usage_records_page, usage_records_page_with_prices,
+    OpenableConversationRef,
 };
 pub use context_content::load_context_item_content;
 #[cfg(test)]
 pub(crate) use context_manifest::{assemble, for_session};
+pub(crate) use context_series::context_series;
 pub(crate) use cursor_bridge::cursor_hash_models_by_session;
 pub(crate) use discover::{
     detail_claude, detail_gemini, detail_omp, detail_pi, diagnostic_detail, diagnostic_index,
@@ -201,7 +205,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index: codex::index,
         index_suffix: Some(codex::index_suffix),
         detail: codex::detail,
-        revision: regular_source_revision,
+        revision: revisions::codex_source_revision,
         raw_extension: Some("jsonl"),
         catalog_writes_events: false,
         has_conversation_body: true,
@@ -212,7 +216,7 @@ pub(crate) const CONVERSATION_ADAPTERS: &[ConversationAdapter] = &[
         index: index_claude,
         index_suffix: Some(claude::index_suffix),
         detail: detail_claude,
-        revision: regular_source_revision,
+        revision: revisions::claude_source_revision,
         raw_extension: Some("jsonl"),
         catalog_writes_events: false,
         has_conversation_body: true,
@@ -646,6 +650,9 @@ pub(crate) fn conversation_adapter(source: Source) -> Result<&'static Conversati
         .ok_or_else(|| "该来源尚未支持对话详情".to_string())
 }
 
+#[cfg(test)]
+pub(crate) use revisions::source_revision_for;
+
 pub(super) fn raw_export_extension(source: Source) -> Result<Option<&'static str>, String> {
     Ok(conversation_adapter(source)?.raw_extension)
 }
@@ -751,6 +758,7 @@ pub(crate) use refresh::refresh;
 pub(crate) use refresh::refresh_catalog;
 pub use refresh::refresh_claude;
 pub use refresh::refresh_codex;
+pub use refresh::refresh_dsh;
 
 /// 本机 bench 用：只跑 Codex 对话整文件 index，返回事件数。
 pub fn codex_index_for_bench(path: &Path) -> Result<usize, String> {

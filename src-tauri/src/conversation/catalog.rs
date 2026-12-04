@@ -215,6 +215,24 @@ pub fn usage_records_page(
     page: u32,
     page_size: u32,
 ) -> Result<ConversationUsagePage, String> {
+    usage_records_page_with_prices(
+        conn,
+        source,
+        session_id,
+        page,
+        page_size,
+        &PriceTable::default(),
+    )
+}
+
+pub fn usage_records_page_with_prices(
+    conn: &Connection,
+    source: &str,
+    session_id: &str,
+    page: u32,
+    page_size: u32,
+    prices: &PriceTable,
+) -> Result<ConversationUsagePage, String> {
     let source = Source::parse(source).filter(|source| CONVERSATION_SOURCES.contains(source));
     let Some(source) = source else {
         return Err("该来源尚未支持对话详情".to_string());
@@ -232,10 +250,23 @@ pub fn usage_records_page(
             .into_iter()
             .skip(start)
             .take(end - start)
-            .map(ConversationUsageRow::from)
+            .map(|record| priced_usage_row(record, prices))
             .collect()
     };
     Ok(ConversationUsagePage { rows, total })
+}
+
+fn priced_usage_row(
+    record: crate::domain::UsageRecord,
+    prices: &PriceTable,
+) -> ConversationUsageRow {
+    let derived = crate::cost::derive_cost(&record, prices);
+    let mut row = ConversationUsageRow::from(record);
+    row.cost = derived.amount;
+    row.unpriced = derived.unpriced;
+    row.cost_source = derived.cost_source;
+    row.speed_tier_unmet = derived.speed_tier_unmet;
+    row
 }
 
 pub fn sessions_page_with_prices(

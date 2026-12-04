@@ -380,6 +380,31 @@ fn adapter_maps_codex_remaining_kinds_and_keeps_unknown_unadapted() {
 }
 
 #[test]
+fn adapter_maps_response_item_compact_as_system_status() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("compact.jsonl");
+    std::fs::write(
+        &path,
+        concat!(
+            r#"{"type":"session_meta","timestamp":"2026-09-01T03:00:00Z","payload":{"id":"codex-compact","cwd":"/workspace"}}"#,
+            "\n",
+            r#"{"type":"response_item","timestamp":"2026-09-01T03:04:05Z","payload":{"type":"compact"}}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+
+    let parsed = &index(&path).unwrap().conversations[0];
+    let mark = parsed
+        .events
+        .iter()
+        .find(|event| event.name.as_deref() == Some("compact"))
+        .unwrap();
+    assert_eq!(mark.kind, EventKind::SystemStatus);
+    assert_eq!(mark.occurred_at.as_deref(), Some("2026-09-01T03:04:05Z"));
+}
+
+#[test]
 fn adapter_index_rejects_missing_codex_session_id() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("missing-id.jsonl");
