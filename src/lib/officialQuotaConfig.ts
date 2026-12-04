@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { OfficialQuotaConfig, OfficialQuotaConfigPatch } from "../types";
+import type { OfficialQuotaConfig, OfficialQuotaConfigPatch, OfficialQuotaDto } from "../types";
 
 export const DEFAULT_OFFICIAL_QUOTA_CONFIG: OfficialQuotaConfig = {
   alerts_enabled: true,
@@ -7,6 +7,7 @@ export const DEFAULT_OFFICIAL_QUOTA_CONFIG: OfficialQuotaConfig = {
   alert_thresholds: [80, 100],
   reset_reminder_hours: 12,
   reset_reminder_max_used_percent: 50,
+  display_mode: "used",
 };
 
 export function mergeOfficialQuotaConfig(
@@ -20,6 +21,7 @@ export function mergeOfficialQuotaConfig(
     reset_reminder_hours: patch.reset_reminder_hours ?? current.reset_reminder_hours,
     reset_reminder_max_used_percent:
       patch.reset_reminder_max_used_percent ?? current.reset_reminder_max_used_percent,
+    display_mode: patch.display_mode ?? current.display_mode,
   };
 }
 
@@ -41,4 +43,11 @@ export async function persistOfficialQuotaConfig(
   patch: OfficialQuotaConfigPatch,
 ): Promise<OfficialQuotaConfig> {
   return invoke<OfficialQuotaConfig>("patch_official_quota_config", { patch });
+}
+
+export async function saveOfficialQuotaDisplayMode(
+  mode: NonNullable<OfficialQuotaConfig["display_mode"]>,
+): Promise<OfficialQuotaDto> {
+  await persistOfficialQuotaConfig({ display_mode: mode });
+  return invoke<OfficialQuotaDto>("get_official_quota");
 }

@@ -131,7 +131,7 @@ pub fn parse_user_status(raw: &str) -> Result<Vec<OfficialQuotaWindow>, String> 
     if windows.is_empty() {
         return Err("Devin 额度响应里没有可用的已用百分比".to_string());
     }
-    Ok(windows)
+    Ok(crate::domain::stamp_quota_windows("devin", windows))
 }
 
 fn used_percent(plan: &Value, field: &str) -> Option<f64> {

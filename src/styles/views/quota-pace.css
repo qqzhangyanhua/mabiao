@@ -1,0 +1,18 @@
+.quota-display-mode {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.billing-bar.has-pace,
+.quota-card-bar.has-pace {
+  position: relative;
+}
+
+.quota-pace-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--text);
+  pointer-events: none;
+}

@@ -98,6 +98,10 @@ function deriveQuotaConfig(
     reset_reminder_max_used_percent:
       explicit?.reset_reminder_max_used_percent ??
       DEFAULT_OFFICIAL_QUOTA_CONFIG.reset_reminder_max_used_percent,
+    display_mode:
+      explicit?.display_mode ??
+      quota.display_mode ??
+      DEFAULT_OFFICIAL_QUOTA_CONFIG.display_mode,
   };
 }
 
@@ -252,6 +256,9 @@ export class StatefulUsageBackendFake implements UsageBackend {
         ...next.officialQuota,
         alerts_enabled: officialQuotaConfig.alerts_enabled,
         hidden_providers: [...officialQuotaConfig.hidden_providers],
+        ...(officialQuotaConfig.display_mode
+          ? { display_mode: officialQuotaConfig.display_mode }
+          : {}),
       },
       officialQuotaConfig,
       conversationIssues: [...next.conversationIssues],
@@ -877,26 +884,24 @@ export class StatefulUsageBackendFake implements UsageBackend {
 
   async getOfficialQuota(): Promise<OfficialQuotaDto> {
     await this.intercept("getOfficialQuota", []);
-    return {
-      ...this.state.officialQuota,
-      alerts_enabled: this.state.officialQuotaConfig.alerts_enabled,
-      hidden_providers: [...this.state.officialQuotaConfig.hidden_providers],
-    };
+    return this.quotaFromConfig(this.state.officialQuota);
   }
 
   async refreshOfficialQuota(): Promise<OfficialQuotaDto> {
     await this.intercept("refreshOfficialQuota", []);
     if (this.refreshedOfficialQuota) {
-      this.state.officialQuota = {
-        ...this.refreshedOfficialQuota,
-        alerts_enabled: this.state.officialQuotaConfig.alerts_enabled,
-        hidden_providers: [...this.state.officialQuotaConfig.hidden_providers],
-      };
+      this.state.officialQuota = this.quotaFromConfig(this.refreshedOfficialQuota);
     }
+    return this.quotaFromConfig(this.state.officialQuota);
+  }
+
+  private quotaFromConfig(quota: OfficialQuotaDto): OfficialQuotaDto {
+    const mode = this.state.officialQuotaConfig.display_mode;
     return {
-      ...this.state.officialQuota,
+      ...quota,
       alerts_enabled: this.state.officialQuotaConfig.alerts_enabled,
       hidden_providers: [...this.state.officialQuotaConfig.hidden_providers],
+      ...(mode ? { display_mode: mode } : {}),
     };
   }
 
@@ -930,12 +935,16 @@ export class StatefulUsageBackendFake implements UsageBackend {
           patch.reset_reminder_max_used_percent ?? current.reset_reminder_max_used_percent,
         ),
       ),
+      ...(patch.display_mode ?? current.display_mode
+        ? { display_mode: patch.display_mode ?? current.display_mode }
+        : {}),
     };
     this.state.officialQuotaConfig = next;
     this.state.officialQuota = {
       ...this.state.officialQuota,
       alerts_enabled: next.alerts_enabled,
       hidden_providers: [...next.hidden_providers],
+      ...(next.display_mode ? { display_mode: next.display_mode } : {}),
     };
     return {
       ...next,

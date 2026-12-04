@@ -213,7 +213,7 @@ pub fn parse_limits(raw: &str, now: DateTime<Utc>) -> Result<Vec<OfficialQuotaWi
         }
         return Err("Droid 限额响应里没有可用的额度池".to_string());
     }
-    Ok(windows)
+    Ok(crate::domain::stamp_quota_windows("droid", windows))
 }
 
 fn bucket_kind(bucket_key: &str) -> &'static str {

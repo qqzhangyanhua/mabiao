@@ -5,12 +5,15 @@ import {
   formatAlertThresholdsInput,
   parseAlertThresholdsInput,
   persistOfficialQuotaConfig,
+  saveOfficialQuotaDisplayMode,
 } from "../lib/officialQuotaConfig";
+import { quotaDisplayMode, type QuotaDisplayMode } from "../lib/quotaPace";
 import {
   officialQuotaSettingsRefreshNote,
   officialQuotaUndetectedNote,
 } from "../lib/officialQuotaDisplay";
 import type { OfficialQuotaConfig, OfficialQuotaDto, OfficialQuotaHookDto } from "../types";
+import { QuotaDisplayModeSwitch } from "./QuotaDisplayMode";
 import { QuotaAccountPanel } from "./QuotaAccountPanel";
 import { Button } from "./ui/Button";
 import { t } from "../i18n/index";
@@ -27,9 +30,10 @@ export function OfficialQuotaSettingsPanel({
   const [hook, setHook] = useState<OfficialQuotaHookDto | null>(null);
   const [config, setConfig] = useState<OfficialQuotaConfig>(DEFAULT_OFFICIAL_QUOTA_CONFIG);
   const [thresholdInput, setThresholdInput] = useState("80, 100");
-  const [busy, setBusy] = useState<"idle" | "refresh" | "hook" | "alerts" | "save">("idle");
+  const [busy, setBusy] = useState<"idle" | "refresh" | "hook" | "alerts" | "save" | "mode">("idle");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const alertsEnabled = quota?.alerts_enabled ?? config.alerts_enabled;
+  const displayMode = quotaDisplayMode(quota?.display_mode ?? config.display_mode);
   const undetectedNote = quota ? officialQuotaUndetectedNote(quota.undetected) : null;
 
   useEffect(() => {
@@ -61,6 +65,19 @@ export function OfficialQuotaSettingsPanel({
         settingsPath: hook.settings_path,
         expectedMtime: hook.modified_at,
       }));
+    } catch (error) {
+      onError(error);
+    } finally {
+      setBusy("idle");
+    }
+  }
+
+  async function setDisplayMode(mode: QuotaDisplayMode) {
+    setBusy("mode");
+    try {
+      const next = await saveOfficialQuotaDisplayMode(mode);
+      setConfig((current) => ({ ...current, display_mode: next.display_mode ?? mode }));
+      onQuota(next);
     } catch (error) {
       onError(error);
     } finally {
@@ -126,6 +143,11 @@ export function OfficialQuotaSettingsPanel({
         <div className="quota-settings-drawer">
           <div className="quota-settings-drawer-head">
             <strong>{t("额度告警与 Claude StatusLine Hook")}</strong>
+            <QuotaDisplayModeSwitch
+              mode={displayMode}
+              disabled={busy !== "idle"}
+              onChange={(mode) => void setDisplayMode(mode)}
+            />
             <Button variant="accent" size="sm" disabled={busy !== "idle"} onClick={() => void toggleAlerts()}>
               {alertsEnabled ? t("关闭额度告警") : t("开启额度告警")}
             </Button>

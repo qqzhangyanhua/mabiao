@@ -99,6 +99,7 @@ mod quota_copilot_device;
 mod quota_env_loopback;
 mod quota_exhaust;
 mod quota_lifecycle;
+mod quota_pace;
 mod qwen_copilot_conversation;
 mod read_pool;
 mod remote_server;

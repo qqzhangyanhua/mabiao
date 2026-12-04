@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::domain::OfficialQuotaDisplayMode;
 use crate::official_quota;
 
 /// macOS 菜单栏默认写出今日花费；其它系统默认不占标题。
@@ -20,10 +21,26 @@ pub fn menu_bar_title_text(
     unpriced: bool,
     quota: Option<&official_quota::TightestQuota>,
 ) -> Option<String> {
+    menu_bar_title_text_in(
+        enabled,
+        cost,
+        unpriced,
+        quota,
+        OfficialQuotaDisplayMode::Used,
+    )
+}
+
+pub fn menu_bar_title_text_in(
+    enabled: bool,
+    cost: Option<f64>,
+    unpriced: bool,
+    quota: Option<&official_quota::TightestQuota>,
+    mode: OfficialQuotaDisplayMode,
+) -> Option<String> {
     if !enabled {
         return None;
     }
-    Some(format_title_with_quota(cost, unpriced, quota))
+    Some(format_title_with_quota_in(cost, unpriced, quota, mode))
 }
 
 pub const LABEL_PREFS_NAME: &str = "tray_prefs.json";
@@ -80,6 +97,15 @@ pub fn format_title_with_quota(
     unpriced: bool,
     quota: Option<&official_quota::TightestQuota>,
 ) -> String {
+    format_title_with_quota_in(cost, unpriced, quota, OfficialQuotaDisplayMode::Used)
+}
+
+pub fn format_title_with_quota_in(
+    cost: Option<f64>,
+    unpriced: bool,
+    quota: Option<&official_quota::TightestQuota>,
+    mode: OfficialQuotaDisplayMode,
+) -> String {
     let cost = match (cost, unpriced) {
         (None, true) => "—".to_string(),
         (None, false) => "$0.00".to_string(),
@@ -90,10 +116,22 @@ pub fn format_title_with_quota(
         Some(item) => {
             let mark = if item.stale { "*" } else { "" };
             format!(
-                "{cost} · {} {} {:.0}%{mark}",
-                item.provider, item.label, item.used_percent
+                "{cost} · {} {} {}{mark}",
+                item.provider,
+                item.label,
+                quota_percent_text(item.used_percent, mode)
             )
         }
         None => cost,
+    }
+}
+
+fn quota_percent_text(used_percent: f64, mode: OfficialQuotaDisplayMode) -> String {
+    match mode {
+        OfficialQuotaDisplayMode::Used => format!("{used_percent:.0}%"),
+        OfficialQuotaDisplayMode::Remaining => {
+            let left = (100.0 - used_percent).clamp(0.0, 100.0);
+            format!("剩 {left:.0}%")
+        }
     }
 }

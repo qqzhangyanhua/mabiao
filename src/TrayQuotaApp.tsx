@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "./components/EmptyState";
+import { QuotaDisplayModeProvider } from "./components/QuotaDisplayMode";
 import { OfficialQuotaList } from "./components/OfficialQuotaPanel";
 import { Button } from "./components/ui/Button";
 import { useOfficialQuotaUpdates } from "./hooks/useOfficialQuotaUpdates";
@@ -260,15 +261,17 @@ export default function TrayQuotaApp() {
             ) : rows.length === 0 ? (
               <EmptyState compact icon="clock" {...officialQuotaEmptyCopy(quota)} />
             ) : (
-              <OfficialQuotaList
-                rows={rows}
-                staleAfterMinutes={quota?.stale_after_minutes}
-                compactReset
-                arrangeable
-                busyProvider={busyProvider}
-                onRefresh={(provider) => void refreshProvider(provider)}
-                onArrange={() => setArrangeTick((tick) => tick + 1)}
-              />
+              <QuotaDisplayModeProvider mode={quota?.display_mode}>
+                <OfficialQuotaList
+                  rows={rows}
+                  staleAfterMinutes={quota?.stale_after_minutes}
+                  compactReset
+                  arrangeable
+                  busyProvider={busyProvider}
+                  onRefresh={(provider) => void refreshProvider(provider)}
+                  onArrange={() => setArrangeTick((tick) => tick + 1)}
+                />
+              </QuotaDisplayModeProvider>
             )}
           </div>
         ) : null}

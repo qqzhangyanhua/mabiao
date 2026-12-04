@@ -141,6 +141,9 @@ fn push_minimax_window(
         used_amount,
         limit_amount,
         currency: None,
+        window_seconds: span_secs
+            .and_then(|secs| u64::try_from(secs).ok())
+            .filter(|secs| *secs > 0),
         ..Default::default()
     });
 }

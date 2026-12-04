@@ -9,6 +9,7 @@ import {
 } from "../lib/officialQuotaDisplay";
 import { OFFICIAL_QUOTA_PROVIDER_IDS, officialQuotaProviderLabel } from "../lib/overviewLayout";
 import { quotaBarTone, type QuotaCardItem } from "../lib/quotaAccountCards";
+import { quotaPace, quotaPaceTitle, shownQuotaPercent } from "../lib/quotaPace";
 import {
   isolatedLaunchCommand,
   supportsInPlaceSwitch,
@@ -18,6 +19,7 @@ import {
 } from "../lib/quotaAccountMeta";
 import { OfficialQuotaPlanMark } from "./OfficialQuotaPanel";
 import { SourceIcon } from "./SourceIcon";
+import { useQuotaDisplayMode } from "./QuotaDisplayMode";
 import { Button } from "./ui/Button";
 import { t } from "../i18n/index";
 import { appCopy } from "../lib/appCopy";
@@ -84,6 +86,7 @@ export function QuotaAccountCard({
   onSaveBuiltinLocal: () => void;
   onReauthorize: () => void;
 }) {
+  const mode = useQuotaDisplayMode();
   const row = card.row;
   const windows = row?.windows ?? [];
   const age = row ? officialQuotaAgeLabel(row.captured_at, nowMs) : null;
@@ -264,25 +267,48 @@ export function QuotaAccountCard({
             const reset = officialQuotaResetLabel(card.provider, window.resets_at, true);
             const exhaust = officialQuotaExhaustLabel(window.exhaust, nowMs, true);
             const tone = percent != null ? quotaBarTone(percent) : "ok";
+            const pace =
+              percent == null
+                ? null
+                : quotaPace({
+                    usedPercent: percent,
+                    windowSeconds: window.window_seconds,
+                    resetsAt: window.resets_at,
+                    mode,
+                    nowMs,
+                  });
+            const shown =
+              percent == null ? null : (pace?.shownPercent ?? shownQuotaPercent(percent, mode));
+            const number =
+              shown == null
+                ? (amount ?? "—")
+                : mode === "remaining"
+                  ? t("剩 {v0}%", { v0: shown.toFixed(0) })
+                  : t("已用 {v0}%", { v0: shown.toFixed(0) });
+            const hover = pace ? quotaPaceTitle(pace) : shown != null ? number : undefined;
             return (
               <div className="quota-card-window" key={window.kind}>
                 <div className="quota-card-window-top">
                   <span className="quota-card-window-label" title={appCopy(window.label)}>
                     {appCopy(window.label)}
                   </span>
-                  <strong
-                    className={`quota-card-window-pct tone-${tone}`}
-                    title={percent != null ? t("已用 {v0}%", { v0: percent.toFixed(0) }) : undefined}
-                  >
-                    {percent == null ? (amount ?? "—") : t("已用 {v0}%", { v0: percent.toFixed(0) })}
+                  <strong className={`quota-card-window-pct tone-${tone}`} title={hover}>
+                    {number}
                   </strong>
                 </div>
-                {percent != null ? (
-                  <div className="quota-card-bar" aria-hidden="true">
+                {shown != null ? (
+                  <div
+                    className={pace ? "quota-card-bar has-pace" : "quota-card-bar"}
+                    title={hover}
+                    aria-hidden="true"
+                  >
                     <i
                       className={`tone-${tone}`}
-                      style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
+                      style={{ width: `${Math.min(100, Math.max(0, shown))}%` }}
                     />
+                    {pace ? (
+                      <span className="quota-pace-tick" style={{ left: `${pace.tickPercent}%` }} />
+                    ) : null}
                   </div>
                 ) : null}
                 <div className="quota-card-window-foot">
