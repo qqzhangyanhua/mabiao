@@ -16,6 +16,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             model TEXT NOT NULL,
             provider TEXT NOT NULL,
             project TEXT NOT NULL,
+            canonical_project TEXT NOT NULL DEFAULT '',
             session_id TEXT NOT NULL,
             source_file TEXT NOT NULL,
             input_tokens INTEGER NOT NULL,
@@ -61,6 +62,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             model TEXT NOT NULL,
             provider TEXT NOT NULL,
             project TEXT NOT NULL,
+            canonical_project TEXT NOT NULL DEFAULT '',
             session_id TEXT NOT NULL,
             has_native INTEGER NOT NULL,
             input_tokens INTEGER NOT NULL,
@@ -82,7 +84,9 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             -- 「最晚非空」排序键，与 query.rs 的 latest_nonempty_key_sql 同构，
             -- 这样上层还能继续用 MAX() 跨行归并出会话级的展示标签。
             file_key TEXT,
-            PRIMARY KEY (day, source, session_id, model, provider, project, has_native)
+            PRIMARY KEY (
+                day, source, session_id, model, provider, project, canonical_project, has_native
+            )
         );
         CREATE INDEX IF NOT EXISTS idx_usage_rollup_day ON usage_rollup(day);
         CREATE INDEX IF NOT EXISTS idx_usage_rollup_model ON usage_rollup(model);
@@ -128,6 +132,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             source_file TEXT PRIMARY KEY,
             session_id TEXT NOT NULL,
             project TEXT NOT NULL,
+            canonical_project TEXT NOT NULL DEFAULT '',
             turn_count INTEGER NOT NULL,
             success_count INTEGER NOT NULL,
             error_count INTEGER NOT NULL,
@@ -161,6 +166,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             session_id TEXT NOT NULL,
             title TEXT NOT NULL,
             project TEXT NOT NULL,
+            canonical_project TEXT NOT NULL DEFAULT '',
             model TEXT NOT NULL,
             started_at TEXT NOT NULL,
             ended_at TEXT NOT NULL,
@@ -245,6 +251,12 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
     ensure_column(
         conn,
         "usage_records",
+        "canonical_project",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+    ensure_column(
+        conn,
+        "usage_records",
         "cache_creation_1h_tokens",
         "INTEGER NOT NULL DEFAULT 0",
     )?;
@@ -312,6 +324,12 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
         "INTEGER NOT NULL DEFAULT 0",
     )?;
     ensure_column(conn, "conversation_sessions", "event_count", "INTEGER")?;
+    ensure_column(
+        conn,
+        "conversation_sessions",
+        "canonical_project",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
     ensure_column(
         conn,
         "conversation_session_files",
@@ -385,6 +403,12 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
         "extensions_json",
         "TEXT NOT NULL DEFAULT '{}'",
     )?;
+    ensure_column(
+        conn,
+        "cursor_sessions",
+        "canonical_project",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
     // 必须放在上面的 ensure_column 之后：老版本缓存库的 ingested_files 表可能还没有
     // source 列，若把这条建索引语句挪进最上面的初始 CREATE TABLE batch，会在旧库上先于
     // ALTER TABLE 执行而报错。
@@ -410,7 +434,10 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
     ensure_work_notes_tables(conn)?;
     ensure_conversation_context_metrics(conn)?;
     migrate_lowercase_model(conn)?;
-    migrate_fts_maintenance_to_rebuild(conn)
+    migrate_fts_maintenance_to_rebuild(conn)?;
+    // 必须晚于上面两次 user_version 记账。本迁移把版本写成 3；若提前执行，
+    // 版本 0 的库会跳过小写模型和倒排维护基准清理。
+    super::canonical_migrate::migrate_canonical_project(conn)
 }
 
 fn ensure_work_notes_tables(conn: &Connection) -> Result<(), String> {

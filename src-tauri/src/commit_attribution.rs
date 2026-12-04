@@ -177,9 +177,14 @@ pub(crate) fn summarize(sessions: &[ConversationSessionRow]) -> Result<Attributi
     let mut projects = BTreeMap::<&str, Windows<'_>>::new();
     for session in sessions {
         if let Some((start, end)) = window(&session.started_at, &session.ended_at) {
-            if !session.project.is_empty() {
+            let project = if session.canonical_project.is_empty() {
+                session.project.as_str()
+            } else {
+                session.canonical_project.as_str()
+            };
+            if !project.is_empty() {
                 projects
-                    .entry(&session.project)
+                    .entry(project)
                     .or_default()
                     .push((&session.source, start, end));
             }

@@ -667,6 +667,7 @@ export type ConversationSessionRow = ResponseTiming & {
   session_id: string;
   title: string;
   project: string;
+  canonical_project?: string;
   model: string;
   started_at: string;
   ended_at: string;
@@ -1148,6 +1149,7 @@ export type WorkSegment = ResponseTiming & {
   session_id: string;
   source: string;
   project: string;
+  worktree_path?: string | null;
   model: string;
   start: string;
   end: string;

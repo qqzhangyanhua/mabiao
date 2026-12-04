@@ -307,7 +307,8 @@ pub(super) fn load_rows_for_keys(
                COALESCE(NULLIF(sessions.ended_at, ''), cursor_times.last_seen_at, cursor_times.first_seen_at, '') AS ended_at,
                sessions.source_file, sessions.capabilities_json, sessions.support_status, sessions.file_available,
                {ready_sql},
-               -1
+               -1,
+               sessions.canonical_project
         FROM conversation_sessions AS sessions
         LEFT JOIN cursor_sessions AS cursor_times
           ON sessions.source = 'cursor_agent' AND sessions.session_id = cursor_times.session_id

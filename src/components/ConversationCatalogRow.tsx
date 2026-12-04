@@ -64,7 +64,7 @@ export function ConversationCatalogRow({
       <td>
         <SourceLabel source={row.source} fallback={conversationSourceLabel(row.source)} />
       </td>
-      <td title={row.project}>{projectLabel(row.project)}</td>
+      <td title={row.project}>{projectLabel(row.canonical_project?.trim() || row.project)}</td>
       <td>{row.model || t("未标注")}</td>
       <td>
         <span className="cell-bar">

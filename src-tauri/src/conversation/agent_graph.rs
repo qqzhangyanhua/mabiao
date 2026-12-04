@@ -150,14 +150,14 @@ pub(crate) fn load_agent_catalog(
         .prepare(
             "SELECT source, session_id, title, project, model, started_at, ended_at,
                     source_file, capabilities_json, support_status, file_available,
-                    0, -1, agent_metadata_json
+                    0, -1, canonical_project, agent_metadata_json
              FROM conversation_sessions WHERE source = ?1",
         )
         .map_err(|error| error.to_string())?;
     let rows = statement
         .query_map(params![source.as_str()], |row| {
             let session = row_from_sql(row)?;
-            let metadata_json: String = row.get(13)?;
+            let metadata_json: String = row.get(14)?;
             let metadata = serde_json::from_str(&metadata_json).unwrap_or_default();
             Ok((session.session_id.clone(), (session, metadata)))
         })

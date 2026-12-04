@@ -9,19 +9,20 @@ pub fn filter_options(conn: &Connection) -> Result<FilterOptions, String> {
         // source 不过滤空串：它是枚举落库，不该有空值，真出现了也要能在筛选里看见。
         sources: distinct_values(conn, "source", false)?,
         models: distinct_values(conn, "model", true)?,
-        projects: distinct_values(conn, "project", true)?,
+        projects: distinct_values(conn, &crate::canonical_project::sql_expr(""), true)?,
         providers: distinct_values(conn, "provider", true)?,
     })
 }
 
 pub fn recent_projects(conn: &Connection) -> Result<Vec<String>, String> {
+    let project = crate::canonical_project::sql_expr("");
     let mut stmt = conn
-        .prepare(
-            "SELECT project FROM usage_records
-             WHERE project != ''
-             GROUP BY project
-             ORDER BY MAX(occurred_at) DESC",
-        )
+        .prepare(&format!(
+            "SELECT {project} FROM usage_records
+             WHERE {project} != ''
+             GROUP BY 1
+             ORDER BY MAX(occurred_at) DESC"
+        ))
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |row| row.get::<_, String>(0))

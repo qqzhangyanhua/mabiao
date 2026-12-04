@@ -69,7 +69,7 @@ pub fn summarize_cursor_sessions(sessions: &[CursorSessionRecord]) -> CursorSess
     let mut groups: BTreeMap<String, i64> = BTreeMap::new();
 
     for session in sessions {
-        let project = display_project(&session.project);
+        let project = display_project(&cursor_project_label(session));
         let entry = projects.entry(project).or_default();
         entry.session_count += 1;
         entry.turn_count += session.turn_count;
@@ -310,7 +310,10 @@ pub fn sessions_page(
             SELECT
                 source_file,
                 session_id,
-                CASE WHEN project = '' THEN '未知项目' ELSE project END AS display_project,
+                CASE
+                    WHEN COALESCE(NULLIF(canonical_project, ''), project) = '' THEN '未知项目'
+                    ELSE COALESCE(NULLIF(canonical_project, ''), project)
+                END AS display_project,
                 turn_count,
                 success_count,
                 error_count,
@@ -432,6 +435,14 @@ fn escape_like(value: &str) -> String {
         .replace('\\', "\\\\")
         .replace('%', "\\%")
         .replace('_', "\\_")
+}
+
+fn cursor_project_label(session: &CursorSessionRecord) -> String {
+    if session.canonical_project.is_empty() {
+        crate::canonical_project::canonical_project(&session.project)
+    } else {
+        session.canonical_project.clone()
+    }
 }
 
 fn display_project(project: &str) -> String {

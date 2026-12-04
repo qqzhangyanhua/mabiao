@@ -1,7 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use rusqlite::{params, Connection, OptionalExtension};
 
+use crate::canonical_project::canonical_project;
 use crate::domain::{Source, UsageRecord};
 
 use super::ADAPTER_VERSION;
@@ -11,22 +12,28 @@ pub fn insert_records(conn: &Connection, records: &[UsageRecord]) -> Result<u64,
         .prepare(
             r#"
             INSERT INTO usage_records (
-                occurred_at, source, model, provider, project, session_id, source_file,
+                occurred_at, source, model, provider, project, canonical_project, session_id, source_file,
                 input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                 cache_creation_1h_tokens, reasoning_tokens, total_tokens, native_cost,
                 ttft_ms, decode_ms
-            ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)
+            ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
             "#,
         )
         .map_err(|e| e.to_string())?;
     let mut written = 0u64;
+    let mut canonical_by_project = HashMap::<String, String>::new();
     for record in records {
+        let canonical = canonical_by_project
+            .entry(record.project.clone())
+            .or_insert_with_key(|project| canonical_project(project))
+            .clone();
         stmt.execute(params![
             record.occurred_at,
             record.source.as_str(),
             record.model.to_ascii_lowercase(),
             record.provider,
             record.project,
+            canonical,
             record.session_id,
             record.source_file,
             record.input_tokens,

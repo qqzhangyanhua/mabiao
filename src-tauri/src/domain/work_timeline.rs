@@ -8,6 +8,8 @@ pub struct WorkSessionSpan {
     pub source: String,
     pub session_id: String,
     pub project: String,
+    /// 原始工作树路径。空串表示与 `project` 相同。
+    pub worktree_path: String,
     pub model: String,
     pub started_at: String,
     pub ended_at: String,
@@ -20,6 +22,9 @@ pub struct WorkSegment {
     pub session_id: String,
     pub source: String,
     pub project: String,
+    /// 原始工作树路径。仅当它和规范路径不同时出现。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_path: Option<String>,
     pub model: String,
     pub start: String,
     pub end: String,
