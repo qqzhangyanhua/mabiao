@@ -1,0 +1,23 @@
+server/.cargo/audit.toml
+  s_9994951e165089::t_ab58321eec912c 1-17
+server/Cargo.lock
+  s_9994951e165089::t_2490cff46bc0fb 411,413,541,543,1954,1956,2159,2161
+src-tauri/Cargo.lock
+  s_9994951e165089::t_dd6d3a9f7b14c3 101,956,1142,3266,3268,3289,3291,3298,3556,3615,4594,5424,5426,5511
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "fcfc31a2d1c58cff72f17d2df82dde66cb580ed5",
+  "prompts": {},
+  "sessions": {
+    "s_9994951e165089": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23f9c-ea97-76b2-a8af-718cfa01fa66",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
