@@ -29,18 +29,23 @@ export function SessionsPage() {
   const result = useAsync(load);
 
   async function exportFiltered(kind: "csv" | "json" | "md") {
-    const body = await api.exportSessions(submitted);
-    const rows = sessionRows(body.sessions, locale);
-    const files = m.export.sessions;
-    if (kind === "csv") downloadCsv(files.csv, rows);
-    if (kind === "json") {
-      downloadBlob(
-        files.json,
-        new Blob([sessionsAsJson(body.sessions, locale)], { type: "application/json" }),
-      );
-    }
-    if (kind === "md") {
-      downloadBlob(files.md, new Blob([toMarkdown(rows)], { type: "text/markdown" }));
+    setExportError(null);
+    try {
+      const body = await api.exportSessions(submitted);
+      const rows = sessionRows(body.sessions, locale);
+      const files = m.export.sessions;
+      if (kind === "csv") downloadCsv(files.csv, rows);
+      if (kind === "json") {
+        downloadBlob(
+          files.json,
+          new Blob([sessionsAsJson(body.sessions, locale)], { type: "application/json" }),
+        );
+      }
+      if (kind === "md") {
+        downloadBlob(files.md, new Blob([toMarkdown(rows)], { type: "text/markdown" }));
+      }
+    } catch (error: unknown) {
+      setExportError(error instanceof Error ? error : new Error(String(error)));
     }
   }
 
