@@ -33,10 +33,12 @@ pub(crate) fn parse(raw: &[String]) -> Result<Args, String> {
                 let value = match inline {
                     Some(value) => value,
                     None => {
+                        let next = raw.get(index + 1);
+                        if next.is_none_or(|value| value.starts_with('-')) {
+                            return Err(format!("参数 --{name} 缺少取值"));
+                        }
                         index += 1;
-                        raw.get(index)
-                            .cloned()
-                            .ok_or_else(|| format!("参数 --{name} 缺少取值"))?
+                        next.unwrap().clone()
                     }
                 };
                 opts.entry(name.to_string()).or_default().push(value);

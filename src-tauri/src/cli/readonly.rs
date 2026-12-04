@@ -1,16 +1,22 @@
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 
 use rusqlite::Connection;
 
+use crate::backup::{PRICES_NAME, SNAPSHOT_NAME};
 use crate::domain::{Filter, PriceTable};
 use crate::litellm;
 use crate::store::{self, ConnectionSource};
 
 use super::Env;
 
-pub(crate) fn prices() -> PriceTable {
-    litellm::merge(&PriceTable::default(), &litellm::bundled_snapshot())
+pub(crate) fn prices(env: &Env) -> PriceTable {
+    let prices_path = env.app_data.join(PRICES_NAME);
+    let snapshot_path = env.app_data.join(SNAPSHOT_NAME);
+    litellm::merge(
+        &crate::load_prices(&prices_path),
+        &litellm::load_snapshot(&snapshot_path).0,
+    )
 }
 
 pub(crate) fn filter_from(from: Option<&str>, to: Option<&str>) -> Filter {
@@ -48,7 +54,7 @@ impl ReadOnlyConnections {
 
 impl ConnectionSource for ReadOnlyConnections {
     fn read(&self) -> Result<MutexGuard<'_, Connection>, String> {
-        Ok(self.conn.lock().unwrap_or_else(PoisonError::into_inner))
+        self.conn.lock().map_err(|_| "只读连接已损坏".to_string())
     }
 
     fn write(&self) -> Result<MutexGuard<'_, Connection>, String> {

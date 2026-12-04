@@ -14,6 +14,7 @@ pub mod payload;
 pub mod redact;
 mod usage;
 
+use std::fs::{File, OpenOptions};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -170,24 +171,66 @@ enum ReadError {
     Fatal(String),
 }
 
-/// 同一时刻只允许一次推送（含自动推送）：两次并发会重复读整个区间，进度也对不上。预览只读
-/// 本机，不占它。由命令层持有；`preview` / `run` 自己不碰它，测试才能并行。
-pub struct RunGuard;
+/// 同一时刻只允许一次推送（含自动推送）：进程内原子加跨进程文件锁。预览只读本机，不占它。
+/// 由命令层持有；`preview` / `run` 自己不碰它，测试才能并行。
+pub struct RunGuard {
+    lock: FileLock,
+}
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
 impl RunGuard {
-    pub fn acquire() -> Result<Self, String> {
-        RUNNING
+    pub fn acquire(ledger_path: &Path) -> Result<Self, String> {
+        if RUNNING
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .map(|_| Self)
-            .map_err(|_| "正在推送中，请等这一次结束".to_string())
+            .is_err()
+        {
+            return Err("正在推送中，请等这一次结束".to_string());
+        }
+        match FileLock::acquire(&ledger_path.with_extension("lock")) {
+            Ok(lock) => Ok(Self { lock }),
+            Err(error) => {
+                RUNNING.store(false, Ordering::Release);
+                Err(error)
+            }
+        }
     }
 }
 
 impl Drop for RunGuard {
     fn drop(&mut self) {
+        self.lock.unlock();
         RUNNING.store(false, Ordering::Release);
+    }
+}
+
+struct FileLock {
+    file: File,
+}
+
+impl FileLock {
+    fn acquire(path: &Path) -> Result<Self, String> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            }
+        }
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)
+            .map_err(|error| format!("无法锁定推送：{error}"))?;
+        file.try_lock().map_err(|error| match error {
+            std::fs::TryLockError::WouldBlock => "正在推送中，请等这一次结束".to_string(),
+            std::fs::TryLockError::Error(error) => format!("无法锁定推送：{error}"),
+        })?;
+        Ok(Self { file })
+    }
+
+    fn unlock(&self) {
+        let _ = self.file.unlock();
     }
 }
 
@@ -197,11 +240,11 @@ fn read_session(
     device: &DeviceInfo,
     custom: Option<&regex::Regex>,
 ) -> Result<payload::BuiltSession, ReadError> {
-    let source = {
+    let staged = {
         let conn = env.conns.read().map_err(ReadError::Fatal)?;
-        conversation::read_push_session(&conn, env.home, row)
-    }
-    .map_err(ReadError::Skip)?;
+        conversation::stage_push_session(&conn, row).map_err(ReadError::Skip)?
+    };
+    let source = conversation::finish_push_session(env.home, staged).map_err(ReadError::Skip)?;
     let built = payload::build_session(source, device, custom).map_err(ReadError::Fatal)?;
     if built.bytes > MAX_SESSION_BODY_BYTES {
         return Err(ReadError::Skip(format!(
@@ -534,5 +577,26 @@ fn history_entry(
         usage_duplicates: outcome.usage_duplicates,
         usage_failed: outcome.usage_error.is_some(),
         automatic,
+    }
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::RunGuard;
+
+    #[test]
+    fn a_second_acquire_of_the_same_ledger_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = dir.path().join("push_ledger.json");
+        let first = RunGuard::acquire(&ledger).expect("第一次应锁上");
+        assert!(ledger.with_extension("lock").is_file());
+        let busy = match RunGuard::acquire(&ledger) {
+            Ok(_guard) => panic!("第二次不应锁上"),
+            Err(error) => error,
+        };
+        assert!(busy.contains("正在推送中"), "{busy}");
+        drop(first);
+        let third = RunGuard::acquire(&ledger).expect("放开后应能再锁");
+        drop(third);
     }
 }

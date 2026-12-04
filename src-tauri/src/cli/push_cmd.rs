@@ -43,7 +43,7 @@ fn preview(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandError> {
         return format::write_pretty(io, &empty_preview()).map_err(fail);
     }
     let conns = ReadOnlyConnections::open(&env.db).map_err(fail)?;
-    let prices = readonly::prices();
+    let prices = readonly::prices(env);
     let remote = RemoteServerPaths::in_dir(&env.app_data);
     let history = env.app_data.join(HISTORY_FILE);
     let dto = push::preview(
@@ -68,16 +68,16 @@ fn execute(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandError> {
         return Ok(());
     }
     let range = push_range(&args).map_err(usage_error)?;
-    let _guard = push::RunGuard::acquire().map_err(fail)?;
+    let history = env.app_data.join(HISTORY_FILE);
+    let _guard = push::RunGuard::acquire(&push::ledger::path_beside(&history)).map_err(fail)?;
     remote_server::push_credentials(&RemoteServerPaths::in_dir(&env.app_data), env.now)
         .map_err(fail)?;
     if !env.db.exists() {
         return format::write_pretty(io, &empty_outcome()).map_err(fail);
     }
     let conns = ReadOnlyConnections::open(&env.db).map_err(fail)?;
-    let prices = readonly::prices();
+    let prices = readonly::prices(env);
     let remote = RemoteServerPaths::in_dir(&env.app_data);
-    let history = env.app_data.join(HISTORY_FILE);
     let outcome = push::run(
         &PushEnv {
             conns: &conns,

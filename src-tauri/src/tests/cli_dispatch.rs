@@ -72,6 +72,15 @@ fn subcommand_help_and_unknown_flags_have_stable_exits() {
     let (outcome, _, stderr) = run(&["push", "preview", "--wat"], env);
     assert_eq!(code(outcome), 2);
     assert!(stderr.contains("未知参数：--wat"), "{stderr}");
+    let (outcome, _, stderr) = run(&["stats", "--from", "--to"], env);
+    assert_eq!(code(outcome), 2);
+    assert!(stderr.contains("参数 --from 缺少取值"), "{stderr}");
+    let (outcome, _, stderr) = run(&["quota", "--provider", "--compact"], env);
+    assert_eq!(code(outcome), 2);
+    assert!(stderr.contains("参数 --provider 缺少取值"), "{stderr}");
+    let (outcome, stdout, stderr) = run(&["stats", "--from=--weird"], env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    assert!(stdout.contains("total_tokens"), "{stdout}");
     let (outcome, _, stderr) = run(&["quota", "extra"], env);
     assert_eq!(code(outcome), 2);
     assert!(stderr.contains("多余参数：extra"), "{stderr}");

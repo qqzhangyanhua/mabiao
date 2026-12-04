@@ -20,17 +20,20 @@ pub(crate) use read::{
     PreparedEventsRead,
 };
 pub(in crate::conversation) use read::{
-    indexed_event_count, read_event_by_id, read_indexed_event_if_ready, read_session_events,
-    stream_events_for_export, ExportRecord, ReadOptions,
+    indexed_event_count, read_event_by_id, read_indexed_event_if_ready, stream_events_for_export,
+    ExportRecord, ReadOptions,
 };
 pub use read::{indexed_events, load_events, load_events_with_category};
 pub(in crate::conversation) use search::excerpt_span;
 pub use search::search_session_events;
 pub(crate) use search::{finish_prepared_session_search, prepare_session_search};
 
+pub(in crate::conversation) use query::{hydrate_event_rows, indexed_event_rows};
+pub(in crate::conversation) use read::events_from_paths;
 pub(crate) use readiness::event_index_ready;
 pub(in crate::conversation) use readiness::{
-    event_index_ready_sql, has_live_generation, session_generation,
+    event_index_ready_sql, has_live_generation, load_stored_revision, revisions_match,
+    session_events_ready, session_generation, StoredRevision,
 };
 
 pub use storage::adopt_text_references;

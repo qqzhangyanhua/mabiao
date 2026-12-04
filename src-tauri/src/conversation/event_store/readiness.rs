@@ -72,12 +72,16 @@ pub(crate) fn event_index_ready(
     is_session_ready(conn, home, prepared.source, &prepared.session)
 }
 
-pub(in crate::conversation) fn stored_revisions_match(
+pub(in crate::conversation) enum StoredRevision {
+    One(String),
+    Files(BTreeMap<String, String>),
+}
+
+pub(in crate::conversation) fn load_stored_revision(
     conn: &Connection,
     source: Source,
     session_id: &str,
-    paths: &[PathBuf],
-) -> Result<bool, String> {
+) -> Result<StoredRevision, String> {
     let mut statement = conn
         .prepare(
             r#"
@@ -94,7 +98,6 @@ pub(in crate::conversation) fn stored_revisions_match(
         .map_err(|error| error.to_string())?
         .collect::<Result<BTreeMap<_, _>, _>>()
         .map_err(|error| error.to_string())?;
-    let adapter = conversation_adapter(source)?;
     if stored.is_empty() {
         let stored_revision = conn
             .query_row(
@@ -107,21 +110,45 @@ pub(in crate::conversation) fn stored_revisions_match(
                 |row| row.get::<_, String>(0),
             )
             .map_err(|error| error.to_string())?;
-        return Ok(files_revision(source, paths)? == stored_revision);
+        return Ok(StoredRevision::One(stored_revision));
     }
-    if stored.len() != paths.len() {
-        return Ok(false);
-    }
-    for path in paths {
-        let key = path.to_string_lossy().to_string();
-        let Some(stored_revision) = stored.get(&key) else {
-            return Ok(false);
-        };
-        if &(adapter.revision)(path)? != stored_revision {
-            return Ok(false);
+    Ok(StoredRevision::Files(stored))
+}
+
+pub(in crate::conversation) fn revisions_match(
+    source: Source,
+    paths: &[PathBuf],
+    stored: &StoredRevision,
+) -> Result<bool, String> {
+    match stored {
+        StoredRevision::One(revision) => Ok(files_revision(source, paths)? == *revision),
+        StoredRevision::Files(stored) => {
+            if stored.len() != paths.len() {
+                return Ok(false);
+            }
+            let adapter = conversation_adapter(source)?;
+            for path in paths {
+                let key = path.to_string_lossy().to_string();
+                let Some(stored_revision) = stored.get(&key) else {
+                    return Ok(false);
+                };
+                if &(adapter.revision)(path)? != stored_revision {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
         }
     }
-    Ok(true)
+}
+
+pub(in crate::conversation) fn stored_revisions_match(
+    conn: &Connection,
+    source: Source,
+    session_id: &str,
+    paths: &[PathBuf],
+) -> Result<bool, String> {
+    let stored = load_stored_revision(conn, source, session_id)?;
+    revisions_match(source, paths, &stored)
 }
 
 pub(in crate::conversation) fn session_generation(

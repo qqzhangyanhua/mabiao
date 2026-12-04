@@ -42,8 +42,9 @@ fn daily(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandError> {
     }
     let from = args::one(&args, "from").map_err(usage_error)?;
     let to = args::one(&args, "to").map_err(usage_error)?;
+    let prices = prices(env);
     let json = with_readonly(env, empty_daily, |conn| {
-        query::ccusage_daily_json(conn, &filter_from(from, to), &prices())
+        query::ccusage_daily_json(conn, &filter_from(from, to), &prices)
     })
     .map_err(fail)?;
     io.write_stdout_text(&json);
@@ -88,7 +89,7 @@ fn session(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandError> {
 
 fn empty_daily() -> String {
     crate::ccusage_export::to_pretty_json(&crate::ccusage_export::from_model_rows(Vec::new()))
-        .unwrap_or_else(|_| "{\"daily\":[],\"totals\":{}}".to_string())
+        .expect("空日报可以序列化")
 }
 
 fn checked(raw: &[String], allowed: &[&str]) -> Result<Args, CommandError> {

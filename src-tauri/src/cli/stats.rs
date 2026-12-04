@@ -3,7 +3,7 @@ use serde::Serialize;
 use crate::conversation::run_session_checkup;
 use crate::domain::{
     ConversationQuery, ModelLatencyBenchmark, OverviewCostBreakdown, OverviewCostSources,
-    OverviewDto, SessionCheckupReport,
+    OverviewDto, SessionCheckupKind, SessionCheckupReport,
 };
 use crate::query;
 
@@ -34,7 +34,9 @@ pub(super) fn run(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandE
     }
     args::reject_unknown(&args, &["help", "from", "to", "format"]).map_err(usage_error)?;
     args::reject_rest(&args).map_err(usage_error)?;
-    let report = report(env, &args).map_err(fail)?;
+    let from = args::one(&args, "from").map_err(usage_error)?;
+    let to = args::one(&args, "to").map_err(usage_error)?;
+    let report = report(env, from, to).map_err(fail)?;
     match output_format(&args).map_err(usage_error)? {
         Output::Json => format::write_pretty(io, &report).map_err(fail),
         Output::Table => {
@@ -49,7 +51,7 @@ pub(crate) fn usage_json(
     from: Option<&str>,
     to: Option<&str>,
 ) -> Result<String, String> {
-    let report = load(env, from, to)?;
+    let report = report(env, from, to)?;
     format::write_compact(&serde_json::json!({
         "usage": report.usage,
         "cache_savings_usd": report.cache_savings_usd,
@@ -61,28 +63,12 @@ pub(crate) fn checkup_json(
     from: Option<&str>,
     to: Option<&str>,
 ) -> Result<String, String> {
-    format::write_compact(&load(env, from, to)?.checkup)
+    format::write_compact(&report(env, from, to)?.checkup)
 }
 
-fn load(env: &Env, from: Option<&str>, to: Option<&str>) -> Result<StatsReport, String> {
-    let mut opts = args::Args {
-        rest: Vec::new(),
-        opts: Default::default(),
-    };
-    if let Some(from) = from {
-        opts.opts.insert("from".to_string(), vec![from.to_string()]);
-    }
-    if let Some(to) = to {
-        opts.opts.insert("to".to_string(), vec![to.to_string()]);
-    }
-    report(env, &opts)
-}
-
-fn report(env: &Env, args: &Args) -> Result<StatsReport, String> {
-    let from = args::one(args, "from")?;
-    let to = args::one(args, "to")?;
+fn report(env: &Env, from: Option<&str>, to: Option<&str>) -> Result<StatsReport, String> {
     let filter = filter_from(from, to);
-    let prices = prices();
+    let prices = prices(env);
     with_readonly(env, empty_report, |conn| {
         let usage = query::overview(conn, &filter, &prices)?;
         let timing = query::model_latency_benchmarks(conn, &filter)?;
@@ -172,10 +158,43 @@ fn table(report: &StatsReport) -> String {
     }
     for finding in &report.checkup.findings {
         lines.push(format!(
-            "{:?}\t{}\t{}\t{}",
-            finding.kind, finding.source, finding.session_id, finding.summary
+            "{}\t{}\t{}\t{}",
+            kind_name(finding.kind),
+            finding.source,
+            finding.session_id,
+            finding.summary
         ));
     }
     lines.push(String::new());
     lines.join("\n")
+}
+
+fn kind_name(kind: SessionCheckupKind) -> &'static str {
+    match kind {
+        SessionCheckupKind::ToolLoop => "tool_loop",
+        SessionCheckupKind::CacheDrop => "cache_drop",
+        SessionCheckupKind::HighReasoningZeroEdit => "high_reasoning_zero_edit",
+        SessionCheckupKind::ContextNoise => "context_noise",
+        SessionCheckupKind::UnusedInstall => "unused_install",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kind_name;
+    use crate::domain::SessionCheckupKind;
+
+    #[test]
+    fn checkup_kind_table_uses_the_serde_name() {
+        for kind in [
+            SessionCheckupKind::ToolLoop,
+            SessionCheckupKind::CacheDrop,
+            SessionCheckupKind::HighReasoningZeroEdit,
+            SessionCheckupKind::ContextNoise,
+            SessionCheckupKind::UnusedInstall,
+        ] {
+            let json = serde_json::to_value(kind).unwrap();
+            assert_eq!(json, kind_name(kind));
+        }
+    }
 }

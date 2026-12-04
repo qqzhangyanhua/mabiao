@@ -49,7 +49,7 @@ pub async fn preview_push(
 #[tauri::command]
 pub async fn run_push(app: tauri::AppHandle, input: PushRunInput) -> Result<PushOutcome, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let _guard = push::RunGuard::acquire()?;
+        let _guard = push::RunGuard::acquire(&push::ledger::path_beside(&history_path()))?;
         let state = app.state::<AppState>();
         let prices = state.effective_prices();
         let remote = RemoteServerPaths::app_data();
@@ -145,7 +145,7 @@ fn run_auto_push_once(app: &tauri::AppHandle) {
         return;
     }
     // 手动推送或预览正在跑就让路，下个小时再看。
-    let Ok(_guard) = push::RunGuard::acquire() else {
+    let Ok(_guard) = push::RunGuard::acquire(&push::ledger::path_beside(&history_path())) else {
         return;
     };
     let state = app.state::<AppState>();

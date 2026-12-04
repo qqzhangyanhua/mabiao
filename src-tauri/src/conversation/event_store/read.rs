@@ -71,13 +71,6 @@ impl ReadOptions {
             fallback: FallbackPolicy::ParseSource,
         }
     }
-
-    pub(in crate::conversation) const fn full_strict_references() -> Self {
-        Self {
-            include_deferred: true,
-            fallback: FallbackPolicy::SkipOnReferenceMismatch,
-        }
-    }
 }
 
 pub(crate) enum PreparedEventsRead {
@@ -598,6 +591,16 @@ fn parse_canonical_session_events(
         opts.include_deferred,
     )?;
     ensure_matching_session(&parsed, &loaded_session)?;
+    Ok(normalize_parsed_events(parsed.events))
+}
+
+pub(in crate::conversation) fn events_from_paths(
+    source: Source,
+    session: &ConversationSessionRow,
+    paths: &[PathBuf],
+) -> Result<Vec<ConversationEvent>, String> {
+    let parsed = parse_conversation_files(source, paths, &session.session_id, true)?;
+    ensure_matching_session(&parsed, session)?;
     Ok(normalize_parsed_events(parsed.events))
 }
 

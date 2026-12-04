@@ -1,4 +1,7 @@
-use crate::domain::{OfficialQuotaDto, OfficialQuotaProvider, OfficialQuotaWindow};
+use crate::domain::{
+    OfficialQuotaDto, OfficialQuotaProvider, OfficialQuotaRow, OfficialQuotaWindow,
+};
+use crate::official_quota::lifecycle::overlay_claude_capture;
 use crate::official_quota::{self, STALE_AFTER_MINUTES};
 use crate::store;
 
@@ -64,9 +67,8 @@ pub(super) fn run(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandE
     }
     args::reject_unknown(&args, &["help", "provider", "compact"]).map_err(usage_error)?;
     args::reject_rest(&args).map_err(usage_error)?;
-    let providers = args::many(&args, "provider").to_vec();
     let compact = args::has(&args, "compact");
-    let dto = cached(env, &providers).map_err(fail)?;
+    let dto = cached(env, args::many(&args, "provider")).map_err(fail)?;
     if compact {
         let text = compact_lines(&dto);
         if !text.is_empty() {
@@ -78,27 +80,79 @@ pub(super) fn run(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandE
     format::write_pretty(io, &dto).map_err(fail)
 }
 
-fn cached(env: &Env, providers: &[String]) -> Result<OfficialQuotaDto, String> {
-    with_readonly(env, empty_quota, |conn| {
-        let mut ids = provider_ids(conn)?;
-        if !providers.is_empty() {
-            ids.retain(|id| providers.iter().any(|want| want == id));
-        }
-        let mut rows = Vec::new();
-        for id in ids {
-            let Some(stored) = store::load_official_quota_row(conn, &id)? else {
-                continue;
-            };
-            let name = OfficialQuotaProvider::parse(&id)
-                .map(|provider| provider.display_name().to_string())
-                .unwrap_or_else(|| id.clone());
-            rows.push(official_quota::row_from_stored(&id, &name, stored, env.now));
-        }
-        Ok(OfficialQuotaDto {
-            rows,
-            ..empty_quota()
-        })
-    })
+pub(crate) fn cached(env: &Env, providers: &[String]) -> Result<OfficialQuotaDto, String> {
+    let config = official_quota::load_config(&env.app_data.join(official_quota::CONFIG_NAME));
+    let capture = env.app_data.join(official_quota::CAPTURE_NAME);
+    let claude = OfficialQuotaProvider::Claude.as_str();
+    with_readonly(
+        env,
+        || {
+            let rows = capture_only(providers, &capture, env.now);
+            dto_with_config(rows, &config)
+        },
+        |conn| {
+            let mut ids = provider_ids(conn)?;
+            if !providers.is_empty() {
+                ids.retain(|id| providers.iter().any(|want| want == id));
+            }
+            if provider_selected(providers, claude) && !ids.iter().any(|id| id == claude) {
+                ids.push(claude.to_string());
+            }
+            let mut rows = Vec::new();
+            for id in ids {
+                let mut stored = store::load_official_quota_row(conn, &id)?;
+                if id == claude {
+                    stored = overlay_claude_capture(stored, &capture);
+                }
+                let Some(stored) = stored else {
+                    continue;
+                };
+                let name = match OfficialQuotaProvider::parse(&id) {
+                    Some(provider) => provider.display_name(),
+                    None => id.as_str(),
+                };
+                rows.push(official_quota::row_from_stored(&id, name, stored, env.now));
+            }
+            Ok(dto_with_config(rows, &config))
+        },
+    )
+}
+
+fn provider_selected(providers: &[String], id: &str) -> bool {
+    providers.is_empty() || providers.iter().any(|want| want == id)
+}
+
+fn capture_only(
+    providers: &[String],
+    capture: &std::path::Path,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Vec<OfficialQuotaRow> {
+    let claude = OfficialQuotaProvider::Claude;
+    if !provider_selected(providers, claude.as_str()) {
+        return Vec::new();
+    }
+    let Some(stored) = overlay_claude_capture(None, capture) else {
+        return Vec::new();
+    };
+    vec![official_quota::row_from_stored(
+        claude.as_str(),
+        claude.display_name(),
+        stored,
+        now,
+    )]
+}
+
+fn dto_with_config(
+    rows: Vec<OfficialQuotaRow>,
+    config: &crate::domain::OfficialQuotaConfig,
+) -> OfficialQuotaDto {
+    OfficialQuotaDto {
+        rows,
+        alerts_enabled: config.alerts_enabled,
+        stale_after_minutes: STALE_AFTER_MINUTES,
+        undetected: Vec::new(),
+        hidden_providers: config.hidden_providers.clone(),
+    }
 }
 
 fn provider_ids(conn: &rusqlite::Connection) -> Result<Vec<String>, String> {
@@ -110,16 +164,6 @@ fn provider_ids(conn: &rusqlite::Connection) -> Result<Vec<String>, String> {
         .map_err(|error| error.to_string())?;
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())
-}
-
-pub(super) fn empty_quota() -> OfficialQuotaDto {
-    OfficialQuotaDto {
-        rows: Vec::new(),
-        alerts_enabled: false,
-        stale_after_minutes: STALE_AFTER_MINUTES,
-        undetected: Vec::new(),
-        hidden_providers: Vec::new(),
-    }
 }
 
 fn compact_lines(dto: &OfficialQuotaDto) -> String {
@@ -143,8 +187,4 @@ fn compact_window(provider: &str, window: &OfficialQuotaWindow) -> String {
         window.kind,
         fmt_num(window.used_percent)
     )
-}
-
-pub(crate) fn cached_dto(env: &Env, providers: &[String]) -> Result<OfficialQuotaDto, String> {
-    cached(env, providers)
 }

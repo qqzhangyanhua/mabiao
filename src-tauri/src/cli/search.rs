@@ -1,7 +1,11 @@
 use rusqlite::{params_from_iter, types::Value, Connection};
 use serde::Serialize;
 
-use super::args::{self, Args};
+use crate::conversation::catalog_filter_sql;
+use crate::conversation::cursor_hash_models_by_session;
+use crate::domain::{ConversationQuery, Source};
+
+use super::args;
 use super::format;
 use super::readonly::with_readonly;
 use super::{fail, usage_error, CommandError, Env, Io};
@@ -41,45 +45,41 @@ pub(super) fn run(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandE
     args::reject_unknown(&args, &["help", "query", "source", "limit", "format"])
         .map_err(usage_error)?;
     args::reject_rest(&args).map_err(usage_error)?;
-    args::limit(&args, DEFAULT_LIMIT, MAX_LIMIT).map_err(usage_error)?;
-    let page = page(env, &args).map_err(fail)?;
-    match args::one(&args, "format").map_err(usage_error)? {
-        None | Some("json") => format::write_pretty(io, &page).map_err(fail),
-        Some("table") => {
-            io.write_stdout_text(&table(&page));
-            Ok(())
+    let table_format = match args::one(&args, "format").map_err(usage_error)? {
+        None | Some("json") => false,
+        Some("table") => true,
+        Some(other) => {
+            return Err(usage_error(format!(
+                "未知格式：{other}（可用：json、table）"
+            )));
         }
-        Some(other) => Err(usage_error(format!(
-            "未知格式：{other}（可用：json、table）"
-        ))),
+    };
+    let query = args::one(&args, "query")
+        .map_err(usage_error)?
+        .unwrap_or("")
+        .trim();
+    let sources = args::many(&args, "source");
+    let limit = args::limit(&args, DEFAULT_LIMIT, MAX_LIMIT).map_err(usage_error)?;
+    let page = page(env, query, sources, limit).map_err(fail)?;
+    if table_format {
+        io.write_stdout_text(&table(&page));
+        return Ok(());
     }
+    format::write_pretty(io, &page).map_err(fail)
 }
 
 pub(crate) fn page_json(env: &Env, query: Option<&str>, limit: u32) -> Result<String, String> {
-    let mut opts = Args {
-        rest: Vec::new(),
-        opts: Default::default(),
-    };
-    if let Some(query) = query {
-        opts.opts
-            .insert("query".to_string(), vec![query.to_string()]);
-    }
-    opts.opts
-        .insert("limit".to_string(), vec![limit.to_string()]);
-    format::write_compact(&page(env, &opts)?)
+    format::write_compact(&page(env, query.unwrap_or("").trim(), &[], limit)?)
 }
 
-fn page(env: &Env, args: &Args) -> Result<CatalogPage, String> {
-    let query = args::one(args, "query")?.unwrap_or("").trim().to_string();
-    let sources = args::many(args, "source").to_vec();
-    let limit = args::limit(args, DEFAULT_LIMIT, MAX_LIMIT)?;
+fn page(env: &Env, query: &str, sources: &[String], limit: u32) -> Result<CatalogPage, String> {
     with_readonly(
         env,
         || CatalogPage {
             rows: Vec::new(),
             total: 0,
         },
-        |conn| query_catalog(conn, &query, &sources, limit),
+        |conn| query_catalog(conn, query, sources, limit),
     )
 }
 
@@ -92,7 +92,7 @@ fn query_catalog(
     let (filter, params) = predicate(query, sources);
     let total: i64 = conn
         .query_row(
-            &format!("SELECT COUNT(*) FROM conversation_sessions WHERE {filter}"),
+            &format!("SELECT COUNT(*) FROM conversation_sessions AS sessions WHERE {filter}"),
             params_from_iter(params.iter()),
             |row| row.get(0),
         )
@@ -100,10 +100,20 @@ fn query_catalog(
     let mut params = params;
     params.push(Value::from(i64::from(limit)));
     let sql = format!(
-        "SELECT source, session_id, title, project, model, started_at, ended_at
-         FROM conversation_sessions
+        "SELECT sessions.source, sessions.session_id, sessions.title, sessions.project, sessions.model,
+                COALESCE(NULLIF(sessions.started_at, ''), cursor_times.first_seen_at, '') AS started_at,
+                COALESCE(NULLIF(sessions.ended_at, ''), cursor_times.last_seen_at, cursor_times.first_seen_at, '') AS ended_at
+         FROM conversation_sessions AS sessions
+         LEFT JOIN cursor_sessions AS cursor_times
+           ON sessions.source = 'cursor_agent' AND sessions.session_id = cursor_times.session_id
          WHERE {filter}
-         ORDER BY ended_at DESC, source, session_id
+         ORDER BY COALESCE(
+             NULLIF(sessions.ended_at, ''),
+             NULLIF(sessions.started_at, ''),
+             cursor_times.last_seen_at,
+             cursor_times.first_seen_at,
+             ''
+         ) DESC, sessions.source ASC, sessions.session_id ASC
          LIMIT ?"
     );
     let mut stmt = conn.prepare(&sql).map_err(|error| error.to_string())?;
@@ -124,38 +134,53 @@ fn query_catalog(
     for row in rows {
         hits.push(row.map_err(|error| error.to_string())?);
     }
+    fill_cursor_models(conn, &mut hits)?;
     Ok(CatalogPage {
         rows: hits,
         total: u32::try_from(total).unwrap_or(u32::MAX),
     })
 }
 
+fn fill_cursor_models(conn: &Connection, hits: &mut [CatalogHit]) -> Result<(), String> {
+    let cursor = Source::CursorAgent.as_str();
+    let ids = hits
+        .iter()
+        .filter(|hit| hit.source == cursor && hit.model.is_empty())
+        .map(|hit| hit.session_id.as_str())
+        .collect::<Vec<_>>();
+    let models = cursor_hash_models_by_session(conn, &ids)?;
+    for hit in hits.iter_mut() {
+        if hit.source == cursor && hit.model.is_empty() {
+            if let Some(model) = models.get(&hit.session_id) {
+                hit.model.clone_from(model);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn predicate(query: &str, sources: &[String]) -> (String, Vec<Value>) {
-    let mut clauses = Vec::new();
-    let mut params = Vec::new();
-    if !query.is_empty() {
-        let pattern = like_pattern(query);
-        clauses.push(
-            "(title LIKE ? ESCAPE '\\' OR project LIKE ? ESCAPE '\\' OR session_id LIKE ? ESCAPE '\\' OR model LIKE ? ESCAPE '\\')"
-                .to_string(),
-        );
-        params.extend([
-            Value::from(pattern.clone()),
-            Value::from(pattern.clone()),
-            Value::from(pattern.clone()),
-            Value::from(pattern),
-        ]);
+    let catalog = ConversationQuery {
+        sources: sources.to_vec(),
+        ..ConversationQuery::default()
+    };
+    let (filter, mut params) = catalog_filter_sql(&catalog);
+    if query.is_empty() {
+        return (filter, params);
     }
-    if !sources.is_empty() {
-        let marks = vec!["?"; sources.len()].join(", ");
-        clauses.push(format!("source IN ({marks})"));
-        params.extend(sources.iter().cloned().map(Value::from));
-    }
-    if clauses.is_empty() {
-        ("1 = 1".to_string(), params)
-    } else {
-        (clauses.join(" AND "), params)
-    }
+    let pattern = like_pattern(query);
+    params.extend([
+        Value::from(pattern.clone()),
+        Value::from(pattern.clone()),
+        Value::from(pattern.clone()),
+        Value::from(pattern),
+    ]);
+    (
+        format!(
+            "{filter} AND (sessions.title LIKE ? ESCAPE '\\' OR sessions.project LIKE ? ESCAPE '\\' OR sessions.session_id LIKE ? ESCAPE '\\' OR sessions.model LIKE ? ESCAPE '\\')"
+        ),
+        params,
+    )
 }
 
 fn like_pattern(query: &str) -> String {

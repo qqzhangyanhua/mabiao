@@ -206,7 +206,7 @@ fn load_builtin_row(
 }
 
 /// 纯内存叠加更新的 `claude_statusline.json`，不写数据库；保留上一拍用于撞线估算。
-fn overlay_claude_capture(
+pub(crate) fn overlay_claude_capture(
     stored: Option<store::StoredOfficialQuota>,
     capture_path: &Path,
 ) -> Option<store::StoredOfficialQuota> {
