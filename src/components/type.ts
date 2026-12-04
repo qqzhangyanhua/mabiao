@@ -65,6 +65,8 @@ export type OfficialQuotaListProps = {
   staleAfterMinutes?: number;
   compactReset?: boolean;
   arrangeable?: boolean;
+  /** 首页按内置提供方加汇总条。托盘窄弹窗不传。 */
+  summarize?: boolean;
   busyProvider?: string | null;
   busyProviders?: ReadonlySet<string>;
   onRefresh?: (provider: string) => void;
