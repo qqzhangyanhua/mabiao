@@ -309,12 +309,29 @@ export function formatPercent(value: number | null): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
+/**
+ * 1 位小数的命中率百分数，不含 `%`。
+ * 真实值严格小于 1 时，四舍五入不得进位成 `100.0`（最高 `99.9`）。
+ */
+function cacheHitPercentText(value: number): string {
+  if (!(value < 1)) {
+    return (value * 100).toFixed(1);
+  }
+  const shown = (value * 100).toFixed(1);
+  return shown === "100.0" ? "99.9" : shown;
+}
+
 /** 来源页命中率：没有缓存口径时显示「无法计算」，不要 0%。 */
 export function formatCacheHitRate(value: number | null): string {
   if (value == null || Number.isNaN(value)) {
     return t("无法计算");
   }
-  return `${(value * 100).toFixed(1)}%`;
+  return `${cacheHitPercentText(value)}%`;
+}
+
+/** 趋势导出「缓存命中率%」列。空值由调用方留空。 */
+export function cacheHitPercentPoints(value: number): number {
+  return Number(cacheHitPercentText(value));
 }
 
 export function formatBytes(n: number): string {

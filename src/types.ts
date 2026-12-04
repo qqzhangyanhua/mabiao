@@ -926,7 +926,31 @@ export type PriceEntry = {
   cache_read_above_200k?: number;
   cache_creation_above_200k?: number;
   cache_creation_1h_above_200k?: number;
+  /** 可选嵌套档位费率。缺省表示没有独立的加速或弹性单价。 */
+  service_tiers?: ServiceTiers | null;
+  /** 只读输入上下文上限。缺省为空，不从 max_tokens 推断。 */
+  max_input_tokens?: number | null;
   origin?: PriceOrigin;
+};
+
+export type ServiceTierRate = {
+  input: number;
+  output: number;
+  cache_read?: number;
+  cache_creation?: number;
+  cache_creation_1h?: number;
+  input_above_200k?: number;
+  output_above_200k?: number;
+  cache_read_above_200k?: number;
+  cache_creation_above_200k?: number;
+  cache_creation_1h_above_200k?: number;
+};
+
+export type ServiceTiers = {
+  priority?: ServiceTierRate | null;
+  fast?: ServiceTierRate | null;
+  ultrafast?: ServiceTierRate | null;
+  flex?: ServiceTierRate | null;
 };
 
 export type PriceTable = {

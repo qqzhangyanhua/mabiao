@@ -701,6 +701,7 @@ fn tier_entry(one_hour: f64) -> PriceEntry {
         cache_creation_above_200k: 6e-6,
         cache_creation_1h_above_200k: 8e-6,
         origin: PriceOrigin::User,
+        ..Default::default()
     }
 }
 

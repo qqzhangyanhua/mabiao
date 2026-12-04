@@ -288,6 +288,7 @@ pub async fn load_table(conn: &mut PgConnection) -> Result<PriceTable, AppError>
             cache_creation_above_200k: row.cache_creation_above_200k,
             cache_creation_1h_above_200k: row.cache_creation_1h_above_200k,
             origin: PriceOrigin::User,
+            ..Default::default()
         })
         .collect();
     let snapshot = match crate::price_snapshot::load(conn).await? {
