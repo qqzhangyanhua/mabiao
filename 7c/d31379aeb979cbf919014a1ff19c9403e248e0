@@ -1,0 +1,54 @@
+src/lib/format.ts
+  s_c49710e2d7be1e::t_b25bf7a93fb4db 80-97
+src/components/BudgetPanel.tsx
+  s_c49710e2d7be1e::t_2db02ba561c102 2,299-307,312-318
+src/lib/overviewBudget.test.ts
+  s_c49710e2d7be1e::t_c20fb5c9b93e3a 3
+  s_c49710e2d7be1e::t_9421a0a7f47ae0 51-64
+src/lib/overviewBudget.ts
+  s_c49710e2d7be1e::t_ec238d1cf52419 3,42-55,59-65
+src-tauri/src/official_quota/notify.rs
+  s_c49710e2d7be1e::t_8c0faef6a73336 458-460
+  s_c49710e2d7be1e::t_8ede3afb4fb697 111-112,124,129,141,155,157,160,162-163
+  s_c49710e2d7be1e::t_fce03a998ec33e 231-232,235,244
+  s_c49710e2d7be1e::t_714ea80bf352b4 173,230,233-234,236-238,252,262,264,344,354,455,457
+src-tauri/src/tests/custom_quota/tray_and_alerts.rs
+  s_c49710e2d7be1e::t_5a1cc1ca0815f3 249-315
+src-tauri/src/tests/budget.rs
+  s_c49710e2d7be1e::t_98e7344751c79b 207,209-215,287-318
+  s_759ce87a8337ea::t_dab945af2a4da9 319-320
+src-tauri/src/budget.rs
+  s_c49710e2d7be1e::t_8ee2da8dc64fd7 17,263
+src-tauri/src/budget/alerts.rs
+  s_c49710e2d7be1e::t_1e34b1b4cbc7b7 42-43,208,232
+  s_c49710e2d7be1e::t_21baf200769067 36,243
+  s_c49710e2d7be1e::t_753d3c06af77a8 258
+src/components/OfficialQuotaWindows.tsx
+  s_c49710e2d7be1e::t_c7865acb23fc23 29,39
+src/TrayQuotaApp.tsx
+  s_c49710e2d7be1e::t_254f377dddda55 12,88-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "7cd31379aeb979cbf919014a1ff19c9403e248e0",
+  "prompts": {},
+  "sessions": {
+    "s_759ce87a8337ea": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23ba6-2e34-7e00-8c77-3494d88cb59d",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_c49710e2d7be1e": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23b16-d21d-7810-9750-94192a92fba5",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
