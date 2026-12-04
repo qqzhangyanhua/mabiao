@@ -1,0 +1,110 @@
+src-tauri/src/domain/context_series.rs
+  s_90c6955edb727f::t_84b75c455f9ef5 1-25
+src-tauri/src/domain/conversation.rs
+  s_90c6955edb727f::t_16595cf310d151 4,163-167,197-201
+src/lib/contextSeriesChart.ts
+  s_90c6955edb727f::t_f0d35c1d07f03c 1-7,9-17,19-76
+  s_90c6955edb727f::t_4cf1080008c289 8,18
+src-tauri/src/conversation/revisions.rs
+  s_90c6955edb727f::t_f9232c253901aa 17-24
+  s_90c6955edb727f::t_bb80e13f185f60 1-16
+src-tauri/src/conversation/session_store.rs
+  s_90c6955edb727f::t_41c130ae3687ca 232,234
+src-tauri/src/conversation/context_series.rs
+  s_90c6955edb727f::t_1f7918f61cc2f1 1-106
+src-tauri/src/conversation/claude_test.rs
+  s_90c6955edb727f::t_3a07a18db99e77 141-163
+src-tauri/src/conversation/codex_test.rs
+  s_90c6955edb727f::t_79e0b6bbf53d2f 383-406
+  s_d7541899e384fb::t_d8dae08ff6979e 382
+docs/agent-layers.md
+  s_90c6955edb727f::t_658bd903d3e48c 92
+src-tauri/src/conversation/dsh.rs
+  s_90c6955edb727f::t_02e506c140b19f 27,31-32,240-254
+src/styles/views/conversation-events.css
+  s_90c6955edb727f::t_18f0084c23371d 175-179,190-197
+src/i18n/messages/ui07.ts
+  s_90c6955edb727f::t_72430d3a92e624 87-91,275-279
+src-tauri/src/conversation/claude.rs
+  s_90c6955edb727f::t_0093b563ebc0e3 335
+  s_90c6955edb727f::t_4c160b0a639848 415-422
+src-tauri/src/tests/conversation_context_series.rs
+  s_90c6955edb727f::t_469cbbc3b792b1 223
+  s_90c6955edb727f::t_484571f65b059a 1-156,158,160-222,224-271
+  s_90c6955edb727f::t_7c064639744607 157
+  s_90c6955edb727f::t_edbc20b07121bb 159
+src-tauri/src/conversation/responses_wire.rs
+  s_90c6955edb727f::t_8f2095934ae97a 115-123
+src-tauri/src/tests/mod.rs
+  s_90c6955edb727f::t_b8b9a9bafeeae7 36
+  s_90c6955edb727f::t_66a127f3d54530 50
+src/components/ConversationUsageTable.hook.test.tsx
+  s_90c6955edb727f::t_6e61d394663ef8 43-47,66-70,89-93,116-117,120-121,125,138-200,208-210
+  s_90c6955edb727f::t_f5a79ef227943d 201-207
+src/components/ConversationContextChart.tsx
+  s_90c6955edb727f::t_31bbc501b09179 1-46
+src-tauri/src/conversation/refresh.rs
+  s_90c6955edb727f::t_339fb015dbd1a4 44-47
+  s_90c6955edb727f::t_4681fd2250eb31 43
+src-tauri/src/conversation/catalog.rs
+  s_90c6955edb727f::t_cb3e8be53cc9f1 218-234,253,259-260,262-270
+  s_90c6955edb727f::t_cd4c2ea95ca9f0 217
+  s_90c6955edb727f::t_33314b7599a993 261
+  s_90c6955edb727f::t_8c32a2fe1922dd 271
+src-tauri/src/domain.rs
+  s_90c6955edb727f::t_44d42a0d7dd2b0 4,24
+src-tauri/src/commands/conversations.rs
+  s_90c6955edb727f::t_c83cd3810482d3 10,183-211
+  s_90c6955edb727f::t_ced903e3c67c50 175-182,212
+  s_90c6955edb727f::t_bf26ddbb440f55 7-9
+src-tauri/src/conversation/mod.rs
+  s_90c6955edb727f::t_a17f0dc1832415 655
+  s_90c6955edb727f::t_a4ad2083f736c3 94-95
+  s_90c6955edb727f::t_49b583660ab5b7 32,69,208,219,761
+  s_90c6955edb727f::t_75776ef7004316 653
+  s_90c6955edb727f::t_3349e0fba94877 654
+src-tauri/src/conversation/dsh_test.rs
+  s_90c6955edb727f::t_50c2411a6d50e0 174-179
+  s_90c6955edb727f::t_78e8c12f20f0af 205-229
+src-tauri/src/lib.rs
+  s_90c6955edb727f::t_8d43de1e270239 503
+src/lib/contextSeriesChart.test.ts
+  s_90c6955edb727f::t_2f313d199efe0f 25,29
+  s_90c6955edb727f::t_ea7328347d559b 1-24,26-28,30-92
+src/lib/echarts.ts
+  s_90c6955edb727f::t_a171bd3ef29710 12-18,31-32
+src-tauri/src/tests/conversation_usage_cost.rs
+  s_90c6955edb727f::t_bf5e02bd823758 1-51,53-109
+  s_90c6955edb727f::t_d215b081c446c9 52
+src/types.ts
+  s_90c6955edb727f::t_8cfb581f242224 797-820
+src/components/ConversationUsageTable.tsx
+  s_90c6955edb727f::t_6efab2860b78a1 3,5,69,87,100,132-137
+  s_90c6955edb727f::t_951dd3dce822ed 138
+src-tauri/src/tests/conversation.rs
+  s_90c6955edb727f::t_03bf0684fa787a 545-548
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "3da8f61dedfa0d74c2f4d9691e861d37890e9fde",
+  "prompts": {},
+  "sessions": {
+    "s_90c6955edb727f": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a24049-73b7-7fd2-8553-c54b4ae3ff82",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_d7541899e384fb": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a24040-73e5-7e50-a458-261e0d294911",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
