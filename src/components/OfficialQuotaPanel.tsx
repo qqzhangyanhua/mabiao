@@ -17,10 +17,13 @@ import {
   officialQuotaUndetectedNote,
 } from "../lib/officialQuotaDisplay";
 import { officialQuotaAttributionId } from "../lib/overviewLayout";
+import { saveOfficialQuotaDisplayMode } from "../lib/officialQuotaConfig";
+import { quotaDisplayMode, type QuotaDisplayMode } from "../lib/quotaPace";
 import { trayQuotaRowSummary } from "../lib/trayQuotaLayout";
 import type { OfficialQuotaDto, OfficialQuotaRow } from "../types";
 import { EmptyState } from "./EmptyState";
 import { OfficialQuotaWindows } from "./OfficialQuotaWindows";
+import { QuotaDisplayModeProvider, QuotaDisplayModeSwitch, useQuotaDisplayMode } from "./QuotaDisplayMode";
 import { SourceLabel } from "./SourceIcon";
 import type { OfficialQuotaListProps } from "./type";
 import { Button } from "./ui/Button";
@@ -67,6 +70,14 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
     }
   }
 
+  async function setDisplayMode(mode: QuotaDisplayMode) {
+    try {
+      onQuota(await saveOfficialQuotaDisplayMode(mode));
+    } catch (error) {
+      onError(error);
+    }
+  }
+
   async function refreshAll() {
     const ids = rows.map((row) => row.provider);
     setBusyProviders(new Set(ids));
@@ -79,7 +90,9 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
     }
   }
 
+  const mode = quotaDisplayMode(data?.display_mode);
   return (
+    <QuotaDisplayModeProvider mode={mode}>
     <article className="panel official-quota-panel">
       <div className="panel-head">
         <div className="official-quota-heading">
@@ -91,15 +104,19 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
             </span>
           ) : null}
         </div>
-        {rows.length > 0 ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busyProviders.size > 0}
-            onClick={() => void refreshAll()}
-          >
-            {t("全部刷新")}</Button>
-        ) : null}
+        <div className="panel-head-actions">
+          <QuotaDisplayModeSwitch mode={mode} onChange={(next) => void setDisplayMode(next)} />
+          {rows.length > 0 ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busyProviders.size > 0}
+              onClick={() => void refreshAll()}
+            >
+              {t("全部刷新")}
+            </Button>
+          ) : null}
+        </div>
       </div>
       {rows.length === 0 ? (
         <EmptyState compact icon="clock" {...officialQuotaEmptyCopy(data)} />
@@ -120,6 +137,7 @@ export const OfficialQuotaPanel = memo(function OfficialQuotaPanel({
         </>
       )}
     </article>
+    </QuotaDisplayModeProvider>
   );
 });
 
@@ -230,6 +248,7 @@ function QuotaRow({
   onLayoutChange?: () => void;
   onPointerDown: (event: PointerEvent<HTMLElement>) => void;
 }) {
+  const mode = useQuotaDisplayMode();
   const tone = officialQuotaRowTone(row);
   const rowClass = [
     "official-quota-row",
@@ -280,7 +299,7 @@ function QuotaRow({
             {open ? (
               <QuotaFreshnessMark row={row} staleAfterMinutes={staleAfterMinutes} nowMs={nowMs} />
             ) : (
-              <em className="official-quota-summary">{trayQuotaRowSummary(row)}</em>
+              <em className="official-quota-summary">{trayQuotaRowSummary(row, mode)}</em>
             )}
             <Icon name="chevron" size={12} className="official-quota-caret" />
           </div>

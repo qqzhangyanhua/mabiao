@@ -89,6 +89,34 @@ fn git_attribution_matches_author_time_and_edit_paths_then_deduplicates() {
 }
 
 #[test]
+fn summarize_scans_the_stored_canonical_repo_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q"], "2026-10-31T12:00:00Z");
+    std::fs::write(repo.join("file.txt"), "one\n").unwrap();
+    git(repo, &["add", "--", "file.txt"], "2026-10-31T12:00:00Z");
+    git(repo, &["commit", "-qm", "one"], "2026-10-31T12:00:00Z");
+    let repo_text = repo.to_string_lossy().into_owned();
+    let session = |source: &str, project: &str| ConversationSessionRow {
+        source: source.into(),
+        project: project.into(),
+        canonical_project: repo_text.clone(),
+        started_at: "2026-10-31T12:00:00Z".into(),
+        ended_at: "2026-10-31T12:10:00Z".into(),
+        ..Default::default()
+    };
+    let summary = summarize(&[
+        session("codex", "/missing/worktree-a"),
+        session("claude", "/missing/worktree-b"),
+    ])
+    .unwrap();
+    assert_eq!(summary.total.commits, 1);
+    assert_eq!(summary.by_project.len(), 1);
+    assert_eq!(summary.by_project[0].name, repo_text);
+    assert_eq!(summary.by_project[0].totals.commits, 1);
+}
+
+#[test]
 fn missing_and_non_git_project_stay_empty() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = ConversationSessionRow {

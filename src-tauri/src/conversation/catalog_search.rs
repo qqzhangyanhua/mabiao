@@ -16,7 +16,7 @@ use super::session_store::row_from_sql;
 use super::DEFAULT_PAGE_SIZE;
 use crate::query::sql::install_prices;
 
-const TITLE_LIKE_FIELDS: usize = 7;
+const TITLE_LIKE_FIELDS: usize = 8;
 const SNIPPET_RADIUS: usize = 48;
 const FTS_MIN_CHARS: usize = 3;
 const MAX_TRIGRAM_TERMS: usize = 16;
@@ -82,7 +82,7 @@ pub(super) fn sessions_page_with_search(
         SELECT filtered.source, filtered.session_id, filtered.title, filtered.project, filtered.model,
                filtered.started_at, filtered.ended_at, filtered.source_file, filtered.capabilities_json,
                filtered.support_status, filtered.file_available, filtered.event_index_ready,
-               ranked.match_rank
+               ranked.match_rank, filtered.canonical_project
         FROM ranked
         JOIN filtered
           ON filtered.source = ranked.source AND filtered.session_id = ranked.session_id
@@ -170,7 +170,8 @@ fn ranked_with_sql(predicate: &str, include_body: bool) -> String {
                    COALESCE(NULLIF(sessions.ended_at, ''), cursor_times.last_seen_at, cursor_times.first_seen_at, '') AS ended_at,
                    sessions.source_file, sessions.capabilities_json, sessions.support_status, sessions.file_available,
                    sessions.event_index_generation,
-                   {ready_sql} AS event_index_ready
+                   {ready_sql} AS event_index_ready,
+                   sessions.canonical_project
             FROM conversation_sessions AS sessions
             LEFT JOIN cursor_sessions AS cursor_times
               ON sessions.source = 'cursor_agent' AND sessions.session_id = cursor_times.session_id
@@ -180,7 +181,8 @@ fn ranked_with_sql(predicate: &str, include_body: bool) -> String {
             SELECT source, session_id, 0 AS match_rank
             FROM filtered
             WHERE title LIKE ? ESCAPE '\' OR source LIKE ? ESCAPE '\'
-               OR project LIKE ? ESCAPE '\' OR model LIKE ? ESCAPE '\'
+               OR project LIKE ? ESCAPE '\' OR canonical_project LIKE ? ESCAPE '\'
+               OR model LIKE ? ESCAPE '\'
                OR session_id LIKE ? ESCAPE '\' OR started_at LIKE ? ESCAPE '\'
                OR ended_at LIKE ? ESCAPE '\'
         ),
@@ -235,7 +237,8 @@ pub(super) fn session_search_clause(
     let ended = super::catalog::catalog_session_end_sql();
     let mut sql = format!(
         "(sessions.title LIKE ? ESCAPE '\\' OR sessions.source LIKE ? ESCAPE '\\' \
-         OR sessions.project LIKE ? ESCAPE '\\' OR sessions.model LIKE ? ESCAPE '\\' \
+         OR sessions.project LIKE ? ESCAPE '\\' OR sessions.canonical_project LIKE ? ESCAPE '\\' \
+         OR sessions.model LIKE ? ESCAPE '\\' \
          OR sessions.session_id LIKE ? ESCAPE '\\' OR {started} LIKE ? ESCAPE '\\' \
          OR {ended} LIKE ? ESCAPE '\\'"
     );

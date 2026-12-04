@@ -49,6 +49,9 @@ pub struct ConversationSessionRow {
     pub session_id: String,
     pub title: String,
     pub project: String,
+    /// 规范主仓库路径。空串表示与 `project` 相同。目录筛选用它，恢复命令仍用 `project`。
+    #[serde(default)]
+    pub canonical_project: String,
     pub model: String,
     pub started_at: String,
     pub ended_at: String,

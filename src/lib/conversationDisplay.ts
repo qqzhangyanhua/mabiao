@@ -115,7 +115,7 @@ export function conversationDetailSummary(session: ConversationSessionRow): stri
   const time = conversationSessionTime(session);
   const parts = [
     conversationSourceLabel(session.source),
-    projectLabel(session.project),
+    projectLabel(session.canonical_project?.trim() || session.project),
     session.model || t("未标注"),
   ];
   if (time) {

@@ -12,7 +12,7 @@ use push_protocol::{
 
 use crate::domain::{ConversationContextLayer, ConversationQuery, ConversationSessionRow};
 use crate::push::history;
-use crate::push::payload::{build_session, build_usage};
+use crate::push::payload::{build_session, build_usage, build_usage_canonical};
 use crate::push::redact::{
     compile_custom, preview_custom, read_config, redact, redact_with, write_config, PLACEHOLDER,
 };
@@ -707,6 +707,57 @@ fn git_remote_comes_from_dot_git_config_only_and_drops_credentials() {
         Some("https://github.com/acme/app.git")
     );
     assert_eq!(remote_of("plain"), None);
+}
+
+#[test]
+fn deleted_worktree_usage_keeps_raw_project_and_reads_stored_canonical_remote() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main");
+    let git_dir = main.join(".git/worktrees/slug");
+    std::fs::create_dir_all(&git_dir).unwrap();
+    std::fs::write(git_dir.join("commondir"), "../..\n").unwrap();
+    std::fs::write(
+        main.join(".git/config"),
+        "[remote \"origin\"]\n\turl = https://alice:ghs_secrettoken@github.com/acme/app.git\n",
+    )
+    .unwrap();
+    let worktree = root.path().join("wt");
+    std::fs::create_dir_all(&worktree).unwrap();
+    let gitdir = git_dir.to_string_lossy();
+    std::fs::write(worktree.join(".git"), format!("gitdir: {gitdir}\n")).unwrap();
+    let raw = worktree.to_string_lossy().into_owned();
+    let canonical = main.to_string_lossy().into_owned();
+
+    let conn = crate::store::open_memory().unwrap();
+    let mut record = rec(
+        "2026-08-01T10:00:00Z",
+        Source::Codex,
+        "gpt-5",
+        "official",
+        "x",
+        "s1",
+        10,
+    );
+    record.project = raw.clone();
+    crate::store::insert_records(&conn, &[record]).unwrap();
+    std::fs::remove_dir_all(&worktree).unwrap();
+
+    let loaded = crate::push::usage::load_usage_in_range(&conn, &PushRange::default()).unwrap();
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded[0].record.project, raw);
+    assert_eq!(loaded[0].canonical_project, canonical);
+    let built = build_usage_canonical(
+        loaded
+            .iter()
+            .map(|row| (&row.record, row.canonical_project.as_str())),
+        &PriceTable::default(),
+    );
+    assert_eq!(built.records[0].project, raw);
+    assert_eq!(
+        built.records[0].git_remote_url.as_deref(),
+        Some("https://github.com/acme/app.git")
+    );
+    assert_eq!(crate::push::git_remote::git_remote_for(&raw, ""), None);
 }
 
 // ---- 上下文清单三层 ----

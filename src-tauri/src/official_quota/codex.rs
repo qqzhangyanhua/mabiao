@@ -39,7 +39,7 @@ pub fn parse_rate_limits(raw: &str) -> Result<Vec<OfficialQuotaWindow>, String> 
     if windows.is_empty() {
         return Err("Codex 限额响应里没有可用窗口".to_string());
     }
-    Ok(windows)
+    Ok(crate::domain::stamp_quota_windows("codex", windows))
 }
 
 fn windows_from_bucket(node: &Value, fallback: &str) -> Vec<OfficialQuotaWindow> {
@@ -74,6 +74,8 @@ fn parse_slot(node: Option<&Value>, bucket: &str, slot: &str) -> Option<Official
         label,
         used_percent: percent,
         resets_at,
+        window_seconds: crate::domain::window_seconds_from_i64(mins)
+            .map(|mins| mins.saturating_mul(60)),
         ..Default::default()
     })
 }

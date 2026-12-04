@@ -116,7 +116,7 @@ pub fn parse_usage(raw: &str) -> Result<Vec<OfficialQuotaWindow>, String> {
     if windows.is_empty() {
         return Err("OpenCode 用量响应里没有可用的已用百分比".to_string());
     }
-    Ok(windows)
+    Ok(crate::domain::stamp_quota_windows("opencode", windows))
 }
 
 /// 出错时上游会给 `{type, error: {type, message}}`；HTML / Cloudflare 页面则没有。

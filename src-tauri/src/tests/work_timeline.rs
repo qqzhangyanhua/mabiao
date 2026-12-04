@@ -531,6 +531,7 @@ fn cursor_span(
         source: Source::CursorAgent.as_str().to_string(),
         session_id: session_id.to_string(),
         project: project.to_string(),
+        worktree_path: String::new(),
         model: model.to_string(),
         started_at: start.to_string(),
         ended_at: end.to_string(),
@@ -562,6 +563,7 @@ fn cursor_session_row(
         last_seen_at: Some(last_seen_at.to_string()),
         files_touched: 1,
         source_file: source_file.to_string(),
+        canonical_project: String::new(),
     }
 }
 
@@ -649,6 +651,46 @@ fn query_work_timeline_includes_cursor_sessions() {
         segment.timing,
         crate::domain::SessionLatencyMetrics::default()
     );
+}
+
+#[test]
+fn linked_worktree_segment_uses_main_repo_and_keeps_raw_path() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main");
+    let git_dir = main.join(".git/worktrees/slug");
+    std::fs::create_dir_all(&git_dir).unwrap();
+    std::fs::write(git_dir.join("commondir"), "../..\n").unwrap();
+    let worktree = root.path().join("wt");
+    std::fs::create_dir_all(&worktree).unwrap();
+    let gitdir = git_dir.to_string_lossy();
+    std::fs::write(worktree.join(".git"), format!("gitdir: {gitdir}\n")).unwrap();
+    let raw = worktree.to_string_lossy().into_owned();
+    let canonical = main.to_string_lossy().into_owned();
+
+    let mut record = rec(
+        &local_time_iso(day(), 10, 0, 0),
+        Source::Codex,
+        "gpt-5",
+        "official",
+        "x",
+        "s1",
+        10,
+    );
+    record.project = raw.clone();
+    let memory = work_timeline(&[record.clone()], day_str());
+    assert_eq!(memory.segments.len(), 1);
+    assert_eq!(memory.segments[0].project, canonical);
+    assert_eq!(
+        memory.segments[0].worktree_path.as_deref(),
+        Some(raw.as_str())
+    );
+
+    let conn = crate::store::open_memory().unwrap();
+    crate::store::insert_records(&conn, &[record]).unwrap();
+    let sql = crate::query::work_timeline(&conn, day_str(), &PriceTable::default()).unwrap();
+    assert_eq!(sql.segments.len(), 1);
+    assert_eq!(sql.segments[0].project, canonical);
+    assert_eq!(sql.segments[0].worktree_path.as_deref(), Some(raw.as_str()));
 }
 
 #[test]

@@ -26,6 +26,7 @@ fn quota_alerts_dedupe_by_reset_and_skip_stale() {
         stale_after_minutes: 10,
         undetected: Vec::new(),
         hidden_providers: Vec::new(),
+        display_mode: crate::domain::OfficialQuotaDisplayMode::Used,
     };
     let (after, alerts) = official_quota::notify::prepare_notifications(
         official_quota::notify::NotifyState::default(),
@@ -69,6 +70,7 @@ fn quota_alerts_reset_when_resets_at_changes() {
         stale_after_minutes: 10,
         undetected: Vec::new(),
         hidden_providers: Vec::new(),
+        display_mode: crate::domain::OfficialQuotaDisplayMode::Used,
     };
     let (state, alerts) = official_quota::notify::prepare_notifications(
         official_quota::notify::NotifyState::default(),
@@ -107,6 +109,7 @@ fn weekly_row(used: f64, resets_at: &str) -> crate::domain::OfficialQuotaDto {
         stale_after_minutes: 10,
         undetected: Vec::new(),
         hidden_providers: Vec::new(),
+        display_mode: crate::domain::OfficialQuotaDisplayMode::Used,
     }
 }
 

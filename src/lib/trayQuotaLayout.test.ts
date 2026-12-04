@@ -151,6 +151,36 @@ describe("trayQuotaRowSummary", () => {
         error: null,
       }),
     ).toBe("19% · 2 窗");
+    expect(
+      trayQuotaRowSummary(
+        {
+          windows: [
+            {
+              kind: "a",
+              label: "总量",
+              used_percent: 19,
+              resets_at: null,
+              used_amount: null,
+              limit_amount: null,
+              currency: null,
+              exhaust: null,
+            },
+            {
+              kind: "b",
+              label: "Auto",
+              used_percent: 2,
+              resets_at: null,
+              used_amount: null,
+              limit_amount: null,
+              currency: null,
+              exhaust: null,
+            },
+          ],
+          error: null,
+        },
+        "remaining",
+      ),
+    ).toBe("剩 81% · 2 窗");
   });
 
   it("falls back to a short error when there are no windows", () => {

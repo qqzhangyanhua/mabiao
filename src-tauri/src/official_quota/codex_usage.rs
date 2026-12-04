@@ -141,6 +141,7 @@ pub fn parse_usage(
             label: label_for(seconds, slot),
             used_percent: Some(percent),
             resets_at: node.and_then(|node| resets_at(node, now_secs)),
+            window_seconds: crate::domain::window_seconds_from_i64(seconds),
             ..Default::default()
         });
     }
@@ -148,7 +149,7 @@ pub fn parse_usage(
     if windows.is_empty() {
         return Err("Codex 用量响应里没有可用的已用百分比".to_string());
     }
-    Ok(windows)
+    Ok(crate::domain::stamp_quota_windows("codex", windows))
 }
 
 fn kind_for(seconds: Option<i64>, slot: &str) -> String {

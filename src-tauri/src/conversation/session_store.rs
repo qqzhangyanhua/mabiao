@@ -40,14 +40,15 @@ pub(crate) fn upsert_session(
     conn.execute(
         r#"
         INSERT INTO conversation_sessions(
-            source, session_id, title, project, model, started_at, ended_at,
+            source, session_id, title, project, canonical_project, model, started_at, ended_at,
             source_file, capabilities_json, support_status, file_available,
             source_file_mtime_ns, source_file_size, adapter_version, source_revision,
             is_top_level, agent_metadata_json, event_count
-        ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
+        ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
         ON CONFLICT(source, session_id) DO UPDATE SET
             title = excluded.title,
             project = excluded.project,
+            canonical_project = excluded.canonical_project,
             model = excluded.model,
             started_at = excluded.started_at,
             ended_at = excluded.ended_at,
@@ -68,6 +69,7 @@ pub(crate) fn upsert_session(
             session.session_id,
             session.title,
             session.project,
+            crate::canonical_project::canonical_project(&session.project),
             session.model,
             session.started_at,
             session.ended_at,
@@ -243,7 +245,7 @@ pub fn load_session(
             r#"
             SELECT source, session_id, title, project, model, started_at, ended_at,
                    source_file, capabilities_json, support_status, file_available,
-                   0, -1
+                   0, -1, canonical_project
             FROM conversation_sessions WHERE source = ?1 AND session_id = ?2
             "#,
             params![source, session_id],
@@ -384,6 +386,7 @@ pub(super) fn row_from_sql(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conversa
             1 => Some(ConversationMatchField::Body),
             _ => None,
         },
+        canonical_project: row.get(13)?,
         ..Default::default()
     })
 }
@@ -438,4 +441,50 @@ pub(crate) fn load_cached_fingerprints(
         .map_err(|error| error.to_string())?;
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::{load_session, upsert_session, IndexedAgentMetadata, SessionFileMetadata};
+    use crate::domain::ConversationSessionRow;
+
+    #[test]
+    fn upsert_stores_main_repo_without_replacing_worktree_path() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main");
+        let git_dir = main.join(".git/worktrees/slug");
+        fs::create_dir_all(&git_dir).unwrap();
+        fs::write(git_dir.join("commondir"), "../..\n").unwrap();
+        let worktree = root.path().join("wt");
+        fs::create_dir_all(&worktree).unwrap();
+        let gitdir = git_dir.to_string_lossy();
+        fs::write(worktree.join(".git"), format!("gitdir: {gitdir}\n")).unwrap();
+
+        let conn = crate::store::open_memory().unwrap();
+        let session = ConversationSessionRow {
+            source: "codex".into(),
+            session_id: "s1".into(),
+            title: "t".into(),
+            project: worktree.to_string_lossy().into_owned(),
+            ..ConversationSessionRow::default()
+        };
+        upsert_session(
+            &conn,
+            &session,
+            true,
+            &IndexedAgentMetadata::default(),
+            SessionFileMetadata {
+                mtime_ns: 0,
+                size: 0,
+                source_revision: "",
+                event_count: None,
+            },
+        )
+        .unwrap();
+        let loaded = load_session(&conn, "codex", "s1").unwrap().unwrap();
+        assert_eq!(loaded.project, worktree.to_string_lossy());
+        assert_eq!(loaded.canonical_project, main.to_string_lossy());
+    }
 }

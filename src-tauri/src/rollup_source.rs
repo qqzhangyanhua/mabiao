@@ -62,7 +62,7 @@ fn raw_projection() -> String {
     r.source AS source,
     r.model AS model,
     r.provider AS provider,
-    r.project AS project,
+    {project} AS project,
     r.session_id AS session_id,
     CASE WHEN r.native_cost IS NOT NULL THEN 1 ELSE 0 END AS has_native,
     r.input_tokens AS input_tokens,
@@ -87,6 +87,7 @@ fn raw_projection() -> String {
         cache_read_above = raw_cache_read_above(),
         cache_creation_above = raw_cache_creation_above(),
         cache_creation_1h_above = raw_cache_creation_1h_above(),
+        project = crate::canonical_project::sql_expr("r"),
     )
 }
 
@@ -122,7 +123,13 @@ const ROLLUP_COLUMNS: [&str; 24] = [
 fn rollup_projection() -> String {
     ROLLUP_COLUMNS
         .iter()
-        .map(|column| format!("d.{column} AS {column}"))
+        .map(|column| {
+            if *column == "project" {
+                format!("{} AS project", crate::canonical_project::sql_expr("d"))
+            } else {
+                format!("d.{column} AS {column}")
+            }
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -237,10 +244,12 @@ pub(crate) fn dimension_clauses(filter: &Filter, alias: &str) -> (Vec<String>, V
         if values.is_empty() {
             continue;
         }
-        clauses.push(format!(
-            "{alias}.{column} IN ({})",
-            placeholders(values.len())
-        ));
+        let expr = if column == "project" {
+            crate::canonical_project::sql_expr(alias)
+        } else {
+            format!("{alias}.{column}")
+        };
+        clauses.push(format!("{expr} IN ({})", placeholders(values.len())));
         for value in values {
             params.push(Value::Text(value.clone()));
         }

@@ -53,13 +53,16 @@ pub fn parse_credits_grpc(bytes: &[u8], now_secs: i64) -> Result<Vec<OfficialQuo
         .filter(|secs| *secs > now_secs - 86_400)
         .and_then(|secs| Utc.timestamp_opt(secs, 0).single())
         .map(|dt| dt.to_rfc3339());
-    Ok(vec![OfficialQuotaWindow {
-        kind: "weekly".to_string(),
-        label: "周额度".to_string(),
-        used_percent: Some(percent),
-        resets_at,
-        ..Default::default()
-    }])
+    Ok(crate::domain::stamp_quota_windows(
+        "grok",
+        vec![OfficialQuotaWindow {
+            kind: "weekly".to_string(),
+            label: "周额度".to_string(),
+            used_percent: Some(percent),
+            resets_at,
+            ..Default::default()
+        }],
+    ))
 }
 
 fn request_credits_via(

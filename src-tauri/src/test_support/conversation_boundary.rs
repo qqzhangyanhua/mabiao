@@ -10,6 +10,7 @@ const ORCHESTRATION_ENTRY_FNS: &[&str] = &[
     "parse_conversation_file",
     "parse_conversation_files",
     "load_events",
+    "load_events_full",
     "prepare_events_read",
     "finish_prepared_events",
     "refresh_codex",

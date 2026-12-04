@@ -868,6 +868,7 @@ fn cursor_session_reconcile_drops_legacy_subagent_rows() {
         last_seen_at: None,
         files_touched: 0,
         source_file: child.to_string_lossy().into_owned(),
+        canonical_project: String::new(),
     };
     store::upsert_cursor_session(&conn, &legacy).unwrap();
     assert_eq!(store::load_cursor_sessions(&conn).unwrap().len(), 1);
@@ -1161,6 +1162,7 @@ fn session_with_prompts(
         last_seen_at: None,
         files_touched: 0,
         source_file: format!("/tmp/{session_id}.jsonl"),
+        canonical_project: String::new(),
     }
 }
 
@@ -1224,7 +1226,8 @@ fn open_legacy_cursor_session_db() -> rusqlite::Connection {
             user_prompt_count INTEGER NOT NULL DEFAULT 0,
             subagent_count INTEGER NOT NULL DEFAULT 0,
             sources_json TEXT NOT NULL DEFAULT '[]',
-            extensions_json TEXT NOT NULL DEFAULT '{}'
+            extensions_json TEXT NOT NULL DEFAULT '{}',
+            canonical_project TEXT NOT NULL DEFAULT ''
         );
         "#,
     )
@@ -1314,6 +1317,7 @@ fn cursor_session_promoted_parent_replaces_legacy_subagent_row() {
             last_seen_at: None,
             files_touched: 0,
             source_file: sub_path.to_string_lossy().to_string(),
+            canonical_project: String::new(),
         },
     )
     .unwrap();
@@ -1413,4 +1417,79 @@ fn cursor_session_ingest_and_stale_check_cover_wsl_homes_via_scan_env() {
         shared.source_file
     );
     assert!(sessions.iter().any(|row| row.session_id == "sess-win-2"));
+}
+
+#[test]
+fn cursor_dashboard_merges_linked_worktrees_and_keeps_raw_project() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main");
+    let mut paths = Vec::new();
+    for name in ["wt-a", "wt-b"] {
+        let git_dir = main.join(".git/worktrees").join(name);
+        std::fs::create_dir_all(&git_dir).unwrap();
+        std::fs::write(git_dir.join("commondir"), "../..\n").unwrap();
+        let worktree = root.path().join(name);
+        std::fs::create_dir_all(&worktree).unwrap();
+        let gitdir = git_dir.to_string_lossy();
+        std::fs::write(worktree.join(".git"), format!("gitdir: {gitdir}\n")).unwrap();
+        paths.push(worktree);
+    }
+    let main_text = main.to_string_lossy().into_owned();
+    let conn = store::open_memory().unwrap();
+    for (index, worktree) in paths.iter().enumerate() {
+        store::upsert_cursor_session(
+            &conn,
+            &crate::domain::CursorSessionRecord {
+                session_id: format!("sess-{index}"),
+                project: worktree.to_string_lossy().into_owned(),
+                turn_count: 2,
+                success_count: 2,
+                error_count: 0,
+                aborted_count: 0,
+                user_prompt_count: 1,
+                subagent_count: 0,
+                tool_calls_json: "{}".into(),
+                models_json: "[]".into(),
+                sources_json: "[]".into(),
+                extensions_json: "{}".into(),
+                first_seen_at: Some("2026-08-15T02:00:00Z".into()),
+                last_seen_at: Some("2026-08-15T03:00:00Z".into()),
+                files_touched: 0,
+                source_file: format!("/tmp/sess-{index}.jsonl"),
+                canonical_project: String::new(),
+            },
+        )
+        .unwrap();
+    }
+
+    let loaded = store::load_cursor_sessions(&conn).unwrap();
+    assert_eq!(loaded.len(), 2);
+    assert!(loaded
+        .iter()
+        .all(|row| { row.canonical_project == main_text && row.project != main_text }));
+    let summary = crate::cursor_session::summarize_cursor_sessions(&loaded);
+    assert_eq!(summary.by_project.len(), 1);
+    assert_eq!(summary.by_project[0].name, main_text);
+    assert_eq!(summary.by_project[0].session_count, 2);
+
+    let matched = crate::cursor_session::sessions_page(
+        &conn,
+        &CursorSessionQuery {
+            project: Some(main_text.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(matched.total, 2);
+    assert!(matched.rows.iter().all(|row| row.project == main_text));
+
+    let raw = crate::cursor_session::sessions_page(
+        &conn,
+        &CursorSessionQuery {
+            project: Some(paths[0].to_string_lossy().into_owned()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(raw.total, 0);
 }

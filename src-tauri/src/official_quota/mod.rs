@@ -124,6 +124,9 @@ pub fn patch_config(
     if let Some(reset_reminder_max_used_percent) = patch.reset_reminder_max_used_percent {
         next.reset_reminder_max_used_percent = reset_reminder_max_used_percent;
     }
+    if let Some(display_mode) = patch.display_mode {
+        next.display_mode = display_mode;
+    }
     write_sanitized_config(path, &next)
 }
 
@@ -394,6 +397,7 @@ pub(crate) fn row_from_stored(
         freshness(&stored.captured_at, now)
     };
     let mut windows = stored.windows;
+    crate::domain::finalize_windows(id, &mut windows);
     exhaust::attach(
         &mut windows,
         &stored.captured_at,

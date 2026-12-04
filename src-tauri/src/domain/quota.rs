@@ -173,6 +173,9 @@ pub struct OfficialQuotaWindow {
     pub label: String,
     pub used_percent: Option<f64>,
     pub resets_at: Option<String>,
+    /// 已知固定窗口的长度（秒）。缺字段的旧缓存按窗口种类补；没有重置时间则留空。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_seconds: Option<u64>,
     /// 金额口径。充值制的自定义提供商给的是钱不是百分比，两种口径要能并存：
     /// 拿得到上限就同时有百分比和金额，拿不到上限就只有金额。
     ///
@@ -227,10 +230,22 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+/// 进度条数字口径。缺字段的旧 `official_quota.json` 按已用百分比。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum OfficialQuotaDisplayMode {
+    #[default]
+    Used,
+    Remaining,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OfficialQuotaConfig {
     #[serde(default = "default_alerts_enabled")]
     pub alerts_enabled: bool,
+    /// `used` 显示已用百分比；`remaining` 显示剩余。缺字段视为已用。
+    #[serde(default)]
+    pub display_mode: OfficialQuotaDisplayMode,
     /// 主窗口「配置显示」里关掉的账号（provider id）。托盘额度区块复用这份配置，
     /// 一处关掉两边都不再展示；不影响告警和本机采集。
     #[serde(default)]
@@ -260,6 +275,9 @@ pub struct OfficialQuotaConfigPatch {
     pub reset_reminder_hours: Option<u32>,
     #[serde(default)]
     pub reset_reminder_max_used_percent: Option<u32>,
+    /// `None` 表示不改当前显示口径。
+    #[serde(default)]
+    pub display_mode: Option<OfficialQuotaDisplayMode>,
 }
 
 fn default_alerts_enabled() -> bool {
@@ -286,6 +304,7 @@ impl Default for OfficialQuotaConfig {
             alert_thresholds: default_alert_thresholds(),
             reset_reminder_hours: default_reset_reminder_hours(),
             reset_reminder_max_used_percent: default_reset_reminder_max_used_percent(),
+            display_mode: OfficialQuotaDisplayMode::Used,
         }
     }
 }
@@ -319,6 +338,9 @@ pub struct OfficialQuotaDto {
     /// 「配置显示」状态对齐，不参与 `rows` 的过滤（各家状态仍要能在设置页看到）。
     #[serde(default)]
     pub hidden_providers: Vec<String>,
+    /// 与配置文件的显示口径一致。缺字段的旧快照按已用百分比。
+    #[serde(default)]
+    pub display_mode: OfficialQuotaDisplayMode,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -366,7 +366,7 @@ pub fn parse_quota(
     preset: CustomQuotaPreset,
     bodies: &[&str],
 ) -> Result<Vec<OfficialQuotaWindow>, String> {
-    match preset {
+    let mut windows = match preset {
         CustomQuotaPreset::OpenAiCompatible | CustomQuotaPreset::NewApi => {
             openai_compatible::parse(bodies)
         }
@@ -380,7 +380,9 @@ pub fn parse_quota(
         CustomQuotaPreset::ZhipuCoding => zhipu_coding::parse(bodies),
         CustomQuotaPreset::CommandCode => command_code::parse(bodies),
         CustomQuotaPreset::VolcengineArk => volcengine_ark::parse(bodies),
-    }
+    }?;
+    crate::domain::finalize_windows("custom", &mut windows);
+    Ok(windows)
 }
 
 /// 取数认预设类型、地址、密钥；火山方舟再加一把 AccessKey ID。

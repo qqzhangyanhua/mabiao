@@ -24,7 +24,11 @@ pub fn work_timeline(
     };
     install_prices(conn, prices)?;
     let to_end = billing_window::iso_day_end(&to);
-    let project_key = latest_nonempty_key_sql("project");
+    let canonical = crate::canonical_project::sql_expr("r");
+    let project_key = format!(
+        "MAX(CASE WHEN ({canonical}) != '' THEN r.occurred_at || char(31) || ({canonical}) END)"
+    );
+    let worktree_key = latest_nonempty_key_sql("project");
     let model_key = latest_nonempty_key_sql("model");
     let in_day = "r.occurred_at >= ?3 AND r.occurred_at < ?4";
     let sql = format!(
@@ -34,6 +38,7 @@ pub fn work_timeline(
             MIN(r.occurred_at),
             MAX(r.occurred_at),
             {project_key},
+            {worktree_key},
             {model_key},
             COALESCE(SUM(CASE WHEN {in_day} THEN r.total_tokens END), 0),
             COUNT(CASE WHEN {in_day} THEN 1 END),
@@ -54,10 +59,11 @@ pub fn work_timeline(
                 row.get::<_, String>(3)?,
                 row.get::<_, Option<String>>(4)?,
                 row.get::<_, Option<String>>(5)?,
-                row.get::<_, i64>(6)?,
+                row.get::<_, Option<String>>(6)?,
                 row.get::<_, i64>(7)?,
-                row.get::<_, Option<f64>>(8)?,
-                row.get::<_, bool>(9)?,
+                row.get::<_, i64>(8)?,
+                row.get::<_, Option<f64>>(9)?,
+                row.get::<_, bool>(10)?,
             ))
         })
         .map_err(|e| e.to_string())?;
@@ -69,6 +75,7 @@ pub fn work_timeline(
             start_at,
             end_at,
             project_key,
+            worktree_key,
             model_key,
             day_tokens,
             day_turns,
@@ -82,6 +89,7 @@ pub fn work_timeline(
             continue;
         };
         let (project, project_at) = split_latest_key(project_key);
+        let (worktree, worktree_at) = split_latest_key(worktree_key);
         let (model, model_at) = split_latest_key(model_key);
         sessions.insert(
             (source.clone(), session_id.clone()),
@@ -90,6 +98,8 @@ pub fn work_timeline(
                 session_id,
                 project,
                 project_at,
+                worktree,
+                worktree_at,
                 model,
                 model_at,
                 start,
@@ -165,7 +175,10 @@ pub(crate) fn work_session_spans(
     let mut stmt = conn
         .prepare(
             r#"
-            SELECT session_id, project, models_json, first_seen_at, last_seen_at
+            SELECT session_id,
+                   COALESCE(NULLIF(canonical_project, ''), project),
+                   project,
+                   models_json, first_seen_at, last_seen_at
             FROM cursor_sessions
             WHERE first_seen_at IS NOT NULL AND first_seen_at != ''
               AND last_seen_at IS NOT NULL AND last_seen_at != ''
@@ -182,17 +195,19 @@ pub(crate) fn work_session_spans(
                 row.get::<_, String>(2)?,
                 row.get::<_, String>(3)?,
                 row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
             ))
         })
         .map_err(|e| e.to_string())?;
     let mut by_session: BTreeMap<String, WorkSessionSpan> = BTreeMap::new();
     for row in rows {
-        let (session_id, project, models_json, first_seen_at, last_seen_at) =
+        let (session_id, project, raw_project, models_json, first_seen_at, last_seen_at) =
             row.map_err(|e| e.to_string())?;
         let span = WorkSessionSpan {
             source: Source::CursorAgent.as_str().to_string(),
             session_id: session_id.clone(),
             project,
+            worktree_path: raw_project,
             model: last_model_from_json(&models_json),
             started_at: first_seen_at,
             ended_at: last_seen_at,

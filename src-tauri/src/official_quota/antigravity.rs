@@ -409,6 +409,7 @@ pub fn parse_quota_summary(raw: &str) -> Result<Vec<OfficialQuotaWindow>, String
                 label: bucket_label(group_label, bucket),
                 used_percent: Some(percent),
                 resets_at: bucket.get("resetTime").and_then(parse_resets_at),
+                window_seconds: bucket_window_seconds(bucket.get("window").and_then(Value::as_str)),
                 ..Default::default()
             });
         }
@@ -417,7 +418,15 @@ pub fn parse_quota_summary(raw: &str) -> Result<Vec<OfficialQuotaWindow>, String
     if windows.is_empty() {
         return Err("Antigravity 限额响应里没有可用的额度桶".to_string());
     }
-    Ok(windows)
+    Ok(crate::domain::stamp_quota_windows("antigravity", windows))
+}
+
+fn bucket_window_seconds(window: Option<&str>) -> Option<u64> {
+    match window {
+        Some("weekly") => Some(crate::domain::ONE_WEEK),
+        Some("5h") => Some(crate::domain::FIVE_HOURS),
+        _ => None,
+    }
 }
 
 /// 官方给的是「Weekly Limit Remaining」这种剩余口径的名字，我们展示的是已用，
@@ -504,7 +513,7 @@ pub fn parse_model_quota(raw: &str, now: DateTime<Utc>) -> Vec<OfficialQuotaWind
     if let Some(window) = five_hour {
         windows.push(model_window("gemini_5h", "Gemini · 5h", window));
     }
-    windows
+    crate::domain::stamp_quota_windows("antigravity", windows)
 }
 
 struct ModelWindow {
