@@ -95,6 +95,9 @@ describe("Cache savings USD display across Overview, Application, and Provider v
         average_session_tokens: 333,
         reasoning_share: 0.1,
         cache_savings_usd: 2.75,
+        priced_tokens: 1000,
+        cost: null,
+        unpriced: false,
       },
       by_application: [
         {
@@ -107,6 +110,9 @@ describe("Cache savings USD display across Overview, Application, and Provider v
             average_session_tokens: 400,
             reasoning_share: 0.1,
             cache_savings_usd: 2.75,
+            priced_tokens: 800,
+            cost: null,
+            unpriced: false,
           },
         },
         {
@@ -119,6 +125,9 @@ describe("Cache savings USD display across Overview, Application, and Provider v
             average_session_tokens: 200,
             reasoning_share: null,
             cache_savings_usd: null,
+            priced_tokens: 0,
+            cost: null,
+            unpriced: true,
           },
         },
       ],

@@ -30,6 +30,9 @@ const ANALYTICS: ApplicationAnalyticsDto = {
     average_session_tokens: 200,
     reasoning_share: 0.1,
     cache_savings_usd: null,
+    priced_tokens: 1000,
+    cost: null,
+    unpriced: false,
   },
   by_application: [
     {
@@ -42,6 +45,9 @@ const ANALYTICS: ApplicationAnalyticsDto = {
         average_session_tokens: 200,
         reasoning_share: 0.1,
         cache_savings_usd: null,
+        priced_tokens: 600,
+        cost: null,
+        unpriced: false,
       },
     },
     {
@@ -54,6 +60,9 @@ const ANALYTICS: ApplicationAnalyticsDto = {
         average_session_tokens: 200,
         reasoning_share: 0.05,
         cache_savings_usd: null,
+        priced_tokens: 400,
+        cost: null,
+        unpriced: false,
       },
     },
   ],

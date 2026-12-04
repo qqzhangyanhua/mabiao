@@ -45,6 +45,7 @@ const MODEL_ROWS: NamedAmount[] = [
     cost: 2.5,
     cache_savings_usd: 0.8,
     unpriced: false,
+    priced_tokens: 600,
   },
   {
     name: "deepseek-v4",
@@ -53,6 +54,7 @@ const MODEL_ROWS: NamedAmount[] = [
     cost: 6.0,
     cache_savings_usd: 0.1,
     unpriced: false,
+    priced_tokens: 300,
   },
   {
     name: "silent-model",
@@ -61,6 +63,7 @@ const MODEL_ROWS: NamedAmount[] = [
     cost: null,
     cache_savings_usd: null,
     unpriced: true,
+    priced_tokens: 0,
   },
 ];
 
@@ -372,6 +375,7 @@ describe("按模型耗时分位数、抽屉下钻与拆分表排序检索", () =
             cost: 1.2,
             cache_savings_usd: null,
             unpriced: false,
+            priced_tokens: 500,
           },
         ]}
         filter={BASE_FILTER}

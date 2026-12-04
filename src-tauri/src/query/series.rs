@@ -223,7 +223,8 @@ pub(super) fn breakdown_installed_with_cursor(
             SUM(d.total_tokens),
             SUM({ROLLUP_COST_EXPR}),
             SUM({ROLLUP_CACHE_SAVINGS_EXPR}),
-            COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0)
+            COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0),
+            COALESCE(SUM({ROLLUP_PRICED_TOKENS_EXPR}), 0)
         FROM ({}) d
         {ROLLUP_PRICE_JOINS}
         GROUP BY 1",
@@ -238,27 +239,31 @@ pub(super) fn breakdown_installed_with_cursor(
                 row.get::<_, Option<f64>>(2)?,
                 row.get::<_, Option<f64>>(3)?,
                 row.get::<_, i64>(4)?,
+                row.get::<_, i64>(5)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
 
-    let grand: i64 = raw.iter().map(|(_, total, _, _, _)| *total).sum();
+    let grand: i64 = raw.iter().map(|(_, total, _, _, _, _)| *total).sum();
     let mut rows: Vec<NamedAmount> = raw
         .into_iter()
         .map(
-            |(name, total_tokens, cost, cache_savings_usd, unpriced_count)| NamedAmount {
-                name: display_name(&name, dimension),
-                total_tokens,
-                share: if grand == 0 {
-                    0.0
-                } else {
-                    total_tokens as f64 / grand as f64
-                },
-                cost,
-                cache_savings_usd,
-                unpriced: unpriced_count > 0,
+            |(name, total_tokens, cost, cache_savings_usd, unpriced_count, priced_tokens)| {
+                NamedAmount {
+                    name: display_name(&name, dimension),
+                    total_tokens,
+                    share: if grand == 0 {
+                        0.0
+                    } else {
+                        total_tokens as f64 / grand as f64
+                    },
+                    cost,
+                    cache_savings_usd,
+                    unpriced: unpriced_count > 0,
+                    priced_tokens,
+                }
             },
         )
         .collect();

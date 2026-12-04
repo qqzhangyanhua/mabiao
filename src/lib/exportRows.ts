@@ -1,3 +1,4 @@
+import { effectiveRate } from "./effectiveRate";
 import {
   cacheHitPercentPoints,
   formatCacheHitRate,
@@ -81,10 +82,22 @@ export function trendSeriesTable(points: SeriesPoint[]): ExportTable {
 
 export function applicationEfficiencyTable(data: ApplicationAnalyticsDto): ExportTable {
   return {
-    headers: [t("来源"), t("总 Token"), t("会话数"), t("平均会话 Token"), t("缓存命中率"), t("缓存省钱"), t("推理占比")],
+    headers: [
+      t("来源"),
+      t("总 Token"),
+      t("费用"),
+      t("综合 $/1M"),
+      t("会话数"),
+      t("平均会话 Token"),
+      t("缓存命中率"),
+      t("缓存省钱"),
+      t("推理占比"),
+    ],
     rows: data.by_application.map((row) => [
       row.application,
       row.metrics.total_tokens,
+      costCell(row.metrics.cost),
+      effectiveRate(row.metrics).text,
       row.metrics.session_count,
       ratioCell(row.metrics.average_session_tokens),
       cacheHitCell(row.metrics.cache_hit_rate),

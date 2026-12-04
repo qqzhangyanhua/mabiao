@@ -442,6 +442,8 @@ export type NamedAmount = {
   cost: number | null;
   cache_savings_usd: number | null;
   unpriced: boolean;
+  /** 已定价记录的 Token。未定价行不计入，综合百万均价用它做分母。 */
+  priced_tokens: number;
 };
 
 export type UsageCallRow = {
@@ -475,6 +477,10 @@ export type EfficiencyMetrics = {
   average_session_tokens: number | null;
   reasoning_share: number | null;
   cache_savings_usd: number | null;
+  /** 已定价记录的 Token。来源页顶摘要只含本机消耗，不含 Cursor 账号用量。 */
+  priced_tokens: number;
+  cost: number | null;
+  unpriced: boolean;
 };
 
 export type ApplicationEfficiency = {

@@ -37,6 +37,7 @@ struct RawProviderModel {
     cost: Option<f64>,
     cache_savings_usd: Option<f64>,
     unpriced: bool,
+    priced_tokens: i64,
 }
 
 fn provider_display_name(raw: &str) -> String {
@@ -227,7 +228,8 @@ fn query_provider_analytics_from_temp(
             COALESCE(SUM(d.total_tokens), 0),
             SUM({ROLLUP_COST_EXPR}),
             SUM({ROLLUP_CACHE_SAVINGS_EXPR}),
-            COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0)
+            COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0),
+            COALESCE(SUM({ROLLUP_PRICED_TOKENS_EXPR}), 0)
          FROM provider_analytics_src d
          {ROLLUP_PRICE_JOINS}
          GROUP BY d.provider, d.model"
@@ -242,13 +244,16 @@ fn query_provider_analytics_from_temp(
                 row.get::<_, Option<f64>>(3)?,
                 row.get::<_, Option<f64>>(4)?,
                 row.get::<_, i64>(5)? > 0,
+                row.get::<_, i64>(6)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     let mut models_by_provider: BTreeMap<String, Vec<RawProviderModel>> = BTreeMap::new();
-    for (provider, model, total_tokens, cost, cache_savings_usd, unpriced) in raw_models {
+    for (provider, model, total_tokens, cost, cache_savings_usd, unpriced, priced_tokens) in
+        raw_models
+    {
         models_by_provider
             .entry(provider)
             .or_default()
@@ -258,6 +263,7 @@ fn query_provider_analytics_from_temp(
                 cost,
                 cache_savings_usd,
                 unpriced,
+                priced_tokens,
             });
     }
 
@@ -372,6 +378,7 @@ fn query_provider_analytics_from_temp(
                     cost: item.cost,
                     cache_savings_usd: item.cache_savings_usd,
                     unpriced: item.unpriced,
+                    priced_tokens: item.priced_tokens,
                 })
                 .collect();
 

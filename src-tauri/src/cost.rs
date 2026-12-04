@@ -214,26 +214,49 @@ pub fn sum_cursor_event_costs(
     (rolled.cost, rolled.unpriced)
 }
 
+pub struct CursorPricedRollup {
+    pub rollup: CostRollup,
+    pub priced_tokens: i64,
+}
+
+pub fn price_cursor_events(
+    events: &[&CursorUsageEvent],
+    prices: &PriceTable,
+) -> CursorPricedRollup {
+    let mut cache = PriceCache::new(prices);
+    let mut priced_tokens = 0i64;
+    let derived: Vec<_> = events
+        .iter()
+        .map(|event| {
+            let usage = PricedUsage {
+                model: &event.model,
+                provider: "",
+                input_tokens: event.input_tokens,
+                output_tokens: event.output_tokens,
+                cache_read_tokens: event.cache_read_tokens,
+                cache_creation_tokens: event.cache_creation_tokens,
+                cache_creation_1h_tokens: 0,
+                native_cost: None,
+                service_tier: "",
+            };
+            let item = apply_entry(&usage, cache.resolve(&event.model, "", true));
+            if !item.unpriced {
+                priced_tokens += event.total_tokens();
+            }
+            item
+        })
+        .collect();
+    CursorPricedRollup {
+        rollup: accumulate_costs(derived),
+        priced_tokens,
+    }
+}
+
 pub fn sum_cursor_event_costs_with_savings(
     events: &[&CursorUsageEvent],
     prices: &PriceTable,
 ) -> CostRollup {
-    let mut cache = PriceCache::new(prices);
-    accumulate_costs(events.iter().map(|event| {
-        let usage = PricedUsage {
-            model: &event.model,
-            provider: "",
-            input_tokens: event.input_tokens,
-            output_tokens: event.output_tokens,
-            cache_read_tokens: event.cache_read_tokens,
-            cache_creation_tokens: event.cache_creation_tokens,
-            cache_creation_1h_tokens: 0,
-            native_cost: None,
-            service_tier: "",
-        };
-        let entry = cache.resolve(&event.model, "", true);
-        apply_entry(&usage, entry)
-    }))
+    price_cursor_events(events, prices).rollup
 }
 
 fn accumulate_costs(derived: impl IntoIterator<Item = DerivedCost>) -> CostRollup {

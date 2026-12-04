@@ -1,3 +1,4 @@
+import { effectiveRate } from "./effectiveRate";
 import {
   formatSpeedQuantilesSummary,
   formatTokens,
@@ -9,7 +10,7 @@ import { t } from "../i18n/index";
 
 export { formatSpeedQuantilesSummary, formatTtftQuantilesSummary, formatTokens };
 
-export type BreakdownSortKey = "total_tokens" | "cost" | "share";
+export type BreakdownSortKey = "total_tokens" | "cost" | "share" | "effective_rate";
 export type BreakdownChartMetric = "tokens" | "cost";
 
 export function buildBreakdownExport(
@@ -23,6 +24,7 @@ export function buildBreakdownExport(
         t("占比"),
         "Token",
         t("费用"),
+        t("综合 $/1M"),
         t("缓存省钱"),
         t("首字耗时(P50/P95/均值)"),
         t("首字样本数"),
@@ -41,6 +43,7 @@ export function buildBreakdownExport(
     if (isModelView) {
       const bench = latencyByModel.get(row.name);
       base.push(
+        effectiveRate(row).text,
         row.cache_savings_usd ?? "",
         formatTtftQuantilesSummary(bench?.ttft_ms),
         bench?.ttft_ms.sample_count ?? 0,
@@ -100,6 +103,22 @@ export function filterAndSortBreakdownRows(
         return -1;
       }
       const diff = sortDir === "asc" ? a.cost - b.cost : b.cost - a.cost;
+      return diff !== 0 ? diff : b.total_tokens - a.total_tokens;
+    }
+
+    if (sortBy === "effective_rate") {
+      const left = effectiveRate(a).rate;
+      const right = effectiveRate(b).rate;
+      if (left == null && right == null) {
+        return b.total_tokens - a.total_tokens;
+      }
+      if (left == null) {
+        return 1;
+      }
+      if (right == null) {
+        return -1;
+      }
+      const diff = sortDir === "asc" ? left - right : right - left;
       return diff !== 0 ? diff : b.total_tokens - a.total_tokens;
     }
 

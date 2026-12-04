@@ -1,6 +1,7 @@
 import type { KeyboardEvent, RefObject } from "react";
 import { Icon } from "../icons";
 import type { BreakdownSortKey } from "../lib/breakdownTable";
+import { effectiveRate } from "../lib/effectiveRate";
 import { canExpandProjectSessions } from "../lib/filterChips";
 import {
   formatCost,
@@ -83,6 +84,14 @@ export function BreakdownTableHead({
             <SortArrow active={sortBy === "cost"} dir={sortDir} />
           </button>
         </th>
+        {isModelView ? (
+          <th>
+            <button type="button" className="sort-th" onClick={() => onSort("effective_rate")}>
+              <span>{t("综合 $/1M")}</span>
+              <SortArrow active={sortBy === "effective_rate"} dir={sortDir} />
+            </button>
+          </th>
+        ) : null}
         {isModelView ? <th>{t("缓存省钱")}</th> : null}
         {isModelView ? (
           <th
@@ -137,6 +146,7 @@ export function BreakdownListRow({
   );
   const ttftCount = latency?.ttft_ms.sample_count ?? 0;
   const speedCount = latency?.tokens_per_second.sample_count ?? 0;
+  const rate = effectiveRate(row);
 
   return (
     <tr
@@ -170,6 +180,11 @@ export function BreakdownListRow({
         {formatCost(row.cost, row.unpriced)}
         {row.unpriced ? t(" · 单价未配置") : ""}
       </td>
+      {isModelView ? (
+        <td className={rate.rate == null ? "muted" : undefined} title={rate.title}>
+          {rate.text}
+        </td>
+      ) : null}
       {isModelView ? (
         <td className={row.cache_savings_usd == null ? "muted" : undefined}>
           {row.cache_savings_usd != null ? formatUsdAmount(row.cache_savings_usd) : "—"}
