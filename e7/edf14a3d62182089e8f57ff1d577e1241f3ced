@@ -21,8 +21,13 @@ server/src/session_http.rs
 server/web/src/pages/SessionsPage.tsx
   s_c49710e2d7be1e::t_26d1b8d007d89f 5,12-13,23-24,26-27,54,92,111-116
   s_c49710e2d7be1e::t_ac49a49ba38082 117
+  s_b279f1ee372144::t_5de49da390af31 95
 server/src/routes.rs
   s_c49710e2d7be1e::t_1572066dddefd5 355
+server/web/src/i18n/zh/views.ts
+  s_b279f1ee372144::t_a7837701e2f04a 223
+server/web/src/i18n/en/views.ts
+  s_b279f1ee372144::t_c84c539ef8ead4 228
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -30,6 +35,14 @@ server/src/routes.rs
   "base_commit_sha": "e7edf14a3d62182089e8f57ff1d577e1241f3ced",
   "prompts": {},
   "sessions": {
+    "s_b279f1ee372144": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23e3b-2091-77b3-9d58-5dd06b7fe699",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
     "s_c49710e2d7be1e": {
       "agent_id": {
         "tool": "grok",
