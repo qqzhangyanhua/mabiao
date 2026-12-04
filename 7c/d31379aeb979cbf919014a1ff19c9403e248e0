@@ -2,6 +2,7 @@ src/lib/format.ts
   s_c49710e2d7be1e::t_b25bf7a93fb4db 80-97
 src/components/BudgetPanel.tsx
   s_c49710e2d7be1e::t_2db02ba561c102 2,299-307,312-318
+  s_b279f1ee372144::t_7eb5a39515022e 310
 src/lib/overviewBudget.test.ts
   s_c49710e2d7be1e::t_c20fb5c9b93e3a 3
   s_c49710e2d7be1e::t_9421a0a7f47ae0 51-64
@@ -27,6 +28,8 @@ src/components/OfficialQuotaWindows.tsx
   s_c49710e2d7be1e::t_c7865acb23fc23 29,39
 src/TrayQuotaApp.tsx
   s_c49710e2d7be1e::t_254f377dddda55 12,88-90
+src/i18n/messages/ui03.ts
+  s_b279f1ee372144::t_1fdf78141c4a1e 179,363
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -38,6 +41,14 @@ src/TrayQuotaApp.tsx
       "agent_id": {
         "tool": "grok",
         "id": "01a23ba6-2e34-7e00-8c77-3494d88cb59d",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_b279f1ee372144": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a23e3b-2091-77b3-9d58-5dd06b7fe699",
         "model": "grok-4.7"
       },
       "human_author": "张艳华 <939593210@qq.com>"
