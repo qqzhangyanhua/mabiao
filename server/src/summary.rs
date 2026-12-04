@@ -14,6 +14,8 @@ use crate::usage_query::Totals;
 pub const MAX_BREAKDOWN_ROWS: i64 = 200;
 /// 按天趋势最多十年，防止无界区间拖垮查询。
 const MAX_DAYS: i64 = 3660;
+/// 小时桶保留最近约 400 天。再长就丢掉更早的小时，并在响应里标明截断。
+const MAX_HOURS: i64 = 24 * 400;
 
 /// 网页允许选的 UTC 偏移范围（分钟），对应 UTC-12:00 到 UTC+14:00。
 pub const MIN_TZ_OFFSET_MINUTES: i32 = -12 * 60;
@@ -46,6 +48,9 @@ pub struct Summary {
     pub by_provider: Vec<BreakdownRow>,
     pub by_project: Vec<BreakdownRow>,
     pub timing: Vec<TimingRow>,
+    /// 趋势桶超过该粒度的上限。小时粒度保留最近的桶。
+    #[serde(default)]
+    pub by_day_truncated: bool,
 }
 
 /// 汇总的时间粒度。默认按天，和原来的 `by_day` 键一致。
@@ -119,13 +124,34 @@ async fn dimension(
     Ok(filter.bind_query_as(&sql).fetch_all(pool).await?)
 }
 
+fn trend_scan(grain: Grain) -> (&'static str, i64) {
+    match grain {
+        Grain::Hour => ("DESC", MAX_HOURS),
+        _ => ("ASC", MAX_DAYS),
+    }
+}
+
+/// `newest_first` 时输入已按键降序。超限丢掉更早的桶，再翻回时间顺序。
+fn take_trend<T>(mut rows: Vec<T>, limit: usize, newest_first: bool) -> (Vec<T>, bool) {
+    let truncated = rows.len() > limit;
+    if truncated {
+        rows.truncate(limit);
+    }
+    if newest_first {
+        rows.reverse();
+    }
+    (rows, truncated)
+}
+
 async fn by_day(
     pool: &PgPool,
     filter: &Scope,
     tz_offset_minutes: i32,
     grain: Grain,
-) -> Result<Vec<BreakdownRow>, AppError> {
+) -> Result<(Vec<BreakdownRow>, bool), AppError> {
     let (unit, fmt) = grain.sql();
+    let (direction, limit) = trend_scan(grain);
+    let fetch_limit = limit + 1;
     let sql = format!(
         "SELECT to_char(date_trunc('{unit}', (u.occurred_at AT TIME ZONE 'UTC')
                         + $5::int * interval '1 minute'), '{fmt}') AS key,
@@ -133,14 +159,15 @@ async fn by_day(
                         + $5::int * interval '1 minute'), '{fmt}') AS label,
                 NULL::bigint AS id, {METRICS}
          FROM usage_records u WHERE {usage_where}
-         GROUP BY 1 ORDER BY key ASC LIMIT {MAX_DAYS}",
+         GROUP BY 1 ORDER BY key {direction} LIMIT {fetch_limit}",
         usage_where = scope::USAGE_WHERE,
     );
-    Ok(filter
+    let rows = filter
         .bind_query_as(&sql)
         .bind(tz_offset_minutes)
         .fetch_all(pool)
-        .await?)
+        .await?;
+    Ok(take_trend(rows, limit as usize, direction == "DESC"))
 }
 
 /// `tz_offset_minutes` 只影响「按天」怎么切日界；调用方先用上面的范围常量校验。
@@ -192,15 +219,17 @@ pub async fn build(
         ),
     )
     .await?;
+    let (by_day, by_day_truncated) = by_day(pool, filter, tz_offset_minutes, grain).await?;
     Ok(Summary {
         totals,
-        by_day: by_day(pool, filter, tz_offset_minutes, grain).await?,
+        by_day,
         by_account,
         by_source,
         by_model,
         by_provider,
         by_project,
         timing: timing(pool, filter).await?,
+        by_day_truncated,
     })
 }
 
@@ -287,4 +316,29 @@ pub async fn for_session(
         .bind(session_id)
         .fetch_all(pool)
         .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hour_trend_keeps_the_newest_buckets() {
+        let (direction, limit) = trend_scan(Grain::Hour);
+        assert_eq!(direction, "DESC");
+        assert!(limit >= 24 * 400);
+        let (keys, truncated) = take_trend(vec!["03", "02", "01"], 2, true);
+        assert!(truncated);
+        assert_eq!(keys, ["02", "03"]);
+    }
+
+    #[test]
+    fn day_trend_keeps_the_oldest_buckets() {
+        let (direction, limit) = trend_scan(Grain::Day);
+        assert_eq!(direction, "ASC");
+        assert_eq!(limit, MAX_DAYS);
+        let (keys, truncated) = take_trend(vec!["01", "02", "03"], 2, false);
+        assert!(truncated);
+        assert_eq!(keys, ["01", "02"]);
+    }
 }

@@ -89,7 +89,7 @@ pub async fn noise(
     Ok(Json(noise::report(&state.pool, &scope).await?))
 }
 
-async fn load_detail(
+pub(crate) async fn load_detail(
     state: &AppState,
     caller: &AuthedAccount,
     id: i64,

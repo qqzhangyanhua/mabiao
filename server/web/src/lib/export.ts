@@ -6,6 +6,7 @@ import type {
   SummaryResponse,
   WorkTimelineResponse,
 } from "../api/types";
+import type { SummaryGrain } from "../api/client";
 import { catalogOf } from "../i18n/catalog";
 import type { Locale } from "../i18n/locale";
 import type { CsvCell } from "./csv";
@@ -17,12 +18,27 @@ function stamp(value: string | null | undefined, locale: Locale): string | null 
   return formatDateTime(value, locale);
 }
 
+/** 与总览趋势标题、拆分维用同一个词。没有粒度开关的页面仍是「天」。 */
+export function grainWord(
+  grain: SummaryGrain,
+  labels: { unitHour: string; unitDay: string; unitWeek: string; unitMonth: string },
+): string {
+  if (grain === "hour") return labels.unitHour;
+  if (grain === "week") return labels.unitWeek;
+  if (grain === "month") return labels.unitMonth;
+  return labels.unitDay;
+}
+
 /** 当前视图的全部拆分表。两种费用都导出，不随页面上的切换变，方便在表格里自己对照。 */
-export function summaryRows(summary: SummaryResponse, locale: Locale = "zh-CN"): CsvCell[][] {
+export function summaryRows(
+  summary: SummaryResponse,
+  locale: Locale = "zh-CN",
+  grain: SummaryGrain = "day",
+): CsvCell[][] {
   const catalog = catalogOf(locale);
   const labels = catalog.export.summary;
   const dimensions: [string, Breakdown[], boolean][] = [
-    [labels.day, summary.by_day, false],
+    [catalog.overview.byRoll(grainWord(grain, catalog.overview)), summary.by_day, false],
     [labels.account, summary.by_account, false],
     [labels.source, summary.by_source, false],
     [labels.model, summary.by_model, false],

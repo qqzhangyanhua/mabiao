@@ -352,24 +352,7 @@ async fn session_detail(
     caller: AuthedAccount,
     Path(id): Path<i64>,
 ) -> Result<Json<SessionDetailView>, AppError> {
-    let owner = sessions::owner_of(&state.pool, id)
-        .await?
-        .ok_or_else(|| AppError::not_found("会话不存在"))?;
-    if !caller.can_access(owner) {
-        return Err(AppError::forbidden("只能查看自己推送的会话"));
-    }
-    let row = sessions::detail(&state.pool, id)
-        .await?
-        .ok_or_else(|| AppError::not_found("会话不存在"))?;
-    let usage = summary::for_session(
-        &state.pool,
-        row.item.account_id,
-        row.device_pk,
-        &row.item.source,
-        &row.item.session_id,
-    )
-    .await?;
-    Ok(Json(SessionDetailView::new(row, usage)))
+    Ok(Json(session_http::load_detail(&state, &caller, id).await?))
 }
 
 /// 项目页：谁在这个项目上花了多少。项目是团队共享的，用量仍按 `Scope` 收窄，

@@ -60,6 +60,8 @@ export interface SummaryResponse {
   by_provider?: Breakdown[];
   /** 模型与接口的首字、解码、输出速度。旧响应可以不带。 */
   timing?: TimingRow[];
+  /** 趋势桶超过上限。小时粒度保留的是最近的桶。 */
+  by_day_truncated?: boolean;
 }
 
 export interface TimingRow {
