@@ -1,0 +1,54 @@
+src-tauri/src/domain/usage.rs
+  s_404bcafd8382f0::t_bb331767081d2b 354
+src/lib/contextSeriesChart.test.ts
+  s_404bcafd8382f0::t_f909c4cbf5702f 28-33,35
+  s_404bcafd8382f0::t_1faa1a7719b171 23,26,36-41,80,86-123,131-132,134,136
+  s_404bcafd8382f0::t_14993581f0ca56 27
+server/src/usage.rs
+  s_404bcafd8382f0::t_6428caf2047748 177
+crates/pricing/src/lib.rs
+  s_404bcafd8382f0::t_343bf221f8e7e5 33-36
+src-tauri/src/tests/parity.rs
+  s_404bcafd8382f0::t_39d63d1a5fbce5 1022,1024,1027-1028,1106-1107,1129,1132-1137
+src-tauri/src/conversation/context_series.rs
+  s_404bcafd8382f0::t_0bdbcaec78dab1 102-114
+crates/pricing/src/tier.rs
+  s_404bcafd8382f0::t_a7871c6dcb4ec7 6-25,218
+  s_404bcafd8382f0::t_44d5ef68bf1426 5
+  s_404bcafd8382f0::t_beec9329543af4 198
+  s_404bcafd8382f0::t_068aed9fa1816a 199-216
+  s_404bcafd8382f0::t_226a30365f0908 217
+src-tauri/src/query/sql.rs
+  s_404bcafd8382f0::t_af4af039724b33 13-16,581
+  s_404bcafd8382f0::t_636f42ae5f5b2b 509-510,536,538-543,547-552,556-561,570-575
+src-tauri/src/query/tier_sql.rs
+  s_404bcafd8382f0::t_b81b2386a73fe8 51-54,56-59,61,67-69,72-75,78,84-86
+  s_404bcafd8382f0::t_7bd491afdbbc87 99-100
+crates/pricing/src/apply.rs
+  s_404bcafd8382f0::t_d57654e1fbf050 410,421-422
+  s_404bcafd8382f0::t_64ec6493fde59c 150
+src/lib/contextSeriesChart.ts
+  s_404bcafd8382f0::t_e64511d99d8c95 96,98,102,106,109
+  s_404bcafd8382f0::t_be61bc5698c0f0 3,8,10,15-36,41-71
+src-tauri/src/tests/conversation_context_series.rs
+  s_404bcafd8382f0::t_9930227ca50352 383
+  s_404bcafd8382f0::t_495fd9a633b697 7,178-218,314-382,384-388
+src/lib/costComposition.test.ts
+  s_404bcafd8382f0::t_e0574f82d1b315 40,65-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "89074f9d68a7baf5cd7f87bfc2554b91f59f32e3",
+  "prompts": {},
+  "sessions": {
+    "s_404bcafd8382f0": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a2408e-3601-73d3-8ce0-42e07a2c627a",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
