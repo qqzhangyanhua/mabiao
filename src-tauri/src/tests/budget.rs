@@ -101,18 +101,6 @@ fn budget_status_without_a_configured_budget_has_no_percentages() {
 }
 
 #[test]
-fn thresholds_to_notify_only_returns_reached_and_unreported_ones() {
-    assert_eq!(budget::thresholds_to_notify(45.0, &[]), Vec::<u32>::new());
-    assert_eq!(budget::thresholds_to_notify(55.0, &[]), vec![50]);
-    assert_eq!(budget::thresholds_to_notify(85.0, &[50]), vec![80]);
-    assert_eq!(budget::thresholds_to_notify(120.0, &[50, 80]), vec![100]);
-    assert_eq!(
-        budget::thresholds_to_notify(120.0, &[50, 80, 100]),
-        Vec::<u32>::new()
-    );
-}
-
-#[test]
 fn budget_config_round_trips_through_disk() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("budget.json");
@@ -144,44 +132,6 @@ fn should_check_budget_skips_missing_or_non_positive_limits() {
         monthly_usd: Some(20.0),
         ..Default::default()
     }));
-}
-
-#[test]
-fn prepare_notifications_emits_each_threshold_once_in_the_same_month() {
-    let empty = budget::NotifyState::default();
-    let (after_50, crossed) = budget::prepare_notifications(empty, "2026-08", 50.0);
-    assert_eq!(crossed, vec![50]);
-    assert_eq!(after_50.month, "2026-08");
-    assert_eq!(after_50.notified, vec![50]);
-
-    let (after_repeat, crossed) = budget::prepare_notifications(after_50.clone(), "2026-08", 55.0);
-    assert!(crossed.is_empty());
-    assert_eq!(after_repeat, after_50);
-
-    let (after_80, crossed) = budget::prepare_notifications(after_50, "2026-08", 80.0);
-    assert_eq!(crossed, vec![80]);
-    assert_eq!(after_80.notified, vec![50, 80]);
-
-    let (after_100, crossed) = budget::prepare_notifications(after_80, "2026-08", 120.0);
-    assert_eq!(crossed, vec![100]);
-    assert_eq!(after_100.notified, vec![50, 80, 100]);
-
-    let (after_all, crossed) = budget::prepare_notifications(after_100.clone(), "2026-08", 150.0);
-    assert!(crossed.is_empty());
-    assert_eq!(after_all, after_100);
-}
-
-#[test]
-fn prepare_notifications_resets_notified_thresholds_on_month_change() {
-    let last_month = budget::NotifyState {
-        month: "2026-07".into(),
-        notified: vec![50, 80, 100],
-        ..Default::default()
-    };
-    let (next, crossed) = budget::prepare_notifications(last_month, "2026-08", 52.0);
-    assert_eq!(crossed, vec![50]);
-    assert_eq!(next.month, "2026-08");
-    assert_eq!(next.notified, vec![50]);
 }
 
 #[test]
@@ -254,8 +204,15 @@ fn each_budget_period_alerts_once_until_the_period_changes() {
             ("month", 80)
         ]
     );
-    let (_, again) = budget::prepare_budget_alerts(state, &config, &spend);
+    let (_, again) = budget::prepare_budget_alerts(state.clone(), &config, &spend);
     assert!(again.is_empty(), "同一周期不该再报");
+    let mut next_month = spend;
+    next_month.month_key = "2026-09".into();
+    let (_, reset) = budget::prepare_budget_alerts(state, &config, &next_month);
+    assert!(
+        reset.iter().any(|alert| alert.period == "month"),
+        "月份变了要重新提醒"
+    );
 }
 
 #[test]
@@ -325,6 +282,40 @@ fn a_source_sub_budget_alerts_once() {
     );
     let (_, again) = budget::prepare_budget_alerts(state, &config, &spend);
     assert!(again.is_empty());
+}
+
+#[test]
+fn sub_budget_month_body_quotes_that_scopes_spend() {
+    let config = BudgetConfig {
+        sub_budgets: vec![SubBudget {
+            scope: BudgetScope::Source,
+            key: "claude".into(),
+            daily_usd: None,
+            weekly_usd: None,
+            monthly_usd: Some(10.0),
+        }],
+        ..Default::default()
+    };
+    let mut spend = spend_at(0.0, 0.0, 100.0, 10);
+    spend.by_source.insert(
+        "claude".into(),
+        budget::PeriodAmounts {
+            day_usd: 0.0,
+            week_usd: 0.0,
+            month_usd: 9.0,
+        },
+    );
+    let (_, alerts) =
+        budget::prepare_budget_alerts(budget::NotifyState::default(), &config, &spend);
+    let body = budget::alert_body(
+        alerts
+            .iter()
+            .find(|alert| alert.period == "month")
+            .expect("子预算月度提醒"),
+        &config,
+    );
+    assert!(body.contains("$9.00"), "{body}");
+    assert!(!body.contains("100.00"), "{body}");
 }
 
 #[test]

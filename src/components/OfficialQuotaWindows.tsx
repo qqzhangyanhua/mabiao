@@ -26,7 +26,7 @@ export function OfficialQuotaWindows({
   const nowMs = useTickingNow();
   return (
     <div className="official-quota-windows">
-      {windows.map((window) => {
+      {windows.map((window, index) => {
         const percent = window.used_percent;
         const amount = officialQuotaAmountLabel(window);
         const exhaust = officialQuotaExhaustLabel(window.exhaust, nowMs, compactReset);
@@ -36,7 +36,7 @@ export function OfficialQuotaWindows({
         return (
           <div
             className={exhaust ? "official-quota-window has-exhaust" : "official-quota-window"}
-            key={window.kind}
+            key={`${window.kind}:${window.currency ?? ""}:${index}`}
           >
             <span title={appCopy(window.label)}>{appCopy(window.label)}</span>
             <strong>{percent == null ? (amount ?? "—") : `${percent.toFixed(0)}%`}</strong>

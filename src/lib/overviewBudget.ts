@@ -1,6 +1,6 @@
 import type { BudgetStatusDto } from "../types";
-import { formatUsd } from "./format";
 import { t } from "../i18n/index";
+import { formatDisplayMoney } from "./format";
 
 export type OverviewBudgetTone = "ok" | "warn" | "danger";
 
@@ -39,12 +39,30 @@ export function buildOverviewBudgetStrip(
   return {
     title: t("本月预算（{v0}）", { v0: status.month }),
     scopeNote: t("当前自然月，不受顶栏时间筛选影响"),
-    spentLabel: formatUsd(status.month_to_date_cost, status.unpriced),
-    budgetLabel: formatUsd(status.monthly_budget, false),
+    spentLabel: formatDisplayMoney(
+      status.display_month_to_date_cost,
+      status.month_to_date_cost,
+      status.unpriced,
+      status.display_fx,
+      status.display_symbol,
+    ),
+    budgetLabel: formatDisplayMoney(
+      status.display_monthly_budget,
+      status.monthly_budget,
+      false,
+      status.display_fx,
+      status.display_symbol,
+    ),
     usedPercentLabel: percentUsed != null ? `${percentUsed.toFixed(1)}%` : "—",
     projectedCostLabel:
       status.projected_month_cost != null
-        ? formatUsd(status.projected_month_cost, status.unpriced)
+        ? formatDisplayMoney(
+            null,
+            status.projected_month_cost,
+            status.unpriced,
+            status.display_fx,
+            status.display_symbol,
+          )
         : "—",
     projectedPercentLabel: percentProjected != null ? `${percentProjected.toFixed(0)}%` : null,
     barPercent,

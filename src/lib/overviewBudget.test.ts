@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BudgetStatusDto } from "../types";
+import { formatDisplayMoney } from "./format";
 import { buildOverviewBudgetStrip } from "./overviewBudget";
 
 function makeBudgetStatus(overrides: Partial<BudgetStatusDto> = {}): BudgetStatusDto {
@@ -45,6 +46,20 @@ describe("buildOverviewBudgetStrip", () => {
       earlyMonthNote: null,
       unpriced: false,
     });
+  });
+
+  it("converts spent, budget, and a today amount when display fx is set", () => {
+    const status = makeBudgetStatus({
+      display_fx: 7,
+      display_symbol: "¥",
+      display_month_to_date_cost: 281,
+      display_monthly_budget: 701,
+    });
+    const model = buildOverviewBudgetStrip(status, true);
+    expect(model?.spentLabel).toBe("¥281.00");
+    expect(model?.budgetLabel).toBe("¥701.00");
+    expect(model?.projectedCostLabel).toBe("¥578.69");
+    expect(formatDisplayMoney(null, 3, false, 7, "¥")).toBe("¥21.00");
   });
 
   it("switches to warning tone with projected overspend hint when percent_projected >= 100", () => {

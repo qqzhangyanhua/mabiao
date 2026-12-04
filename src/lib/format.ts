@@ -77,6 +77,24 @@ export function formatUsd(n: number | null, unpriced: boolean): string {
   return formatUsdAmount(n);
 }
 
+/** 展示汇率打开时用换算后的金额和符号。`converted` 优先，没有就乘 `usd`。存储和百分比仍用美元。 */
+export function formatDisplayMoney(
+  converted: number | null | undefined,
+  usd: number | null,
+  unpriced: boolean,
+  fx: number | null | undefined,
+  symbol: string | null | undefined,
+): string {
+  if (fx != null && fx > 0) {
+    const amount = converted != null ? converted : usd == null ? null : usd * fx;
+    if (amount == null) {
+      return formatUsd(null, unpriced);
+    }
+    return `${(symbol ?? "").trim()}${amount.toFixed(2)}`;
+  }
+  return formatUsd(usd, unpriced);
+}
+
 /** 金额本身：0 或绝对值满 1 分用两位，非零且不足 1 分用四位，带 en-US 千分位。不处理 null / 未配置。 */
 export function formatUsdAmount(n: number): string {
   if (n === 0) {

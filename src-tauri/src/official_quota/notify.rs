@@ -108,7 +108,8 @@ pub fn prepare_notifications_with(
                 None if super::custom::is_custom_id(&row.provider) => "",
                 None => continue,
             };
-            note_low_balance(&mut next, &mut alerts, row, window, resets_at);
+            let kind = latch_kind(window);
+            note_low_balance(&mut next, &mut alerts, row, window, &kind, resets_at);
             let Some(percent) = window.used_percent else {
                 continue;
             };
@@ -120,12 +121,12 @@ pub fn prepare_notifications_with(
             let open_ended = window.resets_at.is_none();
             let milli = percent_milli(percent);
             let dropped = open_ended
-                && last_used_milli(&next, &row.provider, &window.kind, resets_at)
+                && last_used_milli(&next, &row.provider, &kind, resets_at)
                     .is_some_and(|last| last.saturating_sub(milli) >= REARM_DROP_MILLI);
             let already = if dropped {
                 Vec::new()
             } else {
-                existing(&next, &row.provider, &window.kind, resets_at).to_vec()
+                existing(&next, &row.provider, &kind, resets_at).to_vec()
             };
             let crossed = thresholds_to_notify_with(percent, &already, &thresholds);
             if dropped {
@@ -137,7 +138,7 @@ pub fn prepare_notifications_with(
                 replace_notified(
                     &mut next,
                     &row.provider,
-                    &window.kind,
+                    &kind,
                     resets_at,
                     &still_met,
                     Some(milli),
@@ -151,22 +152,15 @@ pub fn prepare_notifications_with(
                     kind: QuotaAlertKind::Threshold,
                     remaining_amount: None,
                 });
-                upsert(
-                    &mut next,
-                    &row.provider,
-                    &window.kind,
-                    resets_at,
-                    &crossed,
-                    false,
-                );
+                upsert(&mut next, &row.provider, &kind, resets_at, &crossed, false);
                 if open_ended {
-                    set_last_used_milli(&mut next, &row.provider, &window.kind, resets_at, milli);
+                    set_last_used_milli(&mut next, &row.provider, &kind, resets_at, milli);
                 }
             } else if open_ended {
-                set_last_used_milli(&mut next, &row.provider, &window.kind, resets_at, milli);
+                set_last_used_milli(&mut next, &row.provider, &kind, resets_at, milli);
             }
-            if should_remind_reset(config, window.kind.as_str(), percent, resets_at, now)
-                && !renew_reminded(&next, &row.provider, &window.kind, resets_at)
+            if should_remind_reset(config, kind.as_str(), percent, resets_at, now)
+                && !renew_reminded(&next, &row.provider, &kind, resets_at)
             {
                 alerts.push(QuotaAlert {
                     provider: row.application.clone(),
@@ -176,7 +170,7 @@ pub fn prepare_notifications_with(
                     kind: QuotaAlertKind::ResetSoon,
                     remaining_amount: None,
                 });
-                upsert(&mut next, &row.provider, &window.kind, resets_at, &[], true);
+                upsert(&mut next, &row.provider, &kind, resets_at, &[], true);
             }
         }
     }
@@ -233,11 +227,21 @@ fn percent_milli(percent: f64) -> i64 {
     (percent * 1000.0).round() as i64
 }
 
+/// 同一提供商可以有多条纯余额窗口，kind 都是 `balance`。锁键带上币种，后一条才不会清掉前一条。
+fn latch_kind(window: &OfficialQuotaWindow) -> String {
+    if window.kind == "balance" {
+        let currency = window.currency.as_deref().unwrap_or("").trim();
+        return format!("balance:{currency}");
+    }
+    window.kind.clone()
+}
+
 fn note_low_balance(
     state: &mut NotifyState,
     alerts: &mut Vec<QuotaAlert>,
     row: &OfficialQuotaRow,
     window: &OfficialQuotaWindow,
+    kind: &str,
     resets_at: &str,
 ) {
     let (Some(remaining), Some(threshold)) =
@@ -245,7 +249,7 @@ fn note_low_balance(
     else {
         return;
     };
-    let latched = low_balance_notified(state, &row.provider, &window.kind, resets_at);
+    let latched = low_balance_notified(state, &row.provider, kind, resets_at);
     if remaining < threshold && !latched {
         alerts.push(QuotaAlert {
             provider: row.application.clone(),
@@ -255,9 +259,9 @@ fn note_low_balance(
             kind: QuotaAlertKind::LowBalance,
             remaining_amount: Some(remaining),
         });
-        set_low_balance_notified(state, &row.provider, &window.kind, resets_at, true);
+        set_low_balance_notified(state, &row.provider, kind, resets_at, true);
     } else if remaining > threshold && latched {
-        set_low_balance_notified(state, &row.provider, &window.kind, resets_at, false);
+        set_low_balance_notified(state, &row.provider, kind, resets_at, false);
     }
 }
 
@@ -337,6 +341,7 @@ fn entry_mut<'a>(
     {
         return &mut state.entries[index];
     }
+    let index = state.entries.len();
     state.entries.push(NotifyKey {
         provider: provider.to_string(),
         window_kind: window_kind.to_string(),
@@ -346,7 +351,7 @@ fn entry_mut<'a>(
         last_used_milli: None,
         low_balance_notified: false,
     });
-    state.entries.last_mut().expect("刚推进去的通知键")
+    &mut state.entries[index]
 }
 
 fn existing<'a>(
@@ -447,9 +452,12 @@ pub fn check_and_notify_with_sink(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let state = load_notify_state(notify_state_path);
-    let (next, alerts) = prepare_notifications_with(state, dto, config, now);
+    let (next, alerts) = prepare_notifications_with(state.clone(), dto, config, now);
     if alerts.is_empty() {
-        return Ok(Vec::new());
+        if next != state {
+            save_notify_state(notify_state_path, &next)?;
+        }
+        return Ok(alerts);
     }
     for alert in &alerts {
         let body = format_alert_body(alert);

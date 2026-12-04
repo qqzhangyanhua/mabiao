@@ -246,6 +246,73 @@ fn low_balance_alerts_once_and_rearms_after_the_balance_rises() {
     assert_eq!(rearmed[0].kind, notify::QuotaAlertKind::LowBalance);
 }
 
+fn balance_window(amount: f64, currency: &str) -> OfficialQuotaWindow {
+    OfficialQuotaWindow {
+        kind: "balance".into(),
+        label: "余额".into(),
+        remaining_amount: Some(amount),
+        currency: Some(currency.into()),
+        low_balance_threshold: Some(10.0),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn two_currency_balances_latch_separately() {
+    let quota = dto(
+        vec![custom_row(vec![
+            balance_window(2.0, "USD"),
+            balance_window(18.5, "CNY"),
+        ])],
+        true,
+    );
+    let (state, first) = notify::prepare_notifications(notify::NotifyState::default(), &quota);
+    assert_eq!(first.len(), 1, "只有低于阈值的币种该报");
+    assert_eq!(first[0].kind, notify::QuotaAlertKind::LowBalance);
+    let (_, again) = notify::prepare_notifications(state, &quota);
+    assert!(again.is_empty(), "另一币种高于阈值，不能把已报的锁清掉");
+}
+
+#[test]
+fn low_balance_clear_is_persisted_so_the_next_dip_alerts_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("notify.json");
+    let config = OfficialQuotaConfig::default();
+    let now = "2026-08-24T12:00:00Z".parse().unwrap();
+    let low = dto(vec![custom_row(vec![balance_window(4.0, "CNY")])], true);
+    let first =
+        notify::check_and_notify_with_sink(&low, &config, &path, now, |_, _, _| {}).unwrap();
+    assert_eq!(first.len(), 1);
+    let high = dto(vec![custom_row(vec![balance_window(12.0, "CNY")])], true);
+    let cleared =
+        notify::check_and_notify_with_sink(&high, &config, &path, now, |_, _, _| {}).unwrap();
+    assert!(cleared.is_empty());
+    let again =
+        notify::check_and_notify_with_sink(&low, &config, &path, now, |_, _, _| {}).unwrap();
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].kind, notify::QuotaAlertKind::LowBalance);
+}
+
+#[test]
+fn open_ended_percent_rearm_is_persisted() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("notify.json");
+    let config = OfficialQuotaConfig::default();
+    let now = "2026-08-24T12:00:00Z".parse().unwrap();
+    let high = dto(vec![custom_row(vec![percent_window(90.0, None)])], true);
+    let first =
+        notify::check_and_notify_with_sink(&high, &config, &path, now, |_, _, _| {}).unwrap();
+    assert_eq!(first.len(), 1);
+    let low = dto(vec![custom_row(vec![percent_window(10.0, None)])], true);
+    let dipped =
+        notify::check_and_notify_with_sink(&low, &config, &path, now, |_, _, _| {}).unwrap();
+    assert!(dipped.is_empty());
+    let again =
+        notify::check_and_notify_with_sink(&high, &config, &path, now, |_, _, _| {}).unwrap();
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].threshold, 80);
+}
+
 #[test]
 fn amount_only_custom_windows_do_not_alert() {
     let quota = dto(vec![custom_row(vec![amount_only_window()])], true);

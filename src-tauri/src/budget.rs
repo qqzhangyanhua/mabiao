@@ -14,7 +14,7 @@ use crate::query;
 
 mod alerts;
 #[cfg(test)]
-pub(crate) use alerts::{prepare_budget_alerts, BudgetSpend, PeriodAmounts};
+pub(crate) use alerts::{alert_body, prepare_budget_alerts, BudgetSpend, PeriodAmounts};
 
 /// 达到这些百分比时各提醒一次（按自然月重置）。
 pub const THRESHOLDS: [u32; 3] = [50, 80, 100];
@@ -224,39 +224,6 @@ fn positive(value: Option<f64>) -> bool {
     matches!(value, Some(amount) if amount > 0.0)
 }
 
-/// 本次用量百分比相比“已通知过的阈值”，新跨过（且尚未通知过）的阈值，按百分比升序返回。
-/// 纯函数，不涉及月份重置逻辑（由调用方决定传入的 `already_notified` 是否要按新月清空）。
-pub fn thresholds_to_notify(percent_used: f64, already_notified: &[u32]) -> Vec<u32> {
-    THRESHOLDS
-        .iter()
-        .copied()
-        .filter(|threshold| {
-            percent_used >= *threshold as f64 && !already_notified.contains(threshold)
-        })
-        .collect()
-}
-
-/// 根据已落盘的通知状态和本月用量百分比，算出本次应通知的阈值以及写回磁盘的新状态。
-/// 跨月时先清空 `notified`；未跨过任何新阈值时返回原状态（仅月份对齐）。
-#[cfg(test)]
-pub(crate) fn prepare_notifications(
-    mut state: NotifyState,
-    month: &str,
-    percent_used: f64,
-) -> (NotifyState, Vec<u32>) {
-    if state.month != month {
-        state.month = month.to_string();
-        state.notified.clear();
-    }
-    let crossed = thresholds_to_notify(percent_used, &state.notified);
-    for threshold in &crossed {
-        if !state.notified.contains(threshold) {
-            state.notified.push(*threshold);
-        }
-    }
-    (state, crossed)
-}
-
 /// 摄取完成后调用：若配置了月度预算且本月用量新跨过阈值，则发一次本地系统通知。
 /// 未配置预算时直接跳过，不产生任何额外查询开销。
 pub fn check_and_notify<R: tauri::Runtime>(
@@ -293,7 +260,7 @@ pub fn check_and_notify<R: tauri::Runtime>(
         .iter()
         .filter(|alert| !(alert.scope == "total" && alert.period == "month"))
     {
-        send_notification(app, "预算提醒", &alerts::alert_body(alert, &spend, &config));
+        send_notification(app, "预算提醒", &alerts::alert_body(alert, &config));
     }
     save_notify_state(notify_state_path, &next_state)
 }
