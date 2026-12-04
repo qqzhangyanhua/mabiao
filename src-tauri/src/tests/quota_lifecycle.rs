@@ -1,4 +1,4 @@
-use crate::domain::{OfficialQuotaConfig, OfficialQuotaConfigPatch};
+use crate::domain::{OfficialQuotaConfig, OfficialQuotaConfigPatch, OfficialQuotaDisplayMode};
 use crate::official_quota;
 
 #[test]
@@ -14,6 +14,7 @@ fn patch_config_preserves_untouched_fields_and_sanitizes_inputs() {
             alert_thresholds: vec![60, 90],
             reset_reminder_hours: 24,
             reset_reminder_max_used_percent: 40,
+            display_mode: OfficialQuotaDisplayMode::Used,
         },
     )
     .unwrap();

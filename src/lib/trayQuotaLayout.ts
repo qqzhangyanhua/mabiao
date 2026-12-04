@@ -1,4 +1,5 @@
 import type { OfficialQuotaRow } from "../types";
+import type { QuotaDisplayMode } from "./quotaPace";
 import { t } from "../i18n/index";
 import { appCopy } from "./appCopy";
 
@@ -123,6 +124,7 @@ export function isTrayQuotaCollapsed(collapsed: string[], provider: string): boo
 
 export function trayQuotaRowSummary(
   row: Pick<OfficialQuotaRow, "windows" | "error"> & { todo?: string | null },
+  mode: QuotaDisplayMode = "used",
 ): string {
   if (row.windows.length === 0) {
     const raw = row.todo ?? row.error;
@@ -135,7 +137,12 @@ export function trayQuotaRowSummary(
     }
   }
   const count = t("{v0} 窗", { v0: row.windows.length });
-  return max == null ? count : `${Math.round(max)}% · ${count}`;
+  if (max == null) return count;
+  if (mode === "remaining") {
+    const left = Math.min(100, Math.max(0, 100 - max));
+    return `${t("剩 {v0}%", { v0: Math.round(left) })} · ${count}`;
+  }
+  return `${Math.round(max)}% · ${count}`;
 }
 
 export function clampTrayQuotaWindowHeight(contentHeight: number): number {

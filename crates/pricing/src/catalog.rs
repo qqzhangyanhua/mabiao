@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::{PriceEntry, PriceOrigin, PriceTable};
+use crate::{PriceEntry, PriceOrigin, PriceTable, ServiceTierRate, ServiceTiers};
 
 /// 快照单价的每 token 合理上限（$1,000 / 1M tokens）。
 ///
@@ -13,6 +13,25 @@ pub const MAX_SNAPSHOT_PRICE_PER_TOKEN: f64 = 0.001;
 
 fn sane_rate(value: f64) -> bool {
     value.is_finite() && (0.0..=MAX_SNAPSHOT_PRICE_PER_TOKEN).contains(&value)
+}
+
+fn sane_tier(rate: &ServiceTierRate) -> bool {
+    rate.rates().into_iter().all(sane_rate)
+}
+
+fn clean_service_tiers(tiers: Option<ServiceTiers>) -> Option<ServiceTiers> {
+    let tiers = tiers?;
+    let cleaned = ServiceTiers {
+        priority: tiers.priority.filter(sane_tier),
+        fast: tiers.fast.filter(sane_tier),
+        ultrafast: tiers.ultrafast.filter(sane_tier),
+        flex: tiers.flex.filter(sane_tier),
+    };
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
 }
 
 fn is_sane_snapshot_entry(entry: &PriceEntry) -> bool {
@@ -42,6 +61,7 @@ fn is_sane_snapshot_entry(entry: &PriceEntry) -> bool {
 pub fn sanitize_entries(entries: Vec<PriceEntry>) -> Vec<PriceEntry> {
     let mut chosen: HashMap<String, (bool, PriceEntry)> = HashMap::new();
     for mut entry in entries {
+        entry.service_tiers = clean_service_tiers(entry.service_tiers);
         if entry.model.is_empty() || !is_sane_snapshot_entry(&entry) {
             continue;
         }
@@ -168,6 +188,40 @@ mod tests {
         assert_eq!(cleaned[2].output, 1e-6);
         assert!(cleaned.iter().all(|e| e.origin == PriceOrigin::Snapshot));
         assert!(cleaned.iter().all(|e| e.provider.is_none()));
+    }
+
+    #[test]
+    fn sanitize_entries_drops_insane_service_tier_and_keeps_the_standard_rate() {
+        let cleaned = sanitize_entries(vec![PriceEntry {
+            model: "gpt-5.4".into(),
+            input: 1e-6,
+            output: 2e-6,
+            service_tiers: Some(ServiceTiers {
+                priority: Some(ServiceTierRate {
+                    input: 0.2,
+                    output: 0.4,
+                    ..Default::default()
+                }),
+                flex: Some(ServiceTierRate {
+                    input: 5e-7,
+                    output: 1e-6,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            max_input_tokens: Some(1_050_000),
+            ..Default::default()
+        }]);
+
+        assert_eq!(cleaned.len(), 1);
+        assert_eq!(cleaned[0].input, 1e-6);
+        assert_eq!(cleaned[0].max_input_tokens, Some(1_050_000));
+        let tiers = cleaned[0].service_tiers.as_ref().expect("flex tier stays");
+        assert!(tiers.priority.is_none());
+        assert!(tiers.fast.is_none());
+        assert!(tiers.ultrafast.is_none());
+        assert_eq!(tiers.flex.as_ref().unwrap().input, 5e-7);
+        assert_eq!(tiers.flex.as_ref().unwrap().output, 1e-6);
     }
 
     #[test]

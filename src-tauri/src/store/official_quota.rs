@@ -1,6 +1,6 @@
 use rusqlite::{params, Connection, OptionalExtension};
 
-use crate::domain::OfficialQuotaWindow;
+use crate::domain::{finalize_windows, OfficialQuotaWindow};
 
 pub fn upsert_official_quota(
     conn: &Connection,
@@ -12,8 +12,10 @@ pub fn upsert_official_quota(
 ) -> Result<(), String> {
     let existing = load_official_quota_row(conn, provider)?;
     let (prev_windows_json, prev_captured_at) = next_prev_snapshot(existing.as_ref(), captured_at)?;
+    let mut stamped = windows.to_vec();
+    finalize_windows(provider, &mut stamped);
     let windows_json =
-        serde_json::to_string(&snapshot_windows(windows)).map_err(|e| e.to_string())?;
+        serde_json::to_string(&snapshot_windows(&stamped)).map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT INTO official_quota(
             provider, windows_json, captured_at, error, plan, prev_windows_json, prev_captured_at
@@ -169,12 +171,16 @@ fn query_official_quota_row(
     else {
         return Ok(None);
     };
+    let mut windows = parse_windows_json(&windows_json)?;
+    finalize_windows(provider, &mut windows);
+    let mut prev_windows = parse_optional_windows_json(prev_windows_json.as_deref())?;
+    finalize_windows(provider, &mut prev_windows);
     Ok(Some(StoredOfficialQuota {
-        windows: parse_windows_json(&windows_json)?,
+        windows,
         captured_at,
         error,
         plan,
-        prev_windows: parse_optional_windows_json(prev_windows_json.as_deref())?,
+        prev_windows,
         prev_captured_at: prev_captured_at.filter(|value| !value.is_empty()),
     }))
 }

@@ -186,6 +186,7 @@ fn tightest_window_picks_highest_cursor_dimension() {
         stale_after_minutes: 10,
         undetected: Vec::new(),
         hidden_providers: Vec::new(),
+        display_mode: crate::domain::OfficialQuotaDisplayMode::Used,
     };
     let tightest = official_quota::tightest_window(&quota).unwrap();
     assert_eq!(tightest.provider, "Cursor");

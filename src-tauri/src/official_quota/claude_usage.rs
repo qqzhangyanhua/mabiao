@@ -101,7 +101,7 @@ pub fn parse_usage(raw: &str) -> Result<Vec<OfficialQuotaWindow>, String> {
     if windows.is_empty() {
         return Err("Claude 用量响应里没有可用的已用百分比".to_string());
     }
-    Ok(windows)
+    Ok(crate::domain::stamp_quota_windows("claude", windows))
 }
 
 /// Anthropic 把按模型的周窗口从 `seven_day_<model>` 挪进了 `limits[]`（老键现在返回

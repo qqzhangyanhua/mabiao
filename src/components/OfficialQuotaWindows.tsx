@@ -6,9 +6,11 @@ import {
   officialQuotaResetLabel,
   officialQuotaShowsReset,
 } from "../lib/officialQuotaDisplay";
+import { quotaPace, quotaPaceTitle, shownQuotaPercent } from "../lib/quotaPace";
 import type { OfficialQuotaWindow } from "../types";
 import { t } from "../i18n/index";
 import { appCopy } from "../lib/appCopy";
+import { useQuotaDisplayMode } from "./QuotaDisplayMode";
 
 /**
  * 一组额度窗口的画法：有百分比就画进度条、只有金额就报金额。
@@ -24,10 +26,23 @@ export function OfficialQuotaWindows({
   compactReset?: boolean;
 }) {
   const nowMs = useTickingNow();
+  const mode = useQuotaDisplayMode();
   return (
     <div className="official-quota-windows">
       {windows.map((window, index) => {
         const percent = window.used_percent;
+        const pace =
+          percent == null
+            ? null
+            : quotaPace({
+                usedPercent: percent,
+                windowSeconds: window.window_seconds,
+                resetsAt: window.resets_at,
+                mode,
+                nowMs,
+              });
+        const shown = percent == null ? null : (pace?.shownPercent ?? shownQuotaPercent(percent, mode));
+        const paceTitle = pace ? quotaPaceTitle(pace) : undefined;
         const amount = officialQuotaAmountLabel(window);
         const exhaust = officialQuotaExhaustLabel(window.exhaust, nowMs, compactReset);
         const reset = officialQuotaShowsReset(window)
@@ -39,10 +54,23 @@ export function OfficialQuotaWindows({
             key={`${window.kind}:${window.currency ?? ""}:${index}`}
           >
             <span title={appCopy(window.label)}>{appCopy(window.label)}</span>
-            <strong>{percent == null ? (amount ?? "—") : `${percent.toFixed(0)}%`}</strong>
-            {percent == null ? null : (
-              <div className="billing-bar" aria-hidden="true">
-                <i style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
+            <strong title={paceTitle}>
+              {shown == null
+                ? (amount ?? "—")
+                : mode === "remaining"
+                  ? t("剩 {v0}%", { v0: shown.toFixed(0) })
+                  : `${shown.toFixed(0)}%`}
+            </strong>
+            {shown == null ? null : (
+              <div
+                className={pace ? "billing-bar has-pace" : "billing-bar"}
+                title={paceTitle}
+                aria-hidden="true"
+              >
+                <i style={{ width: `${Math.min(100, Math.max(0, shown))}%` }} />
+                {pace ? (
+                  <span className="quota-pace-tick" style={{ left: `${pace.tickPercent}%` }} />
+                ) : null}
               </div>
             )}
             {reset ? (

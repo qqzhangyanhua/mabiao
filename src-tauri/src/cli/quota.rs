@@ -152,6 +152,7 @@ fn dto_with_config(
         stale_after_minutes: STALE_AFTER_MINUTES,
         undetected: Vec::new(),
         hidden_providers: config.hidden_providers.clone(),
+        display_mode: config.display_mode,
     }
 }
 

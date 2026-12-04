@@ -61,6 +61,74 @@ impl CostSource {
     }
 }
 
+/// 一个服务档位的单价。0 表示该口径没有单独标价。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ServiceTierRate {
+    #[serde(default)]
+    pub input: f64,
+    #[serde(default)]
+    pub output: f64,
+    #[serde(default)]
+    pub cache_read: f64,
+    #[serde(default)]
+    pub cache_creation: f64,
+    #[serde(default)]
+    pub cache_creation_1h: f64,
+    #[serde(default)]
+    pub input_above_200k: f64,
+    #[serde(default)]
+    pub output_above_200k: f64,
+    #[serde(default)]
+    pub cache_read_above_200k: f64,
+    #[serde(default)]
+    pub cache_creation_above_200k: f64,
+    #[serde(default)]
+    pub cache_creation_1h_above_200k: f64,
+}
+
+impl ServiceTierRate {
+    pub(crate) fn rates(&self) -> [f64; 10] {
+        [
+            self.input,
+            self.output,
+            self.cache_read,
+            self.cache_creation,
+            self.cache_creation_1h,
+            self.input_above_200k,
+            self.output_above_200k,
+            self.cache_read_above_200k,
+            self.cache_creation_above_200k,
+            self.cache_creation_1h_above_200k,
+        ]
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rates().iter().all(|rate| *rate == 0.0)
+    }
+}
+
+/// 可选的加速/弹性档单价。某一档缺省表示没有独立费率。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ServiceTiers {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<ServiceTierRate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast: Option<ServiceTierRate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ultrafast: Option<ServiceTierRate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flex: Option<ServiceTierRate>,
+}
+
+impl ServiceTiers {
+    pub fn is_empty(&self) -> bool {
+        self.priority.is_none()
+            && self.fast.is_none()
+            && self.ultrafast.is_none()
+            && self.flex.is_none()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PriceEntry {
     pub model: String,
@@ -82,6 +150,12 @@ pub struct PriceEntry {
     pub cache_creation_above_200k: f64,
     #[serde(default)]
     pub cache_creation_1h_above_200k: f64,
+    /// 加速/弹性档独立单价。旧 JSON 没有这一块时为无。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_tiers: Option<ServiceTiers>,
+    /// 只读输入上下文上限。不从 `max_tokens` 推断；缺字段即为空。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_input_tokens: Option<u64>,
     /// 旧文件没有该字段时视为用户单价。
     #[serde(default, skip_serializing_if = "PriceOrigin::is_user")]
     pub origin: PriceOrigin,
@@ -105,5 +179,59 @@ pub struct DerivedCost {
 impl DerivedCost {
     pub fn cost_note(&self) -> String {
         self.cost_source.note().to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PriceEntry;
+
+    #[test]
+    fn old_price_entry_json_without_tiers_or_input_window_decodes() {
+        let raw = r#"{"model":"gpt-4o","provider":null,"input":2.5e-6,"output":1e-5,"cache_read":1.25e-6,"cache_creation":0.0}"#;
+        let entry: PriceEntry = serde_json::from_str(raw).unwrap();
+        assert_eq!(entry.model, "gpt-4o");
+        assert_eq!(entry.provider, None);
+        assert_eq!(entry.input, 2.5e-6);
+        assert_eq!(entry.output, 1e-5);
+        assert_eq!(entry.cache_read, 1.25e-6);
+        assert_eq!(entry.cache_creation, 0.0);
+        assert_eq!(entry.service_tiers, None);
+        assert_eq!(entry.max_input_tokens, None);
+
+        let value = serde_json::to_value(&entry).unwrap();
+        assert!(value.get("service_tiers").is_none());
+        assert!(value.get("max_input_tokens").is_none());
+    }
+
+    #[test]
+    fn service_tiers_and_input_window_round_trip() {
+        let raw = r#"{
+            "model": "gpt-5.4",
+            "input": 2.5e-6,
+            "output": 1.5e-5,
+            "cache_read": 0.0,
+            "cache_creation": 0.0,
+            "max_input_tokens": 1050000,
+            "service_tiers": {
+                "priority": {"input": 5e-6, "output": 3e-5},
+                "fast": {"input": 5e-6, "output": 3e-5, "cache_read": 5e-7},
+                "flex": {"input": 1.25e-6, "output": 7.5e-6}
+            }
+        }"#;
+        let entry: PriceEntry = serde_json::from_str(raw).unwrap();
+        assert_eq!(entry.max_input_tokens, Some(1_050_000));
+        let tiers = entry.service_tiers.as_ref().expect("tiers");
+        assert_eq!(tiers.priority.as_ref().unwrap().input, 5e-6);
+        assert_eq!(tiers.priority.as_ref().unwrap().output, 3e-5);
+        assert_eq!(tiers.priority.as_ref().unwrap().cache_read, 0.0);
+        assert_eq!(tiers.fast.as_ref().unwrap().cache_read, 5e-7);
+        assert!(tiers.ultrafast.is_none());
+        assert_eq!(tiers.flex.as_ref().unwrap().output, 7.5e-6);
+
+        let value = serde_json::to_value(&entry).unwrap();
+        assert_eq!(value["max_input_tokens"], 1_050_000);
+        assert!(value["service_tiers"].get("ultrafast").is_none());
+        assert_eq!(value["service_tiers"]["fast"]["cache_read"], 5e-7);
     }
 }

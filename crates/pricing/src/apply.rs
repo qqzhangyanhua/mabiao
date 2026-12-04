@@ -473,6 +473,31 @@ mod tests {
     }
 
     #[test]
+    fn signature_match_does_not_strip_fast_onto_the_standard_model() {
+        let both = table(vec![
+            entry("claude-sonnet-4-6", None, 1.0, PriceOrigin::Snapshot),
+            entry("claude-sonnet-4-6-fast", None, 4.0, PriceOrigin::Snapshot),
+        ]);
+        let priced = price_usage(usage("claude-4.6-sonnet-fast", "", None), &both, true);
+        assert_eq!(priced.basis, PricingBasis::Fallback);
+        assert_eq!(priced.derived.amount, Some(40.0));
+
+        let standard_only = table(vec![entry(
+            "claude-sonnet-4-6",
+            None,
+            1.0,
+            PriceOrigin::Snapshot,
+        )]);
+        let missed = price_usage(
+            usage("claude-4.6-sonnet-fast", "", None),
+            &standard_only,
+            true,
+        );
+        assert_eq!(missed.basis, PricingBasis::Unpriced);
+        assert_eq!(missed.derived.amount, None);
+    }
+
+    #[test]
     fn cached_pricing_agrees_with_single_pricing_for_every_basis() {
         let prices = table(vec![
             entry("exact", Some("p"), 1.0, PriceOrigin::User),

@@ -23,6 +23,7 @@ import {
 } from "../lib/quotaAccountMeta";
 import type { OfficialQuotaDto } from "../types";
 import { QuotaAccountAddDialog } from "./QuotaAccountAddDialog";
+import { QuotaDisplayModeProvider } from "./QuotaDisplayMode";
 import { QuotaAccountCard, type QuotaCardEditDraft } from "./QuotaAccountCard";
 import { SourceIcon } from "./SourceIcon";
 import { Button } from "./ui/Button";
@@ -274,6 +275,7 @@ export function QuotaAccountPanel({
   }
 
   return (
+    <QuotaDisplayModeProvider mode={quota?.display_mode}>
     <div className="quota-board">
       <div className="quota-board-toolbar">
         <div className="quota-board-search">
@@ -556,5 +558,6 @@ export function QuotaAccountPanel({
         />
       ) : null}
     </div>
+    </QuotaDisplayModeProvider>
   );
 }

@@ -124,6 +124,8 @@ pub fn parse_litellm_raw(raw: &str, as_of: &str) -> Result<PriceSnapshot, String
                 "cache_creation_input_token_cost_above_1hr_above_200k_tokens",
             )
             .unwrap_or(0.0),
+            service_tiers: service_tiers(obj),
+            max_input_tokens: max_input_tokens(obj),
             origin: PriceOrigin::Snapshot,
         };
         // 脏单价先丢掉，否则更高前缀排名的错价会挤掉同名的合理价。
@@ -161,4 +163,61 @@ fn num(obj: &serde_json::Map<String, Value>, key: &str) -> Option<f64> {
             .or_else(|| v.as_i64().map(|n| n as f64))
             .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
     })
+}
+
+/// 只读 `max_input_tokens`。`max_tokens` 可能是输出上限，不能拿来填输入窗口。
+fn max_input_tokens(obj: &serde_json::Map<String, Value>) -> Option<u64> {
+    let value = obj.get("max_input_tokens")?;
+    let parsed = value
+        .as_u64()
+        .or_else(|| value.as_i64().and_then(|number| u64::try_from(number).ok()));
+    parsed.filter(|tokens| *tokens > 0)
+}
+
+fn service_tiers(obj: &serde_json::Map<String, Value>) -> Option<pricing::ServiceTiers> {
+    let tiers = pricing::ServiceTiers {
+        priority: service_tier(obj, "priority"),
+        fast: service_tier(obj, "fast"),
+        ultrafast: service_tier(obj, "ultrafast"),
+        flex: service_tier(obj, "flex"),
+    };
+    if tiers.is_empty() {
+        None
+    } else {
+        Some(tiers)
+    }
+}
+
+fn service_tier(
+    obj: &serde_json::Map<String, Value>,
+    suffix: &str,
+) -> Option<pricing::ServiceTierRate> {
+    let key = |base: &str| format!("{base}_{suffix}");
+    let rate = pricing::ServiceTierRate {
+        input: num(obj, &key("input_cost_per_token")).unwrap_or(0.0),
+        output: num(obj, &key("output_cost_per_token")).unwrap_or(0.0),
+        cache_read: num(obj, &key("cache_read_input_token_cost")).unwrap_or(0.0),
+        cache_creation: num(obj, &key("cache_creation_input_token_cost")).unwrap_or(0.0),
+        cache_creation_1h: num(obj, &key("cache_creation_input_token_cost_above_1hr"))
+            .unwrap_or(0.0),
+        input_above_200k: num(obj, &key("input_cost_per_token_above_200k_tokens")).unwrap_or(0.0),
+        output_above_200k: num(obj, &key("output_cost_per_token_above_200k_tokens")).unwrap_or(0.0),
+        cache_read_above_200k: num(obj, &key("cache_read_input_token_cost_above_200k_tokens"))
+            .unwrap_or(0.0),
+        cache_creation_above_200k: num(
+            obj,
+            &key("cache_creation_input_token_cost_above_200k_tokens"),
+        )
+        .unwrap_or(0.0),
+        cache_creation_1h_above_200k: num(
+            obj,
+            &key("cache_creation_input_token_cost_above_1hr_above_200k_tokens"),
+        )
+        .unwrap_or(0.0),
+    };
+    if rate.is_empty() {
+        None
+    } else {
+        Some(rate)
+    }
 }

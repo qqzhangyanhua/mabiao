@@ -203,6 +203,7 @@ fn provider_matches(entry_provider: &str, record_provider: &str) -> bool {
 
 /// Cursor 仪表盘模型名常与 LiteLLM 键不一致（`claude-4.6-sonnet` ↔ `claude-sonnet-4-6`，
 /// 或带 `-thinking` / `-high` 后缀）。在精确匹配失败后，用家族 + 版本 + 档位签名对齐。
+/// `fast` 是独立模型名，不是噪音后缀。
 pub fn find_price_by_signature<'a>(model: &str, prices: &'a PriceTable) -> Option<&'a PriceEntry> {
     let want = model_signature(model)?;
     let mut best: Option<(MatchScore, &'a PriceEntry)> = None;
@@ -245,6 +246,11 @@ fn signatures_compatible(want: &ModelSignature, got: &ModelSignature) -> bool {
         && !want.family.is_empty()
         && !want.version.is_empty()
         && got.flavor.iter().all(|token| want.flavor.contains(token))
+        && has_fast(&want.flavor) == has_fast(&got.flavor)
+}
+
+fn has_fast(flavor: &[String]) -> bool {
+    flavor.iter().any(|token| token == "fast")
 }
 
 fn match_score(want: &ModelSignature, got: &ModelSignature, entry: &PriceEntry) -> MatchScore {
@@ -510,7 +516,6 @@ fn is_noise_token(token: &str) -> bool {
         "high",
         "low",
         "medium",
-        "fast",
         "preview",
         "latest",
         "default",

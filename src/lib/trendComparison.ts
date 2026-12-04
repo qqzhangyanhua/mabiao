@@ -1,5 +1,5 @@
 import { bucketToDateRange, pad2 } from "./calendar";
-import { formatPercent, overviewCacheHitRate } from "./format";
+import { formatCacheHitRate, overviewCacheHitRate } from "./format";
 import { metricValue, type TrendMetric } from "./trendMetric";
 import type { Filter, Grain, SeriesPoint } from "../types";
 
@@ -218,5 +218,6 @@ export function trendBucketCacheHitRate(point: SeriesPoint): number | null {
 }
 
 export function formatTrendBucketCacheHitRate(point: SeriesPoint): string {
-  return formatPercent(trendBucketCacheHitRate(point));
+  const rate = trendBucketCacheHitRate(point);
+  return rate == null ? "—" : formatCacheHitRate(rate);
 }

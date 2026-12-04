@@ -136,6 +136,8 @@ export type OfficialQuotaWindow = {
   label: string;
   used_percent: number | null;
   resets_at: string | null;
+  /** 已知固定窗口的长度（秒）。没有重置时间时为空，旧缓存可以缺这个字段。 */
+  window_seconds?: number | null;
   /** 金额口径。充值制的自定义提供商给的是钱不是百分比，两种口径可以并存。 */
   used_amount: number | null;
   limit_amount: number | null;
@@ -176,6 +178,8 @@ export type OfficialQuotaConfig = {
   reset_reminder_hours: number;
   /** 「还剩很多」：已用百分比低于此值才提醒。默认 50。 */
   reset_reminder_max_used_percent: number;
+  /** `used` 显示已用百分比；`remaining` 显示剩余。缺字段视为已用。 */
+  display_mode?: "used" | "remaining";
 };
 
 export type OfficialQuotaConfigPatch = Partial<OfficialQuotaConfig>;
@@ -188,6 +192,8 @@ export type OfficialQuotaDto = {
   undetected: string[];
   /** 与 OfficialQuotaConfig.hidden_providers 一致，供本地状态对齐用。 */
   hidden_providers: string[];
+  /** 与配置文件的显示口径一致。缺字段视为已用。 */
+  display_mode?: "used" | "remaining";
 };
 
 export type OfficialQuotaHookDto = {
@@ -921,7 +927,31 @@ export type PriceEntry = {
   cache_read_above_200k?: number;
   cache_creation_above_200k?: number;
   cache_creation_1h_above_200k?: number;
+  /** 可选嵌套档位费率。缺省表示没有独立的加速或弹性单价。 */
+  service_tiers?: ServiceTiers | null;
+  /** 只读输入上下文上限。缺省为空，不从 max_tokens 推断。 */
+  max_input_tokens?: number | null;
   origin?: PriceOrigin;
+};
+
+export type ServiceTierRate = {
+  input: number;
+  output: number;
+  cache_read?: number;
+  cache_creation?: number;
+  cache_creation_1h?: number;
+  input_above_200k?: number;
+  output_above_200k?: number;
+  cache_read_above_200k?: number;
+  cache_creation_above_200k?: number;
+  cache_creation_1h_above_200k?: number;
+};
+
+export type ServiceTiers = {
+  priority?: ServiceTierRate | null;
+  fast?: ServiceTierRate | null;
+  ultrafast?: ServiceTierRate | null;
+  flex?: ServiceTierRate | null;
 };
 
 export type PriceTable = {
