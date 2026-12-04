@@ -1,0 +1,209 @@
+src-tauri/src/adapters/gemini.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 93
+src-tauri/src/tests/model_family.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 132
+src-tauri/src/tests/canonical_project.rs
+  s_3faa74bf81a462::t_af3216b5625548 266-281
+  s_3faa74bf81a462::t_57850b4185f961 144,185-193,227-239,262
+  s_3faa74bf81a462::t_b238211ec66343 263-265
+src-tauri/src/adapters/kimi.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 280,348
+src/lib/overviewMetrics.test.ts
+  s_3faa74bf81a462::t_dc673c0e4e5bfe 19-20
+  s_3faa74bf81a462::t_57555654419df7 27-60
+src/components/Overview.tsx
+  s_3faa74bf81a462::t_0898662aa69ff8 74-75
+src/lib/costBreakdown.ts
+  s_3faa74bf81a462::t_b926250a266cf6 35-46
+src/lib/overviewMetrics.ts
+  s_3faa74bf81a462::t_84fbb2459ff7ea 1,43,45
+src-tauri/src/adapters/zed.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 255
+src-tauri/src/adapters/claude.rs
+  s_3faa74bf81a462::t_eee16fc7c6dc32 174,179
+  s_3faa74bf81a462::t_0de58bc0917bff 175-178
+  s_3faa74bf81a462::t_f709def2c0cd03 468
+src/lib/reportCopy.test.ts
+  s_3faa74bf81a462::t_064288f59f4c9d 26-27
+src-tauri/src/adapters/cursor_agent.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 86
+src/lib/onboardingChecklist.test.ts
+  s_3faa74bf81a462::t_d928c5656092d6 118-119
+src-tauri/src/adapters/amp.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 171
+src-tauri/src/adapters/grok.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 196,264
+src-tauri/src/tests/adapters.rs
+  s_3faa74bf81a462::t_f6c9b7d836dc96 95,97-98
+  s_3faa74bf81a462::t_f429cb54801f10 102-105
+  s_3faa74bf81a462::t_685d91e6ecdfaf 94,96,99-101,106-115
+  s_3faa74bf81a462::t_a7628a22ca0faa 85-93,204
+  s_3faa74bf81a462::t_9ca545c2708f7f 205-218
+src-tauri/src/adapters/windsurf.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 110
+crates/pricing/src/alias.rs
+  s_3faa74bf81a462::t_3872988e91b02d 173
+src/hooks/usage/usageBackendFake.ts
+  s_3faa74bf81a462::t_e6df80d9fbf58c 381-382
+src-tauri/src/adapters/factory.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 99,134
+src-tauri/src/adapters/codex.rs
+  s_3faa74bf81a462::t_f469bf71e91076 254-264,297
+src-tauri/src/adapters/aider.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 78
+src/i18n/messages/ui06.ts
+  s_3faa74bf81a462::t_f1291228c6f16e 183-184,368-369
+crates/pricing/src/tier.rs
+  s_3faa74bf81a462::t_dfd1e1b9955957 1-96,168-176
+  s_3faa74bf81a462::t_7e583bef91ed2f 97-167
+src/lib/reportExtremeFixtures.ts
+  s_3faa74bf81a462::t_6c477fafdc129b 16-17
+server/src/usage.rs
+  s_3faa74bf81a462::t_1158d866ac66e7 60
+src-tauri/src/tests/price_alias.rs
+  s_3faa74bf81a462::t_8e4b29d4f7d601 97,99-101,103,109-118,191
+src-tauri/src/adapters/continue_dev.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 183
+src-tauri/src/adapters/qwen.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 89
+src-tauri/src/store/schema.rs
+  s_3faa74bf81a462::t_8e5245b776fcd5 31-32,67,90,259-264,448-451
+src-tauri/src/adapters/pi.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 72
+src-tauri/src/query/sql.rs
+  s_3faa74bf81a462::t_8554185feb07c2 166-168,173-174,181,196,198,212-213,215,225-246
+  s_3faa74bf81a462::t_0de58bc0917bff 112,511-516
+  s_3faa74bf81a462::t_2e0eb3e4b159a9 10-16,40-48,51-59,95-111,113-115,117-118,138
+  s_3faa74bf81a462::t_9605e168a0f6a2 383,389-390,395-396,401-402,407-408,413-414,422,433,442,453
+  s_3faa74bf81a462::t_de2b4c4ff62415 384-388,391-394,397-400,403-406,409-412,419-421,423-432,434-441,443-452,454-466,476,500-510,517-533,535,537,544-549,554,561-566,571,578-583,588-606,611-621
+  s_3faa74bf81a462::t_6f458c5ac327d0 622
+src/components/CostKpiDisplay.hook.test.tsx
+  s_3faa74bf81a462::t_ee5f886f145afc 50-51
+src/types.ts
+  s_3faa74bf81a462::t_cf60501fdab3d9 39-40
+src/components/CacheSavingsViews.hook.test.tsx
+  s_3faa74bf81a462::t_12b4c6d42748f5 50-51
+src-tauri/src/adapters/cline.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 87
+src-tauri/src/adapters/zcode.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 105
+src-tauri/src/adapters/kiro.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 155
+src-tauri/src/adapters/goose.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 138
+src-tauri/src/aggregate.rs
+  s_3faa74bf81a462::t_baf84b765d4e6d 80-81,102-103
+src-tauri/src/adapters/buddy_jsonl.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 181
+src-tauri/src/adapters/alma.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 174
+src-tauri/src/adapters/hermes.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 125
+src-tauri/src/store/rollup.rs
+  s_3faa74bf81a462::t_741278b30282c4 13,26,129,151
+src-tauri/src/cli/stats.rs
+  s_3faa74bf81a462::t_4dcf7df3ea7e08 108-109
+src-tauri/src/domain/usage.rs
+  s_3faa74bf81a462::t_3a93056ff05471 347-360
+src-tauri/src/adapters/extension_tasks.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 121
+src-tauri/src/test_support/helpers.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 107
+  s_3faa74bf81a462::t_162eed1ebba6f8 464-473
+server/src/team_pricing.rs
+  s_3faa74bf81a462::t_99a750e6cfc14a 375,446
+src-tauri/src/push/payload.rs
+  s_3faa74bf81a462::t_5ac3e5307bc0b5 276
+src-tauri/src/store/service_tier_migrate.rs
+  s_3faa74bf81a462::t_f5b98c9e0c240a 1-117
+src-tauri/src/query/overview.rs
+  s_3faa74bf81a462::t_3efef7f021d19b 54-56,86-87
+server/tests/pricing.rs
+  s_3faa74bf81a462::t_3df0363d62f504 686
+src/components/OverviewGuidance.hook.test.tsx
+  s_3faa74bf81a462::t_1ff80e0df7b520 29-30
+src-tauri/src/query/tier_sql.rs
+  s_3faa74bf81a462::t_659c1b45c2e447 46-47
+  s_3faa74bf81a462::t_154501f9e0436e 1-45,48-103
+src-tauri/src/work_notes/estimate.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 125
+src-tauri/src/store.rs
+  s_3faa74bf81a462::t_86a330b9a587d0 1,9-10
+  s_3faa74bf81a462::t_0de58bc0917bff 21
+src-tauri/src/adapters/codebuddy_ide.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 173
+crates/pricing/src/apply.rs
+  s_3faa74bf81a462::t_32dc6317801b9c 343-368,389-473,504-567
+  s_3faa74bf81a462::t_f2be8c9b48971c 369-388,474-503
+  s_3faa74bf81a462::t_40240f77fa4816 144
+  s_3faa74bf81a462::t_925790c21d3ba8 16-17,25,47-48,51,58-59,62-63,67-68,71-72
+  s_3faa74bf81a462::t_0c17242760b1d9 112-113,129-130,138-143,145-157,160,168-169,171-174
+  s_3faa74bf81a462::t_1cf7aacbf408f2 248
+  s_3faa74bf81a462::t_0d50d858b55869 273,299,331,815
+src-tauri/src/adapters/copilot_chat.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 185,265
+src-tauri/src/tests/plaintext_adapters.rs
+  s_3faa74bf81a462::t_be53b32e09fb98 58
+src-tauri/src/push/usage.rs
+  s_3faa74bf81a462::t_78b16e0b674593 46,78,80
+src-tauri/src/tests/parity.rs
+  s_3faa74bf81a462::t_d8c02306ec3d42 983-1097,1105-1108,1114-1117,1124-1135
+  s_3faa74bf81a462::t_0de58bc0917bff 1098-1104,1109-1113,1118-1123
+  s_3faa74bf81a462::t_69db584fd30a64 1136
+src-tauri/src/adapters/opencode.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 196
+crates/pricing/src/types.rs
+  s_3faa74bf81a462::t_e059bc2e5cf6dc 180-185
+src-tauri/src/rollup_source.rs
+  s_3faa74bf81a462::t_0ef58d7ab96e8e 84-85,97,122
+src-tauri/src/adapters/warp.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 131
+src-tauri/src/store/records.rs
+  s_3faa74bf81a462::t_67261be26965fa 18-19,49,319,352
+src-tauri/src/adapters/crush.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 162
+src-tauri/src/adapters/agy.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 326
+crates/pricing/src/lib.rs
+  s_3faa74bf81a462::t_22ed01b78ee628 15
+  s_3faa74bf81a462::t_164080edf56279 33
+src-tauri/src/adapters/cherry.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 161
+src-tauri/src/adapters/omp.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 116
+src-tauri/src/conversation/session_store.rs
+  s_3faa74bf81a462::t_f1fe12dad469aa 181,208
+src-tauri/src/domain.rs
+  s_3faa74bf81a462::t_1e2b1c7670bcbe 35
+src-tauri/src/cost.rs
+  s_3faa74bf81a462::t_407212256c39cd 85,103,199,232
+  s_3faa74bf81a462::t_cd9df1665e050e 25-26,36-37,47-48,67-68
+src-tauri/src/adapters/openclaw.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 162
+src-tauri/src/adapters/dsh.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 130
+src-tauri/src/adapters/copilot.rs
+  s_3faa74bf81a462::t_f709def2c0cd03 148
+src-tauri/src/domain/overview.rs
+  s_3faa74bf81a462::t_890f1d05a9d415 52-57
+CONTEXT.md
+  s_3faa74bf81a462::t_a8293118db09af 27-30
+docs/adr/0036-service-tier-pricing-and-push-compatibility.md
+  s_3faa74bf81a462::t_48ccea5f55ebb1 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "6be30cd67808efca4ef7c58bd0708d411173f598",
+  "prompts": {},
+  "sessions": {
+    "s_3faa74bf81a462": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a24013-e673-7982-b2ca-e4de48d34dc9",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
