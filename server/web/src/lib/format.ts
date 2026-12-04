@@ -55,6 +55,21 @@ export function formatPercent(value: number): string {
   return `${(value * 100).toFixed(value < 0.1 ? 1 : 0)}%`;
 }
 
+/**
+ * 缓存命中率专用。固定 1 位小数。
+ * 严格小于 1 时，凡是 0 位或 1 位小数会收成 100 的值都停在 99.9%。
+ */
+export function formatCacheHitRate(value: number): string {
+  if (!(value < 1)) {
+    return `${(value * 100).toFixed(1)}%`;
+  }
+  const percent = value * 100;
+  if (percent.toFixed(0) === "100" || percent.toFixed(1) === "100.0") {
+    return "99.9%";
+  }
+  return `${percent.toFixed(1)}%`;
+}
+
 /** 相对「最后活动」：今天 / N 天前 / 本地日期。 */
 export function formatRelativeDay(
   value: string | null,

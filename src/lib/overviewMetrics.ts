@@ -4,7 +4,6 @@ import {
   deltaPct,
   formatCacheHitRate,
   formatDelta,
-  formatPercent,
   formatUsdCompact,
   formatUsdKpi,
   overviewCacheHitRate,
@@ -61,7 +60,8 @@ export function deriveOverviewMetrics({
     data.cache_creation_tokens,
     data.input_tokens,
   );
-  const cacheHitRateLabel = formatPercent(cacheHitRate(data.cache_read_tokens, data.input_tokens));
+  const statusRate = cacheHitRate(data.cache_read_tokens, data.input_tokens);
+  const cacheHitRateLabel = statusRate == null ? "—" : formatCacheHitRate(statusRate);
   const cacheHitKpiValue = formatCacheHitRate(cacheHitRateValue);
   const cacheHitHint =
     cacheHitRateValue == null

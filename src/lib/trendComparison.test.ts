@@ -182,4 +182,27 @@ describe("trendBucketCacheHitRate", () => {
     expect(trendBucketCacheHitRate(normalHit)).toBeCloseTo(0.4, 6);
     expect(formatTrendBucketCacheHitRate(normalHit)).toBe("40.0%");
   });
+
+  it("caps a bucket strictly below 1 at 99.9% and shows 100.0% only at exactly 1", () => {
+    const almost = makePoint("2026-08-05", {
+      input_tokens: 4,
+      cache_read_tokens: 9996,
+      cache_creation_tokens: 1,
+    });
+    expect(formatTrendBucketCacheHitRate(almost)).toBe("99.9%");
+
+    const nearer = makePoint("2026-08-06", {
+      input_tokens: 1,
+      cache_read_tokens: 9999,
+      cache_creation_tokens: 0,
+    });
+    expect(formatTrendBucketCacheHitRate(nearer)).toBe("99.9%");
+
+    const exact = makePoint("2026-08-07", {
+      input_tokens: 0,
+      cache_read_tokens: 100,
+      cache_creation_tokens: 1,
+    });
+    expect(formatTrendBucketCacheHitRate(exact)).toBe("100.0%");
+  });
 });
