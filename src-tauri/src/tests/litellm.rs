@@ -105,6 +105,82 @@ fn litellm_snapshot_normalizes_upstream_and_skips_noise() {
 }
 
 #[test]
+fn litellm_parse_extracts_tier_rates_and_ignores_legacy_max_tokens() {
+    let raw = r#"{
+        "gpt-5.4": {
+            "mode": "chat",
+            "input_cost_per_token": 2.5e-6,
+            "output_cost_per_token": 1.5e-5,
+            "cache_read_input_token_cost": 2.5e-7,
+            "max_input_tokens": 1050000,
+            "max_tokens": 128000,
+            "max_output_tokens": 128000,
+            "input_cost_per_token_priority": 5e-6,
+            "output_cost_per_token_priority": 3e-5,
+            "cache_read_input_token_cost_priority": 5e-7,
+            "cache_creation_input_token_cost_priority": 6.25e-6,
+            "cache_creation_input_token_cost_above_1hr_priority": 1e-5,
+            "input_cost_per_token_above_200k_tokens_priority": 1e-5,
+            "output_cost_per_token_above_200k_tokens_priority": 4.5e-5,
+            "cache_read_input_token_cost_above_200k_tokens_priority": 1e-6,
+            "cache_creation_input_token_cost_above_200k_tokens_priority": 1.25e-5,
+            "cache_creation_input_token_cost_above_1hr_above_200k_tokens_priority": 2e-5,
+            "input_cost_per_token_flex": 1.25e-6,
+            "output_cost_per_token_flex": 7.5e-6,
+            "cache_read_input_token_cost_flex": 1.3e-7,
+            "input_cost_per_token_ultrafast": 6e-5,
+            "output_cost_per_token_ultrafast": 3e-4,
+            "cache_read_input_token_cost_ultrafast": 6e-6,
+            "cache_creation_input_token_cost_ultrafast": 7.5e-5
+        },
+        "legacy-window-only": {
+            "mode": "chat",
+            "input_cost_per_token": 1e-6,
+            "output_cost_per_token": 2e-6,
+            "max_tokens": 8192,
+            "max_output_tokens": 4096
+        }
+    }"#;
+    let snapshot = crate::litellm::parse_litellm_raw(raw, "2026-12-04").unwrap();
+    let by_model: std::collections::HashMap<&str, &PriceEntry> = snapshot
+        .entries
+        .iter()
+        .map(|entry| (entry.model.as_str(), entry))
+        .collect();
+
+    let gpt = by_model["gpt-5.4"];
+    assert_eq!(gpt.input, 2.5e-6);
+    assert_eq!(gpt.output, 1.5e-5);
+    assert_eq!(gpt.max_input_tokens, Some(1_050_000));
+    let tiers = gpt.service_tiers.as_ref().expect("tier rates");
+    let priority = tiers.priority.as_ref().expect("priority");
+    assert_eq!(priority.input, 5e-6);
+    assert_eq!(priority.output, 3e-5);
+    assert_eq!(priority.cache_read, 5e-7);
+    assert_eq!(priority.cache_creation, 6.25e-6);
+    assert_eq!(priority.cache_creation_1h, 1e-5);
+    assert_eq!(priority.input_above_200k, 1e-5);
+    assert_eq!(priority.output_above_200k, 4.5e-5);
+    assert_eq!(priority.cache_read_above_200k, 1e-6);
+    assert_eq!(priority.cache_creation_above_200k, 1.25e-5);
+    assert_eq!(priority.cache_creation_1h_above_200k, 2e-5);
+    let flex = tiers.flex.as_ref().expect("flex");
+    assert_eq!(flex.input, 1.25e-6);
+    assert_eq!(flex.output, 7.5e-6);
+    assert_eq!(flex.cache_read, 1.3e-7);
+    let ultrafast = tiers.ultrafast.as_ref().expect("ultrafast");
+    assert_eq!(ultrafast.input, 6e-5);
+    assert_eq!(ultrafast.output, 3e-4);
+    assert_eq!(ultrafast.cache_read, 6e-6);
+    assert_eq!(ultrafast.cache_creation, 7.5e-5);
+    assert!(tiers.fast.is_none(), "没有 *_fast 键时不抄 priority");
+
+    let legacy = by_model["legacy-window-only"];
+    assert_eq!(legacy.max_input_tokens, None);
+    assert!(legacy.service_tiers.is_none());
+}
+
+#[test]
 fn litellm_merge_lets_user_prices_win_and_fills_the_rest() {
     let snapshot = crate::litellm::parse_litellm_raw(LITELLM_RAW_SAMPLE, "2026-08-17").unwrap();
     let user = PriceTable {
@@ -358,6 +434,53 @@ fn bundled_litellm_snapshot_is_valid_and_covers_common_models() {
         .find(|e| e.model == "deepseek-r1")
         .expect("bundled snapshot should keep canonical deepseek-r1");
     assert!((r1.input - 5.5e-7).abs() < 1e-12);
+
+    let sonnet = bundled
+        .entries
+        .iter()
+        .find(|e| e.model == "claude-sonnet-4-5")
+        .expect("claude-sonnet-4-5");
+    assert_eq!(sonnet.cache_creation_1h, 6e-6);
+    assert_eq!(sonnet.max_input_tokens, Some(200_000));
+
+    let gemini = bundled
+        .entries
+        .iter()
+        .find(|e| e.model == "gemini-2.5-pro")
+        .expect("gemini-2.5-pro");
+    assert_eq!(gemini.input_above_200k, 2.5e-6);
+    assert_eq!(gemini.output_above_200k, 1.5e-5);
+    assert_eq!(gemini.max_input_tokens, Some(1_048_576));
+    let gemini_priority = gemini
+        .service_tiers
+        .as_ref()
+        .and_then(|tiers| tiers.priority.as_ref())
+        .expect("gemini-2.5-pro priority");
+    assert_eq!(gemini_priority.input, 2.25e-6);
+    assert_eq!(gemini_priority.input_above_200k, 4.5e-6);
+    assert_eq!(gemini_priority.cache_read_above_200k, 4.5e-7);
+    let gemini_flex = gemini
+        .service_tiers
+        .as_ref()
+        .and_then(|tiers| tiers.flex.as_ref())
+        .expect("gemini-2.5-pro flex");
+    assert_eq!(gemini_flex.input, 6.25e-7);
+    assert_eq!(gemini_flex.output_above_200k, 7.5e-6);
+
+    let astra = bundled
+        .entries
+        .iter()
+        .find(|e| e.model == "gpt-6-astra")
+        .expect("gpt-6-astra");
+    assert_eq!(astra.max_input_tokens, Some(922_000));
+    let ultrafast = astra
+        .service_tiers
+        .as_ref()
+        .and_then(|tiers| tiers.ultrafast.as_ref())
+        .expect("gpt-6-astra ultrafast");
+    assert_eq!(ultrafast.input, 6e-5);
+    assert_eq!(ultrafast.output, 3e-4);
+    assert_eq!(ultrafast.cache_creation, 7.5e-5);
 }
 
 #[test]

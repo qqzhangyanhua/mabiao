@@ -2136,6 +2136,7 @@ fn overview_bundle_reflects_updated_prices_and_cleared_cursor_cache_on_same_conn
             cache_creation_above_200k: 0.0,
             cache_creation_1h_above_200k: 0.0,
             origin: PriceOrigin::User,
+            ..Default::default()
         }],
     };
     let first =
