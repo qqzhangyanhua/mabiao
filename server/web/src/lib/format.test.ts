@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatCacheHitRate,
   formatChars,
   formatCost,
   formatDateTime,
@@ -63,6 +64,22 @@ describe("formatPercent", () => {
   it("keeps one decimal below 10%", () => {
     expect(formatPercent(0.05)).toBe("5.0%");
     expect(formatPercent(0.25)).toBe("25%");
+  });
+
+  it("still rounds cache-like rates with the old zero-decimal rule", () => {
+    expect(formatPercent(0.995)).toBe("100%");
+    expect(formatPercent(0.9996)).toBe("100%");
+    expect(formatPercent(1)).toBe("100%");
+  });
+});
+
+describe("formatCacheHitRate", () => {
+  it("shows one decimal and caps every rate strictly below 1 at 99.9%", () => {
+    expect(formatCacheHitRate(0.994)).toBe("99.4%");
+    expect(formatCacheHitRate(0.995)).toBe("99.9%");
+    expect(formatCacheHitRate(0.9996)).toBe("99.9%");
+    expect(formatCacheHitRate(1)).toBe("100.0%");
+    expect(formatCacheHitRate(0.25)).toBe("25.0%");
   });
 });
 

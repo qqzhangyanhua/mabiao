@@ -402,6 +402,21 @@ describe("formatCacheHitRate", () => {
     expect(formatCacheHitRate(0)).toBe("0.0%");
     expect(formatCacheHitRate(0.2)).toBe("20.0%");
   });
+
+  it("caps rates strictly below 1 at 99.9% and shows 100.0% only at exactly 1", () => {
+    expect(formatCacheHitRate(0.995)).toBe("99.5%");
+    expect(formatCacheHitRate(0.9996)).toBe("99.9%");
+    expect(formatCacheHitRate(0.9999)).toBe("99.9%");
+    expect(formatCacheHitRate(1)).toBe("100.0%");
+  });
+});
+
+describe("formatPercent cache-hit neighbors", () => {
+  it("still rounds near-1 values to 100.0% for non-hit shares", () => {
+    expect(formatPercent(0.9996)).toBe("100.0%");
+    expect(formatPercent(0.9999)).toBe("100.0%");
+    expect(formatPercent(1)).toBe("100.0%");
+  });
 });
 
 describe("formatRangeLabel", () => {
