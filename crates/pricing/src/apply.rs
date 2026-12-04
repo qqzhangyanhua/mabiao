@@ -147,12 +147,7 @@ pub fn apply_entry_attribution(
                 } else {
                     0.0
                 };
-                let buckets = if tier_parts.total() < standard.total() {
-                    tier_parts
-                } else {
-                    standard
-                };
-                (tier_parts, buckets, premium, false)
+                (tier_parts, standard, premium, false)
             }
         };
     CostAttribution {
@@ -412,7 +407,7 @@ mod tests {
         assert_eq!(fast.cache_read, Some(0.0));
         assert_eq!(fast.cache_creation, Some(0.0));
 
-        // flex 低于标准：实收 2，溢价不是负数，四档记弹性档本身。
+        // flex 低于标准：实收 2，溢价不是负数。四档仍是标准价 2+2。
         let flex = apply_entry_attribution(
             &tier_usage("flex", None),
             Some(&tiered_entry(ServiceTiers {
@@ -423,8 +418,8 @@ mod tests {
         assert_eq!(flex.derived.amount, Some(2.0));
         assert_eq!(flex.derived.speed_premium_usd, 0.0);
         assert!(!flex.derived.speed_tier_unmet);
-        assert_eq!(flex.input, Some(1.0));
-        assert_eq!(flex.output, Some(1.0));
+        assert_eq!(flex.input, Some(2.0));
+        assert_eq!(flex.output, Some(2.0));
 
         // 档位单价为 0 的口径继承标准价。fast 输出继承 2：2*3 + 1*2 = 8，溢价 4。
         let inherited = apply_entry(

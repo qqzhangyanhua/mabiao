@@ -99,8 +99,17 @@ fn is_compaction(event: &ConversationEvent) -> bool {
     let Some(name) = event.name.as_deref() else {
         return false;
     };
-    name == "compact_boundary"
-        || name == "compact"
-        || name == "compaction"
-        || name.starts_with("compaction/")
+    matches!(
+        name,
+        "compact_boundary"
+            | "compact"
+            | "compaction"
+            | "compaction_checkpoint"
+            | "auto_compact_started"
+            | "auto_compact_completed"
+            | "compression"
+            | "compaction_state"
+            | "compacted"
+            | "context_compacted"
+    ) || name.starts_with("compaction/")
 }

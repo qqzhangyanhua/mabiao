@@ -2,6 +2,27 @@
 
 use crate::{PriceEntry, ServiceTierRate, ServiceTiers, CACHE_CREATE_1H_MULTIPLIER};
 
+/// 规范档位。空串是标准档，不在这张表里。`fast` 折到 `priority` 只发生在 `pick`。
+pub const SERVICE_TIERS: [&str; 4] = ["priority", "fast", "ultrafast", "flex"];
+
+/// 只保留规范档位。未知值、标准档和空串都是 `""`。
+pub fn canonical_service_tier(raw: &str) -> &'static str {
+    SERVICE_TIERS
+        .iter()
+        .copied()
+        .find(|tier| *tier == raw)
+        .unwrap_or("")
+}
+
+/// `IN` 列表，名字来自 [`SERVICE_TIERS`]。
+pub fn service_tier_sql_list() -> String {
+    SERVICE_TIERS
+        .iter()
+        .map(|name| format!("'{name}'"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct ResolvedRates {
     pub input: f64,
@@ -172,5 +193,26 @@ fn one_hour_above(entry: &PriceEntry) -> f64 {
         entry.input_above_200k * CACHE_CREATE_1H_MULTIPLIER
     } else {
         0.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{canonical_service_tier, service_tier_sql_list, SERVICE_TIERS};
+
+    #[test]
+    fn service_tier_whitelist_is_priority_fast_ultrafast_and_flex() {
+        assert_eq!(SERVICE_TIERS, ["priority", "fast", "ultrafast", "flex"]);
+        assert_eq!(canonical_service_tier("priority"), "priority");
+        assert_eq!(canonical_service_tier("fast"), "fast");
+        assert_eq!(canonical_service_tier("ultrafast"), "ultrafast");
+        assert_eq!(canonical_service_tier("flex"), "flex");
+        assert_eq!(canonical_service_tier(""), "");
+        assert_eq!(canonical_service_tier("turbo"), "");
+        assert_eq!(canonical_service_tier("Priority"), "");
+        assert_eq!(
+            service_tier_sql_list(),
+            "'priority', 'fast', 'ultrafast', 'flex'"
+        );
     }
 }

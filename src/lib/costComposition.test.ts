@@ -37,7 +37,7 @@ describe("costComposition", () => {
         cost: 53,
         unpriced: false,
         speed_premium_usd: 22,
-        cost_breakdown: { input: 11, output: 11, cache_read: 0, cache_creation: 0 },
+        cost_breakdown: { input: 12, output: 12, cache_read: 0, cache_creation: 0 },
         cost_sources: { native: 9, user: 33, snapshot: 11, unpriced_records: 0 },
       }),
       palette,
@@ -62,8 +62,10 @@ describe("costComposition", () => {
       "加速溢价",
       "原生整笔费用（未拆口径）",
     ]);
-    expect(mix.slices.reduce((sum, slice) => sum + slice.amount, 0)).toBe(53);
-    expect(mix.total).toBe(53);
+    expect(mix.slices.reduce((sum, slice) => sum + slice.amount, 0)).toBe(55);
+    expect(mix.total).toBe(55);
+    expect(mix.slices.every((slice) => slice.amount >= 0)).toBe(true);
+    expect(mix.slices.find((slice) => slice.key === "speed_premium")?.amount).toBe(22);
   });
 
   it("keeps a sub-cent speed premium so the slices still add up", () => {

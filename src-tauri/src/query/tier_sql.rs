@@ -48,28 +48,42 @@ macro_rules! price_joins {
 pub(crate) const PRICE_JOINS: &str = price_joins!("r");
 pub(crate) const ROLLUP_PRICE_JOINS: &str = price_joins!("d");
 
+fn service_tier_in(column: &str) -> String {
+    format!("{column} IN ({})", pricing::service_tier_sql_list())
+}
+
 /// 精确条目优先。只有精确标准行不存在时，才认兜底行的档位。
-pub(crate) const ROLLUP_TIER_HIT: &str = "
+pub(crate) fn rollup_tier_hit() -> String {
+    let tier_in = service_tier_in("d.service_tier");
+    format!(
+        "
     CASE
-        WHEN d.service_tier IN ('priority', 'fast', 'ultrafast', 'flex')
+        WHEN {tier_in}
          AND (
             (pe_base.model IS NOT NULL AND pe_tier.model IS NOT NULL)
             OR (pe_base.model IS NULL AND pf_base.model IS NOT NULL AND pf_tier.model IS NOT NULL)
          ) THEN 1
         ELSE 0
-    END";
+    END"
+    )
+}
 
 /// 规范档位没有对应单价（含 fast 没有 priority 可回退）。自带费用不算未命中。
-pub(crate) const ROLLUP_SPEED_TIER_UNMET_EXPR: &str = "
+pub(crate) fn rollup_speed_tier_unmet_expr() -> String {
+    let tier_in = service_tier_in("d.service_tier");
+    format!(
+        "
     CASE
         WHEN d.has_native = 1 THEN 0
-        WHEN d.service_tier IN ('priority', 'fast', 'ultrafast', 'flex')
+        WHEN {tier_in}
          AND (
             (pe_base.model IS NOT NULL AND pe_tier.model IS NULL)
             OR (pe_base.model IS NULL AND pf_base.model IS NOT NULL AND pf_tier.model IS NULL)
          ) THEN d.record_count
         ELSE 0
-    END";
+    END"
+    )
+}
 
 pub(crate) fn premium_sql(native: &str, tier_hit: &str, charged: &str, standard: &str) -> String {
     format!(
@@ -82,21 +96,13 @@ pub(crate) fn premium_sql(native: &str, tier_hit: &str, charged: &str, standard:
     )
 }
 
-/// 弹性档更便宜时四档用实收分量，否则用标准基准。自带费用不进四档。
-pub(crate) fn bucket_sql(
-    native: &str,
-    tier_hit: &str,
-    charged: &str,
-    standard: &str,
-    tier_component: &str,
-    standard_component: &str,
-) -> String {
+/// 已定价且不是自带费用时，四档始终用标准基准。弹性折价不改四档。
+pub(crate) fn bucket_sql(native: &str, standard_component: &str) -> String {
     format!(
         "
     CASE
         WHEN {native} THEN NULL
         WHEN COALESCE(pe.input, pf.input) IS NULL THEN NULL
-        WHEN ({tier_hit}) = 1 AND ({charged}) < ({standard}) THEN ({tier_component})
         ELSE ({standard_component})
     END"
     )

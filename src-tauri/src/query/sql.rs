@@ -10,9 +10,10 @@ use crate::rollup_source::dimension_clauses;
 #[path = "tier_sql.rs"]
 mod tier_sql;
 
-pub(crate) use tier_sql::{
-    PRICE_JOINS, ROLLUP_PRICE_JOINS, ROLLUP_SPEED_TIER_UNMET_EXPR, ROLLUP_TIER_HIT,
-};
+pub(crate) use tier_sql::{PRICE_JOINS, ROLLUP_PRICE_JOINS};
+
+pub(crate) static ROLLUP_SPEED_TIER_UNMET_EXPR: SqlText =
+    SqlText(LazyLock::new(tier_sql::rollup_speed_tier_unmet_expr));
 
 /// `COALESCE(pe.col, pf.col)`：精确条目优先，否则兜底。
 macro_rules! p {
@@ -505,15 +506,8 @@ pub(crate) const ROLLUP_COST_SOURCE_EXPR: &str = "
         ELSE 'none'
     END";
 
-fn rollup_component(tier_component: String, standard_component: String) -> String {
-    tier_sql::bucket_sql(
-        "d.has_native = 1",
-        ROLLUP_TIER_HIT,
-        &build_rollup_cost_expr(),
-        &rollup_standard_total(),
-        &tier_component,
-        &standard_component,
-    )
+fn rollup_component(standard_component: String) -> String {
+    tier_sql::bucket_sql("d.has_native = 1", &standard_component)
 }
 
 fn cache_creation_parts(
@@ -539,87 +533,52 @@ fn cache_creation_parts(
     )
 }
 
-/// 用户单价 / 快照按口径拆出的费用。native 整笔不进这四档。
-/// 档位高于标准时这里是标准基准；弹性档更低时改记弹性档本身。
+/// 用户单价 / 快照按口径拆出的费用。native 整笔不进这四档。四档始终是标准基准。
 fn build_rollup_cost_input_expr() -> String {
-    rollup_component(
-        tiered_split!(
-            "d.input_tokens",
-            "d.input_tokens_above_200k",
-            p!(input),
-            p0!(input_above_200k)
-        ),
-        tiered_split!(
-            "d.input_tokens",
-            "d.input_tokens_above_200k",
-            pb!(input),
-            pb0!(input_above_200k)
-        ),
-    )
+    rollup_component(tiered_split!(
+        "d.input_tokens",
+        "d.input_tokens_above_200k",
+        pb!(input),
+        pb0!(input_above_200k)
+    ))
 }
 
 fn build_rollup_cost_output_expr() -> String {
-    rollup_component(
-        tiered_split!(
-            "d.output_tokens",
-            "d.output_tokens_above_200k",
-            p!(output),
-            p0!(output_above_200k)
-        ),
-        tiered_split!(
-            "d.output_tokens",
-            "d.output_tokens_above_200k",
-            pb!(output),
-            pb0!(output_above_200k)
-        ),
-    )
+    rollup_component(tiered_split!(
+        "d.output_tokens",
+        "d.output_tokens_above_200k",
+        pb!(output),
+        pb0!(output_above_200k)
+    ))
 }
 
 fn build_rollup_cost_cache_read_expr() -> String {
-    rollup_component(
-        tiered_split!(
-            "d.cache_read_tokens",
-            "d.cache_read_tokens_above_200k",
-            p!(cache_read),
-            p0!(cache_read_above_200k)
-        ),
-        tiered_split!(
-            "d.cache_read_tokens",
-            "d.cache_read_tokens_above_200k",
-            pb!(cache_read),
-            pb0!(cache_read_above_200k)
-        ),
-    )
+    rollup_component(tiered_split!(
+        "d.cache_read_tokens",
+        "d.cache_read_tokens_above_200k",
+        pb!(cache_read),
+        pb0!(cache_read_above_200k)
+    ))
 }
 
 fn build_rollup_cost_cache_creation_expr() -> String {
-    let charged_one_h = charged_one_h_rate();
-    let charged_one_h_above = charged_one_h_above();
     let standard_one_h = pricing::one_hour_rate_sql(pb0!(cache_creation_1h), pb!(input));
     let standard_one_h_above = pricing::one_hour_above_rate_sql(
         pb0!(cache_creation_1h_above_200k),
         pb0!(input_above_200k),
     );
-    rollup_component(
-        cache_creation_parts(
-            p!(cache_creation),
-            p0!(cache_creation_above_200k),
-            &charged_one_h,
-            &charged_one_h_above,
-        ),
-        cache_creation_parts(
-            pb!(cache_creation),
-            pb0!(cache_creation_above_200k),
-            &standard_one_h,
-            &standard_one_h_above,
-        ),
-    )
+    rollup_component(cache_creation_parts(
+        pb!(cache_creation),
+        pb0!(cache_creation_above_200k),
+        &standard_one_h,
+        &standard_one_h_above,
+    ))
 }
 
 fn build_rollup_speed_premium_expr() -> String {
     tier_sql::premium_sql(
         "d.has_native = 1",
-        ROLLUP_TIER_HIT,
+        &tier_sql::rollup_tier_hit(),
         &build_rollup_cost_expr(),
         &rollup_standard_total(),
     )

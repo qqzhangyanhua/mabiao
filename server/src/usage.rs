@@ -174,13 +174,7 @@ fn priced_usage<'a>(
 }
 
 fn canonical_service_tier(raw: &str) -> &'static str {
-    match raw {
-        "priority" => "priority",
-        "fast" => "fast",
-        "ultrafast" => "ultrafast",
-        "flex" => "flex",
-        _ => "",
-    }
+    pricing::canonical_service_tier(raw)
 }
 
 /// 缺键是旧客户端。键存在时，未知值记成标准档，显式空串也算标准档。

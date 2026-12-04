@@ -4,6 +4,7 @@ use std::path::Path;
 use crate::domain::{
     ConversationCompactionMark, PriceEntry, PriceOrigin, PriceTable, Source, UsageRecord,
 };
+use crate::scan_paths::ScanEnv;
 use crate::test_support::{rec, store};
 
 fn prices() -> PriceTable {
@@ -175,6 +176,47 @@ fn context_series_reads_compaction_from_the_index_and_the_source_file() {
 }
 
 #[test]
+fn context_series_marks_stored_compaction_names() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    write_grok_compactions(home);
+    write_gemini_compression(home);
+    write_droid_compaction_state(home);
+    write_codex_wire_compactions(home);
+    let conn = store::open_memory().unwrap();
+    refresh(&conn, home, Source::Grok);
+    refresh(&conn, home, Source::Gemini);
+    refresh(&conn, home, Source::Factory);
+    refresh(&conn, home, Source::Codex);
+
+    let prices = PriceTable::default();
+    assert_eq!(
+        marks(&conn, home, "grok", "grok-checkpoint", &prices),
+        vec![
+            mark("2026-09-01T03:04:05Z", "compaction_checkpoint"),
+            mark("2026-09-01T03:04:06Z", "auto_compact_started"),
+            mark("2026-09-01T03:04:07Z", "auto_compact_completed"),
+        ]
+    );
+    assert_eq!(
+        marks(&conn, home, "gemini", "gemini-compression", &prices),
+        vec![mark("2026-09-03T08:00:10Z", "compression")]
+    );
+    assert_eq!(
+        marks(&conn, home, "factory", "droid-compact", &prices),
+        vec![mark("2025-10-10T08:47:00Z", "compaction_state")]
+    );
+    assert_eq!(
+        marks(&conn, home, "codex", "codex-wire", &prices),
+        vec![
+            mark("2026-09-02T03:04:05Z", "context_compacted"),
+            mark("2026-09-02T03:05:00Z", "compacted"),
+        ]
+    );
+    assert_eq!(crate::conversation::CONVERSATION_ADAPTER_VERSION, 20);
+}
+
+#[test]
 fn compact_revision_suffix_does_not_bump_the_adapter_version() {
     assert_eq!(crate::conversation::CONVERSATION_ADAPTER_VERSION, 20);
     let temp = tempfile::tempdir().unwrap();
@@ -268,4 +310,79 @@ fn write_dsh(home: &Path) {
 fn write_compressed(path: &Path, content: &str) {
     let compressed = zstd::stream::encode_all(Cursor::new(content.as_bytes()), 1).unwrap();
     std::fs::write(path, compressed).unwrap();
+}
+
+fn refresh(conn: &rusqlite::Connection, home: &Path, source: Source) {
+    let roots = ScanEnv::new(home).conversation_catalog_roots(source);
+    crate::conversation::refresh(conn, source, &roots).unwrap();
+}
+
+fn write_grok_compactions(home: &Path) {
+    let path = home.join(".grok/sessions/project/grok-checkpoint/updates.jsonl");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        path,
+        concat!(
+            r#"{"timestamp":"2026-09-01T03:00:00Z","method":"session/update","params":{"update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"hi"}}}}"#,
+            "\n",
+            r#"{"timestamp":"2026-09-01T03:04:05Z","method":"session/update","params":{"update":{"sessionUpdate":"compaction_checkpoint","checkpoint_id":"cp-1"}}}"#,
+            "\n",
+            r#"{"timestamp":"2026-09-01T03:04:06Z","method":"session/update","params":{"update":{"sessionUpdate":"auto_compact_started","reason":"window"}}}"#,
+            "\n",
+            r#"{"timestamp":"2026-09-01T03:04:07Z","method":"session/update","params":{"update":{"sessionUpdate":"auto_compact_completed"}}}"#,
+            "\n",
+            r#"{"timestamp":"2026-09-01T03:04:08Z","method":"session/update","params":{"update":{"sessionUpdate":"session_recap","summary":"not a compaction"}}}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+}
+
+fn write_gemini_compression(home: &Path) {
+    let path = home.join(".gemini/tmp/proj/chats/session-gemini-compression.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        path,
+        r#"{"sessionId":"gemini-compression","messages":[{"id":"u1","timestamp":"2026-09-03T08:00:00Z","type":"user","content":"hi"},{"id":"c1","timestamp":"2026-09-03T08:00:10Z","type":"compression","compression":{"originalTokenCount":120000,"newTokenCount":18000}},{"id":"i1","timestamp":"2026-09-03T08:00:11Z","type":"info","status":"session_info"},{"id":"i2","timestamp":"2026-09-03T08:00:12Z","type":"info","status":"branch_summary"}]}"#,
+    )
+    .unwrap();
+}
+
+fn write_droid_compaction_state(home: &Path) {
+    let path = home.join(".factory/sessions/-workspace/droid-compact.jsonl");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        concat!(
+            r#"{"role":"user","timestamp":"2025-10-10T08:46:00Z","content":[{"type":"text","text":"hi"}]}"#,
+            "\n",
+            r#"{"type":"compaction_state","timestamp":"2025-10-10T08:47:00Z"}"#,
+            "\n",
+            r#"{"type":"session","timestamp":"2025-10-10T08:48:00Z"}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    std::fs::write(path.with_file_name("droid-compact.settings.json"), "{}").unwrap();
+}
+
+fn write_codex_wire_compactions(home: &Path) {
+    let path = home.join(".codex/sessions/2026/09/codex-wire.jsonl");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        path,
+        concat!(
+            r#"{"type":"session_meta","timestamp":"2026-09-02T03:00:00Z","payload":{"id":"codex-wire","cwd":"/workspace"}}"#,
+            "\n",
+            r#"{"type":"event_msg","timestamp":"2026-09-02T03:01:00Z","payload":{"type":"session_info"}}"#,
+            "\n",
+            r#"{"type":"event_msg","timestamp":"2026-09-02T03:02:00Z","payload":{"type":"branch_summary"}}"#,
+            "\n",
+            r#"{"type":"event_msg","timestamp":"2026-09-02T03:04:05Z","payload":{"type":"context_compacted"}}"#,
+            "\n",
+            r#"{"type":"compacted","timestamp":"2026-09-02T03:05:00Z","payload":{"message":"handoff"}}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
 }

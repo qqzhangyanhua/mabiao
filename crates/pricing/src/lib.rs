@@ -30,7 +30,10 @@ pub use sql_frag::{
     one_hour_above_rate_sql, one_hour_rate_sql, one_hour_tokens_sql, tiered_preaggregated_sql,
     tiered_sql,
 };
-pub use tier::{service_tier_prices, ServiceTierPrice};
+pub use tier::{
+    canonical_service_tier, service_tier_prices, service_tier_sql_list, ServiceTierPrice,
+    SERVICE_TIERS,
+};
 pub use types::{
     CostSource, DerivedCost, PriceEntry, PriceOrigin, PriceTable, ServiceTierRate, ServiceTiers,
 };

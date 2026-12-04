@@ -1019,11 +1019,13 @@ fn rate(input: f64, output: f64) -> crate::domain::ServiceTierRate {
     }
 }
 
-/// 四档标准基准 + 加速溢价 + 自带整笔 = 已计价总额。
+/// 四档按标准基准价，加速溢价只记高于标准的差额，自带整笔另列。
 ///
-/// fast 2×3+1×5=11，相对标准 4 溢价 7。flex 2×0.5+1×1=2，溢价不是负数。
+/// fast 2×3+1×5=11，相对标准 4 溢价 7。flex 实收 2，四档仍是标准 4，溢价不是负数。
 /// ultrafast 没有单价，按标准 4 并标未命中。priority 回退的 fast 是 2×4+1×4=12，溢价 8。
 /// 别名沿用目标 fast，实收 11、溢价 7。native 9 不二次乘价。空档位仍是标准 4。
+/// 六条非原生记录各贡献标准输入 2、输出 2。四档 24 + 溢价 22 + 原生 9 = 55，
+/// 比实收 53 多 2，那是 flex 的标准价 4 减实收 2，不记成负溢价。
 #[test]
 fn overview_standard_buckets_plus_speed_premium_plus_native_equals_priced_total() {
     use crate::domain::{PriceEntry, PriceOrigin, PriceTable, ServiceTiers};
@@ -1101,8 +1103,8 @@ fn overview_standard_buckets_plus_speed_premium_plus_native_equals_priced_total(
         assert_eq!(overview.cost, Some(53.0), "{label} cost");
         assert_eq!(overview.speed_premium_usd, 22.0, "{label} premium");
         assert!(overview.speed_tier_unmet, "{label} unmet");
-        assert_eq!(overview.cost_breakdown.input, Some(11.0), "{label} input");
-        assert_eq!(overview.cost_breakdown.output, Some(11.0), "{label} output");
+        assert_eq!(overview.cost_breakdown.input, Some(12.0), "{label} input");
+        assert_eq!(overview.cost_breakdown.output, Some(12.0), "{label} output");
         assert_eq!(
             overview.cost_breakdown.cache_read,
             Some(0.0),
@@ -1124,11 +1126,15 @@ fn overview_standard_buckets_plus_speed_premium_plus_native_equals_priced_total(
             + overview.cost_breakdown.output.unwrap_or(0.0)
             + overview.cost_breakdown.cache_read.unwrap_or(0.0)
             + overview.cost_breakdown.cache_creation.unwrap_or(0.0);
-        let total =
+        let composed =
             buckets + overview.speed_premium_usd + overview.cost_sources.native.unwrap_or(0.0);
         assert!(
-            (total - overview.cost.unwrap()).abs() < 1e-9,
-            "{label} identity"
+            (composed - 55.0).abs() < 1e-9,
+            "{label} buckets + premium + native"
+        );
+        assert!(
+            (composed - overview.cost.unwrap() - 2.0).abs() < 1e-9,
+            "{label} flex discount"
         );
     };
 

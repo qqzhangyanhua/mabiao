@@ -349,15 +349,9 @@ pub struct UsageRecord {
     pub service_tier: String,
 }
 
-const SERVICE_TIERS: [&str; 4] = ["priority", "fast", "ultrafast", "flex"];
-
 /// 只保留规范档位。未知值、标准档和空串都记成 `""`。
 pub(crate) fn normalize_service_tier(raw: &str) -> String {
-    if SERVICE_TIERS.contains(&raw) {
-        raw.to_string()
-    } else {
-        String::new()
-    }
+    pricing::canonical_service_tier(raw).to_string()
 }
 
 /// 首字等待耗时护栏上限（10 分钟），过滤休眠/挂起导致的失真差值。
