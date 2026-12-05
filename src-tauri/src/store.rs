@@ -1,4 +1,14 @@
+use crate::domain::Source;
+
 pub const ADAPTER_VERSION: i64 = 45;
+
+/// v45 只有 Codex / Claude 新读档位。Copilot Chat 在 v44 期间修过用量解析，保守地补读一次。
+/// 工作树归并已回填到旧记录，其他来源的 v44 用量缓存可直接复用。
+pub fn usage_adapter_version_is_current(source: Source, version: i64) -> bool {
+    version == ADAPTER_VERSION
+        || (matches!((ADAPTER_VERSION, version), (45, 44))
+            && !matches!(source, Source::Codex | Source::Claude | Source::CopilotChat))
+}
 
 /// `user_version` 记账：1 = usage_records.model 已归一化成小写。
 pub(crate) const LOWERCASE_MODEL_VERSION: i64 = 1;

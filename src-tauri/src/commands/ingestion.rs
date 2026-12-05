@@ -1,15 +1,20 @@
 use crate::{ingest, staged, store};
-use tauri::Manager;
+use tauri::{ipc::Channel, Manager};
 
-use crate::domain::{IngestIssue, IngestReport, Source, SourceDiagnostic};
+use crate::domain::{IngestIssue, IngestReport, Source, SourceDiagnostic, UsageIngestProgressDto};
 use crate::{release_idle_memory, AppState};
 
 /// 只覆盖用量阶段：返回时消耗记录与预聚合已提交。对话目录阶段在后台跑，进度走
 /// `conversation-catalog-progress` 事件（ADR 0027）。
 #[tauri::command]
-pub async fn ingest(app: tauri::AppHandle) -> Result<IngestReport, String> {
+pub async fn ingest(
+    app: tauri::AppHandle,
+    progress: Channel<UsageIngestProgressDto>,
+) -> Result<IngestReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        staged::run_usage_then_catalog(&app, staged::CatalogRun::Background)
+        staged::run_usage_then_catalog(&app, staged::CatalogRun::Background, |step| {
+            let _ = progress.send(step);
+        })
     })
     .await
     .map_err(|e| e.to_string())?

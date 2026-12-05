@@ -996,7 +996,7 @@ fn assert_backfill_and_zero_drift(
     // Simulate pre-#449 cache: stale adapter_version and NULL timing columns
     conn.execute(
         "UPDATE ingested_files SET adapter_version = ?1 WHERE path = ?2",
-        params![store::ADAPTER_VERSION - 1, source_file],
+        params![40, source_file],
     )
     .unwrap();
     conn.execute(

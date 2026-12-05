@@ -468,7 +468,7 @@ fn stale_adapter_version_backfills_claude_qoder_qoder_cn_with_zero_drift_on_fiel
     for path in &tracked_paths {
         conn.execute(
             "UPDATE ingested_files SET adapter_version = ?1 WHERE path = ?2",
-            rusqlite::params![store::ADAPTER_VERSION - 1, path],
+            rusqlite::params![40, path],
         )
         .unwrap();
     }

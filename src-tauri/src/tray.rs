@@ -409,7 +409,7 @@ fn refresh_if_stale_with(
 
 /// 用量阶段同步，对话目录阶段交给后台，不让托盘线程等逐源提交。
 pub fn refresh_usage_with_background_catalog(app: &AppHandle) -> Result<(), String> {
-    staged::run_usage_then_catalog(app, staged::CatalogRun::Background)?;
+    staged::run_usage_then_catalog(app, staged::CatalogRun::Background, |_| {})?;
     let _ = sync_official_quota(app);
     refresh(app)
 }
@@ -417,7 +417,7 @@ pub fn refresh_usage_with_background_catalog(app: &AppHandle) -> Result<(), Stri
 /// 用量阶段之后在本线程把对话目录阶段也跑完（已有一轮在跑就等它），但目录走待补建，
 /// 不等事件补建。
 fn refresh_usage_and_await_deferred_catalog(app: &AppHandle) -> Result<(), String> {
-    staged::run_usage_then_catalog(app, staged::CatalogRun::Await)?;
+    staged::run_usage_then_catalog(app, staged::CatalogRun::Await, |_| {})?;
     let _ = sync_official_quota(app);
     refresh(app)
 }

@@ -15,7 +15,7 @@
 4. 在 `adapters/mod.rs` 的 `USAGE_ADAPTERS` 加一行，并在 `scan_paths/spec.rs` 的 `SOURCE_PATH_SPECS` 补声明式路径规格含 `path_env`（漏了完备性测试会红）。
 5. 脱敏 fixture 放到 `src-tauri/tests/fixtures/`。
 6. `tests/adapters.rs` 断言去重与累计口径。
-7. **已有**适配器的归一化输出变了才递增 `store.rs::ADAPTER_VERSION`。只加新 Source、旧 parse 不变则不 bump（新来源没有旧缓存行，见 ADR 0003）。按来源拆版本这次不要做。
+7. **已有**适配器的归一化输出变了才递增 `store.rs::ADAPTER_VERSION`。只加新 Source、旧 parse 不变则沿用现有版本。递增时在 `store::usage_adapter_version_is_current` 登记确认兼容的旧缓存（见 ADR 0003）。
 8. 重新生成双端展示身份与品牌图形文件（ADR 0028）。先设 `MABIAO_UPDATE_DISPLAY_IDENTITY=1` 重写，再去掉该环境变量跑同一条测试，第二次必须通过。`cargo test adapters` 匹配不到这条测试。命令：`MABIAO_UPDATE_DISPLAY_IDENTITY=1 cargo test --manifest-path src-tauri/Cargo.toml --lib tests::display_identity::display_identity_file_matches_committed_snapshot -- --exact`，然后不带该环境变量再跑一遍。它会同步写入 `src/generated/{displayIdentity,brandMarks}.ts` 与 `server/web/src/generated/{displayIdentity,brandMarks}.ts`；不要手改这些生成文件，也不要在桌面端或管理网页再写显示名、图标、图表色、恢复命令或无正文来源表。
 9. 把新来源加进 `src/lib/overviewLayout.ts` 的 `QUOTA_SOURCE_IDS`（手排顺序，常用项靠前）。`pnpm test` 里的集合断言要求它等于全部来源加上 `cursor`。
 10. 引入新品牌时，在 `src-tauri/src/tests/display_identity/marks.rs` 给 `brand_mark_spec` 补矢量路径或指向 `src-tauri/assets/source-icons/` 的位图（漏补时 `cargo test` 编译失败），再执行第 8 步同步双端；桌面端徽章默认回落 `tone-other`，仅当需要专属色板时才在 `src/lib/sourceIcon.ts`（`CUSTOM_BRAND_TONES`）与 `src/styles/shared/tones.css` 增补。已有品牌到此为止，不用改其它前端文件。

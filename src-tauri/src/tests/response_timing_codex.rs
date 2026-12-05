@@ -373,7 +373,7 @@ fn codex_and_trae_stale_adapter_version_backfills_timing_with_zero_drift() {
     for file in [&codex_file, &trae_file] {
         conn.execute(
             "UPDATE ingested_files SET adapter_version = ?1 WHERE path = ?2",
-            rusqlite::params![store::ADAPTER_VERSION - 1, file],
+            rusqlite::params![40, file],
         )
         .unwrap();
     }

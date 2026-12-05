@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   defaultOverviewLayout,
   OVERVIEW_LAYOUT_STORAGE_KEY,
   setModuleVisible,
   writeOverviewLayout,
 } from "../../lib/overviewLayout";
+import type { UsageBackend } from "./usageBackend";
 import { makeDefaultFakeSnapshot, StatefulUsageBackendFake } from "./usageBackendFake";
 import {
   emptyViewScope,
@@ -587,6 +588,8 @@ describe("UsageViewController — grain switches, concurrency, ingest, and range
     const sessionsBefore = controller.getSnapshot().sessionsRevision;
 
     const ingestGate = backend.gateNext("ingest");
+    const usageBackend: UsageBackend = backend;
+    const invokeIngest = vi.spyOn(usageBackend, "ingest");
     backend.state.records.push({
       occurred_at: "2026-08-17T08:00:00.000Z",
       source: "pi",
@@ -601,6 +604,11 @@ describe("UsageViewController — grain switches, concurrency, ingest, and range
     const first = controller.runIngest("刷新");
     const second = controller.runIngest("刷新");
     expect(backend.count("ingest")).toBe(1);
+    const [publishProgress] = invokeIngest.mock.calls[0];
+    publishProgress({ source: "grok", done: 2, total: 39 });
+    expect(controller.getSnapshot().status).toBe("刷新中… 3/39 · Grok CLI");
+    publishProgress({ source: null, done: 39, total: 39 });
+    expect(controller.getSnapshot().status).toBe("正在更新用量统计…");
 
     ingestGate.resolve();
     await Promise.all([first, second]);

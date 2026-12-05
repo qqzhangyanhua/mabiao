@@ -40,6 +40,14 @@ pub struct SourceIngestReport {
     pub records_archived: u64,
 }
 
+/// `source` 为空时，各来源已扫描完，正在同步 Cursor 与预聚合并提交事务。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct UsageIngestProgressDto {
+    pub source: Option<&'static str>,
+    pub done: usize,
+    pub total: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IngestReport {
     pub files_seen: u64,

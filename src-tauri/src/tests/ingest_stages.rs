@@ -74,7 +74,27 @@ fn usage_phase_commits_records_and_rollup_but_leaves_the_conversation_catalog_al
     let conn = store::open_memory().unwrap();
     store::backfill_rollup(&conn).unwrap();
 
-    let report = ingest::ingest_usage_with_overrides(&conn, home, &PathOverrides::new()).unwrap();
+    let mut progress = Vec::new();
+    let report = ingest::ingest_usage_with_progress(&conn, home, |step| {
+        assert!(!conn.is_autocommit(), "进度先于用量提交");
+        progress.push(step);
+    })
+    .unwrap();
+
+    let total = Source::ALL.len();
+    assert_eq!(progress.len(), total + 1);
+    for (done, (step, source)) in progress.iter().zip(Source::ALL).enumerate() {
+        assert_eq!(
+            (step.done, step.total, step.source),
+            (done, total, Some(source.as_str()))
+        );
+    }
+    assert_eq!(
+        progress
+            .last()
+            .map(|step| (step.done, step.total, step.source)),
+        Some((total, total, None))
+    );
 
     assert!(conn.is_autocommit(), "用量阶段返回前必须已提交");
     assert_eq!(report.files_failed, 0);
@@ -85,6 +105,81 @@ fn usage_phase_commits_records_and_rollup_but_leaves_the_conversation_catalog_al
     assert_eq!(records.iter().map(|r| r.total_tokens).sum::<i64>(), 19113);
     assert!(rollup_rows(&conn) > 0, "用量阶段要同步预聚合");
     assert!(catalog(&conn).is_empty(), "用量阶段不该写对话目录");
+}
+
+#[test]
+fn usage_upgrade_only_reparses_sources_with_changed_rules() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let codex = fixture("codex.jsonl").replace(
+        "\"last_token_usage\":{",
+        "\"last_token_usage\":{\"service_tier\":\"priority\",",
+    );
+    seed(home, ".codex/sessions/one.jsonl", &codex);
+    seed(
+        home,
+        ".grok/sessions/proj/sess-a/updates.jsonl",
+        &fixture("grok-updates.jsonl"),
+    );
+    let conn = store::open_memory().unwrap();
+    let env = crate::scan_paths::ScanEnv::new(home);
+    let first = ingest::ingest_usage_with_env(&conn, &env).unwrap();
+    assert_eq!(first.files_parsed, 2);
+
+    conn.execute("UPDATE ingested_files SET adapter_version = 44", [])
+        .unwrap();
+    conn.execute("UPDATE usage_records SET service_tier = ''", [])
+        .unwrap();
+
+    let snapshot = ingest::load_scan_cache(&conn).unwrap();
+    assert!(ingest::scan_is_stale_with_env(&snapshot, &env).unwrap());
+    let upgraded = ingest::ingest_usage_with_env(&conn, &env).unwrap();
+    let grok = upgraded
+        .sources
+        .iter()
+        .find(|row| row.source == "grok")
+        .unwrap();
+    let codex = upgraded
+        .sources
+        .iter()
+        .find(|row| row.source == "codex")
+        .unwrap();
+    assert_eq!((grok.files_parsed, grok.files_skipped), (0, 1));
+    assert_eq!((codex.files_parsed, codex.files_skipped), (1, 0));
+    assert_eq!(upgraded.files_failed, 0);
+    assert!(store::load_all(&conn)
+        .unwrap()
+        .iter()
+        .any(|record| { record.source == Source::Codex && record.service_tier == "priority" }));
+
+    let snapshot = ingest::load_scan_cache(&conn).unwrap();
+    assert!(!ingest::scan_is_stale_with_env(&snapshot, &env).unwrap());
+}
+
+#[test]
+fn usage_upgrade_keeps_truncation_protection_for_compatible_caches() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let path = ".pi/agent/sessions/proj/one.jsonl";
+    let pi = fixture("pi.jsonl");
+    seed(home, path, &pi);
+    let conn = store::open_memory().unwrap();
+    let env = crate::scan_paths::ScanEnv::new(home);
+    let first = ingest::ingest_usage_with_env(&conn, &env).unwrap();
+    assert_eq!(first.records_written, 2);
+    conn.execute("UPDATE ingested_files SET adapter_version = 44", [])
+        .unwrap();
+
+    let truncated = pi.lines().take(4).collect::<Vec<_>>().join("\n");
+    seed(home, path, &truncated);
+    let report = ingest::ingest_usage_with_env(&conn, &env).unwrap();
+
+    assert_eq!(report.files_failed, 1);
+    assert_eq!(report.files_parsed, 0);
+    assert!(report.issues[0]
+        .message
+        .contains("解析记录从 2 条降为 1 条"));
+    assert_eq!(store::load_all(&conn).unwrap().len(), 2);
 }
 
 #[test]

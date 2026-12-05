@@ -12,7 +12,9 @@ use std::time::{Duration, Instant};
 use rusqlite::Connection;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::domain::{ConversationCatalogProgressDto, IngestIssue, IngestReport};
+use crate::domain::{
+    ConversationCatalogProgressDto, IngestIssue, IngestReport, UsageIngestProgressDto,
+};
 use crate::ingest::{self, CatalogMode, CatalogProgress};
 use crate::{conversation, store, AppState};
 
@@ -285,11 +287,13 @@ pub(crate) enum CatalogRun {
 pub(crate) fn run_usage_then_catalog(
     app: &AppHandle,
     catalog: CatalogRun,
+    on_progress: impl FnMut(UsageIngestProgressDto),
 ) -> Result<IngestReport, String> {
     let state = app.state::<AppState>();
     let report = {
         let conn = state.lock_write_priority()?;
-        let report = ingest::ingest_usage(&conn, &ingest::default_home())?;
+        let report =
+            ingest::ingest_usage_with_progress(&conn, &ingest::default_home(), on_progress)?;
         after_usage_stage(app, &state, &conn);
         report
     };

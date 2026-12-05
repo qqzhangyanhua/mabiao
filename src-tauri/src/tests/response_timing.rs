@@ -468,7 +468,7 @@ fn stale_adapter_version_automatically_backfills_dsh_response_timing() {
     // Simulate pre-#446 cache: older adapter_version and NULL timing columns
     conn.execute(
         "UPDATE ingested_files SET adapter_version = ?1 WHERE path = ?2",
-        rusqlite::params![store::ADAPTER_VERSION - 1, source_file],
+        rusqlite::params![40, source_file],
     )
     .unwrap();
     conn.execute(

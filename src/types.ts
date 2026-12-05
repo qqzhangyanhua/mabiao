@@ -1263,6 +1263,12 @@ export type SourceIngestReport = {
   records_archived: number;
 };
 
+export type UsageIngestProgressDto = {
+  source: UsageSource | null;
+  done: number;
+  total: number;
+};
+
 export type ConversationCatalogProgressDto = {
   done: number;
   total: number;

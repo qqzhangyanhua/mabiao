@@ -7,6 +7,7 @@ import {
   cacheRebuildRunningStatus,
   ingestFailureStatus,
   purgeRunningStatus,
+  usageProgressStatus,
   usageRunningStatus,
   usageStageStatus,
 } from "../../lib/ingestStatus";
@@ -627,7 +628,9 @@ export class UsageViewController {
     this.showPlain(() => usageRunningStatus(label), { busy: true });
     this.onBeginUsageStage();
     try {
-      const report = await this.backend.ingest();
+      const report = await this.backend.ingest((progress) => {
+        this.showPlain(() => usageProgressStatus(label, progress));
+      });
       this.revisions = { ...this.revisions, data: this.revisions.data + 1 };
       this.patch({
         sessionsRevision: this.state.sessionsRevision + 1,

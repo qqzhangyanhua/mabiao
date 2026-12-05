@@ -15,7 +15,8 @@ use crate::adapters::{usage_adapter, UsageAdapter};
 use crate::conversation::ConversationIndexIssue;
 use crate::cursor_session;
 use crate::domain::{
-    IngestIssue, IngestReport, Source, SourceDiagnostic, SourceIngestReport, UsageRecord,
+    IngestIssue, IngestReport, Source, SourceDiagnostic, SourceIngestReport,
+    UsageIngestProgressDto, UsageRecord,
 };
 use crate::scan_paths::ScanEnv;
 use crate::store;
@@ -114,16 +115,25 @@ pub fn ingest_usage(conn: &Connection, home: &Path) -> Result<IngestReport, Stri
     ingest_usage_timed(conn, home).map(|(report, _)| report)
 }
 
+pub(crate) fn ingest_usage_with_progress(
+    conn: &Connection,
+    home: &Path,
+    on_progress: impl FnMut(UsageIngestProgressDto),
+) -> Result<IngestReport, String> {
+    let env = ScanEnv::capture_for_home(home);
+    ingest_usage_with_env_timed(conn, &env, on_progress).map(|(report, _)| report)
+}
+
 pub fn ingest_usage_timed(
     conn: &Connection,
     home: &Path,
 ) -> Result<(IngestReport, UsagePhaseTimings), String> {
     let env = ScanEnv::capture_for_home(home);
-    ingest_usage_with_env_timed(conn, &env)
+    ingest_usage_with_env_timed(conn, &env, |_| {})
 }
 
 pub fn ingest_usage_with_env(conn: &Connection, env: &ScanEnv) -> Result<IngestReport, String> {
-    ingest_usage_with_env_timed(conn, env).map(|(report, _)| report)
+    ingest_usage_with_env_timed(conn, env, |_| {}).map(|(report, _)| report)
 }
 
 /// 供测试直接注入路径覆盖表。
@@ -134,7 +144,7 @@ pub(crate) fn ingest_usage_with_overrides(
     overrides: &PathOverrides,
 ) -> Result<IngestReport, String> {
     let env = ScanEnv::from_overrides(home, overrides);
-    ingest_usage_with_env_timed(conn, &env).map(|(report, _)| report)
+    ingest_usage_with_env_timed(conn, &env, |_| {}).map(|(report, _)| report)
 }
 
 /// 对话目录阶段怎样对待需要整份解析的会话。
@@ -404,7 +414,7 @@ pub fn scan_is_stale_with_env(cache: &ScanCache, env: &ScanEnv) -> Result<bool, 
             || row.size != meta.len() as i64
             || row.source != input.source.as_str()
             || row.fingerprint != key
-            || row.adapter_version != store::ADAPTER_VERSION
+            || !store::usage_adapter_version_is_current(input.source, row.adapter_version)
         {
             return Ok(true);
         }
@@ -488,7 +498,7 @@ fn ingest_all_with_env_timed(
     mode: CatalogMode,
 ) -> Result<(IngestReport, IngestPhaseTimings), String> {
     let total_started = Instant::now();
-    let (mut report, usage) = ingest_usage_with_env_timed(conn, env)?;
+    let (mut report, usage) = ingest_usage_with_env_timed(conn, env, |_| {})?;
     let (conversation_issues, catalog) =
         refresh_conversation_catalogs_timed(|| Ok::<_, String>(conn), env, mode, |_| {})?;
     report.conversation_issues = conversation_issues;
@@ -504,6 +514,7 @@ fn ingest_all_with_env_timed(
 fn ingest_usage_with_env_timed(
     conn: &Connection,
     env: &ScanEnv,
+    mut on_progress: impl FnMut(UsageIngestProgressDto),
 ) -> Result<(IngestReport, UsagePhaseTimings), String> {
     let total_started = Instant::now();
     let mut timings = UsagePhaseTimings::default();
@@ -515,7 +526,19 @@ fn ingest_usage_with_env_timed(
 
     let mut report = IngestReport::default();
     let started = Instant::now();
-    ingest_all_sources(&transaction, env, &mut report)?;
+    let total = Source::ALL.len();
+    ingest_all_sources(&transaction, env, &mut report, |done, source| {
+        on_progress(UsageIngestProgressDto {
+            source: Some(source.as_str()),
+            done,
+            total,
+        });
+    })?;
+    on_progress(UsageIngestProgressDto {
+        source: None,
+        done: total,
+        total,
+    });
     timings.records_ms = started.elapsed().as_millis();
 
     let started = Instant::now();
@@ -661,7 +684,7 @@ pub fn rebuild_cache_with_env(
             &mut report,
         );
     } else {
-        ingest_all_sources(&transaction, env, &mut report)?;
+        ingest_all_sources(&transaction, env, &mut report, |_, _| {})?;
         cursor_session::ingest_for_usage_source_with_env(&transaction, env, None, &mut report);
         refresh_conversation_catalog(
             &transaction,
@@ -713,8 +736,10 @@ fn ingest_all_sources(
     conn: &Connection,
     env: &ScanEnv,
     report: &mut IngestReport,
+    mut on_source: impl FnMut(usize, Source),
 ) -> Result<(), String> {
-    for source in Source::ALL {
+    for (done, source) in Source::ALL.into_iter().enumerate() {
+        on_source(done, source);
         if let Err(error) = ingest_source(conn, env, source, report) {
             if error.starts_with("扫描目录") {
                 let dirs = env.usage_scan_dirs(source);
@@ -786,13 +811,14 @@ fn ingest_one_prepared(
         }
     };
     let previous_count = store::record_count_for_file(conn, &loc)?;
-    // 追加型日志条数下降通常是截断；但 ADAPTER_VERSION 升级后新适配器合法产出更少
-    // 记录时必须放行，否则会每轮重解析却永远写不进新 version（本机 Codex 巨文件即此）。
+    // 追加型日志条数下降通常是截断。只有旧缓存与当前解析规则不兼容时，
+    // 才允许较少的记录覆盖，避免解析规则升级后永远写不进新版缓存。
     let cached_adapter_version = store::cached_adapter_version(conn, &loc)?;
     if previous_count > 0
         && records.len() < previous_count as usize
         && is_append_log_source(source)
-        && cached_adapter_version == Some(store::ADAPTER_VERSION)
+        && cached_adapter_version
+            .is_some_and(|version| store::usage_adapter_version_is_current(source, version))
     {
         record_failure(
             report,

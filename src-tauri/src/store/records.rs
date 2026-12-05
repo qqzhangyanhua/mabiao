@@ -5,7 +5,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::canonical_project::canonical_project;
 use crate::domain::{Source, UsageRecord};
 
-use super::ADAPTER_VERSION;
+use super::{usage_adapter_version_is_current, ADAPTER_VERSION};
 
 pub fn insert_records(conn: &Connection, records: &[UsageRecord]) -> Result<u64, String> {
     let mut stmt = conn
@@ -106,7 +106,7 @@ pub fn file_unchanged(
                 && s == size
                 && cached_source == source.as_str()
                 && cached_fingerprint == fingerprint
-                && version == ADAPTER_VERSION
+                && usage_adapter_version_is_current(source, version)
     ))
 }
 

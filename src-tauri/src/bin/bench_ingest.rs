@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use mabiao_lib::domain::IngestReport;
+use mabiao_lib::domain::{IngestReport, Source};
 use mabiao_lib::ingest::{self, IngestPhaseTimings};
 use mabiao_lib::{paths, store};
 use rusqlite::{params, Connection};
@@ -369,13 +369,14 @@ fn path_str(path: &Path) -> Result<&str, String> {
 }
 
 fn adapter_version_stats(conn: &Connection) -> Result<(i64, i64), String> {
-    let usage = conn
-        .query_row(
-            "SELECT COUNT(*) FROM ingested_files WHERE adapter_version != ?1",
-            params![store::ADAPTER_VERSION],
-            |row| row.get(0),
-        )
-        .map_err(|e| e.to_string())?;
+    let usage = store::cached_ingested_files(conn)?
+        .iter()
+        .filter(|row| {
+            !Source::parse(&row.source).is_some_and(|source| {
+                store::usage_adapter_version_is_current(source, row.adapter_version)
+            })
+        })
+        .count() as i64;
     let conversation = conn
         .query_row(
             "SELECT COUNT(*) FROM conversation_session_files WHERE adapter_version != 0 AND adapter_version != 12",

@@ -1,8 +1,21 @@
-import type { ConversationCatalogProgressDto, IngestReport } from "../types";
+import type { ConversationCatalogProgressDto, IngestReport, UsageIngestProgressDto } from "../types";
 import { t } from "../i18n/index";
+import { sourceLabel } from "./format";
 
 export function usageRunningStatus(label: string): string {
   return t("{v0}中…", { v0: t(label) });
+}
+
+export function usageProgressStatus(label: string, progress: UsageIngestProgressDto): string {
+  if (progress.source === null) {
+    return t("正在更新用量统计…");
+  }
+  return t("{v0}中… {v1}/{v2} · {v3}", {
+    v0: t(label),
+    v1: progress.done + 1,
+    v2: progress.total,
+    v3: sourceLabel(progress.source),
+  });
 }
 
 function usageDoneKey(label: string, partial: boolean): string {
