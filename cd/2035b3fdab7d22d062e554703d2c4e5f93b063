@@ -1,0 +1,56 @@
+docs/adr/0003-trusted-ingestion-cache.md
+  h_4132837b09b7e7 23,26
+docs/adr/0027-staged-ingestion.md
+  h_4132837b09b7e7 9
+docs/agent-layers.md
+  h_4132837b09b7e7 18
+src-tauri/src/bin/bench_ingest.rs
+  h_4132837b09b7e7 11,372-379
+src-tauri/src/commands/ingestion.rs
+  h_4132837b09b7e7 2,4,10-13,15-17
+src-tauri/src/domain/ingest.rs
+  h_4132837b09b7e7 43-50
+src-tauri/src/ingest.rs
+  h_4132837b09b7e7 18-19,118-126,132,136,147,417,501,517,529-541,687,739,741-742,814-815,820-821
+src-tauri/src/staged.rs
+  h_4132837b09b7e7 15-17,290,295-296
+src-tauri/src/store.rs
+  h_4132837b09b7e7 1-2,5-12
+src-tauri/src/store/records.rs
+  h_4132837b09b7e7 8,109
+src-tauri/src/tests/ingest_stages.rs
+  h_4132837b09b7e7 77-97,110-184
+src-tauri/src/tests/response_timing.rs
+  h_4132837b09b7e7 471
+src-tauri/src/tests/response_timing_claude.rs
+  h_4132837b09b7e7 471
+src-tauri/src/tests/response_timing_codex.rs
+  h_4132837b09b7e7 376
+src-tauri/src/tests/response_timing_opencode.rs
+  h_4132837b09b7e7 999
+src-tauri/src/tray.rs
+  h_4132837b09b7e7 412,420
+src/hooks/usage/usageBackend.ts
+  h_4132837b09b7e7 1,25,52,88-95
+src/hooks/usage/usageViewController.test.ts
+  h_4132837b09b7e7 1,8,591-592,607-611
+src/hooks/usage/usageViewController.ts
+  h_4132837b09b7e7 10,631-633
+src/i18n/messages/ui09.ts
+  h_4132837b09b7e7 154-155,375-376
+src/lib/ingestStatus.ts
+  h_4132837b09b7e7 1,3,9-20
+src/types.ts
+  h_4132837b09b7e7 1266-1271
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "cd2035b3fdab7d22d062e554703d2c4e5f93b063",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
