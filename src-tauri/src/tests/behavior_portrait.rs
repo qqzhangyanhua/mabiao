@@ -184,6 +184,75 @@ fn gap_of_five_minutes_counts_and_a_foreign_point_does_not_bridge_idle() {
 }
 
 #[test]
+fn cross_hour_and_cross_midnight_gaps_split_without_dropping_or_doubling() {
+    let saturday = day();
+    let sunday = saturday.succ_opt().expect("sunday");
+    let samples = [
+        sample(&at(saturday, 10, 58, 0), "codex", "hour", 1),
+        sample(&at(saturday, 11, 2, 0), "codex", "hour", 1),
+        sample(&at(saturday, 23, 58, 0), "codex", "night", 1),
+        sample(&at(sunday, 0, 2, 0), "codex", "night", 1),
+    ];
+    let dto = portrait(&samples);
+    assert_eq!(dto.active_minutes, 8.0);
+    let saturday_index = saturday.weekday().num_days_from_monday() as usize;
+    let sunday_index = sunday.weekday().num_days_from_monday() as usize;
+    assert_eq!(dto.heatmap_minutes[saturday_index * 24 + 10], 2.0);
+    assert_eq!(dto.heatmap_minutes[saturday_index * 24 + 11], 2.0);
+    assert_eq!(dto.heatmap_minutes[saturday_index * 24 + 23], 2.0);
+    assert_eq!(dto.heatmap_minutes[sunday_index * 24], 2.0);
+    let heat_sum: f64 = dto.heatmap_minutes.iter().sum();
+    assert_eq!(heat_sum, dto.active_minutes);
+
+    let records = vec![
+        rec(
+            &at(saturday, 10, 58, 0),
+            Source::Codex,
+            "gpt",
+            "official",
+            "/p",
+            "hour",
+            1,
+        ),
+        rec(
+            &at(saturday, 11, 2, 0),
+            Source::Codex,
+            "gpt",
+            "official",
+            "/p",
+            "hour",
+            1,
+        ),
+        rec(
+            &at(saturday, 23, 58, 0),
+            Source::Codex,
+            "gpt",
+            "official",
+            "/p",
+            "night",
+            1,
+        ),
+        rec(
+            &at(sunday, 0, 2, 0),
+            Source::Codex,
+            "gpt",
+            "official",
+            "/p",
+            "night",
+            1,
+        ),
+    ];
+    let saturday_timeline = work_timeline(&records, "2026-08-15");
+    let sunday_timeline = work_timeline(&records, "2026-08-16");
+    assert_eq!(saturday_timeline.active_minutes, 6.0);
+    assert_eq!(sunday_timeline.active_minutes, 2.0);
+    assert_eq!(
+        saturday_timeline.active_minutes + sunday_timeline.active_minutes,
+        dto.active_minutes
+    );
+}
+
+#[test]
 fn longest_streak_stops_at_a_missing_local_day_and_earlier_hour_wins_a_tie() {
     let date = day();
     let earlier = date.pred_opt().expect("day").pred_opt().expect("day");

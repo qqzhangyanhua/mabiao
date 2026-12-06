@@ -222,6 +222,18 @@ fn sql_queries_match_in_memory_aggregates() {
             "parallel_intensity day={day}"
         );
     }
+
+    // 行为画像与内存走同一套间隔并集。这组 fixture 没有对话目录行，子代理谓词两边都留空。
+    let sql_portrait = query::behavior_portrait(&conn, &Filter::default()).unwrap();
+    let samples = aggregate::apply_filter(&records, &Filter::default())
+        .into_iter()
+        .filter_map(crate::activity::ActivitySample::from_usage)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        sql_portrait,
+        crate::activity::portrait(&samples),
+        "behavior portrait"
+    );
 }
 
 /// 同会话同日混有原生费用与无原生费用：预聚合按 has_native 拆成两行，外层求和仍须对上。

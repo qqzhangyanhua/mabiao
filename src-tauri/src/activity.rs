@@ -55,18 +55,28 @@ pub(crate) fn portrait(samples: &[ActivitySample]) -> BehaviorPortraitDto {
     }
 }
 
-/// 只保留落在 `[start, end)` 的调用再计算活跃分钟。跨过日界的 5 分钟间隙不并入任一天。
+/// 窗口两侧各留一个 5 分钟邻点，接上跨过边界的间隙，再把区间裁进 `[start, end)`。
+/// 裁完的分钟只归这一侧；另一侧用自己的窗口再裁，同一段不会算两次。
 pub(crate) fn minutes_in_range(
     samples: &[ActivitySample],
     start: DateTime<Utc>,
     end: DateTime<Utc>,
 ) -> f64 {
+    let gap = idle_gap();
     let scoped: Vec<ActivitySample> = samples
         .iter()
-        .filter(|sample| sample.at >= start && sample.at < end)
+        .filter(|sample| sample.at >= start - gap && sample.at < end + gap)
         .cloned()
         .collect();
-    interval_minutes(&session_intervals(&scoped))
+    let clipped = session_intervals(&scoped)
+        .into_iter()
+        .filter_map(|(interval_start, interval_end)| {
+            let clipped_start = interval_start.max(start);
+            let clipped_end = interval_end.min(end);
+            (clipped_end > clipped_start).then_some((clipped_start, clipped_end))
+        })
+        .collect::<Vec<_>>();
+    interval_minutes(&clipped)
 }
 
 fn idle_gap() -> Duration {
