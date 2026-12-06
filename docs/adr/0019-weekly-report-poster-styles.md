@@ -31,7 +31,7 @@ ADR 0015 把周报钉成七个固定槽位、只读消耗记录；ADR 0018 把�
 - 选择器色块元数据（固定色板，不跟随应用主题）
 - 渲染组件（`PosterViewModel` → 海报 DOM）
 
-首批规划 id：`dark-analytics`、`light-glass`、`purple-glass`、`cyber-neon`。`dark-analytics` 是默认风格，并收编当前周报海报视觉。**截至当前代码**，`src/report/posterStyleRegistry.ts` 的 `REPORT_POSTER_STYLES` 只注册了 `dark-analytics`；分享对话框的风格选择器也只渲染注册表里的项。后三个 id 仍可在偏好里写入并回退默认，但尚未有对应组件——落地时往注册表加一行即可，不要另开一套海报。
+首批规划 id：`dark-analytics`、`light-glass`、`purple-glass`、`cyber-neon`。`dark-analytics` 是默认风格。分享对话框的风格选择器只渲染 `src/report/posterStyleRegistry.ts` 的 `REPORT_POSTER_STYLES`。当前注册表是 `dark-analytics`、`light-glass`、`bauhaus-print`、`newsprint`、`ink-wash`、`ticket-stub`、`fuse-bead`、`cast-concrete`。`purple-glass` 与 `cyber-neon` 没有对应组件，写入偏好后回退 `dark-analytics`。新增风格往注册表加一行，不要另开一套海报。
 
 未知、缺省或损坏的风格 id 回退 `dark-analytics`。用户不能上传模板、编辑 CSS、安装风格或从网络拉取风格包。装饰资源必须是纯 CSS、inline SVG 或打包进包内的 data URI；外链图片在 `foreignObject` 截图里不可靠。
 
@@ -39,7 +39,7 @@ ADR 0015 把周报钉成七个固定槽位、只读消耗记录；ADR 0018 把�
 
 ## 约束三：截图路线与额度卡不变
 
-现有截图与剪贴板机制保持不变：独立海报 DOM、`foreignObject` 捕获、逻辑宽度 720px、导出 2×、PNG 写入系统剪贴板、不落盘。不新增 Tauri command。
+现有截图与剪贴板机制保持不变：独立海报 DOM、`foreignObject` 捕获、逻辑宽度 720px、导出 2×。首选写入系统剪贴板。用户显式「另存 PNG」走 ADR 0032，不在后台自动落盘。
 
 官方额度卡仍是单风格，不展示风格选择器，不读风格偏好。周报与额度卡的数字仍然禁止合并。
 

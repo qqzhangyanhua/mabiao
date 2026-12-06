@@ -68,8 +68,8 @@
 
 - 默认只读扫描本机各来源会话目录，**不上传本机消耗记录**
 - 聚合结果缓存在本机 sqlite，可在设置页备份、恢复或重建
-- Cursor 账号用量与官方额度只读本机各客户端已有的登录态（如 Cursor 的 `state.vscdb`），没有手动粘贴通路，也不落钥匙串；不会改写会话正文
-- 唯一读钥匙串的地方是 Antigravity 官方额度（AGY CLI 把登录态写在 macOS 钥匙串里），非 macOS 上退回读客户端本机状态；其余本机文件摄取不涉及钥匙串
+- Cursor 账号用量只读本机客户端 `state.vscdb` 的登录态，没有粘贴通路，也不写入钥匙串
+- 官方额度的零配置取数读各客户端已有登录态。Cursor 在 `state.vscdb` 读不到可用凭证时，回落 `cursor-agent` 钥匙串 `cursor-access-token` 与 `~/.cursor/auth.json`。Antigravity 与 Droid 会读 macOS 钥匙串。额度账号另可导入或粘贴凭证，只写入 `quota_account_secrets.json`，不进备份、不进推送。这些取数不改写会话正文，见 [`docs/adr/0029-quota-accounts.md`](docs/adr/0029-quota-accounts.md)
 - 编辑全局指令会按白名单写入用户自己的指令文件，见 [`docs/adr/0010-writing-user-owned-files.md`](docs/adr/0010-writing-user-owned-files.md)
 
 ## 下载安装

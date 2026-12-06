@@ -18,7 +18,7 @@ A local desktop app that scans AI coding CLI session files on your machine, norm
 
 ## Supported sources
 
-Mabiao reads local directories. It does not replace vendor dashboards. **The full list of 35 Usage Sources, default paths, and token dimensions is in [`CONTEXT.md`](CONTEXT.md).** Scan roots can be set as absolute paths in Settings, or overridden with environment variables (Settings wins); see [`docs/adr/0005-configurable-source-paths.md`](docs/adr/0005-configurable-source-paths.md). The table below is a summary, not a complete inventory.
+Mabiao reads local directories. It does not replace vendor dashboards. **The full list of 39 Usage Sources, default paths, and token dimensions is in [`CONTEXT.md`](CONTEXT.md).** Scan roots can be set as absolute paths in Settings, or overridden with environment variables (Settings wins); see [`docs/adr/0005-configurable-source-paths.md`](docs/adr/0005-configurable-source-paths.md). The table below is a summary, not a complete inventory.
 
 | Source | Local tokens | Local cost | Notes |
 |------|:---:|:---:|------|
@@ -68,8 +68,8 @@ Dimensions, default paths, and limits: [`CONTEXT.md`](CONTEXT.md).
 
 - Default scan is read-only. **Local usage records are not uploaded**
 - Aggregates live in local sqlite; backup, restore, or rebuild from Settings
-- Cursor account usage and official quota only read login state each client already keeps locally (e.g. Cursor's `state.vscdb`). There is no manual paste path and nothing is written to a keychain; session bodies are not rewritten
-- The only keychain read is Antigravity's official quota (the AGY CLI keeps its login state in the macOS Keychain); off macOS it falls back to the client's local state. Local file ingestion never touches a keychain
+- Cursor account usage only reads the local client's `state.vscdb` login state. There is no paste path, and it does not write a keychain
+- Zero-config official quota reads login state each client already keeps. When Cursor's `state.vscdb` has no usable credential, quota falls back to the `cursor-agent` keychain item `cursor-access-token` and `~/.cursor/auth.json`. Antigravity and Droid read the macOS Keychain. Quota accounts can also import or paste credentials; those go only to `quota_account_secrets.json`, which is left out of backup and push. None of these reads rewrite session bodies. See [`docs/adr/0029-quota-accounts.md`](docs/adr/0029-quota-accounts.md)
 - Editing global instructions writes the user's own instruction files through a whitelist; see [`docs/adr/0010-writing-user-owned-files.md`](docs/adr/0010-writing-user-owned-files.md)
 
 ## Install

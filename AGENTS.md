@@ -93,7 +93,7 @@ pnpm build
 - 生成文件走生成器；构建输出不手改。密钥与真实 `.env` 文件不读取、不修改、不提交，环境变量只记录名称。
 
 <!-- harness:generated:start scan=2026-11-02T07:18:50Z -->
-- 已确认生成文件：`src/generated/displayIdentity.ts`，生成与复核按 ADR 0028；根 `cargo test` 包含快照比对。检查时保持 `MABIAO_UPDATE_DISPLAY_IDENTITY` 未设置。
+- 已确认生成文件：`src/generated/displayIdentity.ts`、`src/generated/brandMarks.ts`、`src/generated/modelFamily.ts`，以及 `server/web/src/generated/displayIdentity.ts` 与 `server/web/src/generated/brandMarks.ts`。展示身份与品牌图形按 ADR 0028 生成，模型族按 `modelFamily.ts` 文件头的命令生成。根 `cargo test` 包含快照比对。检查时保持 `MABIAO_UPDATE_DISPLAY_IDENTITY` 与 `MABIAO_UPDATE_MODEL_FAMILY` 未设置。
 - 构建输出：`src-tauri/gen/`、`**/target/`、`**/node_modules/`、`**/dist/`。
 - 扫描候选经核对属于可维护文档/源码：`docs/adr/0028-frontend-display-identity-generated-file.md`、`server/web/src/components/GeneratedFilter.tsx`、两份 `src/vite-env.d.ts`（根及 `server/web/`）、`src/report/node-fs.d.ts`；不因名称或扩展名禁止修改。
 - 本地环境文件：`server/.env`、`deploy/.env`；示例 `deploy/.env.example` 仅列出键名 `POSTGRES_PASSWORD`，不记录真实值。
@@ -106,7 +106,7 @@ pnpm build
 <!-- harness:generated:start scan=2026-11-02T07:18:50Z -->
 - auth or authentication / permissions：`crates/push-protocol/src/auth.rs`、`server/src/auth.rs`、`server/web/src/auth.tsx`。
 - billing：`src-tauri/src/billing_window.rs`、`src-tauri/src/domain/billing.rs`、`src-tauri/src/query/billing.rs`、`src-tauri/src/tests/billing.rs`、`src/components/BillingWindows.tsx`、`src/styles/views/billing.css`；共享计价另见 `crates/pricing/` 与层清单。
-- database migrations：`server/migrations/0001_accounts_devices_tokens.sql`、`0002_push_store.sql`、`0003_team_prices.sql`、`0004_project_merge.sql`（后面三项同目录）。
+- database migrations：`server/migrations/0001_accounts_devices_tokens.sql`、`0002_push_store.sql`、`0003_team_prices.sql`、`0004_project_merge.sql`、`0005_usage_cache_creation_1h.sql`、`0006_usage_response_timing.sql`、`0007_account_operations.sql`、`0008_team_price_tiers_and_snapshot.sql`、`0009_session_search_behavior_alerts.sql`、`0010_usage_service_tier.sql`。
 - deployment：`deploy/.env.example`、`deploy/README.md`、`deploy/docker-compose.yml`；CI / 安装包还涉及 `.github/workflows/`、`server/Dockerfile`。
 - public API or generated clients：`src-tauri/src/proto_wire.rs`；共享传输格式另见 `crates/push-protocol/`。
 - generated files：已确认项与名称误报见 Forbidden；扫描标签是检查线索，不自动扩大禁改范围。

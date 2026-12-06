@@ -168,6 +168,10 @@ _Avoid_: 规则、rules（会和本仓库的项目规则撞名）；记忆、mem
 | Aider | jsonl `~/.aider/analytics.jsonl`（仅当用户用 `--analytics-log` 把日志指到这里，或在设置里填 `AIDER_ANALYTICS_LOG`；不读、不写 `.aider.conf.yml`；跳过 `main_model` 为 `None` 或 `*/REDACTED`） | ✅ | ✅ 自带 `cost`（有则取） |
 | Warp | sqlite `warp.sqlite` 的 `agent_conversations.conversation_data`（Linux `~/.local/state/warp-terminal`，macOS Group Container Stable/Preview，Windows `%LOCALAPPDATA%/warp/Warp/data`；`WARP_HOME` 可覆盖；会话级按模型总量，无 input/output 拆分，未拆分总量记入 input；`credits_spent` 是 Warp credits 不是 USD，不写入 native_cost） | ✅ | ❌ |
 | Windsurf | ndjson `User/acp-events/*.ndjson`（Devin Desktop / Windsurf；`WINDSURF_ACP_HOME` 可覆盖）。只读 `usage_update` 的 `cognition.ai/{input,cachedRead,cachedWrite,output}Tokens`；input 累计含 cache read，入账时拆出；无模型名或 `adaptive` 跳过。不读加密 Cascade `.pb`，额度走已有 Devin 官方额度 | ✅ | ❌ |
+| Cline IDE | JSON VS Code 系 `User/globalStorage/saoudrizwan.claude-dev/tasks/<id>/ui_messages.json`（`CLINE_IDE_TASKS_DIR` 直接指向 tasks 目录；另扫 Insiders / VSCodium / Cursor / Windsurf / Trae 与 vscode-server；与 Cline CLI 不是同一来源；`tokensIn` 含 cache，入账时拆出） | ✅ | ✅ 自带 `cost`（有则取） |
+| Continue | JSON `~/.continue/sessions/*.json`（跳过索引 `sessions.json`；`CONTINUE_GLOBAL_DIR` 指向 Continue 根并拼 `sessions`；助手轮次 `usage` 入账，没有轮次用量才用文件级累计；`promptTokens` 含 cache，入账时拆出） | ✅ | ✅ 自带 `cost` / `totalCost` / `costUsd`（有则取） |
+| GitHub Copilot Chat | JSON / JSONL，VS Code 家族 `emptyWindowChatSessions` 与已存在的 `workspaceStorage/*/chatSessions`（`COPILOT_CHAT_DIR` 替换这组目录；与 Copilot CLI 不是同一来源；JSONL 按变更日志回放，同一 `requestId` 保留最后一条；`prompt_tokens` 含 cache，入账时拆出） | ✅ | ✅ 自带 `costUsd` / `usd` / `cost`（有则取） |
+| Kiro | JSON `~/.kiro/sessions/cli/<id>.json`（`KIRO_HOME` 指向 Kiro 根并拼 `sessions`；用量在侧车 `user_turn_metadatas`；有 `uncachedInputTokens` 时 input 不含 cache；credits 不是美元，不读 `data.sqlite3`） | ✅ | ✅ 仅显式 `costUsd` / `usd`（有则取） |
 
 表内 **Factory/droid** 行的 Source slug 是 **`factory`**，界面 application 名是 **Droid**。**Antigravity** 行的 Source slug 是 **`agy`**，界面 application 名是 **Antigravity**。**Cursor** 行汇总代码量 / 账号用量 / 会话三个独立维度，**不是** Usage Source。
 

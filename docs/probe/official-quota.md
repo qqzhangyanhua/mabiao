@@ -66,7 +66,7 @@ Claude Code 2.1.80+ 在 statusline 命令的 stdin JSON 里提供：
 
 ## Cursor
 
-凭证只有一个来源：本机 Cursor 客户端。没有手动粘贴通路，也不落钥匙串。`state.vscdb`（Win `%APPDATA%\Cursor\User\globalStorage`、mac `~/Library/Application Support/Cursor/...`、Linux `~/.config/Cursor/...`，三平台都在 `dirs::config_dir()` 下）的 `ItemTable`：
+零配置先读本机 Cursor 客户端的 `state.vscdb`。客户端 3.31+ 把值做成 `cursor-safe-storage:v1:`、现场读不到可用凭证时，回落 `cursor-agent` 钥匙串 `cursor-access-token` 与 `~/.cursor/auth.json`。额度账号的导入和粘贴另见 ADR 0029，不写进这份探测记录。`state.vscdb`（Win `%APPDATA%\Cursor\User\globalStorage`、mac `~/Library/Application Support/Cursor/...`、Linux `~/.config/Cursor/...`，三平台都在 `dirs::config_dir()` 下）的 `ItemTable`：
 
 - `cursorAuth/accessToken`：WorkOS JWT，`iss=https://authentication.cursor.sh`，`sub` 形如 `google-oauth|user_01J…`。value 列可能是 TEXT 也可能是 BLOB。
 - `cursorAuth/cachedEmail` / `cursorAuth/stripeMembershipType`：email 给设置页；`stripeMembershipType` 是套餐兜底（接口缺 `membershipType` 时用）。

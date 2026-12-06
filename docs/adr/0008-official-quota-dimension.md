@@ -1,6 +1,6 @@
 # 官方额度作为独立维度
 
-> **2026-09-03 修订（成员与取数）**：内置账号已扩到九家（Claude / Codex / Cursor / Grok / Droid / Antigravity / OpenCode / Copilot / Devin）；自定义提供商见 ADR 0012 / 0013。下文仍保留最初四条通道的决策叙述，不要把它读成当前完整名单。现行取数见 `official_quota/fetch.rs` 与 `docs/probe/official-quota.md`：Claude 首选 `/api/oauth/usage`，失败再回落 statusline 捕获；Codex 首选 ChatGPT `wham/usage`，失败再回落 `codex app-server`；Cursor 官方额度只读本机 `state.vscdb`（与 ADR 0006 相同，不走钥匙串）；其余内置家各自在 `fetch_provider` 分派。
+> **2026-09-03 修订（成员与取数）**：内置账号已扩到九家（Claude / Codex / Cursor / Grok / Droid / Antigravity / OpenCode / Copilot / Devin）；自定义提供商见 ADR 0012 / 0013。下文仍保留最初四条通道的决策叙述，不要把它读成当前完整名单。现行取数见 `official_quota/fetch.rs` 与 `docs/probe/official-quota.md`：Claude 首选 `/api/oauth/usage`，失败再回落 statusline 捕获；Codex 首选 ChatGPT `wham/usage`，失败再回落 `codex app-server`；Cursor 官方额度先读本机 `state.vscdb`；读不到可用凭证时回落 `cursor-agent` 钥匙串 `cursor-access-token` 与 `~/.cursor/auth.json`（与 ADR 0006 的账号用量不是同一条凭证路径）；其余内置家各自在 `fetch_provider` 分派。
 >
 > **2026-09-03 修订（托盘）**：下文「托盘只读缓存、不为菜单栏打 HTTP」已过时。现行 `tray.rs` 在菜单「刷新」、全量摄取后、以及每 5 分钟 `refresh_if_stale` 时会调 `sync_official_quota` → `fetch_all_targets`（受退避冷却约束，与主窗口刷新同级），再读缓存更新标题。破例仍是「受控额度通道」，不是通用摄取。
 >

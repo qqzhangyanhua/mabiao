@@ -82,7 +82,7 @@ pnpm tauri build -- --target x86_64-apple-darwin
 
 ## 报告剪贴板
 
-周报薄切版只写入系统剪贴板，不落盘。路径：webview 用 `modern-screenshot` 的 `foreignObject` 截成 PNG → Rust 解码为未预乘 RGBA → `arboard` 写入。不要把 PNG 字节直接塞进剪贴板。
+周报海报首选写入系统剪贴板。用户显式「另存 PNG」走 ADR 0032，不在后台自动落盘。剪贴板路径：webview 用 `modern-screenshot` 的 `foreignObject` 截成 PNG → Rust 解码为未预乘 RGBA → `arboard` 写入。不要把 PNG 字节直接塞进剪贴板。
 
 | 平台 | 写入形态 | 已知差异 |
 |------|----------|----------|
