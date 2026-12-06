@@ -294,14 +294,20 @@ fn spawn_conversation_cache_migration(app: &tauri::AppHandle) {
     });
 }
 
-/// 换倒排形态与改写已有行（ADR 0025）放进同一个事务：中途失败时老形态原样留着，下次启动再来。
-fn migrate_conversation_cache(conn: &rusqlite::Connection) -> Result<(), String> {
+/// 换倒排形态（含 ADR 0038 分词器升级）与旧库接管外置正文（ADR 0025）放进同一个事务：
+/// 中途失败时老形态原样留着，下次启动再来。
+pub(crate) fn migrate_conversation_cache(conn: &rusqlite::Connection) -> Result<(), String> {
     let transaction = conn
         .unchecked_transaction()
         .map_err(|error| error.to_string())?;
+    let needs_text_reference_adoption =
+        store::conversation_events_needs_layout_migration(&transaction)?
+            || !store::conversation_fts_is_contentless(&transaction)?;
     store::migrate_conversation_events_layout(&transaction)?;
     store::migrate_conversation_events_fts(&transaction)?;
-    conversation::adopt_text_references(&transaction)?;
+    if needs_text_reference_adoption {
+        conversation::adopt_text_references(&transaction)?;
+    }
     transaction.commit().map_err(|error| error.to_string())
 }
 

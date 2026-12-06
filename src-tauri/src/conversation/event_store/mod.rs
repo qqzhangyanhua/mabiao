@@ -24,8 +24,8 @@ pub(in crate::conversation) use read::{
     ExportRecord, ReadOptions,
 };
 pub use read::{indexed_events, load_events, load_events_with_category};
-pub(in crate::conversation) use search::excerpt_span;
 pub use search::search_session_events;
+pub(in crate::conversation) use search::{excerpt_span, CompiledSearchNeedle};
 pub(crate) use search::{finish_prepared_session_search, prepare_session_search};
 
 pub(in crate::conversation) use query::{hydrate_event_rows, indexed_event_rows};
