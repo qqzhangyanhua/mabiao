@@ -210,6 +210,10 @@ fn sql_queries_match_in_memory_aggregates() {
             "ai_exec_minutes day={day}"
         );
         assert_eq!(
+            sql_wt.active_minutes, mem_wt.active_minutes,
+            "active_minutes day={day}"
+        );
+        assert_eq!(
             sql_wt.peak_parallel, mem_wt.peak_parallel,
             "peak_parallel day={day}"
         );

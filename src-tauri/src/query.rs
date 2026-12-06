@@ -7,6 +7,7 @@
 //! 两端 partial 用明细补差。无时间窗时整段走预聚合；小时粒度无法从日级还原，仍走明细。
 
 pub mod analytics;
+pub mod behavior;
 pub mod billing;
 pub mod bundle;
 pub mod ccusage;
@@ -20,6 +21,7 @@ pub mod sql;
 pub mod windows;
 
 pub use analytics::*;
+pub use behavior::*;
 pub use billing::*;
 pub use bundle::*;
 pub use ccusage::*;

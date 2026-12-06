@@ -1,4 +1,5 @@
 mod attribution;
+mod behavior;
 mod billing;
 mod brand;
 mod context_series;
@@ -19,6 +20,7 @@ mod work_notes;
 mod work_timeline;
 
 pub use attribution::*;
+pub use behavior::*;
 pub use billing::*;
 pub use brand::*;
 pub use context_series::*;

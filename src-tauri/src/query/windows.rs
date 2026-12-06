@@ -114,7 +114,34 @@ pub fn work_timeline(
     }
     add_day_timing(conn, &mut sessions, &day_start, &day_end)?;
     let extra = work_session_spans(conn, &from, &to)?;
-    Ok(crate::work_timeline::assemble(sessions, &extra, day))
+    let active_minutes = active_minutes_for_day(conn, &from, &to_end, day)?;
+    Ok(crate::work_timeline::assemble(
+        sessions,
+        &extra,
+        day,
+        active_minutes,
+    ))
+}
+
+fn active_minutes_for_day(
+    conn: &Connection,
+    from: &str,
+    to_end: &str,
+    day: &str,
+) -> Result<f64, String> {
+    let Some((start, end)) = crate::work_timeline::local_day_instants(day) else {
+        return Ok(0.0);
+    };
+    let clauses = vec![
+        "r.occurred_at >= ?".to_string(),
+        "r.occurred_at < ?".to_string(),
+    ];
+    let params = vec![
+        rusqlite::types::Value::Text(from.to_string()),
+        rusqlite::types::Value::Text(to_end.to_string()),
+    ];
+    let samples = super::behavior::load_activity_samples(conn, &clauses, &params)?;
+    Ok(crate::activity::minutes_in_range(&samples, start, end))
 }
 
 fn add_day_timing(

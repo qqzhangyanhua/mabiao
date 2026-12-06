@@ -508,6 +508,19 @@ export type ApplicationAnalyticsDto = {
   projects: ProjectApplicationRow[];
 };
 
+/** 来源统计「行为画像与健康」。活跃分钟已按 5 分钟间隙合并重叠，不含 Cursor 账号用量。 */
+export type BehaviorPortraitDto = {
+  active_minutes: number;
+  heatmap_minutes: number[];
+  busiest_weekday: number | null;
+  busiest_hour: number | null;
+  busiest_minutes: number;
+  streak_days: number;
+  session_count: number;
+  session_token_median: number | null;
+  session_token_p90: number | null;
+};
+
 export type ProviderChannel = "official" | "relay" | "unlabeled";
 
 export type ProviderChannelSummary = {
@@ -652,11 +665,7 @@ export type ConversationCatalogExportRow = {
 };
 
 export type SessionCheckupKind =
-  | "tool_loop"
-  | "cache_drop"
-  | "high_reasoning_zero_edit"
-  | "context_noise"
-  | "unused_install";
+  "tool_loop" | "cache_drop" | "high_reasoning_zero_edit" | "context_noise" | "unused_install";
 
 export type SessionCheckupFinding = {
   kind: SessionCheckupKind;
@@ -1228,6 +1237,7 @@ export type WorkTimelineDto = {
   segment_count: number;
   turn_count: number;
   ai_exec_minutes: number;
+  active_minutes: number;
   peak_parallel: number;
   parallel_intensity: number | null;
   segments: WorkSegment[];

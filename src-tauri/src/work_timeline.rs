@@ -146,7 +146,26 @@ pub fn build(
             ));
         }
     }
-    assemble(sessions, extra, day)
+    let active_minutes = day_active_minutes(records, day);
+    assemble(sessions, extra, day, active_minutes)
+}
+
+fn day_active_minutes(records: &[UsageRecord], day: &str) -> f64 {
+    let Some((start, end)) = local_day_instants(day) else {
+        return 0.0;
+    };
+    let samples = records
+        .iter()
+        .filter_map(crate::activity::ActivitySample::from_usage)
+        .collect::<Vec<_>>();
+    crate::activity::minutes_in_range(&samples, start, end)
+}
+
+/// 本地日历日 `[start, end)` 的 UTC 边界。
+pub(crate) fn local_day_instants(day: &str) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    let date = NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?;
+    let start = local_midnight_utc(date);
+    Some((start, start + Duration::days(1)))
 }
 
 /// SQL 路径按会话聚合后走这里，与内存路径共用裁剪和强度指标。
@@ -154,6 +173,7 @@ pub(crate) fn assemble(
     mut sessions: BTreeMap<(String, String), SessionAcc>,
     extra: &[WorkSessionSpan],
     day: &str,
+    active_minutes: f64,
 ) -> WorkTimelineDto {
     let Some(date) = NaiveDate::parse_from_str(day, "%Y-%m-%d").ok() else {
         return WorkTimelineDto::empty(day);
@@ -213,6 +233,7 @@ pub(crate) fn assemble(
         segment_count,
         turn_count,
         ai_exec_minutes,
+        active_minutes,
         peak_parallel,
         parallel_intensity,
         segments,

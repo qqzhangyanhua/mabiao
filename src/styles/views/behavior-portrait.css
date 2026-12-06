@@ -1,0 +1,40 @@
+.portrait-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.portrait-heat {
+  display: grid;
+  gap: 3px;
+}
+
+.portrait-heat-hours,
+.portrait-heat-row {
+  display: grid;
+  grid-template-columns: 28px repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  align-items: center;
+}
+
+.portrait-heat-hours {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.portrait-heat-hours span,
+.portrait-heat-day {
+  text-align: center;
+}
+
+.portrait-heat-day {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.portrait-heat .heat-cell {
+  aspect-ratio: 1;
+  width: 100%;
+  min-width: 0;
+}
