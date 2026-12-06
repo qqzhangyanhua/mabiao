@@ -22,6 +22,7 @@ pub(crate) const SERVICE_TIER_VERSION: i64 = 4;
 mod canonical_migrate;
 mod connect;
 pub(crate) mod conversation_fts;
+mod conversation_summaries;
 pub mod cursor_account;
 pub mod cursor_session;
 pub mod official_quota;
@@ -37,6 +38,10 @@ pub(crate) use conversation_fts::{
     measure_conversation_index_bytes, merge_conversation_fts_step, migrate_conversation_events_fts,
     store_conversation_index_bytes, stored_conversation_index_bytes, STORAGE_STALE_ADAPTER_VERSION,
 };
+pub(crate) use conversation_summaries::{
+    backfill_conversation_session_summaries, conversation_session_summary_needs_backfill,
+    conversation_session_tools_sql, refresh_session_skills, refresh_session_stats,
+};
 pub use cursor_account::*;
 pub use cursor_session::*;
 pub use official_quota::*;
@@ -45,6 +50,6 @@ pub use rollup::*;
 #[cfg(test)]
 pub(crate) use schema::init_schema;
 pub(crate) use schema::{
-    conversation_events_needs_layout_migration, conversation_session_tools_sql,
-    migrate_conversation_events_layout, CONVERSATION_EVENT_COLUMN_LIST,
+    conversation_events_needs_layout_migration, migrate_conversation_events_layout,
+    CONVERSATION_EVENT_COLUMN_LIST,
 };

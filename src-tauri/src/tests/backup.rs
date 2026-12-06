@@ -277,6 +277,20 @@ fn backup_omits_conversation_event_bodies_and_restore_reads_via_fallback() {
         )
         .unwrap();
     assert!(!has_events_table, "备份产物不得包含事件索引表");
+    for derived in [
+        "conversation_session_tools",
+        "conversation_session_stats",
+        "conversation_session_skills",
+    ] {
+        let exists: bool = backup_db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+                rusqlite::params![derived],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!exists, "备份产物不得包含派生汇总表 {derived}");
+    }
     let has_fts_table: bool = backup_db
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'conversation_events_fts')",

@@ -508,6 +508,100 @@ export type ApplicationAnalyticsDto = {
   projects: ProjectApplicationRow[];
 };
 
+export type BehaviorIndexCoverageDto = {
+  indexed_sessions: number;
+  total_sessions: number;
+  bodyless_sessions: number;
+  pending_sessions: number;
+};
+
+export type BehaviorHistogramBinDto = {
+  key: string;
+  label: string;
+  count: number;
+  is_mode: boolean;
+};
+
+export type BehaviorHistogramDto = {
+  bins: BehaviorHistogramBinDto[];
+  sample_count: number;
+  median: number | null;
+};
+
+export type BehaviorToolCategory =
+  | "read"
+  | "write"
+  | "search"
+  | "shell"
+  | "web"
+  | "agent"
+  | "plan"
+  | "mcp"
+  | "other";
+
+export type BehaviorTopToolDto = {
+  name: string;
+  category: BehaviorToolCategory;
+  call_count: number;
+  failure_count: number;
+  session_count: number;
+  share: number;
+};
+
+export type BehaviorToolCategoryTotalDto = {
+  category: BehaviorToolCategory;
+  call_count: number;
+};
+
+export type BehaviorToolWeekDto = {
+  week: string;
+  total_calls: number;
+  categories: Record<string, number>;
+};
+
+export type BehaviorTopSkillDto = {
+  name: string;
+  call_count: number;
+  session_count: number;
+  sources: string[];
+};
+
+export type LeanStartMethod = "injected_snapshot" | "first_turn_prompt_estimate";
+
+export type ContextHealthTag =
+  | "cache_friendly"
+  | "cache_misses"
+  | "heavy_start"
+  | "mcp_heavy"
+  | "fills_fast"
+  | "runs_near_full"
+  | "compacts"
+  | "steady"
+  | "flaky";
+
+export type SourceContextHealthDto = {
+  source: string;
+  application: string;
+  session_count: number;
+  indexed_session_count: number;
+  overall_score: number | null;
+  available_dimensions: number;
+  total_dimensions: number;
+  cache_score: number | null;
+  cache_hit_rate: number | null;
+  lean_start_score: number | null;
+  lean_start_ratio: number | null;
+  lean_start_method: LeanStartMethod | null;
+  pace_score: number | null;
+  median_growth_per_turn_ratio: number | null;
+  p90_peak_fill_ratio: number | null;
+  compaction_session_rate: number | null;
+  reliability_score: number | null;
+  tool_failure_rate: number | null;
+  mcp_share: number | null;
+  tags: ContextHealthTag[];
+};
+
 /** 来源统计「行为画像与健康」。活跃分钟已按 5 分钟间隙合并重叠，不含 Cursor 账号用量。 */
 export type BehaviorPortraitDto = {
   active_minutes: number;
@@ -519,6 +613,16 @@ export type BehaviorPortraitDto = {
   session_count: number;
   session_token_median: number | null;
   session_token_p90: number | null;
+  index_coverage: BehaviorIndexCoverageDto;
+  message_histogram: BehaviorHistogramDto;
+  active_duration_histogram: BehaviorHistogramDto;
+  autonomy_histogram: BehaviorHistogramDto;
+  total_tool_calls: number;
+  top_tools: BehaviorTopToolDto[];
+  tool_categories: BehaviorToolCategoryTotalDto[];
+  tool_trend_weeks: BehaviorToolWeekDto[];
+  top_skills: BehaviorTopSkillDto[];
+  context_health: SourceContextHealthDto[];
 };
 
 export type ProviderChannel = "official" | "relay" | "unlabeled";

@@ -89,16 +89,16 @@ pub use backfill::{
     backfill_event_index, backfill_event_index_step, backfill_event_index_step_prioritized,
     event_index_progress, session_needs_event_backfill,
 };
-pub(crate) use catalog::catalog_filter_sql;
 pub use catalog::{
     catalog_export_rows, catalog_tool_names, latest_openable_session, sessions_page,
     sessions_page_with_prices, usage_records_page, usage_records_page_with_prices,
     OpenableConversationRef,
 };
+pub(crate) use catalog::{catalog_filter_sql, source_has_conversation_body};
 pub use context_content::load_context_item_content;
 #[cfg(test)]
 pub(crate) use context_manifest::{assemble, for_session};
-pub(crate) use context_series::context_series;
+pub(crate) use context_series::{context_series, input_window, window_table};
 pub(crate) use cursor_bridge::cursor_hash_models_by_session;
 pub(crate) use discover::{
     detail_claude, detail_gemini, detail_omp, detail_pi, diagnostic_detail, diagnostic_index,

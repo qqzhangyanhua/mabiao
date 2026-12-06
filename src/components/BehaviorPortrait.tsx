@@ -1,23 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { formatCompact, formatHoursMinutes, formatTokens } from "../lib/format";
-import type { BehaviorPortraitDto, Filter } from "../types";
-import { KpiCard } from "./Kpi";
+import type { ResolvedTheme } from "../hooks/useTheme";
 import { t } from "../i18n/index";
+import { EMPTY_BEHAVIOR_PORTRAIT } from "../lib/behaviorPortrait";
+import { formatCompact, formatHoursMinutes, formatTokens } from "../lib/format";
+import type { BehaviorIndexCoverageDto, BehaviorPortraitDto, Filter } from "../types";
+import { BehaviorContextHealthSection } from "./BehaviorContextHealthSection";
+import { BehaviorShapeSection } from "./BehaviorShapeSection";
+import { BehaviorToolsSection } from "./BehaviorToolsSection";
+import { KpiCard } from "./Kpi";
 
 const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as const;
-
-const EMPTY: BehaviorPortraitDto = {
-  active_minutes: 0,
-  heatmap_minutes: Array.from({ length: 168 }, () => 0),
-  busiest_weekday: null,
-  busiest_hour: null,
-  busiest_minutes: 0,
-  streak_days: 0,
-  session_count: 0,
-  session_token_median: null,
-  session_token_p90: null,
-};
 
 function formatSessionTokens(value: number | null): string {
   return value == null ? "—" : formatCompact(Math.round(value));
@@ -48,16 +41,54 @@ function busiestLabel(data: BehaviorPortraitDto): string {
   });
 }
 
+function IndexCoverageBanner({ coverage }: { coverage: BehaviorIndexCoverageDto }) {
+  const hasGap = coverage.pending_sessions > 0 || coverage.bodyless_sessions > 0;
+  const breakdown: string[] = [];
+  if (coverage.pending_sessions > 0) {
+    breakdown.push(t("待补建 {v0} 场", { v0: formatTokens(coverage.pending_sessions) }));
+  }
+  if (coverage.bodyless_sessions > 0) {
+    breakdown.push(t("无正文来源 {v0} 场", { v0: formatTokens(coverage.bodyless_sessions) }));
+  }
+
+  return (
+    <div
+      className={`portrait-coverage${hasGap ? " is-partial" : ""}`}
+      role="status"
+      aria-live="polite"
+    >
+      <div className="portrait-coverage-main">
+        <strong>
+          {t("基于已索引 {indexed} / {total} 场会话", {
+            indexed: formatTokens(coverage.indexed_sessions),
+            total: formatTokens(coverage.total_sessions),
+          })}
+        </strong>
+        {breakdown.length > 0 && (
+          <span className="portrait-coverage-detail">{breakdown.join(" · ")}</span>
+        )}
+      </div>
+      {hasGap && (
+        <p className="portrait-coverage-note">
+          {t("未索引或无正文会话不计入消息数、自主度与工具排行，绝不按 0 次工具调用估算。")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function BehaviorPortrait({
   filter,
   revision,
+  theme = "dark",
   onError,
 }: {
   filter: Filter;
   revision: string;
+  theme?: ResolvedTheme;
   onError?: (error: unknown) => void;
 }) {
-  const [data, setData] = useState<BehaviorPortraitDto>(EMPTY);
+  const [data, setData] = useState<BehaviorPortraitDto>(EMPTY_BEHAVIOR_PORTRAIT);
   useEffect(() => {
     let cancelled = false;
     invoke<BehaviorPortraitDto>("get_behavior_portrait", { filter })
@@ -75,9 +106,12 @@ export function BehaviorPortrait({
   const maxMinutes = Math.max(0, ...data.heatmap_minutes);
   return (
     <>
-      <p className="portrait-note">
-        {t("只统计本机消耗记录，不含 Cursor 账号用量，已排除子代理会话。")}
-      </p>
+      <div className="portrait-top-meta">
+        <p className="portrait-note">
+          {t("只统计本机消耗记录，不含 Cursor 账号用量，已排除子代理会话。")}
+        </p>
+        <IndexCoverageBanner coverage={data.index_coverage} />
+      </div>
       <section className="kpi-row kpi-row-4">
         <KpiCard
           icon="clock"
@@ -145,6 +179,20 @@ export function BehaviorPortrait({
           ))}
         </div>
       </section>
+      <BehaviorShapeSection
+        messageHistogram={data.message_histogram}
+        activeDurationHistogram={data.active_duration_histogram}
+        autonomyHistogram={data.autonomy_histogram}
+      />
+      <BehaviorToolsSection
+        totalToolCalls={data.total_tool_calls}
+        topTools={data.top_tools}
+        toolCategories={data.tool_categories}
+        toolTrendWeeks={data.tool_trend_weeks}
+        topSkills={data.top_skills}
+        theme={theme}
+      />
+      <BehaviorContextHealthSection items={data.context_health} />
     </>
   );
 }

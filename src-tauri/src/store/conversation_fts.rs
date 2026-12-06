@@ -355,7 +355,12 @@ pub(crate) fn measure_conversation_index_bytes(conn: &Connection) -> u64 {
     if let Ok(bytes) = conn.query_row(
         "SELECT COALESCE(SUM(pgsize), 0) FROM dbstat
          WHERE name GLOB 'conversation_events*'
-            OR name IN ('conversation_files', 'conversation_session_tools')",
+            OR name IN (
+                'conversation_files',
+                'conversation_session_tools',
+                'conversation_session_stats',
+                'conversation_session_skills'
+            )",
         [],
         |row| row.get::<_, i64>(0),
     ) {

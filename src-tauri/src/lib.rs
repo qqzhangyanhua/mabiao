@@ -3,6 +3,7 @@ pub mod adapters;
 #[cfg(test)]
 pub mod aggregate;
 pub mod backup;
+pub(crate) mod behavior_health;
 pub mod billing_window;
 pub mod budget;
 pub(crate) mod canonical_project;
@@ -266,14 +267,17 @@ fn spawn_conversation_cache_migration(app: &tauri::AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
-        let needs = {
+        let (needs_vacuum_migration, needs_summary_backfill) = {
             let Ok(conn) = state.lock_read() else {
                 return;
             };
-            store::conversation_events_needs_layout_migration(&conn).unwrap_or(false)
-                || store::conversation_fts_needs_migration(&conn).unwrap_or(false)
+            let heavy = store::conversation_events_needs_layout_migration(&conn).unwrap_or(false)
+                || store::conversation_fts_needs_migration(&conn).unwrap_or(false);
+            let summary =
+                store::conversation_session_summary_needs_backfill(&conn).unwrap_or(false);
+            (heavy, summary)
         };
-        if !needs {
+        if !needs_vacuum_migration && !needs_summary_backfill {
             return;
         }
         let Ok(conn) = state.lock_write() else {
@@ -283,11 +287,13 @@ fn spawn_conversation_cache_migration(app: &tauri::AppHandle) {
             eprintln!("对话派生缓存形态迁移失败：{error}");
             return;
         }
-        // 换表只是把旧结构的几 GB 页挂进 freelist，文件本身不会变小。新形态的稳态体积只有
-        // 三分之一，这些页等不到被写入复用的那天，所以顺手还给文件系统——省磁盘正是这次
-        // 改动要交付的东西。失败不回滚：迁移已经提交，空间晚点还不影响正确性。
-        if let Err(error) = store::vacuum(&conn) {
-            eprintln!("对话派生缓存迁移后回收磁盘空间失败：{error}");
+        if needs_vacuum_migration {
+            // 换表只是把旧结构的几 GB 页挂进 freelist，文件本身不会变小。新形态的稳态体积只有
+            // 三分之一，这些页等不到被写入复用的那天，所以顺手还给文件系统——省磁盘正是这次
+            // 改动要交付的东西。失败不回滚：迁移已经提交，空间晚点还不影响正确性。
+            if let Err(error) = store::vacuum(&conn) {
+                eprintln!("对话派生缓存迁移后回收磁盘空间失败：{error}");
+            }
         }
         drop(conn);
         // 迁移把一批会话标成了待补建，启动时那轮补建可能已经跑完退出了。
@@ -302,6 +308,7 @@ fn migrate_conversation_cache(conn: &rusqlite::Connection) -> Result<(), String>
         .map_err(|error| error.to_string())?;
     store::migrate_conversation_events_layout(&transaction)?;
     store::migrate_conversation_events_fts(&transaction)?;
+    store::backfill_conversation_session_summaries(&transaction)?;
     conversation::adopt_text_references(&transaction)?;
     transaction.commit().map_err(|error| error.to_string())
 }

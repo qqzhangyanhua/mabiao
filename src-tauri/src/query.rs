@@ -8,6 +8,7 @@
 
 pub mod analytics;
 pub mod behavior;
+mod behavior_health;
 pub mod billing;
 pub mod bundle;
 pub mod ccusage;

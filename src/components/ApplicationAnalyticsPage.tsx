@@ -30,7 +30,12 @@ export function ApplicationAnalyticsPage(props: {
         ]}
       />
       {section === "portrait" ? (
-        <BehaviorPortrait filter={props.filter} revision={props.revision} onError={props.onError} />
+        <BehaviorPortrait
+          filter={props.filter}
+          revision={props.revision}
+          theme={props.theme}
+          onError={props.onError}
+        />
       ) : (
         <ApplicationAnalytics {...props} />
       )}

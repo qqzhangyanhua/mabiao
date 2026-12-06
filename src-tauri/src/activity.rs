@@ -9,10 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Datelike, Duration, Local, LocalResult, NaiveDate, Timelike, Utc};
 
+use crate::behavior_health::{
+    build_active_duration_histogram, build_autonomy_histogram, build_message_histogram,
+};
 use crate::billing_window::parse_occurred_at;
-use crate::domain::{BehaviorPortraitDto, UsageRecord};
+use crate::domain::{BehaviorIndexCoverageDto, BehaviorPortraitDto, UsageRecord};
 
 const HEAT_CELLS: usize = 168;
+type ActivityInterval = (DateTime<Utc>, DateTime<Utc>);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ActivitySample {
@@ -35,7 +39,7 @@ impl ActivitySample {
 }
 
 pub(crate) fn portrait(samples: &[ActivitySample]) -> BehaviorPortraitDto {
-    let intervals = session_intervals(samples);
+    let (intervals, per_session_minutes) = session_intervals_and_durations(samples);
     let mut heatmap = [0.0; HEAT_CELLS];
     for (start, end) in &intervals {
         add_interval_to_heatmap(&mut heatmap, *start, *end);
@@ -52,6 +56,16 @@ pub(crate) fn portrait(samples: &[ActivitySample]) -> BehaviorPortraitDto {
         session_count,
         session_token_median,
         session_token_p90,
+        index_coverage: BehaviorIndexCoverageDto::default(),
+        message_histogram: build_message_histogram(&[]),
+        active_duration_histogram: build_active_duration_histogram(&per_session_minutes),
+        autonomy_histogram: build_autonomy_histogram(&[]),
+        total_tool_calls: 0,
+        top_tools: Vec::new(),
+        tool_categories: Vec::new(),
+        tool_trend_weeks: Vec::new(),
+        top_skills: Vec::new(),
+        context_health: Vec::new(),
     }
 }
 
@@ -83,7 +97,13 @@ fn idle_gap() -> Duration {
     Duration::minutes(5)
 }
 
-fn session_intervals(samples: &[ActivitySample]) -> Vec<(DateTime<Utc>, DateTime<Utc>)> {
+fn session_intervals(samples: &[ActivitySample]) -> Vec<ActivityInterval> {
+    session_intervals_and_durations(samples).0
+}
+
+fn session_intervals_and_durations(
+    samples: &[ActivitySample],
+) -> (Vec<ActivityInterval>, Vec<f64>) {
     let mut by_session: BTreeMap<(String, String), Vec<DateTime<Utc>>> = BTreeMap::new();
     for sample in samples {
         by_session
@@ -93,21 +113,23 @@ fn session_intervals(samples: &[ActivitySample]) -> Vec<(DateTime<Utc>, DateTime
     }
     let gap = idle_gap();
     let mut intervals = Vec::new();
+    let mut per_session_minutes = Vec::with_capacity(by_session.len());
     for times in by_session.values_mut() {
         times.sort();
+        let mut session_ms = 0_i64;
         for pair in times.windows(2) {
             let delta = pair[1] - pair[0];
             if delta > Duration::zero() && delta <= gap {
+                session_ms += delta.num_milliseconds();
                 intervals.push((pair[0], pair[1]));
             }
         }
+        per_session_minutes.push(session_ms as f64 / 60_000.0);
     }
-    merge_intervals(intervals)
+    (merge_intervals(intervals), per_session_minutes)
 }
 
-fn merge_intervals(
-    mut intervals: Vec<(DateTime<Utc>, DateTime<Utc>)>,
-) -> Vec<(DateTime<Utc>, DateTime<Utc>)> {
+fn merge_intervals(mut intervals: Vec<ActivityInterval>) -> Vec<ActivityInterval> {
     intervals.sort_by_key(|interval| interval.0);
     let mut merged: Vec<(DateTime<Utc>, DateTime<Utc>)> = Vec::new();
     for (start, end) in intervals {
