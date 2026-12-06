@@ -777,8 +777,7 @@ export type ConversationPromptOrigin =
   | "meta"
   | "system_reminder"
   | "task_notification"
-  | "command_output"
-  | "automation";
+  | "command_output";
 
 export type ConversationEventContentDto = {
   event_id: string;

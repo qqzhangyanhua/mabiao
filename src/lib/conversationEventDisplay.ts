@@ -37,7 +37,6 @@ const PROMPT_ORIGIN_LABELS: Record<ConversationPromptOrigin, string> = {
   system_reminder: "系统提醒",
   task_notification: "后台任务通知",
   command_output: "命令输出",
-  automation: "自动化触发",
 };
 
 export function actorLabel(actor: ConversationEventActor): string {

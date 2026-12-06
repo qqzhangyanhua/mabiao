@@ -127,7 +127,6 @@ export const ui10Zh = {
   "系统提醒": "系统提醒",
   "后台任务通知": "后台任务通知",
   "命令输出": "命令输出",
-  "自动化触发": "自动化触发",
   "非人工输入：{v0}": "非人工输入：{v0}",
 } as const;
 
@@ -259,6 +258,5 @@ export const ui10En: { [K in keyof typeof ui10Zh]: string } = {
   "系统提醒": "System reminder",
   "后台任务通知": "Background task notice",
   "命令输出": "Command output",
-  "自动化触发": "Automation trigger",
   "非人工输入：{v0}": "Not typed by a person: {v0}",
 };

@@ -260,7 +260,7 @@ pub(super) fn parse_from_values(
                     events.push(event);
                 } else {
                     let prompt_origin = (role == "user")
-                        .then(|| claude_prompt_origin(value, &text))
+                        .then(|| claude_prompt_origin(&text))
                         .flatten();
                     if role == "user"
                         && prompt_origin.is_none()
@@ -443,14 +443,10 @@ fn record_lineage(lineage: &mut SessionLineage, kind: &str, value: &Value) {
     lineage.push_link(&text_field(value, "logicalParentUuid"));
 }
 
-/// 用户侧输入里由程序注入的部分。只认整条都是注入标签的内容、或由 SDK/无头入口
-/// 发起的会话；人写的提示里提到这些标签不算。
-fn claude_prompt_origin(value: &Value, text: &str) -> Option<&'static str> {
-    injected_wrapper_origin(text).or_else(|| {
-        text_field(value, "entrypoint")
-            .starts_with("sdk")
-            .then_some("automation")
-    })
+/// 用户侧输入里由程序注入的部分。只认整条都是注入标签的内容；人写的提示里提到这些标签不算。
+/// `entrypoint`（cli / sdk-*）只说明会话经哪条通道接入，SDK 宿主里也有人在提问，不能单凭它判定。
+fn claude_prompt_origin(text: &str) -> Option<&'static str> {
+    injected_wrapper_origin(text)
 }
 
 fn injected_wrapper_origin(text: &str) -> Option<&'static str> {

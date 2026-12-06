@@ -327,7 +327,7 @@ pub struct ConversationEvent {
     pub capability_status: ConversationEventCapabilityStatus,
     pub content_status: ConversationEventContentStatus,
     /// 用户侧输入不是人敲的时标明来由（`meta`、`system_reminder`、`task_notification`、
-    /// `command_output`、`automation`）；人写的提示为空。
+    /// `command_output`），只凭事件本身的证据；人写的提示为空。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_origin: Option<String>,
 }
