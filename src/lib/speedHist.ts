@@ -25,7 +25,7 @@ export function mergeSpeedHists(items: readonly (SpeedHist | null | undefined)[]
   return toDto(total);
 }
 
-/** 多样本取上中位次序统计量所在桶的几何中心；单样本返回原值；空样本返回 null。 */
+/** 奇数个样本取中心桶心；偶数个样本平均两个中心估计。单样本返回原值；空样本返回 null。 */
 export function pooledSpeedMedian(hist: SpeedHist | null | undefined): number | null {
   return medianOf(normalize(hist));
 }
@@ -36,7 +36,7 @@ function empty(): Hist {
 
 function normalize(hist: SpeedHist | null | undefined): Hist {
   return {
-    bins: [...(hist?.bins ?? [])].sort((left, right) => left.bin - right.bin),
+    bins: hist?.bins ?? [],
     exact: hist?.exact ?? null,
     count: hist?.count ?? 0,
   };
@@ -80,19 +80,12 @@ function addBin(bins: SpeedHistBin[], bin: number): SpeedHistBin[] {
   return next;
 }
 
-function binCounts(hist: Hist): Map<number, number> {
-  const bins = new Map<number, number>();
-  if (hist.count === 1) {
-    const bin = hist.exact == null ? null : binIndex(hist.exact);
-    if (bin != null) {
-      bins.set(bin, 1);
-    }
-    return bins;
+function binsForMerge(hist: Hist): SpeedHistBin[] {
+  if (hist.count !== 1) {
+    return hist.bins;
   }
-  for (const slot of hist.bins) {
-    bins.set(slot.bin, slot.count);
-  }
-  return bins;
+  const bin = hist.exact == null ? null : binIndex(hist.exact);
+  return bin == null ? [] : [{ bin, count: 1 }];
 }
 
 function insert(hist: Hist, speed: number): Hist {
@@ -121,27 +114,36 @@ function merge(left: Hist, right: Hist): Hist {
   if (left.count === 0) {
     return right;
   }
-  const bins = binCounts(left);
-  for (const [bin, count] of binCounts(right)) {
-    bins.set(bin, (bins.get(bin) ?? 0) + count);
+  const a = binsForMerge(left);
+  const b = binsForMerge(right);
+  const bins: SpeedHistBin[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i].bin < b[j].bin) {
+      bins.push({ bin: a[i].bin, count: a[i].count });
+      i += 1;
+    } else if (a[i].bin > b[j].bin) {
+      bins.push({ bin: b[j].bin, count: b[j].count });
+      j += 1;
+    } else {
+      bins.push({ bin: a[i].bin, count: a[i].count + b[j].count });
+      i += 1;
+      j += 1;
+    }
   }
-  return {
-    bins: [...bins.entries()]
-      .sort((leftBin, rightBin) => leftBin[0] - rightBin[0])
-      .map(([bin, count]) => ({ bin, count })),
-    exact: null,
-    count: left.count + right.count,
-  };
+  while (i < a.length) {
+    bins.push({ bin: a[i].bin, count: a[i].count });
+    i += 1;
+  }
+  while (j < b.length) {
+    bins.push({ bin: b[j].bin, count: b[j].count });
+    j += 1;
+  }
+  return { bins, exact: null, count: left.count + right.count };
 }
 
-function medianOf(hist: Hist): number | null {
-  if (hist.count === 0) {
-    return null;
-  }
-  if (hist.count === 1) {
-    return hist.exact != null && Number.isFinite(hist.exact) && hist.exact > 0 ? hist.exact : null;
-  }
-  const target = Math.floor(hist.count / 2);
+function estimateAt(hist: Hist, target: number): number | null {
   let seen = 0;
   for (const slot of hist.bins) {
     const next = seen + slot.count;
@@ -151,4 +153,24 @@ function medianOf(hist: Hist): number | null {
     seen = next;
   }
   return null;
+}
+
+function medianOf(hist: Hist): number | null {
+  if (hist.count === 0) {
+    return null;
+  }
+  if (hist.count === 1) {
+    return hist.exact != null && Number.isFinite(hist.exact) && hist.exact > 0 ? hist.exact : null;
+  }
+  const lower = Math.floor((hist.count - 1) / 2);
+  const upper = Math.floor(hist.count / 2);
+  const low = estimateAt(hist, lower);
+  if (low == null) {
+    return null;
+  }
+  if (lower === upper) {
+    return low;
+  }
+  const high = estimateAt(hist, upper);
+  return high == null ? null : (low + high) / 2;
 }

@@ -1,9 +1,8 @@
 //! 2% 对数分箱出字速度直方图。
 //!
 //! 桶宽 `step = 1.02`，几何中心相对桶内任意值的误差不超过 `sqrt(1.02) - 1`（约 0.995%）。
-//! 稀疏 `(bin, count)` 按桶号有序，合并是线性的。只有一个样本时中位数是原值，不取桶心。
-
-use std::collections::BTreeMap;
+//! 稀疏 `(bin, count)` 按桶号有序，两份直方图按桶号线性合并。
+//! 只有一个样本时中位数是原值，不取桶心。偶数个样本取两个中心次序统计量估计的平均。
 
 use serde::{Deserialize, Serialize};
 
@@ -105,7 +104,7 @@ impl SpeedHist {
         }
     }
 
-    /// 把另一份直方图并进来。空直方图是单位元。
+    /// 把另一份有序直方图并进来。空直方图是单位元。单样本先换成一个桶，再双指针合并。
     pub fn merge_with(&mut self, other: &SpeedHist) {
         if other.count == 0 {
             return;
@@ -114,14 +113,16 @@ impl SpeedHist {
             *self = other.clone();
             return;
         }
-        let mut bins = self.bin_counts();
-        for (bin, count) in other.bin_counts() {
-            *bins.entry(bin).or_default() += count;
-        }
-        self.bins = bins
-            .into_iter()
-            .map(|(bin, count)| SpeedHistBin { bin, count })
-            .collect();
+        let left = match self.single_bin() {
+            Some(bin) => vec![bin],
+            None => std::mem::take(&mut self.bins),
+        };
+        let right_single = other.single_bin();
+        let right: &[SpeedHistBin] = match &right_single {
+            Some(bin) => std::slice::from_ref(bin),
+            None => &other.bins,
+        };
+        self.bins = merge_ordered_bins(&left, right);
         self.count += other.count;
         self.exact = None;
     }
@@ -134,24 +135,46 @@ impl SpeedHist {
         total
     }
 
-    /// 多样本取上中位次序统计量所在桶的几何中心；单样本返回原值；空样本返回 `None`。
+    /// 奇数个样本取中心次序统计量所在桶的几何中心。
+    /// 偶数个样本取两个中心次序统计量估计的算术平均。
+    /// 单样本返回原值；空样本返回 `None`。
     pub fn median(&self) -> Option<f64> {
         match self.count {
             0 => None,
             1 => self.exact.filter(|speed| speed.is_finite() && *speed > 0.0),
             count => {
-                let target = count / 2;
-                let mut seen = 0u64;
-                for slot in &self.bins {
-                    let next = seen + slot.count;
-                    if target < next {
-                        return Some(bin_center(slot.bin));
-                    }
-                    seen = next;
+                let lower = (count - 1) / 2;
+                let upper = count / 2;
+                let low = self.order_statistic(lower)?;
+                if lower == upper {
+                    Some(low)
+                } else {
+                    Some((low + self.order_statistic(upper)?) / 2.0)
                 }
-                None
             }
         }
+    }
+
+    fn order_statistic(&self, target: u64) -> Option<f64> {
+        let mut seen = 0u64;
+        for slot in &self.bins {
+            let next = seen + slot.count;
+            if target < next {
+                return Some(bin_center(slot.bin));
+            }
+            seen = next;
+        }
+        None
+    }
+
+    fn single_bin(&self) -> Option<SpeedHistBin> {
+        if self.count != 1 {
+            return None;
+        }
+        Some(SpeedHistBin {
+            bin: self.exact.and_then(bin_index)?,
+            count: 1,
+        })
     }
 
     fn add_bin(&mut self, bin: i32) {
@@ -162,20 +185,35 @@ impl SpeedHist {
         self.bins.push(SpeedHistBin { bin, count: 1 });
         self.bins.sort_by_key(|slot| slot.bin);
     }
+}
 
-    fn bin_counts(&self) -> BTreeMap<i32, u64> {
-        let mut bins = BTreeMap::new();
-        if self.count == 1 {
-            if let Some(bin) = self.exact.and_then(bin_index) {
-                bins.insert(bin, 1);
+fn merge_ordered_bins(left: &[SpeedHistBin], right: &[SpeedHistBin]) -> Vec<SpeedHistBin> {
+    let mut merged = Vec::with_capacity(left.len() + right.len());
+    let mut i = 0;
+    let mut j = 0;
+    while i < left.len() && j < right.len() {
+        match left[i].bin.cmp(&right[j].bin) {
+            std::cmp::Ordering::Less => {
+                merged.push(left[i]);
+                i += 1;
             }
-            return bins;
+            std::cmp::Ordering::Greater => {
+                merged.push(right[j]);
+                j += 1;
+            }
+            std::cmp::Ordering::Equal => {
+                merged.push(SpeedHistBin {
+                    bin: left[i].bin,
+                    count: left[i].count + right[j].count,
+                });
+                i += 1;
+                j += 1;
+            }
         }
-        for slot in &self.bins {
-            bins.insert(slot.bin, slot.count);
-        }
-        bins
     }
+    merged.extend_from_slice(&left[i..]);
+    merged.extend_from_slice(&right[j..]);
+    merged
 }
 
 fn bin_index(speed: f64) -> Option<i32> {
@@ -284,10 +322,15 @@ mod tests {
         hist
     }
 
-    fn upper_middle(samples: &[f64]) -> f64 {
+    fn standard_median(samples: &[f64]) -> f64 {
         let mut ordered = samples.to_vec();
         ordered.sort_by(|left, right| left.total_cmp(right));
-        ordered[ordered.len() / 2]
+        let mid = ordered.len() / 2;
+        if ordered.len() % 2 == 1 {
+            ordered[mid]
+        } else {
+            (ordered[mid - 1] + ordered[mid]) / 2.0
+        }
     }
 
     #[test]
@@ -327,11 +370,57 @@ mod tests {
         assert_eq!(merged.count, samples.len() as u64);
 
         let median = merged.median().unwrap();
-        let truth = upper_middle(&samples);
+        let truth = standard_median(&samples);
         assert!(
             (median - truth).abs() / truth <= 0.01,
-            "median {median} vs order statistic {truth}"
+            "median {median} vs standard median {truth}"
         );
+    }
+
+    #[test]
+    fn even_sample_median_stays_within_one_percent_of_the_average() {
+        let samples = [10.0, 100.0];
+        let median = hist_of(&samples).median().unwrap();
+        let truth = standard_median(&samples);
+        assert!((truth - 55.0).abs() < 1e-9);
+        assert!(
+            (median - truth).abs() / truth <= 0.01,
+            "median {median} vs {truth}"
+        );
+
+        let repeated = hist_of(&[80.0, 80.0]);
+        let repeated_median = repeated.median().unwrap();
+        assert!((repeated_median - 80.0).abs() / 80.0 <= 0.01);
+    }
+
+    #[test]
+    fn linear_merge_sums_shared_bins_and_turns_one_exact_value_into_a_bin() {
+        let mut single = hist_of(&[10.0]);
+        assert!(single.bins.is_empty());
+        assert_eq!(single.exact, Some(10.0));
+        single.merge_with(&hist_of(&[10.0, 100.0]));
+        assert!(single.exact.is_none());
+        assert_eq!(single.count, 3);
+        let low = bin_index(10.0).unwrap();
+        let shared = single.bins.iter().find(|slot| slot.bin == low).unwrap();
+        assert_eq!(shared.count, 2);
+        assert!(single.bins.windows(2).all(|pair| pair[0].bin < pair[1].bin));
+
+        let mut left = hist_of(&[10.0, 100.0]);
+        left.merge_with(&hist_of(&[50.0, 100.0]));
+        assert_eq!(left.count, 4);
+        assert_eq!(left.bins.len(), 3);
+        let shared_bin = bin_index(100.0).unwrap();
+        assert_eq!(
+            left.bins
+                .iter()
+                .find(|slot| slot.bin == shared_bin)
+                .unwrap()
+                .count,
+            2
+        );
+        assert!(left.bins.windows(2).all(|pair| pair[0].bin < pair[1].bin));
+        assert_eq!(left.median(), hist_of(&[10.0, 50.0, 100.0, 100.0]).median());
     }
 
     #[test]
