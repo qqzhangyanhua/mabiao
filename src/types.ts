@@ -937,6 +937,11 @@ export type ConversationContextItemContentDto = {
   item_id: string;
   content: string;
 };
+export type ConversationTurnAnchor = {
+  event_id: string;
+  sequence: number;
+};
+
 export interface ConversationDetailDto {
   raw_export_unavailable?: string | null;
   revision: string;
@@ -946,6 +951,8 @@ export interface ConversationDetailDto {
   agent_relations: ConversationAgentRelations;
   cursor_behavior?: CursorSessionDetailDto | null;
   context_manifest?: ConversationContextManifest | null;
+  /** 整场会话的人类提问轮次锚点（按 sequence 升序，排除非人类提示与工具结果影子消息）。 */
+  turn_anchors?: ConversationTurnAnchor[];
 }
 
 export type ConversationDetailStateDto = {

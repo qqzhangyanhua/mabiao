@@ -1,4 +1,5 @@
 import { Icon } from "../icons";
+import type { ConversationProjectGroup } from "../lib/conversationCatalogGrouping";
 import {
   capabilityLabel,
   conversationSourceLabel,
@@ -10,11 +11,12 @@ import {
   conversationWorkNotesSummaries,
   workNotesGeneratedLabel,
 } from "../lib/conversationDisplay";
-import { formatCost, formatTokens, projectLabel } from "../lib/format";
+import { formatClock, formatCost, formatTokens, projectLabel } from "../lib/format";
 import { HighlightedSnippet } from "../lib/highlightMatch";
-import { ResponseTimingCells } from "./SessionTableParts";
+import { ResponseTimingCells, SortArrow } from "./SessionTableParts";
 import { SourceLabel } from "./SourceIcon";
 import type { ConversationCatalogRowProps } from "./type";
+import type { CatalogSortKey, SortDir } from "../types";
 import { Button } from "./ui/Button";
 import { t } from "../i18n/index";
 
@@ -195,6 +197,90 @@ export function ConversationCatalogRow({
               {t("生成摘要")}</Button>
           )}
         </div>
+      </td>
+    </tr>
+  );
+}
+
+function projectGroupHeading(group: ConversationProjectGroup): { name: string; sub: string } {
+  if (group.kind === "draft") {
+    return { name: t("草稿会话"), sub: t("临时草稿工作区") };
+  }
+  if (group.kind === "other") {
+    return { name: t("其他文件夹"), sub: t("临时目录、根目录与隐藏目录") };
+  }
+  return { name: group.label, sub: group.path };
+}
+
+export function CatalogSortableHead({
+  label,
+  column,
+  sortBy,
+  sortDir,
+  ariaLabel,
+  className,
+  sortExplicit,
+  onSort,
+}: {
+  label: string;
+  column: CatalogSortKey;
+  sortBy: CatalogSortKey;
+  sortDir: SortDir;
+  ariaLabel: string;
+  className?: string;
+  sortExplicit: boolean;
+  onSort: (column: CatalogSortKey) => void;
+}) {
+  const active = sortExplicit && sortBy === column;
+  return (
+    <th
+      className={className}
+      aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+    >
+      <button type="button" className="sort-th" aria-label={ariaLabel} onClick={() => onSort(column)}>
+        {label}
+        <SortArrow active={active} dir={sortDir} />
+      </button>
+    </th>
+  );
+}
+
+export function ConversationProjectGroupRow({
+  group,
+  expanded,
+  colSpan,
+  onToggle,
+}: {
+  group: ConversationProjectGroup;
+  expanded: boolean;
+  colSpan: number;
+  onToggle: (group: ConversationProjectGroup) => void;
+}) {
+  const heading = projectGroupHeading(group);
+  return (
+    <tr className={`conversation-project-group-row kind-${group.kind}`}>
+      <td colSpan={colSpan}>
+        <button
+          type="button"
+          className="conversation-project-group-toggle"
+          aria-expanded={expanded}
+          onClick={() => onToggle(group)}
+        >
+          <span className="conversation-project-group-main">
+            <Icon name="chevron" size={12} className="conversation-project-group-chevron" />
+            <span className="conversation-project-group-name">{heading.name}</span>
+            <span className="conversation-project-group-path" title={heading.sub}>
+              {heading.sub}
+            </span>
+          </span>
+          <span className="conversation-project-group-meta">
+            <span className="conversation-project-group-count">
+              {t("{v0} 场会话", { v0: group.rows.length })}
+            </span>
+            <span>{formatTokens(group.totalTokens)} tok</span>
+            {group.latestAt ? <span>{formatClock(group.latestAt)}</span> : null}
+          </span>
+        </button>
       </td>
     </tr>
   );

@@ -671,6 +671,7 @@ pub(crate) enum PreparedDetailRead {
     Indexed {
         prepared: PreparedConversationDetail,
         event_count: u32,
+        turn_anchors: Vec<crate::domain::ConversationTurnAnchor>,
         observed_context: Vec<crate::domain::ConversationContextItem>,
         context_metrics: Option<context_cache::CachedContextMetrics>,
         first_use_events: Vec<context_first_use::Candidate>,

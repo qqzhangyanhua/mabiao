@@ -69,6 +69,9 @@ export function Conversations({
     sortBy,
     sortDir,
     sortExplicit,
+    viewMode,
+    setViewMode,
+    pageSize,
     setSort,
     loadExportRows,
     page,
@@ -401,6 +404,9 @@ export function Conversations({
           sortBy={sortBy}
           sortDir={sortDir}
           sortExplicit={sortExplicit}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          pageSize={pageSize}
           onSort={setSort}
           loadExportRows={loadExportRows}
           onToolNames={setToolNames}

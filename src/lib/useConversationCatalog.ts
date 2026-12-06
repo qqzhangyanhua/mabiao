@@ -8,6 +8,10 @@ import type {
   SortDir,
 } from "../types";
 import { CATALOG_PAGE_SIZE } from "./conversationCatalogItems";
+import {
+  GROUPED_CATALOG_PAGE_SIZE,
+  type CatalogViewMode,
+} from "./conversationCatalogGrouping";
 import { catalogExportRows } from "./conversationCatalogExport";
 import { catalogSortFields, nextCatalogSort } from "./conversationCatalogSort";
 import { humanStatus } from "./format";
@@ -21,6 +25,7 @@ function catalogQueryKey(
   sortBy: CatalogSortKey,
   sortDir: SortDir,
   sortExplicit: boolean,
+  viewMode: CatalogViewMode,
 ): string {
   return JSON.stringify({
     search,
@@ -29,6 +34,7 @@ function catalogQueryKey(
     sortBy,
     sortDir,
     sortExplicit,
+    viewMode,
     sources: filter.sources,
     projects: filter.projects,
     models: filter.models,
@@ -55,7 +61,9 @@ export function useConversationCatalog({
   const [sortBy, setSortBy] = useState<CatalogSortKey>("ended_at");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [sortExplicit, setSortExplicit] = useState(false);
+  const [viewMode, setViewMode] = useState<CatalogViewMode>("list");
   const [page, setPage] = useState(1);
+  const pageSize = viewMode === "grouped" ? GROUPED_CATALOG_PAGE_SIZE : CATALOG_PAGE_SIZE;
   const [reloadTick, setReloadTick] = useState(0);
   const [pageData, setPageData] = useState<ConversationPage>({ rows: [], total: 0 });
   const [loading, setLoading] = useState(false);
@@ -71,6 +79,7 @@ export function useConversationCatalog({
     sortBy,
     sortDir,
     sortExplicit,
+    viewMode,
   );
   const [seenQueryKey, setSeenQueryKey] = useState(queryKey);
   if (seenQueryKey !== queryKey) {
@@ -96,7 +105,7 @@ export function useConversationCatalog({
       query: {
         search: search || null,
         page,
-        page_size: CATALOG_PAGE_SIZE,
+        page_size: pageSize,
         sources: filter.sources,
         projects: filter.projects,
         models: filter.models,
@@ -129,6 +138,7 @@ export function useConversationCatalog({
     revision,
     search,
     page,
+    pageSize,
     reloadTick,
     toolNames,
     toolFailed,
@@ -193,6 +203,9 @@ export function useConversationCatalog({
     sortBy,
     sortDir,
     sortExplicit,
+    viewMode,
+    setViewMode,
+    pageSize,
     setSort: (column: CatalogSortKey) => {
       const next = nextCatalogSort(sortBy, sortDir, column, sortExplicit);
       setSortBy(next.sortBy);

@@ -271,6 +271,7 @@ fn finish_context(
             PreparedDetailRead::Indexed {
                 prepared: stage.prepared,
                 event_count: stage.event_count,
+                turn_anchors: Vec::new(),
                 observed_context: stage.observed,
                 context_metrics: stage.context_metrics,
                 first_use_events: stage.first_use,

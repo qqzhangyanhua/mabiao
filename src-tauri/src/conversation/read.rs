@@ -12,8 +12,8 @@ use rusqlite::Connection;
 use crate::domain::{
     ConversationAgentRelations, ConversationContextItem, ConversationDetailDto,
     ConversationDetailStateDto, ConversationEvent, ConversationEventKind as EventKind,
-    ConversationParsedDetail, ConversationSessionRow, CursorSessionDetailDto, CursorSessionRecord,
-    Source, UsageRecord,
+    ConversationParsedDetail, ConversationSessionRow, ConversationTurnAnchor,
+    CursorSessionDetailDto, CursorSessionRecord, Source, UsageRecord,
 };
 
 use super::agent_graph::load_agent_relations;
@@ -55,6 +55,7 @@ pub(crate) fn prepare_detail_read(
     };
     if event_store::event_index_ready(conn, home, &prepared)? {
         let event_count = event_store::indexed_event_count(conn, source, session_id)?;
+        let turn_anchors = event_store::indexed_human_turn_anchors(conn, source, session_id)?;
         let supported = context_manifest::supported_source(prepared.source);
         let observed_context = if supported {
             context_manifest::observed_from_index(conn, prepared.source, session_id)?
@@ -69,6 +70,7 @@ pub(crate) fn prepare_detail_read(
         return Ok(PreparedDetailRead::Indexed {
             prepared,
             event_count,
+            turn_anchors,
             observed_context,
             context_metrics,
             first_use_events,
@@ -88,6 +90,7 @@ pub(crate) fn finish_prepared_detail(
         PreparedDetailRead::Indexed {
             prepared,
             event_count,
+            turn_anchors,
             observed_context,
             context_metrics,
             first_use_events,
@@ -95,6 +98,7 @@ pub(crate) fn finish_prepared_detail(
             home,
             prepared,
             event_count,
+            turn_anchors,
             observed_context,
             context_metrics,
             first_use_events,
@@ -152,6 +156,7 @@ fn load_prepared_detail(
     let usage_record_count = prepared.usage_records.len() as u32;
     let source = prepared.source;
     let parsed = load_prepared_parsed(home, prepared)?;
+    let turn_anchors = event_store::human_turn_anchors_from_events(&parsed.events);
     let observed = context_manifest::observed_from_events(&parsed.events);
     let first_use_events = context_first_use::candidates_from_events(&parsed.events);
     Ok(assemble_detail(
@@ -167,6 +172,7 @@ fn load_prepared_detail(
             observed,
             cached: context_metrics,
             first_use_events: &first_use_events,
+            turn_anchors,
         },
     ))
 }
@@ -221,6 +227,7 @@ fn assemble_indexed_detail(
     home: &Path,
     prepared: PreparedConversationDetail,
     event_count: u32,
+    turn_anchors: Vec<ConversationTurnAnchor>,
     observed_context: Vec<ConversationContextItem>,
     context_metrics: Option<context_cache::CachedContextMetrics>,
     first_use_events: Vec<context_first_use::Candidate>,
@@ -253,6 +260,7 @@ fn assemble_indexed_detail(
             observed: observed_context,
             cached: context_metrics,
             first_use_events: &first_use_events,
+            turn_anchors,
         },
     ))
 }
@@ -267,6 +275,7 @@ struct DetailParts<'a> {
     observed: Vec<ConversationContextItem>,
     cached: Option<context_cache::CachedContextMetrics>,
     first_use_events: &'a [context_first_use::Candidate],
+    turn_anchors: Vec<ConversationTurnAnchor>,
 }
 
 fn assemble_detail(home: &Path, source: Source, parts: DetailParts<'_>) -> ConversationDetailDto {
@@ -283,6 +292,7 @@ fn assemble_detail(home: &Path, source: Source, parts: DetailParts<'_>) -> Conve
         agent_relations: parts.agent_relations,
         cursor_behavior: parts.cursor_behavior,
         context_manifest: None,
+        turn_anchors: parts.turn_anchors,
     };
     dto.context_manifest =
         context_manifest::for_session(home, source, &dto.session, parts.observed, parts.cached)

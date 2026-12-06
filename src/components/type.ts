@@ -19,7 +19,17 @@ export type ThemeOption = {
 
 export type SettingsTabIcon = Record<SettingsTabId, IconName>;
 
-export type ConversationExportFormat = "markdown" | "json";
+export type ConversationExportFormat = "markdown" | "markdown_messages" | "json";
+
+export type ConversationTurnNavProps = {
+  activeTurnIndex: number;
+  totalTurns: number;
+  enabled: boolean;
+  canPrev: boolean;
+  canNext: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+};
 
 export type ConversationJumpBarProps = {
   atTop: boolean;
@@ -27,6 +37,7 @@ export type ConversationJumpBarProps = {
   unseenCount: number;
   onJumpTop: () => void;
   onJumpBottom: () => void;
+  turnNav?: ConversationTurnNavProps;
 };
 
 export type SourceIconProps = {

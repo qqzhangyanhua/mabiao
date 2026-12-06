@@ -1,3 +1,4 @@
+import { Fragment, useState } from "react";
 import type {
   CatalogSortKey,
   ConversationIndexProgressDto,
@@ -14,17 +15,26 @@ import {
   conversationCatalogItems,
   conversationIndexIncomplete,
 } from "../lib/conversationCatalogItems";
+import {
+  groupCatalogRowsByProject,
+  isProjectGroupExpanded,
+  type CatalogViewMode,
+  type ConversationProjectGroup,
+} from "../lib/conversationCatalogGrouping";
 import { CATALOG_EXPORT_HEADERS } from "../lib/conversationCatalogExport";
 import { isDefaultCatalogSort } from "../lib/conversationCatalogSort";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import { rowTrashEligibility, sessionTrashKey } from "../lib/sessionTrash";
 import { Icon } from "../icons";
-import { ConversationCatalogRow } from "./ConversationCatalogRow";
+import {
+  CatalogSortableHead,
+  ConversationCatalogRow,
+  ConversationProjectGroupRow,
+} from "./ConversationCatalogRow";
 import { ConversationTrashToolbar } from "./ConversationTrashToolbar";
 import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { LoadingOverlay } from "./LoadingOverlay";
-import { SortArrow } from "./SessionTableParts";
 import { Pagination } from "./Pagination";
 import { Spinner } from "./Spinner";
 import { ToolNameFilter } from "./ToolNameFilter";
@@ -40,42 +50,14 @@ const SORT_COLUMNS: { column: CatalogSortKey; label: string; ariaLabel: string; 
   { column: "ttft", label: "首字", ariaLabel: "按首字耗时排序", className: "timing-col-head" },
 ];
 
-function SortableHead({
-  label,
-  column,
-  sortBy,
-  sortDir,
-  ariaLabel,
-  className,
-  sortExplicit,
-  onSort,
-}: {
-  label: string;
-  column: CatalogSortKey;
-  sortBy: CatalogSortKey;
-  sortDir: SortDir;
-  ariaLabel: string;
-  className?: string;
-  sortExplicit: boolean;
-  onSort: (column: CatalogSortKey) => void;
-}) {
-  const active = sortExplicit && sortBy === column;
-  return (
-    <th
-      className={className}
-      aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
-    >
-      <button type="button" className="sort-th" aria-label={ariaLabel} onClick={() => onSort(column)}>
-        {label}
-        <SortArrow active={active} dir={sortDir} />
-      </button>
-    </th>
-  );
-}
-
 const FAILURE_OPTIONS = [
   { value: "all", label: "全部" },
   { value: "failed", label: "工具失败" },
+] as const;
+
+const VIEW_MODE_OPTIONS = [
+  { value: "list", label: "列表" },
+  { value: "grouped", label: "按项目分组" },
 ] as const;
 
 export function ConversationCatalog({
@@ -94,6 +76,9 @@ export function ConversationCatalog({
   sortBy,
   sortDir,
   sortExplicit,
+  viewMode: controlledViewMode,
+  onViewModeChange,
+  pageSize = CATALOG_PAGE_SIZE,
   onSort,
   loadExportRows,
   onToolNames,
@@ -120,6 +105,9 @@ export function ConversationCatalog({
   sortBy: CatalogSortKey;
   sortDir: SortDir;
   sortExplicit: boolean;
+  viewMode?: CatalogViewMode;
+  onViewModeChange?: (mode: CatalogViewMode) => void;
+  pageSize?: number;
   onSort: (column: CatalogSortKey) => void;
   loadExportRows: () => Promise<(string | number)[][]>;
   onToolNames: (names: string[]) => void;
@@ -131,8 +119,17 @@ export function ConversationCatalog({
   sources: string[];
   trash?: ConversationCatalogTrashProps;
 }) {
+  const [localViewMode, setLocalViewMode] = useState<CatalogViewMode>("list");
+  const viewMode = controlledViewMode ?? localViewMode;
+  const setViewMode = onViewModeChange ?? setLocalViewMode;
+  const [manualOverrides, setManualOverrides] = useState<Record<string, boolean>>({});
+  const [searchGroupState, setSearchGroupState] = useState<{
+    query: string;
+    overrides: Record<string, boolean>;
+  }>({ query: "", overrides: {} });
+  const activeSearchOverrides = searchGroupState.query === search ? searchGroupState.overrides : {};
   const { rows, total } = pageData;
-  const pageCount = Math.max(1, Math.ceil(total / CATALOG_PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const maxTotal = Math.max(1, ...rows.map((row) => row.total_tokens));
   const searching = search.length > 0;
   const indexIncomplete = conversationIndexIncomplete(indexProgress);
@@ -152,12 +149,43 @@ export function ConversationCatalog({
     searching,
     !sortExplicit && isDefaultCatalogSort(sortBy, sortDir),
   );
+  const projectGroups = viewMode === "grouped" ? groupCatalogRowsByProject(rows) : [];
   const emptyCopy = conversationCatalogEmptyCopy({
     searching,
     query: search,
     indexIncomplete,
     sources,
   });
+
+  function toggleProjectGroup(group: ConversationProjectGroup) {
+    const next = !isProjectGroupExpanded(group, searching, manualOverrides, activeSearchOverrides);
+    if (searching) {
+      setSearchGroupState({ query: search, overrides: { ...activeSearchOverrides, [group.key]: next } });
+    } else {
+      setManualOverrides((current) => ({ ...current, [group.key]: next }));
+    }
+  }
+
+  function renderSessionRow(row: ConversationSessionRow) {
+    const eligibility = rowTrashEligibility(row, disabledReasons, inspectedMap);
+    return (
+      <ConversationCatalogRow
+        key={`${row.source}-${row.session_id}`}
+        row={row}
+        maxTotal={maxTotal}
+        searching={searching}
+        highlightQuery={search}
+        selectionMode={selectionMode}
+        selected={activeSelection.has(sessionTrashKey(row))}
+        trashEligible={eligibility.eligible}
+        trashDisabledReason={eligibility.reason}
+        onToggleSelect={trash?.onToggleSelectRow}
+        onOpen={onOpen}
+        onSummarize={onSummarize}
+        onViewSummary={onViewSummary}
+      />
+    );
+  }
 
   return (
     <section className="panel conversation-catalog">
@@ -174,6 +202,12 @@ export function ConversationCatalog({
             ariaLabel={t("搜索对话记录")}
           />
           <ToolNameFilter options={toolNameOptions} selected={toolNames} onChange={onToolNames} />
+          <Segmented
+            ariaLabel={t("目录视图模式")}
+            value={viewMode}
+            options={VIEW_MODE_OPTIONS}
+            onChange={setViewMode}
+          />
           <Segmented
             ariaLabel={t("工具失败")}
             value={toolFailed ? "failed" : "all"}
@@ -269,7 +303,7 @@ export function ConversationCatalog({
                 <th>{t("项目")}</th>
                 <th>{t("模型")}</th>
                 {SORT_COLUMNS.map((column) => (
-                  <SortableHead
+                  <CatalogSortableHead
                     key={column.column}
                     {...column}
                     sortBy={sortBy}
@@ -278,7 +312,7 @@ export function ConversationCatalog({
                     onSort={onSort}
                   />
                 ))}
-                <SortableHead
+                <CatalogSortableHead
                   label={t("起止")}
                   column="ended_at"
                   sortBy={sortBy}
@@ -292,34 +326,37 @@ export function ConversationCatalog({
               </tr>
             </thead>
             <tbody>
-              {catalogItems.map((item) =>
-                item.type === "heading" ? (
-                  <tr key={`heading-${item.field}`} className="conversation-catalog-group-row">
-                    <td colSpan={columnCount}>
-                      {item.field === "title" ? t("标题命中") : t("正文命中")}
-                    </td>
-                  </tr>
-                ) : (() => {
-                  const eligibility = rowTrashEligibility(item.row, disabledReasons, inspectedMap);
-                  return (
-                    <ConversationCatalogRow
-                      key={`${item.row.source}-${item.row.session_id}`}
-                      row={item.row}
-                      maxTotal={maxTotal}
-                      searching={searching}
-                      highlightQuery={search}
-                      selectionMode={selectionMode}
-                      selected={activeSelection.has(sessionTrashKey(item.row))}
-                      trashEligible={eligibility.eligible}
-                      trashDisabledReason={eligibility.reason}
-                      onToggleSelect={trash?.onToggleSelectRow}
-                      onOpen={onOpen}
-                      onSummarize={onSummarize}
-                      onViewSummary={onViewSummary}
-                    />
-                  );
-                })(),
-              )}
+              {viewMode === "grouped"
+                ? projectGroups.map((group) => {
+                    const expanded = isProjectGroupExpanded(
+                      group,
+                      searching,
+                      manualOverrides,
+                      activeSearchOverrides,
+                    );
+                    return (
+                      <Fragment key={group.key}>
+                        <ConversationProjectGroupRow
+                          group={group}
+                          expanded={expanded}
+                          colSpan={columnCount}
+                          onToggle={toggleProjectGroup}
+                        />
+                        {expanded ? group.rows.map(renderSessionRow) : null}
+                      </Fragment>
+                    );
+                  })
+                : catalogItems.map((item) =>
+                    item.type === "heading" ? (
+                      <tr key={`heading-${item.field}`} className="conversation-catalog-group-row">
+                        <td colSpan={columnCount}>
+                          {item.field === "title" ? t("标题命中") : t("正文命中")}
+                        </td>
+                      </tr>
+                    ) : (
+                      renderSessionRow(item.row)
+                    ),
+                  )}
               {rows.length === 0 ? (
                 <tr>
                   <td colSpan={columnCount} className="analytics-empty">

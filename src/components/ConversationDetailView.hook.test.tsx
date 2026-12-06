@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeEscape } from "../lib/escapeShortcut";
 import {
@@ -95,22 +95,51 @@ describe("ConversationDetailView in-session search and category filter", () => {
     vi.useRealTimers();
   });
 
-  it("disables raw export with the backend reason and keeps Markdown available", () => {
+  it("disables raw export with the backend reason and offers two Markdown export tiers", () => {
     const session = conversationSession("multi-file");
     const reason = "该会话包含多个原始文件，无法导出为单一原始文件";
     const onExport = vi.fn();
-    renderDetailView({
-      session,
-      detail: conversationDetail(session, { raw_export_unavailable: reason }),
-      detailTab: "attribution",
-      onExport,
-    });
-    expect(screen.getByTitle(reason)).toBeTruthy();
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "原始文件" }).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "原始文件" }));
-    expect(onExport).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
-    expect(onExport).toHaveBeenCalledWith("markdown");
+    let outerEscapes = 0;
+    const onDocumentKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (consumeEscape(event)) {
+        outerEscapes += 1;
+      }
+    };
+    document.addEventListener("keydown", onDocumentKeyDown);
+    try {
+      renderDetailView({
+        session,
+        detail: conversationDetail(session, { raw_export_unavailable: reason }),
+        detailTab: "attribution",
+        onExport,
+      });
+      expect(screen.getByTitle(reason)).toBeTruthy();
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "原始文件" }).disabled).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "原始文件" }));
+      expect(onExport).not.toHaveBeenCalled();
+
+      // Open Markdown menu -> Escape closes menu without closing detail view
+      const markdownTrigger = screen.getByRole("button", { name: /Markdown/ });
+      fireEvent.click(markdownTrigger);
+      expect(screen.getByRole("menu", { name: "导出 Markdown 档位" })).toBeTruthy();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("menu", { name: "导出 Markdown 档位" })).toBeNull();
+      expect(outerEscapes).toBe(0);
+
+      // Select "完整事件" -> exports "markdown"
+      fireEvent.click(markdownTrigger);
+      fireEvent.click(screen.getByRole("menuitem", { name: /完整事件/ }));
+      expect(onExport).toHaveBeenCalledWith("markdown");
+      expect(screen.queryByRole("menu", { name: "导出 Markdown 档位" })).toBeNull();
+
+      // Select "仅对话消息" -> exports "markdown_messages"
+      fireEvent.click(markdownTrigger);
+      fireEvent.click(screen.getByRole("menuitem", { name: /仅对话消息/ }));
+      expect(onExport).toHaveBeenCalledWith("markdown_messages");
+    } finally {
+      document.removeEventListener("keydown", onDocumentKeyDown);
+    }
   });
 
   it("focuses search input on Cmd+F/Ctrl+F only in events tab and consumes Escape without closing detail", async () => {
@@ -712,5 +741,225 @@ describe("ConversationDetailView in-session search and category filter", () => {
 
     fireEvent.keyDown(document, { key: "f", metaKey: true });
     expect(document.activeElement).toBe(searchInput);
+  });
+
+  it("navigates across paginated human turns from both toolbar and floating jump bar", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    const captureTimelineAnchor = vi.fn();
+    const session = conversationSession("long-conv");
+    const detail = conversationDetail(session, {
+      event_count: 500,
+      revision: "r1",
+      turn_anchors: [
+        { event_id: "e10", sequence: 10 },
+        { event_id: "e220", sequence: 220 },
+        { event_id: "e480", sequence: 480 },
+      ],
+    });
+    renderDetailView({
+      session,
+      detail,
+      follow: stubTimelineFollow({ captureTimelineAnchor, atTop: false, atBottom: true }),
+    });
+    await resolveAct(initial, {
+      events: [
+        makeEvent(480, { actor: "user", text: "third human turn" }),
+        makeEvent(495, { actor: "assistant", text: "third assistant reply" }),
+      ],
+      has_more_before: true,
+      has_more_after: false,
+      total_count: 500,
+    });
+
+    const toolbarNav = screen.getByRole("group", { name: "按轮次导航" });
+    const jumpNav = screen.getByRole("group", { name: "悬浮轮次导航" });
+    expect(within(toolbarNav).getByText("轮次 3 / 3")).toBeTruthy();
+    expect(within(jumpNav).getByText("轮次 3 / 3")).toBeTruthy();
+    expect(within(toolbarNav).getByRole<HTMLButtonElement>("button", { name: "下一轮" }).disabled).toBe(true);
+    expect(within(toolbarNav).getByRole<HTMLButtonElement>("button", { name: "上一轮" }).disabled).toBe(false);
+
+    // Floating jump bar "上一轮" jumps cross-page to sequence 220
+    const pageTurn2 = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    fireEvent.click(within(jumpNav).getByRole("button", { name: "上一轮" }));
+    expect(captureTimelineAnchor).toHaveBeenCalledTimes(1);
+    expect(queue.calls.at(-1)?.args).toMatchObject({
+      anchor: { type: "around", sequence: 220 },
+      category: "all",
+    });
+    await resolveAct(pageTurn2, {
+      events: [
+        makeEvent(219, { actor: "assistant", text: "prev reply" }),
+        makeEvent(220, { actor: "user", text: "second human turn" }),
+        makeEvent(225, { actor: "assistant", text: "second reply" }),
+      ],
+      has_more_before: true,
+      has_more_after: true,
+      total_count: 500,
+    });
+
+    const timeline = screen.getByLabelText<HTMLDivElement>("完整事件列表");
+    // rows: [gate:before (0), chat:e219 (96), chat:e220 (192), chat:e225 (288), gate:after]
+    expect(timeline.scrollTop).toBe(184);
+    expect(within(toolbarNav).getByText("轮次 2 / 3")).toBeTruthy();
+    expect(within(jumpNav).getByText("轮次 2 / 3")).toBeTruthy();
+    expect(within(toolbarNav).getByRole<HTMLButtonElement>("button", { name: "下一轮" }).disabled).toBe(false);
+
+    // Toolbar "上一轮" jumps cross-page to sequence 10 and disables "上一轮"
+    const pageTurn1 = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    fireEvent.click(within(toolbarNav).getByRole("button", { name: "上一轮" }));
+    expect(queue.calls.at(-1)?.args).toMatchObject({
+      anchor: { type: "around", sequence: 10 },
+      category: "all",
+    });
+    await resolveAct(pageTurn1, {
+      events: [
+        makeEvent(10, { actor: "user", text: "first human turn" }),
+        makeEvent(11, { actor: "assistant", text: "first reply" }),
+      ],
+      has_more_before: false,
+      has_more_after: true,
+      total_count: 500,
+    });
+
+    expect(timeline.scrollTop).toBe(0);
+    expect(within(toolbarNav).getByText("轮次 1 / 3")).toBeTruthy();
+    expect(within(toolbarNav).getByRole<HTMLButtonElement>("button", { name: "上一轮" }).disabled).toBe(true);
+    expect(within(jumpNav).getByRole<HTMLButtonElement>("button", { name: "上一轮" }).disabled).toBe(true);
+
+    // Toolbar "下一轮" moves forward back to 2 / 3
+    const pageTurn2Again = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    fireEvent.click(within(toolbarNav).getByRole("button", { name: "下一轮" }));
+    expect(queue.calls.at(-1)?.args).toMatchObject({
+      anchor: { type: "around", sequence: 220 },
+      category: "all",
+    });
+    await resolveAct(pageTurn2Again, {
+      events: [
+        makeEvent(220, { actor: "user", text: "second human turn" }),
+        makeEvent(225, { actor: "assistant", text: "second reply" }),
+      ],
+      has_more_before: true,
+      has_more_after: true,
+      total_count: 500,
+    });
+    expect(within(toolbarNav).getByText("轮次 2 / 3")).toBeTruthy();
+  });
+
+  it("coordinates turn navigation with top/bottom jumps, in-session search, and category filters", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    const jumpTimeline = vi.fn(() => Promise.resolve());
+    const session = conversationSession("coop-conv");
+    const detail = conversationDetail(session, {
+      event_count: 500,
+      revision: "r1",
+      turn_anchors: [
+        { event_id: "e10", sequence: 10 },
+        { event_id: "e220", sequence: 220 },
+        { event_id: "e480", sequence: 480 },
+      ],
+    });
+    renderDetailView({
+      session,
+      detail,
+      follow: stubTimelineFollow({ atTop: false, atBottom: false, jumpTimeline }),
+    });
+    await resolveAct(initial, {
+      events: [
+        makeEvent(480, { actor: "user", text: "turn 3" }),
+        makeEvent(490, { actor: "assistant", text: "reply 3" }),
+      ],
+      has_more_before: true,
+      has_more_after: false,
+      total_count: 500,
+    });
+
+    const toolbarNav = screen.getByRole("group", { name: "按轮次导航" });
+
+    // Top / Bottom jump bar buttons stay wired and sync turn position
+    fireEvent.click(screen.getByRole("button", { name: "回到顶部" }));
+    expect(jumpTimeline).toHaveBeenCalledWith("top");
+    expect(within(toolbarNav).getByText("轮次 1 / 3")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "回到底部" }));
+    expect(jumpTimeline).toHaveBeenCalledWith("bottom");
+    expect(within(toolbarNav).getByText("轮次 3 / 3")).toBeTruthy();
+
+    // In-session search jumps to sequence 235 (inside Turn 2) and updates turn count to 2 / 3
+    const searchReq = queue.enqueue<ConversationEventSearchHit[]>("search_conversation_events");
+    const input = screen.getByRole("searchbox", { name: "搜索本场事件" });
+    fireEvent.change(input, { target: { value: "needle" } });
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    const searchPage = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    await resolveAct(searchReq, [{ event_id: "e235", sequence: 235, snippet: "needle in turn 2" }]);
+    await resolveAct(searchPage, {
+      events: [
+        makeEvent(220, { actor: "user", text: "turn 2" }),
+        makeEvent(235, { actor: "assistant", text: "needle in turn 2" }),
+      ],
+      has_more_before: true,
+      has_more_after: true,
+      total_count: 500,
+    });
+    expect(screen.getByText("1 / 1")).toBeTruthy();
+    expect(within(toolbarNav).getByText("轮次 2 / 3")).toBeTruthy();
+
+    // Clicking "上一轮" while search is active jumps to Turn 1 without clearing search,
+    // and pressing Enter in search box still jumps back to the search hit
+    const turn1Page = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    fireEvent.click(within(toolbarNav).getByRole("button", { name: "上一轮" }));
+    await resolveAct(turn1Page, {
+      events: [makeEvent(10, { actor: "user", text: "turn 1" })],
+      has_more_before: false,
+      has_more_after: true,
+      total_count: 500,
+    });
+    expect(within(toolbarNav).getByText("轮次 1 / 3")).toBeTruthy();
+    expect(screen.getByText("1 / 1")).toBeTruthy();
+
+    const backToHitPage = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    fireEvent.keyDown(input, { key: "Enter" });
+    await resolveAct(backToHitPage, {
+      events: [
+        makeEvent(220, { actor: "user", text: "turn 2" }),
+        makeEvent(235, { actor: "assistant", text: "needle in turn 2" }),
+      ],
+      has_more_before: true,
+      has_more_after: true,
+      total_count: 500,
+    });
+    expect(within(toolbarNav).getByText("轮次 2 / 3")).toBeTruthy();
+
+    // Switching category to "工具" disables turn nav buttons and hides floating turn pill
+    const toolSearch = queue.enqueue<ConversationEventSearchHit[]>("search_conversation_events");
+    const toolPage = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    fireEvent.click(screen.getByRole("radio", { name: "工具" }));
+    await resolveAct(toolPage, conversationEventPage([50], { totalCount: 1 }));
+    await resolveAct(toolSearch, []);
+    expect(within(toolbarNav).getByRole<HTMLButtonElement>("button", { name: "上一轮" }).disabled).toBe(true);
+    expect(within(toolbarNav).getByRole<HTMLButtonElement>("button", { name: "下一轮" }).disabled).toBe(true);
+    expect(screen.queryByRole("group", { name: "悬浮轮次导航" })).toBeNull();
+  });
+
+  it("excludes #514 programmatic prompt_origin messages when falling back to loaded events", async () => {
+    const initial = queue.enqueue<ConversationEventPage>("get_conversation_events");
+    const session = conversationSession("legacy-fallback");
+    const detail = conversationDetail(session, { event_count: 4, revision: "r1" });
+    renderDetailView({ session, detail });
+    await resolveAct(initial, {
+      events: [
+        makeEvent(1, { actor: "user", text: "human turn 1" }),
+        makeEvent(2, { actor: "user", text: "skill prompt", prompt_origin: "system_reminder" }),
+        makeEvent(3, { actor: "assistant", text: "reply" }),
+        makeEvent(4, { actor: "user", text: "human turn 2" }),
+      ],
+      has_more_before: false,
+      has_more_after: false,
+      total_count: 4,
+    });
+
+    const toolbarNav = screen.getByRole("group", { name: "按轮次导航" });
+    expect(within(toolbarNav).getByText("轮次 2 / 2")).toBeTruthy();
   });
 });

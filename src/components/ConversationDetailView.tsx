@@ -1,20 +1,28 @@
 import { SessionCommitAttribution } from "./CommitAttribution";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons";
 import {
   formatEventCountLabel,
   isFindInPageShortcut,
 } from "../lib/conversationEventSearch";
-import { branchLinks, subagentLinks } from "../lib/conversationAgentLinks";
+import { subagentLinks } from "../lib/conversationAgentLinks";
 import type { ConversationDetailTab } from "../lib/conversationNavigation";
+import {
+  activeTurnIndexForSequence,
+  resolveTurnAnchors,
+  stepTurnIndex,
+  supportsTurnNavigation,
+} from "../lib/conversationTurnNav";
 import { useConversationEventSearch } from "../lib/useConversationEventSearch";
 import type { ConversationTimelineFollow } from "../lib/useConversationTimelineFollow";
 import type {
   ConversationAgentLink,
   ConversationDetailDto,
+  ConversationEvent,
   ConversationEventCategory,
   ConversationSessionRow,
 } from "../types";
+import { ConversationDetailFileNotice, ConversationLineageBanners } from "./ConversationAgentBranch";
 import { ConversationContextManifestPanel } from "./ConversationContextManifest";
 import { ConversationDetailHead } from "./ConversationDetailHead";
 import { ConversationEventToolbar } from "./ConversationEventToolbar";
@@ -23,7 +31,7 @@ import { ConversationTimeline } from "./ConversationTimeline";
 import { ConversationUsageTable } from "./ConversationUsageTable";
 import { CursorSessionDetail } from "./CursorSessionDetail";
 import { EmptyState } from "./EmptyState";
-import type { ConversationExportFormat } from "./type";
+import type { ConversationExportFormat, ConversationTurnNavProps } from "./type";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
 import { t } from "../i18n/index";
@@ -37,11 +45,6 @@ const BEHAVIOR_TAB: { value: ConversationDetailTab; label: string } = {
   value: "behavior",
   label: "行为统计",
 };
-
-const AGENT_CAPABILITY_MESSAGES = {
-  partial: "部分子代理关系可确定，其余会话保持分离。",
-  unavailable: "无法确定子代理关系，相关会话保持独立。",
-} as const;
 
 export function ConversationDetailView({
   session,
@@ -110,6 +113,9 @@ export function ConversationDetailView({
   const [contextFocusKey, setContextFocusKey] = useState<string | null>(contextFocusKeyProp);
   const [category, setCategory] = useState<ConversationEventCategory>("all");
   const [filteredTotal, setFilteredTotal] = useState<number | null>(null);
+  const [loadedEvents, setLoadedEvents] = useState<readonly ConversationEvent[]>([]);
+  const [visibleSequence, setVisibleSequence] = useState<number | null>(null);
+  const [lastSearchJumpToken, setLastSearchJumpToken] = useState(0);
   const [focusSession, setFocusSession] = useState(`${session.source}:${session.session_id}`);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const pinTimelineLayout = follow.pinTimelineLayout;
@@ -123,6 +129,9 @@ export function ConversationDetailView({
     setContextFocusKey(contextFocusKeyProp);
     setCategory("all");
     setFilteredTotal(null);
+    setLoadedEvents([]);
+    setVisibleSequence(null);
+    setLastSearchJumpToken(0);
   } else if (contextFocusKeyProp && contextFocusKeyProp !== contextFocusKey) {
     setContextFocusKey(contextFocusKeyProp);
   }
@@ -132,6 +141,13 @@ export function ConversationDetailView({
     sessionId: session.session_id,
     category,
   });
+
+  if (eventSearch.jumpToken !== lastSearchJumpToken) {
+    setLastSearchJumpToken(eventSearch.jumpToken);
+    if (eventSearch.hasQuery && eventSearch.activeHit) {
+      setVisibleSequence(eventSearch.activeHit.sequence);
+    }
+  }
 
   function handleCategoryChange(nextCategory: ConversationEventCategory) {
     if (nextCategory === category) {
@@ -171,8 +187,50 @@ export function ConversationDetailView({
     return pinTimelineLayout();
   }, [category, detail, detailTab, pinTimelineLayout]);
 
-  const branches = detail ? branchLinks(detail.agent_relations.children) : [];
-  const foldedInto = detail?.agent_relations.folded_into ?? null;
+  const detailTurnAnchors = detail?.turn_anchors;
+  const turnAnchors = useMemo(
+    () => resolveTurnAnchors(detailTurnAnchors, loadedEvents),
+    [detailTurnAnchors, loadedEvents],
+  );
+  const effectiveVisibleSequence =
+    visibleSequence ??
+    (category === "all" && !eventSearch.hasQuery && matchFocus ? matchFocus.sequence : null);
+  const activeTurnIndex = activeTurnIndexForSequence(turnAnchors, effectiveVisibleSequence);
+  const turnNavEnabled = supportsTurnNavigation(category);
+
+  function handleStepTurn(delta: 1 | -1) {
+    if (!turnNavEnabled || turnAnchors.length === 0) {
+      return;
+    }
+    const nextIndex = stepTurnIndex(activeTurnIndex, turnAnchors.length, delta);
+    const target = turnAnchors[nextIndex];
+    if (!target || nextIndex === activeTurnIndex) {
+      return;
+    }
+    follow.captureTimelineAnchor();
+    setVisibleSequence(target.sequence);
+    void follow.timelineApiRef.current?.jumpToEvent(target.event_id, target.sequence);
+  }
+
+  function handleJumpEdge(edge: "top" | "bottom") {
+    if (edge === "top") {
+      setVisibleSequence(turnAnchors[0]?.sequence ?? null);
+    } else {
+      setVisibleSequence(turnAnchors[turnAnchors.length - 1]?.sequence ?? null);
+    }
+    void follow.jumpTimeline(edge);
+  }
+
+  const turnNav: ConversationTurnNavProps = {
+    activeTurnIndex,
+    totalTurns: turnAnchors.length,
+    enabled: turnNavEnabled,
+    canPrev: turnNavEnabled && activeTurnIndex > 0,
+    canNext: turnNavEnabled && activeTurnIndex >= 0 && activeTurnIndex < turnAnchors.length - 1,
+    onPrev: () => handleStepTurn(-1),
+    onNext: () => handleStepTurn(1),
+  };
+
   const activeCatalogFocus = category === "all" && !eventSearch.hasQuery ? matchFocus : null;
   const highlightEventId = eventSearch.hasQuery
     ? (eventSearch.activeHit?.event_id ?? null)
@@ -226,23 +284,7 @@ export function ConversationDetailView({
           ) : null}
         </div>
         {!detailFileAvailable ? (
-          <div className="conversation-detail-notice" role="status">
-            <Icon name="alertTriangle" size={16} />
-            <div>
-              <strong>
-                {session.source === "cursor_agent"
-                  ? t("缺少 Cursor transcript，对话正文不可读取")
-                  : t("原文件已删除，详情不可继续读取")}
-              </strong>
-              <span>
-                {session.source === "cursor_agent"
-                  ? t("仍可查看确定性关联的用量、行为统计与会话状态。")
-                  : detail
-                    ? t("当前显示的是已加载快照；文件恢复后将自动更新。")
-                    : t("仍可查看目录元数据；文件恢复后将自动读取详情。")}
-              </span>
-            </div>
-          </div>
+          <ConversationDetailFileNotice source={session.source} hasDetail={Boolean(detail)} />
         ) : null}
         {detail?.context_manifest ? (
           <ConversationContextManifestPanel
@@ -289,74 +331,11 @@ export function ConversationDetailView({
             <CursorSessionDetail detail={detail.cursor_behavior} embedded />
           ) : (
             <div className="conversation-events-view">
-              {detail.agent_relations.capability_status !== "complete" ? (
-                <div
-                  className={`conversation-agent-capability status-${detail.agent_relations.capability_status}`}
-                  role="status"
-                >
-                  <Icon name="alertTriangle" size={14} />
-                  <span>
-                    {t(AGENT_CAPABILITY_MESSAGES[detail.agent_relations.capability_status])}
-                  </span>
-                </div>
-              ) : null}
-              {foldedInto ? (
-                <section className="conversation-branches" aria-label={t("已并入完整会话")}>
-                  <header>
-                    <strong>{t("已并入完整会话")}</strong>
-                    <span className="muted">
-                      {t("这场会话的内容全部包含在一场更长的会话里，目录只列那一场。")}
-                    </span>
-                  </header>
-                  <ul>
-                    <li>
-                      <span className="conversation-branch-title">
-                        {foldedInto.title || foldedInto.session_id}
-                      </span>
-                      <code>{foldedInto.session_id}</code>
-                      {onOpenSession ? (
-                        <Button
-                          variant="text"
-                          size="sm"
-                          onClick={() => onOpenSession(foldedInto)}
-                        >
-                          {t("打开完整会话")}
-                        </Button>
-                      ) : null}
-                    </li>
-                  </ul>
-                </section>
-              ) : null}
-              {branches.length > 0 ? (
-                <section className="conversation-branches" aria-label={t("分支会话")}>
-                  <header>
-                    <strong>{t("分支会话")}</strong>
-                    <span className="muted">
-                      {t("从这段历史分叉出去的会话，各自单列在目录里。")}
-                    </span>
-                  </header>
-                  <ul>
-                    {branches.map((link) => (
-                      <li key={link.relationship_id}>
-                        <span className="conversation-branch-title">
-                          {link.session?.title || link.session_id}
-                        </span>
-                        {link.session_id ? <code>{link.session_id}</code> : null}
-                        {link.session ? (
-                          <Button
-                            variant="text"
-                            size="sm"
-                            onClick={() => onOpenChild(link)}
-                            data-relationship-id={link.relationship_id}
-                          >
-                            {t("打开详情")}
-                          </Button>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
+              <ConversationLineageBanners
+                relations={detail.agent_relations}
+                onOpenChild={onOpenChild}
+                onOpenSession={onOpenSession}
+              />
               <ConversationEventToolbar
                 category={category}
                 onCategoryChange={handleCategoryChange}
@@ -371,6 +350,7 @@ export function ConversationDetailView({
                 onPrev={eventSearch.goPrev}
                 onNext={eventSearch.goNext}
                 onClear={eventSearch.clear}
+                turnNav={turnNav}
               />
               <ConversationTimeline
                 key={`${session.source}:${session.session_id}:${matchFocus?.eventId ?? ""}`}
@@ -398,13 +378,16 @@ export function ConversationDetailView({
                 onScroll={follow.handleTimelineScroll}
                 onWindowChange={follow.handleWindowChange}
                 onCaptureScrollAnchor={follow.captureTimelineAnchor}
+                onLoadedEventsChange={setLoadedEvents}
+                onVisibleSequenceChange={setVisibleSequence}
               />
               <ConversationJumpBar
                 atTop={follow.atTop}
                 atBottom={follow.atBottom}
                 unseenCount={follow.unseenCount}
-                onJumpTop={() => void follow.jumpTimeline("top")}
-                onJumpBottom={() => void follow.jumpTimeline("bottom")}
+                onJumpTop={() => handleJumpEdge("top")}
+                onJumpBottom={() => handleJumpEdge("bottom")}
+                turnNav={turnNav}
               />
             </div>
           )

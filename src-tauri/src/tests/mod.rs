@@ -37,6 +37,7 @@ mod conversation_context_series;
 mod conversation_discover_once;
 mod conversation_event_search;
 mod conversation_events_page;
+mod conversation_export_turns;
 mod conversation_formats;
 mod conversation_fts;
 mod conversation_fts_maintenance;

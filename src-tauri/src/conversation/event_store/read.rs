@@ -378,8 +378,8 @@ pub(in crate::conversation) fn read_indexed_event_if_ready(
     }
 }
 
-/// Markdown 导出专用流式读取：已就绪且支持按行重建的来源按页读取并展开正文与 `details`；
-/// 首页遇到外置正文校验失配、未就绪或非按行映射来源时回退整份源文件解析。
+/// Markdown 导出专用流式读取：已就绪且支持按行无上下文重建的来源（ADR 0025：Codex/Trae/pi/omp）
+/// 按页读取并展开正文与 `details`；首页遇到外置正文或按行校验失配、未就绪或跨行有状态来源时回退整份源文件解析。
 pub(in crate::conversation) fn stream_events_for_export(
     conn: &Connection,
     home: &Path,
@@ -388,7 +388,7 @@ pub(in crate::conversation) fn stream_events_for_export(
     paths: &[PathBuf],
     mut emit: impl FnMut(ExportRecord<'_>) -> Result<(), String>,
 ) -> Result<(), String> {
-    if is_session_ready(conn, home, source, session)? && source_maps_line_to_events(source) {
+    if is_session_ready(conn, home, source, session)? && source_streams_export_by_line(source) {
         if let Some(first_page) = query_indexed_events_page(
             conn,
             source.as_str(),
@@ -535,6 +535,13 @@ pub(crate) fn paginate_events(
     }
 }
 
+fn source_streams_export_by_line(source: Source) -> bool {
+    matches!(
+        source,
+        Source::Codex | Source::Trae | Source::Pi | Source::Omp
+    )
+}
+
 fn hydrate_export_event(
     source: Source,
     session: &ConversationSessionRow,
@@ -551,7 +558,13 @@ fn hydrate_export_event(
         .into_iter()
         .find(|event| event.event_id == indexed.event_id)
         .ok_or_else(|| "原始文件中未找到该事件".to_string())?;
+    if !line_event_matches_index(&event, indexed) {
+        return Err("按行重建事件与索引不一致".to_string());
+    }
     event.sequence = indexed.sequence;
+    if event.prompt_origin.is_none() {
+        event.prompt_origin.clone_from(&indexed.prompt_origin);
+    }
     Ok(event)
 }
 

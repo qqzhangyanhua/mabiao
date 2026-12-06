@@ -332,6 +332,21 @@ pub struct ConversationEvent {
     pub prompt_origin: Option<String>,
 }
 
+impl ConversationEvent {
+    /// 是否属于人类提问轮次：用户消息且未标非人工来源（复用 #514 `prompt_origin`）。
+    pub fn is_human_turn(&self) -> bool {
+        self.kind == ConversationEventKind::Message
+            && !matches!(
+                self.actor,
+                Some(ConversationEventActor::Assistant | ConversationEventActor::Tool)
+            )
+            && self
+                .prompt_origin
+                .as_deref()
+                .is_none_or(|origin| origin.trim().is_empty())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConversationEventContentDto {
     pub event_id: String,
@@ -349,6 +364,7 @@ pub struct ConversationAttachmentContentDto {
 #[serde(rename_all = "snake_case")]
 pub enum ConversationExportFormat {
     Markdown,
+    MarkdownMessages,
     Json,
 }
 
@@ -486,6 +502,12 @@ pub struct ConversationParsedDetail {
     pub cursor_behavior: Option<CursorSessionDetailDto>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConversationTurnAnchor {
+    pub event_id: String,
+    pub sequence: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConversationDetailDto {
     pub raw_export_unavailable: Option<String>,
@@ -500,6 +522,9 @@ pub struct ConversationDetailDto {
     /// 会话上下文清单。Cursor、Grok、Claude Code、Codex、OpenCode 共用同一形状。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_manifest: Option<ConversationContextManifest>,
+    /// 整场会话的人类提问轮次锚点（按 sequence 升序，排除非人类提示与工具结果影子消息）。
+    #[serde(default)]
+    pub turn_anchors: Vec<ConversationTurnAnchor>,
 }
 
 /// 证据层级。`injected` 层可表述为已注入；`on_disk_possible` 不得。
