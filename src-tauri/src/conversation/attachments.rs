@@ -267,7 +267,11 @@ fn try_resolve_attachment(
     else {
         return Ok(None);
     };
-    candidate.attachment = attachment;
+    if candidate.attachment.status == AttachmentStatus::Embedded {
+        candidate.attachment.id = attachment.id;
+    } else {
+        candidate.attachment = attachment;
+    }
     ensure_attachment_path_allowed(&candidate, &prepared.session.project)?;
     Ok(Some(candidate))
 }
@@ -426,7 +430,9 @@ fn finish_attachment_candidate(
         AttachmentStatus::Missing
     };
     let original_path = if embedded {
-        "内嵌图片数据".to_string()
+        optional_text(value, &["file_path", "path"])
+            .filter(|path| !path.starts_with("data:"))
+            .unwrap_or_else(|| "内嵌图片数据".to_string())
     } else {
         source.clone()
     };

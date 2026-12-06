@@ -500,7 +500,7 @@ fn catalog_search_unicode61_rejects_non_adjacent_false_positives_for_inline_and_
                 "sessionId": session_id,
                 "cwd": "/workspace/example-project",
                 "timestamp": "2026-08-20T02:00:00Z",
-                "uuid": "u-1",
+                "uuid": format!("{session_id}-u1"),
                 "message": {"role": "user", "content": "plain inline title"}
             }),
             serde_json::json!({
@@ -508,7 +508,7 @@ fn catalog_search_unicode61_rejects_non_adjacent_false_positives_for_inline_and_
                 "sessionId": session_id,
                 "cwd": "/workspace/example-project",
                 "timestamp": "2026-08-20T02:00:05Z",
-                "uuid": "a-1",
+                "uuid": format!("{session_id}-a1"),
                 "message": {
                     "role": "assistant",
                     "model": "claude-sonnet-4",
