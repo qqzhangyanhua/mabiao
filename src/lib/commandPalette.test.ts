@@ -56,7 +56,7 @@ function makeConversation(
 }
 
 describe("commandPalette empty-query defaults", () => {
-  it("lists all 13 main views, all 16 settings sub-anchors, common actions, saved presets, and up to 5 openable recent conversations", () => {
+  it("lists all 13 main views, all 17 settings sub-anchors, common actions, saved presets, and up to 5 openable recent conversations", () => {
     const bodylessSource = BODYLESS_CONVERSATION_SOURCES[0] ?? "aider";
     const recentRows: ConversationSessionRow[] = [
       makeConversation({ source: "codex", session_id: "s1", title: "修复导航快捷键" }),
@@ -108,8 +108,8 @@ describe("commandPalette empty-query defaults", () => {
 
     const anchorActions = navGroup!.items.filter((item) => item.action.kind === "settings-anchor");
     const expectedAnchors = SETTINGS_TABS.flatMap((tab) => tab.anchors);
-    expect(expectedAnchors).toHaveLength(16);
-    expect(anchorActions).toHaveLength(16);
+    expect(expectedAnchors).toHaveLength(17);
+    expect(anchorActions).toHaveLength(17);
     expect(
       anchorActions.map((item) => item.action.kind === "settings-anchor" && item.action.anchor),
     ).toEqual(expectedAnchors);

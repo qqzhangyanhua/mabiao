@@ -9,6 +9,7 @@ mod quota;
 mod quota_hook;
 mod remote_server;
 mod settings;
+mod terminal;
 mod usage;
 mod work_notes;
 
@@ -23,6 +24,7 @@ pub use quota::*;
 pub use quota_hook::*;
 pub use remote_server::*;
 pub use settings::*;
+pub use terminal::*;
 pub use usage::*;
 pub use work_notes::*;
 

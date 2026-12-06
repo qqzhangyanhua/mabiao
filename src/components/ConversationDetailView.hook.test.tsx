@@ -91,6 +91,7 @@ describe("ConversationDetailView in-session search and category filter", () => {
 
   afterEach(() => {
     cleanup();
+    window.localStorage.clear();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -111,6 +112,43 @@ describe("ConversationDetailView in-session search and category filter", () => {
     expect(onExport).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
     expect(onExport).toHaveBeenCalledWith("markdown");
+  });
+
+  it("renders backend-resolved Codex resume command and one-click terminal open in detail header", async () => {
+    const session = conversationSession("codex-mismatch", {
+      source: "codex",
+      project: "/work/repo",
+    });
+    const resolvedCmd = "cd /work/repo && codex -c model_provider=openai resume codex-mismatch";
+    const openCall = queue.enqueue("open_session_in_terminal");
+    renderDetailView({
+      session,
+      detail: conversationDetail(session, {
+        resume: {
+          command: resolvedCmd,
+          codex_provider: {
+            status: "overridden",
+            rollout_provider: "openai",
+            current_provider: "relay-1",
+          },
+        },
+      }),
+      detailTab: "attribution",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "展开" }));
+    expect(screen.getByText(resolvedCmd)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "在终端中打开" }));
+    expect(queue.calls.at(-1)).toEqual({
+      cmd: "open_session_in_terminal",
+      args: { source: "codex", sessionId: "codex-mismatch", cwd: "/work/repo" },
+    });
+    await resolveAct(openCall, {
+      terminal_id: "iterm2",
+      terminal_name: "iTerm2",
+      command: resolvedCmd,
+      manual_paste_required: false,
+    });
+    expect(screen.getByText("已在 iTerm2 中打开")).toBeTruthy();
   });
 
   it("focuses search input on Cmd+F/Ctrl+F only in events tab and consumes Escape without closing detail", async () => {

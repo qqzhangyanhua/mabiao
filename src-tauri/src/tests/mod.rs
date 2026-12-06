@@ -123,6 +123,7 @@ mod session_checkup;
 mod source_sqlite;
 mod staged;
 mod store;
+mod terminal;
 mod trae_conversation;
 mod tray;
 mod tray_popup;

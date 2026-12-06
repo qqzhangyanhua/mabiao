@@ -30,6 +30,7 @@ import { PushRedactionPanel } from "./PushRedactionPanel";
 import { RemoteServerPanel } from "./RemoteServerPanel";
 import { ScanPathPanel } from "./ScanPathPanel";
 import { SourceDiagnosticsPanel } from "./SourceDiagnosticsPanel";
+import { TerminalSettingsPanel } from "./TerminalSettingsPanel";
 import { UnpricedDiagnosisPanel } from "./UnpricedDiagnosisPanel";
 import { WorkNotesEnginePanel } from "./WorkNotesEnginePanel";
 import type { SettingsTabIcon } from "./type";
@@ -210,6 +211,7 @@ export function Settings({
               onThemeModeChange={onThemeModeChange}
               onAutoRefreshChange={onAutoRefreshChange}
             />
+            <TerminalSettingsPanel />
             <OverviewLayoutPanel
               layout={overviewLayout}
               hiddenOfficialProviders={officialQuota?.hidden_providers ?? []}
