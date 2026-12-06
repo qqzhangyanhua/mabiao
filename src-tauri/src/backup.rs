@@ -139,6 +139,8 @@ fn strip_conversation_event_index(conn: &Connection) -> Result<(), String> {
     for table in [
         "conversation_events",
         "conversation_session_tools",
+        "conversation_session_stats",
+        "conversation_session_skills",
         "conversation_files",
         "conversation_context_metrics",
         "conversation_fts_maintenance",

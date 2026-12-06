@@ -7,6 +7,8 @@ mod alma_conversation;
 mod amp_conversation;
 mod antigravity_quota;
 mod backup;
+mod behavior_health;
+mod behavior_portrait;
 mod billing;
 mod budget;
 mod canonical_project;

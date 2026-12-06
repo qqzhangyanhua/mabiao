@@ -4,6 +4,9 @@ use super::conversation_fts::{
     ensure_conversation_events_fts, migrate_fts_maintenance_to_rebuild,
     populate_conversation_fts_batched, CONVERSATION_FTS_DEFINITION, CONVERSATION_FTS_TRIGGERS,
 };
+use super::conversation_summaries::{
+    backfill_conversation_session_summaries, conversation_session_tools_sql,
+};
 use super::LOWERCASE_MODEL_VERSION;
 
 pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
@@ -731,6 +734,7 @@ fn ensure_conversation_event_tables(conn: &Connection) -> Result<(), String> {
         -- 目录按工具名筛选问的是「这个会话用过哪个工具」，本质是每会话每工具一行的事实。
         -- 原先靠事件表上一条 (source, session_id, generation, kind, actor, name) 的宽索引
         -- 回答，等于为几万条事实在百万行上养了 83MB 索引。
+        -- 顺带维护每会话每工具的调用次数与失败次数，行为画像聚合直接读小表而不扫百万事件行。
         CREATE TABLE IF NOT EXISTS conversation_session_tools (
             source TEXT NOT NULL,
             session_id TEXT NOT NULL,
@@ -740,41 +744,56 @@ fn ensure_conversation_event_tables(conn: &Connection) -> Result<(), String> {
             is_tool_event INTEGER NOT NULL,
             is_call INTEGER NOT NULL,
             is_failure INTEGER NOT NULL,
+            call_count INTEGER NOT NULL DEFAULT 0,
+            failure_count INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(source, session_id, index_generation, name)
+        ) WITHOUT ROWID;
+
+        -- 每场已发布事件代次的会话级行为汇总（消息数、人类提问数、压缩次数、工具调用/失败数）。
+        -- 与事件表同生命周期，不进备份；即使会话零工具也留一行，区分「已就绪空数据」与「未索引」。
+        CREATE TABLE IF NOT EXISTS conversation_session_stats (
+            source TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            index_generation INTEGER NOT NULL,
+            message_count INTEGER NOT NULL DEFAULT 0,
+            human_prompt_count INTEGER NOT NULL DEFAULT 0,
+            compaction_count INTEGER NOT NULL DEFAULT 0,
+            tool_call_count INTEGER NOT NULL DEFAULT 0,
+            tool_failure_count INTEGER NOT NULL DEFAULT 0,
+            error_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(source, session_id, index_generation)
+        ) WITHOUT ROWID;
+
+        -- 每场已发布事件代次观测到的 Skill 调用计次。不存正文、不进备份。
+        CREATE TABLE IF NOT EXISTS conversation_session_skills (
+            source TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            index_generation INTEGER NOT NULL,
+            skill TEXT NOT NULL,
+            call_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(source, session_id, index_generation, skill)
         ) WITHOUT ROWID;
         "#
     ))
     .map_err(|e| e.to_string())?;
+    ensure_column(
+        conn,
+        "conversation_session_tools",
+        "call_count",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    ensure_column(
+        conn,
+        "conversation_session_tools",
+        "failure_count",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
     if conversation_events_needs_layout_migration(conn)? {
         return Ok(());
     }
     ensure_column(conn, "conversation_events", "line_offset", "INTEGER")?;
     ensure_column(conn, "conversation_events", "text_hash", "INTEGER")?;
     ensure_column(conn, "conversation_events", "prompt_origin", "TEXT")
-}
-
-/// 工具汇总表的唯一定义：迁移、整份重建、增量追加都走这段 SQL，语义不会各写一份然后漂掉。
-/// `predicate` 限定重建范围，聚合始终覆盖该范围内的全部事件，所以重跑是幂等的。
-///
-/// 三个标志位与 `conversation::catalog` 的筛选一一对应：`is_tool_event` = tool_call/tool_result，
-/// `is_call` = 仅 tool_call（工具名下拉用），`is_failure` = kind=error 且 actor=tool
-/// （失败的 tool_result 在摄取时就是记成这个形状的）。
-pub(crate) fn conversation_session_tools_sql(predicate: &str) -> String {
-    format!(
-        r#"
-        INSERT OR REPLACE INTO conversation_session_tools(
-            source, session_id, index_generation, name, is_tool_event, is_call, is_failure
-        )
-        SELECT source, session_id, index_generation, COALESCE(name, ''),
-               MAX(kind IN ('tool_call', 'tool_result')),
-               MAX(kind = 'tool_call'),
-               MAX(kind = 'error' AND actor = 'tool')
-        FROM conversation_events
-        WHERE ({predicate})
-          AND (kind IN ('tool_call', 'tool_result') OR (kind = 'error' AND actor = 'tool'))
-        GROUP BY source, session_id, index_generation, COALESCE(name, '')
-        "#
-    )
 }
 
 /// 老库的事件表是每行存整条 `source_file`、并且没有工具汇总表。判据就看那一列还在不在。
@@ -819,6 +838,8 @@ pub(crate) fn migrate_conversation_events_layout(conn: &Connection) -> Result<()
             CREATE INDEX IF NOT EXISTS idx_conversation_events_session_gen
                 ON conversation_events(source, session_id, index_generation, sequence);
             DELETE FROM conversation_session_tools;
+            DELETE FROM conversation_session_stats;
+            DELETE FROM conversation_session_skills;
             {tools};
             CREATE VIRTUAL TABLE conversation_events_fts USING fts5({CONVERSATION_FTS_DEFINITION});
             {triggers}
@@ -845,7 +866,7 @@ pub(crate) fn migrate_conversation_events_layout(conn: &Connection) -> Result<()
         );
         return Err(error);
     }
-    Ok(())
+    backfill_conversation_session_summaries(conn)
 }
 
 /// `insert_records` 从此保证写入的 `model` 是小写，价格 JOIN 才能直接比较列值。

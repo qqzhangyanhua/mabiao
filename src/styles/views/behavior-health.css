@@ -1,0 +1,206 @@
+.portrait-health-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.portrait-health-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--overlay-1);
+}
+
+.portrait-health-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.portrait-health-source {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.portrait-health-score {
+  min-width: 42px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line);
+  background: var(--overlay-2);
+  color: var(--muted);
+}
+
+.portrait-health-score.is-good {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--green-fg);
+}
+
+.portrait-health-score.is-mid {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--orange-fg);
+}
+
+.portrait-health-score.is-warn {
+  border-color: rgba(251, 113, 133, 0.35);
+  background: rgba(251, 113, 133, 0.14);
+  color: var(--red-fg);
+}
+
+.portrait-health-renorm {
+  margin: 0;
+  font-size: 11px;
+  color: var(--orange-fg);
+}
+
+.portrait-health-dims {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.portrait-dim-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.portrait-dim-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.portrait-dim-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-soft);
+}
+
+.portrait-dim-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.portrait-dim-detail {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.portrait-dim-score {
+  min-width: 22px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.portrait-dim-score.is-good {
+  color: var(--green-fg);
+}
+
+.portrait-dim-score.is-mid {
+  color: var(--orange-fg);
+}
+
+.portrait-dim-score.is-warn {
+  color: var(--red-fg);
+}
+
+.portrait-dim-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--overlay-recessed);
+  overflow: hidden;
+}
+
+.portrait-dim-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.portrait-dim-fill.is-good {
+  background: var(--green);
+}
+
+.portrait-dim-fill.is-mid {
+  background: var(--orange);
+}
+
+.portrait-dim-fill.is-warn {
+  background: var(--red);
+}
+
+.portrait-method-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.4;
+  border: 1px solid var(--line);
+}
+
+.portrait-method-badge.is-estimate {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--orange-fg);
+}
+
+.portrait-method-badge.is-measured {
+  border-color: rgba(34, 211, 238, 0.35);
+  background: rgba(34, 211, 238, 0.12);
+  color: var(--cyan-fg);
+}
+
+.portrait-health-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.portrait-health-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  border: 1px solid var(--line);
+  background: var(--overlay-2);
+  color: var(--text-soft);
+}
+
+.portrait-health-tag.is-good {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--green-fg);
+}
+
+.portrait-health-tag.is-warn {
+  border-color: rgba(251, 113, 133, 0.35);
+  background: rgba(251, 113, 133, 0.12);
+  color: var(--red-fg);
+}
+
+.portrait-health-tag.is-info {
+  border-color: rgba(96, 165, 250, 0.35);
+  background: rgba(96, 165, 250, 0.12);
+  color: var(--blue-fg);
+}

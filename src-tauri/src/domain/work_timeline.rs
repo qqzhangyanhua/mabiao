@@ -43,7 +43,10 @@ pub struct WorkSegment {
 ///
 /// * `turn_count` — 当天落点消耗记录数（按每条记录 `occurred_at` 归当天，一条记录 ≈ 一次模型调用）。
 ///   Cursor 本机会话不计入此项（轮次在会话维度，不能按日落点拆）。
-/// * `ai_exec_minutes` — 各会话裁剪到当天后的区间长度之和（分钟，浮点保留小数）。
+/// * `ai_exec_minutes` — 各会话裁剪到当天后的区间长度之和（分钟，浮点保留小数）。含空闲间隔，重叠会相加。
+/// * `active_minutes` — 落在当天的消耗记录里，同一会话相邻调用间隔不超过 5 分钟的墙钟并集（分钟）。
+///   空闲间隔不算，重叠只计一次。生产查询排除 `is_top_level = 0` 的子代理；没有对话目录行的会话仍计入。
+///   Cursor 本机会话区间和账号用量不参与。
 /// * `peak_parallel` — 当天任意时刻同时进行的会话数最大值（基于裁剪后区间扫描线）。
 /// * `parallel_intensity` — 累计执行时长 ÷ 会话区间并集时长；无重叠为 1.0x；空日为 `None`。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,6 +56,7 @@ pub struct WorkTimelineDto {
     pub segment_count: i64,
     pub turn_count: i64,
     pub ai_exec_minutes: f64,
+    pub active_minutes: f64,
     pub peak_parallel: i64,
     pub parallel_intensity: Option<f64>,
     pub segments: Vec<WorkSegment>,
@@ -66,6 +70,7 @@ impl WorkTimelineDto {
             segment_count: 0,
             turn_count: 0,
             ai_exec_minutes: 0.0,
+            active_minutes: 0.0,
             peak_parallel: 0,
             parallel_intensity: None,
             segments: Vec::new(),

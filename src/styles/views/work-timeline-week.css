@@ -20,18 +20,14 @@
   border-color: var(--line-strong, var(--line));
 }
 
-/* 默认上排 4 张、下排 3 张。12 列里前 4 张各占 3，后 3 张各占 4。 */
+/* 上排 4 张、下排 4 张。12 列里每张占 3。 */
 .kpi-row.worktime-kpis {
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 8px;
 }
 
-.kpi-row.worktime-kpis > .kpi:nth-child(-n + 4) {
+.kpi-row.worktime-kpis > .kpi {
   grid-column: span 3;
-}
-
-.kpi-row.worktime-kpis > .kpi:nth-child(n + 5) {
-  grid-column: span 4;
 }
 
 @container workspace (max-width: 640px) {
@@ -39,8 +35,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .kpi-row.worktime-kpis > .kpi:nth-child(-n + 4),
-  .kpi-row.worktime-kpis > .kpi:nth-child(n + 5) {
+  .kpi-row.worktime-kpis > .kpi {
     grid-column: auto;
   }
 }

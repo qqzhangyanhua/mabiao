@@ -10,6 +10,8 @@
 @import "./styles/views/overview-guidance.css";
 @import "./styles/views/billing.css";
 @import "./styles/views/heatmap.css";
+@import "./styles/views/behavior-portrait.css";
+@import "./styles/views/behavior-health.css";
 @import "./styles/views/settings.css";
 @import "./styles/shared/table.css";
 @import "./styles/views/charts.css";

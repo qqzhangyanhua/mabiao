@@ -3,10 +3,10 @@ use serde::Deserialize;
 use tauri::Manager;
 
 use crate::domain::{
-    ApplicationAnalyticsDto, BillingWindowsDto, Filter, FilterOptions, LowCacheHitSessionsDto,
-    ModelLatencyBenchmark, NamedAmount, OverviewBundleDto, OverviewBundleRequest, OverviewDto,
-    ProviderAnalyticsDto, ReportDto, ReportPeriod, SeriesPoint, SessionPage, SessionQuery,
-    SessionRow, UnpricedGroupDto, UsageCallPage, WorkTimelineDto,
+    ApplicationAnalyticsDto, BehaviorPortraitDto, BillingWindowsDto, Filter, FilterOptions,
+    LowCacheHitSessionsDto, ModelLatencyBenchmark, NamedAmount, OverviewBundleDto,
+    OverviewBundleRequest, OverviewDto, ProviderAnalyticsDto, ReportDto, ReportPeriod, SeriesPoint,
+    SessionPage, SessionQuery, SessionRow, UnpricedGroupDto, UsageCallPage, WorkTimelineDto,
 };
 use crate::AppState;
 
@@ -114,6 +114,27 @@ pub async fn get_application_analytics(
         let conn = state.lock_read()?;
         let prices = state.effective_prices();
         query::application_analytics_with_prices(&conn, &filter, &prices, &grain)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_behavior_portrait(
+    app: tauri::AppHandle,
+    filter: Filter,
+) -> Result<BehaviorPortraitDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.lock_read()?;
+        let prices = state.effective_prices();
+        let snapshot = state
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entries
+            .clone();
+        query::behavior_portrait_with_windows(&conn, &filter, &prices, &snapshot)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -210,6 +210,10 @@ fn sql_queries_match_in_memory_aggregates() {
             "ai_exec_minutes day={day}"
         );
         assert_eq!(
+            sql_wt.active_minutes, mem_wt.active_minutes,
+            "active_minutes day={day}"
+        );
+        assert_eq!(
             sql_wt.peak_parallel, mem_wt.peak_parallel,
             "peak_parallel day={day}"
         );
@@ -218,6 +222,41 @@ fn sql_queries_match_in_memory_aggregates() {
             "parallel_intensity day={day}"
         );
     }
+
+    // 行为画像的活跃时长与内存走同一套间隔并集；这组 fixture 没有对话目录行，
+    // 索引覆盖与上下文健康由 SQL 侧从 usage_records 补齐，绝不把未索引会话伪造成 0 工具。
+    let sql_portrait = query::behavior_portrait(&conn, &Filter::default()).unwrap();
+    let samples = aggregate::apply_filter(&records, &Filter::default())
+        .into_iter()
+        .filter_map(crate::activity::ActivitySample::from_usage)
+        .collect::<Vec<_>>();
+    let mem_portrait = crate::activity::portrait(&samples);
+    assert_eq!(sql_portrait.active_minutes, mem_portrait.active_minutes);
+    assert_eq!(sql_portrait.heatmap_minutes, mem_portrait.heatmap_minutes);
+    assert_eq!(sql_portrait.busiest_weekday, mem_portrait.busiest_weekday);
+    assert_eq!(sql_portrait.busiest_hour, mem_portrait.busiest_hour);
+    assert_eq!(sql_portrait.busiest_minutes, mem_portrait.busiest_minutes);
+    assert_eq!(sql_portrait.streak_days, mem_portrait.streak_days);
+    assert_eq!(sql_portrait.session_count, mem_portrait.session_count);
+    assert_eq!(
+        sql_portrait.session_token_median,
+        mem_portrait.session_token_median
+    );
+    assert_eq!(
+        sql_portrait.session_token_p90,
+        mem_portrait.session_token_p90
+    );
+    assert_eq!(
+        sql_portrait.active_duration_histogram,
+        mem_portrait.active_duration_histogram
+    );
+    assert_eq!(
+        sql_portrait.index_coverage.total_sessions,
+        mem_portrait.session_count
+    );
+    assert_eq!(sql_portrait.index_coverage.indexed_sessions, 0);
+    assert_eq!(sql_portrait.autonomy_histogram.sample_count, 0);
+    assert!(sql_portrait.top_tools.is_empty());
 }
 
 /// 同会话同日混有原生费用与无原生费用：预聚合按 has_native 拆成两行，外层求和仍须对上。

@@ -1,4 +1,5 @@
 mod attribution;
+mod behavior;
 mod billing;
 mod brand;
 mod claude_relocate;
@@ -21,6 +22,7 @@ mod work_notes;
 mod work_timeline;
 
 pub use attribution::*;
+pub use behavior::*;
 pub use billing::*;
 pub use brand::*;
 pub use claude_relocate::*;

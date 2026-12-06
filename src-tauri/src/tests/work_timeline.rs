@@ -581,6 +581,7 @@ fn cursor_session_span_becomes_a_segment_without_tokens() {
     assert_eq!(dto.total_tokens, 0);
     assert_eq!(dto.turn_count, 0);
     assert_eq!(dto.ai_exec_minutes, 60.0);
+    assert_eq!(dto.active_minutes, 0.0);
     let segment = &dto.segments[0];
     assert_eq!(segment.session_id, "cur-1");
     assert_eq!(segment.source, "cursor_agent");
@@ -612,6 +613,7 @@ fn cursor_span_merges_with_usage_records_of_the_same_session() {
     assert_eq!(dto.total_tokens, 80);
     assert_eq!(dto.turn_count, 1);
     assert_eq!(dto.ai_exec_minutes, 60.0);
+    assert_eq!(dto.active_minutes, 0.0);
     let segment = &dto.segments[0];
     assert_eq!(segment.session_id, "cur-1");
     assert_eq!(segment.total_tokens, 80);

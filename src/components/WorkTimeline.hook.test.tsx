@@ -37,6 +37,7 @@ function makeTimelineDto(day: string, segments: WorkSegment[]): WorkTimelineDto 
     segment_count: segments.length,
     turn_count: 42,
     ai_exec_minutes: 135,
+    active_minutes: 12,
     peak_parallel: 3,
     parallel_intensity: 1.8,
     segments,
@@ -236,7 +237,7 @@ describe("WorkTimeline", () => {
     expect(onSessionClick).toHaveBeenCalledWith({ id: "narrow-sess", source: "claude" });
   });
 
-  it("highlights matching segments on chip/segment hover, compacts lanes on chip filter, and keeps all 6 full-day KPIs invariant", async () => {
+  it("highlights matching segments on chip/segment hover, compacts lanes on chip filter, and keeps all 8 full-day KPIs invariant", async () => {
     const day = "2026-08-15";
     const dto = makeTimelineDto(day, [
       makeSegment(day, {
@@ -288,16 +289,21 @@ describe("WorkTimeline", () => {
       }));
 
     const fullDayKpis = readKpiValues();
-    expect(fullDayKpis).toHaveLength(7);
+    expect(fullDayKpis).toHaveLength(8);
     expect(fullDayKpis.map((k) => k.label)).toEqual([
       "当日 Token 总消耗",
       "当日费用",
       "工作片段数",
       "对话轮次",
+      "5 分钟活跃时长",
       "累计 AI 执行时长",
       "峰值并行",
       "并行强度",
     ]);
+    expect(fullDayKpis[4]?.value).toBe("12m");
+    expect(fullDayKpis[5]?.value).toBe("2h 15m");
+    expect(screen.getByLabelText(/子代理会话已排除/)).toBeTruthy();
+    expect(screen.getByLabelText(/多段同时进行会相加/)).toBeTruthy();
     expect(fullDayKpis[1]?.value).toBe("—");
 
     // 3 overlapping segments initially occupy 3 lanes (3 * 34px = 102px).
