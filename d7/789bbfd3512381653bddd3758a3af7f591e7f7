@@ -1,0 +1,28 @@
+src-tauri/src/domain/speed_hist.rs
+  s_c0dec9257c6a76::t_45f2cc83571607 4-5,107,119,121-124,138-140,146-152,158-179,188,190-210,214-216,325,328-333
+  s_c0dec9257c6a76::t_ebd562aeb14b2e 116-118,120,125
+  s_c0dec9257c6a76::t_b53a25a54a9a5a 373,376-420,422-423
+src/lib/speedHist.ts
+  s_c0dec9257c6a76::t_391768554b2ae2 28,39,83-85,87-88,117-123,125-126,128-133,135,137,139,141,143-146,157-176
+  s_c0dec9257c6a76::t_2e6cd6dde2f413 124,127,136,140
+src/lib/speedHist.test.ts
+  s_c0dec9257c6a76::t_b5e08d81581818 61
+  s_c0dec9257c6a76::t_fcf97256c55a98 6,8-12,24,31,37-60,62-67
+  s_c0dec9257c6a76::t_61c8e0f733d089 68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "d7789bbfd3512381653bddd3758a3af7f591e7f7",
+  "prompts": {},
+  "sessions": {
+    "s_c0dec9257c6a76": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a249e2-7b94-7360-b24d-21bd97d7a1e0",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
