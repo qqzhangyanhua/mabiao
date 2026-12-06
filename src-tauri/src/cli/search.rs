@@ -7,6 +7,7 @@ use crate::domain::{ConversationQuery, Source};
 
 use super::args;
 use super::format;
+use super::mcp_self::{CallerSession, ExcludedSelfReport};
 use super::readonly::with_readonly;
 use super::{fail, usage_error, CommandError, Env, Io};
 
@@ -34,6 +35,8 @@ struct CatalogHit {
 struct CatalogPage {
     rows: Vec<CatalogHit>,
     total: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    excluded_self: Option<ExcludedSelfReport>,
 }
 
 pub(super) fn run(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandError> {
@@ -60,7 +63,7 @@ pub(super) fn run(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandE
         .trim();
     let sources = args::many(&args, "source");
     let limit = args::limit(&args, DEFAULT_LIMIT, MAX_LIMIT).map_err(usage_error)?;
-    let page = page(env, query, sources, limit).map_err(fail)?;
+    let page = page(env, query, sources, limit, &[]).map_err(fail)?;
     if table_format {
         io.write_stdout_text(&table(&page));
         return Ok(());
@@ -68,18 +71,36 @@ pub(super) fn run(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandE
     format::write_pretty(io, &page).map_err(fail)
 }
 
-pub(crate) fn page_json(env: &Env, query: Option<&str>, limit: u32) -> Result<String, String> {
-    format::write_compact(&page(env, query.unwrap_or("").trim(), &[], limit)?)
+pub(crate) fn page_json_excluding(
+    env: &Env,
+    query: Option<&str>,
+    limit: u32,
+    excluded: &[CallerSession],
+) -> Result<String, String> {
+    format::write_compact(&page(
+        env,
+        query.unwrap_or("").trim(),
+        &[],
+        limit,
+        excluded,
+    )?)
 }
 
-fn page(env: &Env, query: &str, sources: &[String], limit: u32) -> Result<CatalogPage, String> {
+fn page(
+    env: &Env,
+    query: &str,
+    sources: &[String],
+    limit: u32,
+    excluded: &[CallerSession],
+) -> Result<CatalogPage, String> {
     with_readonly(
         env,
         || CatalogPage {
             rows: Vec::new(),
             total: 0,
+            excluded_self: ExcludedSelfReport::from_sessions(excluded, 0),
         },
-        |conn| query_catalog(conn, query, sources, limit),
+        |conn| query_catalog(conn, query, sources, limit, excluded),
     )
 }
 
@@ -88,8 +109,35 @@ fn query_catalog(
     query: &str,
     sources: &[String],
     limit: u32,
+    excluded: &[CallerSession],
 ) -> Result<CatalogPage, String> {
-    let (filter, params) = predicate(query, sources);
+    let (base_filter, base_params) = predicate(query, sources);
+    let (filter, params, excluded_self) = if excluded.is_empty() {
+        (base_filter, base_params, None)
+    } else {
+        let (self_clause, self_params) = self_match_predicate(excluded);
+        let mut count_params = base_params.clone();
+        count_params.extend(self_params.iter().cloned());
+        let excluded_count: i64 = conn
+            .query_row(
+                &format!(
+                    "SELECT COUNT(*) FROM conversation_sessions AS sessions WHERE ({base_filter}) AND ({self_clause})"
+                ),
+                params_from_iter(count_params.iter()),
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+        let mut filtered_params = base_params;
+        filtered_params.extend(self_params);
+        (
+            format!("({base_filter}) AND NOT ({self_clause})"),
+            filtered_params,
+            ExcludedSelfReport::from_sessions(
+                excluded,
+                u32::try_from(excluded_count.max(0)).unwrap_or(u32::MAX),
+            ),
+        )
+    };
     let total: i64 = conn
         .query_row(
             &format!("SELECT COUNT(*) FROM conversation_sessions AS sessions WHERE {filter}"),
@@ -138,7 +186,19 @@ fn query_catalog(
     Ok(CatalogPage {
         rows: hits,
         total: u32::try_from(total).unwrap_or(u32::MAX),
+        excluded_self,
     })
+}
+
+fn self_match_predicate(excluded: &[CallerSession]) -> (String, Vec<Value>) {
+    let mut clauses = Vec::with_capacity(excluded.len());
+    let mut params = Vec::with_capacity(excluded.len() * 2);
+    for item in excluded {
+        clauses.push("(sessions.source = ? AND sessions.session_id = ?)");
+        params.push(Value::from(item.source.as_str().to_string()));
+        params.push(Value::from(item.session_id.clone()));
+    }
+    (clauses.join(" OR "), params)
 }
 
 fn fill_cursor_models(conn: &Connection, hits: &mut [CatalogHit]) -> Result<(), String> {
