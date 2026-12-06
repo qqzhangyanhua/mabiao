@@ -1,0 +1,86 @@
+src-tauri/src/lib.rs
+  s_1b8a189a740658::t_65253c5f219a25 1
+  s_1b8a189a740658::t_377770de87ca11 400
+src-tauri/src/domain/work_timeline.rs
+  s_1b8a189a740658::t_d746996fa5073b 46-49,59,73
+src/views/lazyViews.tsx
+  s_1b8a189a740658::t_b7d804a6c22714 20-21
+src-tauri/src/query/behavior.rs
+  s_1b8a189a740658::t_24676518ac5c39 1-60
+  s_1b8a189a740658::t_89eb034dd322a3 61-64
+src-tauri/src/domain/behavior.rs
+  s_1b8a189a740658::t_fe5b29b84bc695 1-40
+src-tauri/src/query/windows.rs
+  s_1b8a189a740658::t_5f40b6e77c246a 117-144
+src-tauri/src/commands/usage.rs
+  s_1b8a189a740658::t_1dc41e3dc4ff6e 6-9,122-130
+  s_1b8a189a740658::t_a991528a3f8ef6 131-135
+src/components/WorkTimelineKpis.tsx
+  s_1b8a189a740658::t_94d9cdac26185d 41-47,51-53,63-67
+  s_1b8a189a740658::t_63e37d4d8b1fa6 48-50,54-55,60,68
+src-tauri/src/tests/work_timeline.rs
+  s_1b8a189a740658::t_d6e958a989a304 584,616
+src/types.ts
+  s_1b8a189a740658::t_aabf58ca988091 511-523,1240
+  s_1b8a189a740658::t_94d9cdac26185d 668
+src/components/BehaviorPortrait.tsx
+  s_1b8a189a740658::t_94d9cdac26185d 86-88,118
+  s_1b8a189a740658::t_e95d7a3f916a99 1-85,89-117,119-150
+src/components/WorkTimeline.week.hook.test.tsx
+  s_1b8a189a740658::t_30e3b8cd647af5 21
+src/components/ApplicationAnalyticsPage.tsx
+  s_1b8a189a740658::t_23efdb49bfb3cc 1-39
+src-tauri/src/work_timeline.rs
+  s_1b8a189a740658::t_d0e417121bd04a 149-168,176,236
+src-tauri/src/tests/parity.rs
+  s_1b8a189a740658::t_3f175e47ca4ecb 213-215
+  s_1b8a189a740658::t_cb2192f02ea5a2 212
+src/styles.css
+  s_1b8a189a740658::t_04377653adf4ff 13
+src/components/WorkTimeline.hook.test.tsx
+  s_1b8a189a740658::t_77c1315fc74bbb 40,292,298,303-306
+  s_1b8a189a740658::t_b41357f687a95d 240
+src/components/ApplicationAnalyticsPage.hook.test.tsx
+  s_1b8a189a740658::t_ed924898c9d3b0 1-59,64-69,76,80-86
+  s_1b8a189a740658::t_94d9cdac26185d 60-62,72-74,77-79
+  s_1b8a189a740658::t_6bc41688b05c58 70-71
+  s_1b8a189a740658::t_f0b65bd2fc1a0d 63,75
+src-tauri/src/query.rs
+  s_1b8a189a740658::t_86a6e8c4c568f8 10,24
+src/i18n/messages/ui07.ts
+  s_1b8a189a740658::t_4bf2f8b16041ce 141-157,346-362
+src-tauri/src/tests/mod.rs
+  s_1b8a189a740658::t_3820a937ed7573 10
+src/styles/views/work-timeline-week.css
+  s_1b8a189a740658::t_d66996faf09876 23,29,38
+src-tauri/src/tests/behavior_portrait.rs
+  s_1b8a189a740658::t_3a6a0c1b5f1e82 1
+  s_1b8a189a740658::t_b4597660378b1f 2-28,30-58,113-190,198-215,279-306
+  s_1b8a189a740658::t_0ab8ceacdb01db 29,59-112,191-197,216-278
+src/styles/views/behavior-portrait.css
+  s_1b8a189a740658::t_95b37cdf9de01c 1-40
+src-tauri/src/domain.rs
+  s_1b8a189a740658::t_c52eac87fff983 2,23
+src-tauri/src/activity.rs
+  s_1b8a189a740658::t_ba32e5e2cfd286 1-9,11-142,146-181,183-212,214-230
+  s_1b8a189a740658::t_4eae5f4f464a3e 143-145
+  s_1b8a189a740658::t_7746fcaed6136e 182
+  s_1b8a189a740658::t_8aa4ba770d5871 10
+  s_1b8a189a740658::t_5f1feb5f6a93af 213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "b9f7eee0033e12487420cac915ff8af5cf0e2c35",
+  "prompts": {},
+  "sessions": {
+    "s_1b8a189a740658": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a249e2-7b99-7ae3-8870-9c265bd16443",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
