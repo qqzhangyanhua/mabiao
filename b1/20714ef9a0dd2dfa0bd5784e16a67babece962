@@ -1,0 +1,51 @@
+src-tauri/src/tests/mod.rs
+  s_2ca26112e793a4::t_a2255193d015ff 64
+src-tauri/src/store.rs
+  s_2ca26112e793a4::t_4405233c22da8a 3,5-6,8-20
+src-tauri/src/adapters/mod.rs
+  s_2ca26112e793a4::t_d5aac15be2e72b 13,98,375
+src-tauri/src/adapters/grok.rs
+  s_2ca26112e793a4::t_0b666d4e74c5f2 120,125,143,167-168,192-193,200,204-210,237
+  s_2ca26112e793a4::t_6beaf166e1d66c 196,235,238-243,270
+  s_2ca26112e793a4::t_c4d98b1d1903b4 9,96,104-105
+  s_2ca26112e793a4::t_a2255193d015ff 169-191
+docs/adr/0003-trusted-ingestion-cache.md
+  s_2ca26112e793a4::t_f163b4e22841a9 15,27
+src-tauri/src/tests/fork_usage.rs
+  s_2ca26112e793a4::t_7294506caf5184 235-236
+  s_2ca26112e793a4::t_6ce2240f1e0dd5 1-133,138-169,197-234,237-352
+  s_2ca26112e793a4::t_22278275171fbd 170-196
+  s_2ca26112e793a4::t_a2255193d015ff 134-137
+src-tauri/src/tests/plaintext_adapters.rs
+  s_2ca26112e793a4::t_6c9ae25a61311f 58
+CONTEXT.md
+  s_2ca26112e793a4::t_24577ab021ce0e 143
+src-tauri/src/adapters/codex_fork.rs
+  s_2ca26112e793a4::t_102e43439c617f 1,236
+  s_2ca26112e793a4::t_476a787bca5718 66-73
+  s_2ca26112e793a4::t_3156363a3358dc 23-26
+  s_2ca26112e793a4::t_f751477892a1fa 2-22,27-65,74-130,133-235,237-240
+  s_2ca26112e793a4::t_a2255193d015ff 131-132
+docs/probe/token-fields.md
+  s_2ca26112e793a4::t_396e7550d4739f 70,78
+src-tauri/src/adapters/codex.rs
+  s_2ca26112e793a4::t_a2255193d015ff 6
+  s_2ca26112e793a4::t_f367bbfb7fbd0d 8-9
+  s_2ca26112e793a4::t_d0d1ae4f452bee 43-44,47-50,57,134-142,156-162,175-186,280-293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "b120714ef9a0dd2dfa0bd5784e16a67babece962",
+  "prompts": {},
+  "sessions": {
+    "s_2ca26112e793a4": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a2497a-f004-7062-8f1f-cee91daf4984",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
