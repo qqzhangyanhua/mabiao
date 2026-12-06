@@ -12,6 +12,8 @@ import {
 } from "../lib/format";
 import type { Filter, ProviderRow } from "../types";
 import { BreakdownCallTable } from "./BreakdownCallTable";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
+import { displayedShare, displayedTokens } from "../lib/tokenDisplayBasis";
 import { SourceLabel } from "./SourceIcon";
 import { Button } from "./ui/Button";
 import { ModelLabel, VendorIcon } from "./VendorIcon";
@@ -38,6 +40,9 @@ export function ProviderDetailDrawer({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) {
+  const basis = useTokenDisplayBasis();
+  const tokens = displayedTokens(row, basis);
+  const share = displayedShare(row, basis);
   const scopedFilter = useMemo<Filter>(
     () => ({ ...filter, providers: [row.provider] }),
     [filter, row.provider],
@@ -83,8 +88,8 @@ export function ProviderDetailDrawer({
         <section className="provider-drawer-metrics" aria-label={t("接口指标摘要")}>
           <div className="provider-drawer-metric">
             <span>{t("总 Token")}</span>
-            <strong title={formatTokens(row.total_tokens)}>{formatCompact(row.total_tokens)}</strong>
-            <small>{t("占比")} {(row.share * 100).toFixed(1)}%</small>
+            <strong title={formatTokens(tokens)}>{formatCompact(tokens)}</strong>
+            <small>{t("占比")} {(share * 100).toFixed(1)}%</small>
           </div>
           <div className="provider-drawer-metric">
             <span>{t("费用")}</span>
@@ -148,11 +153,11 @@ export function ProviderDetailDrawer({
                     <ModelLabel name={model.name} provider={row.provider} size={14} />
                   </span>
                   <span className="provider-model-bar" aria-hidden>
-                    <i style={{ width: `${Math.max(2, model.share * 100)}%` }} />
+                    <i style={{ width: `${Math.max(2, displayedShare(model, basis) * 100)}%` }} />
                   </span>
-                  <span className="provider-model-share">{(model.share * 100).toFixed(1)}%</span>
-                  <span className="provider-model-tokens" title={formatTokens(model.total_tokens)}>
-                    {formatCompact(model.total_tokens)}
+                  <span className="provider-model-share">{(displayedShare(model, basis) * 100).toFixed(1)}%</span>
+                  <span className="provider-model-tokens" title={formatTokens(displayedTokens(model, basis))}>
+                    {formatCompact(displayedTokens(model, basis))}
                   </span>
                   <span className="provider-model-cost">
                     {formatUsd(model.cost, model.unpriced)}

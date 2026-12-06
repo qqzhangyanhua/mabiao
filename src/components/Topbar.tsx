@@ -29,7 +29,9 @@ import {
   type SaveFilterPresetResult,
 } from "../lib/filterPresets";
 import type { Filter, FilterOptions, View } from "../types";
+import type { TokenDisplayBasis } from "../lib/tokenDisplayBasis";
 import { FilterPresetMenu } from "./FilterPresetMenu";
+import { TokenDisplayBasisSwitch } from "./TokenDisplayBasis";
 import { viewTitle } from "./Sidebar";
 import { RangeBackButton } from "./RangeBackButton";
 import { Button } from "./ui/Button";
@@ -77,6 +79,8 @@ export function Topbar({
   onApplyFilterPreset,
   onSaveFilterPreset = NOOP_SAVE_PRESET,
   onDeleteFilterPreset,
+  tokenBasis = "with_cache",
+  onTokenBasisChange,
 }: {
   view: View;
   filter: Filter;
@@ -92,6 +96,8 @@ export function Topbar({
   onApplyFilterPreset?: (item: FilterPreset) => void;
   onSaveFilterPreset?: (input: SaveFilterPresetInput) => SaveFilterPresetResult;
   onDeleteFilterPreset?: (id: string) => void;
+  tokenBasis?: TokenDisplayBasis;
+  onTokenBasisChange?: (basis: TokenDisplayBasis) => void;
 }) {
   const { title, subtitle } = viewTitle(view);
   const showSharedDimensionFilters = viewHasSharedFilters(view);
@@ -144,6 +150,13 @@ export function Topbar({
         </div>
         {showSharedDimensionFilters ? (
           <div className="topbar-actions">
+            {onTokenBasisChange ? (
+              <TokenDisplayBasisSwitch
+                basis={tokenBasis}
+                disabled={disabled}
+                onChange={onTokenBasisChange}
+              />
+            ) : null}
             {onRangeBack ? <RangeBackButton disabled={disabled} onClick={onRangeBack} /> : null}
             <FilterPresetMenu
               presets={filterPresets}

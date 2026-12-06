@@ -28,6 +28,7 @@ import { OverviewPanels } from "./OverviewPanels";
 import { useSourcePresence } from "../hooks/useSourcePresence";
 import { formatClock, formatCompact, formatUsd } from "../lib/format";
 import { deriveOverviewMetrics } from "../lib/overviewMetrics";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 import {
   SETTINGS_OFFICIAL_QUOTA_ANCHOR,
   SETTINGS_SCAN_PATHS_ANCHOR,
@@ -165,9 +166,11 @@ export const Overview = memo(function Overview({
   presenceRevision?: number;
 }) {
   const { locale } = useI18n();
+  const basis = useTokenDisplayBasis();
   const data = overview ?? emptyOverview;
   const palette = chartPalette(theme);
   const {
+    tokenTotal,
     dailyAvg,
     costLink,
     costSourceLine,
@@ -183,7 +186,7 @@ export const Overview = memo(function Overview({
     cacheHitKpiValue,
     cacheHitHint,
     cacheSavingsLabel,
-  } = deriveOverviewMetrics({ data, previous, trend, grain, preset });
+  } = deriveOverviewMetrics({ data, previous, trend, grain, preset, basis });
   const costDiagnosis =
     costLink.actionLabel != null && onOpenUnpricedDiagnosis != null
       ? onOpenUnpricedDiagnosis
@@ -316,7 +319,7 @@ export const Overview = memo(function Overview({
       {showKpi ? (
         <>
           <OverviewKpiSection
-            tokenValue={formatCompact(data.total_tokens)}
+            tokenValue={formatCompact(tokenTotal)}
             tokenDelta={tokenDelta}
             sessionValue={data.session_count.toLocaleString("zh-CN")}
             sessionDelta={sessionDelta}

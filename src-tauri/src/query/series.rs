@@ -4,8 +4,9 @@ use rusqlite::{params_from_iter, Connection};
 
 use crate::cursor_account;
 use crate::domain::{
-    call_latency_metrics, CursorUsageEvent, Filter, ModelLatencyAccumulator, ModelLatencyBenchmark,
-    NamedAmount, PriceTable, SeriesPoint, Source,
+    call_latency_metrics, non_cache_tokens, token_share, CursorUsageEvent, Filter,
+    ModelLatencyAccumulator, ModelLatencyBenchmark, NamedAmount, PriceTable, SeriesPoint, Source,
+    TokenDisplayBasis,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -59,16 +60,24 @@ pub(super) fn trend_installed_with_cursor(
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map(params_from_iter(inner.params.iter()), |row| {
+            let total_tokens: i64 = row.get(1)?;
+            let cache_read_tokens: i64 = row.get(4)?;
+            let cache_creation_tokens: i64 = row.get(5)?;
             Ok(SeriesPoint {
                 bucket: row.get(0)?,
-                total_tokens: row.get(1)?,
+                total_tokens,
                 input_tokens: row.get(2)?,
                 output_tokens: row.get(3)?,
-                cache_read_tokens: row.get(4)?,
-                cache_creation_tokens: row.get(5)?,
+                cache_read_tokens,
+                cache_creation_tokens,
                 reasoning_tokens: row.get(6)?,
                 cost: row.get(7)?,
                 cache_savings_usd: row.get(8)?,
+                non_cache_tokens: non_cache_tokens(
+                    total_tokens,
+                    cache_read_tokens,
+                    cache_creation_tokens,
+                ),
             })
         })
         .map_err(|e| e.to_string())?;
@@ -190,6 +199,22 @@ pub fn breakdown(
     prices: &PriceTable,
     dimension: &str,
 ) -> Result<Vec<NamedAmount>, String> {
+    breakdown_for_basis(
+        conn,
+        filter,
+        prices,
+        dimension,
+        TokenDisplayBasis::WithCache,
+    )
+}
+
+pub fn breakdown_for_basis(
+    conn: &Connection,
+    filter: &Filter,
+    prices: &PriceTable,
+    dimension: &str,
+    basis: TokenDisplayBasis,
+) -> Result<Vec<NamedAmount>, String> {
     install_prices(conn, prices)?;
     let cursor_events = if dimension == "project" {
         Some(cursor_account::events_for_application_analytics(
@@ -198,7 +223,14 @@ pub fn breakdown(
     } else {
         None
     };
-    breakdown_installed_with_cursor(conn, filter, prices, dimension, cursor_events.as_deref())
+    breakdown_installed_with_cursor(
+        conn,
+        filter,
+        prices,
+        dimension,
+        cursor_events.as_deref(),
+        basis,
+    )
 }
 
 pub(super) fn breakdown_installed_with_cursor(
@@ -207,6 +239,7 @@ pub(super) fn breakdown_installed_with_cursor(
     prices: &PriceTable,
     dimension: &str,
     cursor_events: Option<&[CursorUsageEvent]>,
+    basis: TokenDisplayBasis,
 ) -> Result<Vec<NamedAmount>, String> {
     let name_expr = breakdown_name_expr(dimension)?;
     let inner = rollup_source(
@@ -224,7 +257,9 @@ pub(super) fn breakdown_installed_with_cursor(
             SUM({ROLLUP_COST_EXPR}),
             SUM({ROLLUP_CACHE_SAVINGS_EXPR}),
             COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0),
-            COALESCE(SUM({ROLLUP_PRICED_TOKENS_EXPR}), 0)
+            COALESCE(SUM({ROLLUP_PRICED_TOKENS_EXPR}), 0),
+            COALESCE(SUM(d.cache_read_tokens), 0),
+            COALESCE(SUM(d.cache_creation_tokens), 0)
         FROM ({}) d
         {ROLLUP_PRICE_JOINS}
         GROUP BY 1",
@@ -240,46 +275,70 @@ pub(super) fn breakdown_installed_with_cursor(
                 row.get::<_, Option<f64>>(3)?,
                 row.get::<_, i64>(4)?,
                 row.get::<_, i64>(5)?,
+                row.get::<_, i64>(6)?,
+                row.get::<_, i64>(7)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
 
-    let grand: i64 = raw.iter().map(|(_, total, _, _, _, _)| *total).sum();
+    let grand: i64 = raw.iter().map(|row| row.1).sum();
+    let grand_non_cache: i64 = raw
+        .iter()
+        .map(|row| non_cache_tokens(row.1, row.6, row.7))
+        .sum();
     let mut rows: Vec<NamedAmount> = raw
         .into_iter()
         .map(
-            |(name, total_tokens, cost, cache_savings_usd, unpriced_count, priced_tokens)| {
+            |(
+                name,
+                total_tokens,
+                cost,
+                cache_savings_usd,
+                unpriced_count,
+                priced_tokens,
+                cache_read_tokens,
+                cache_creation_tokens,
+            )| {
+                let non_cache =
+                    non_cache_tokens(total_tokens, cache_read_tokens, cache_creation_tokens);
                 NamedAmount {
                     name: display_name(&name, dimension),
                     total_tokens,
-                    share: if grand == 0 {
-                        0.0
-                    } else {
-                        total_tokens as f64 / grand as f64
-                    },
+                    share: token_share(total_tokens, grand),
                     cost,
                     cache_savings_usd,
                     unpriced: unpriced_count > 0,
                     priced_tokens,
+                    non_cache_tokens: non_cache,
+                    non_cache_share: token_share(non_cache, grand_non_cache),
                 }
             },
         )
         .collect();
-    rows.sort_by(|a, b| {
-        b.total_tokens
-            .cmp(&a.total_tokens)
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    sort_named_amounts(&mut rows, basis);
     if dimension == "project" {
         if let Some(events) = cursor_events {
             return Ok(crate::cursor_overlay::attach_cursor_project_breakdown(
-                rows, events, prices,
+                rows, events, prices, basis,
             ));
         }
     }
     Ok(rows)
+}
+
+fn sort_named_amounts(rows: &mut [NamedAmount], basis: TokenDisplayBasis) {
+    rows.sort_by(|a, b| {
+        crate::domain::cmp_token_rank_desc(
+            basis,
+            a.total_tokens,
+            a.non_cache_tokens,
+            b.total_tokens,
+            b.non_cache_tokens,
+        )
+        .then_with(|| a.name.cmp(&b.name))
+    });
 }
 
 /// 按模型聚合响应耗时（首字 TTFT 与输出速度 tok/s）的中位数、P95、均值与有效样本数。

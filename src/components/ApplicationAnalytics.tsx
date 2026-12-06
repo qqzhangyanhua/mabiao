@@ -12,6 +12,8 @@ import type { ResolvedTheme } from "../hooks/useTheme";
 import { applicationStackedTrendOption, modelPalette } from "../lib/chartTheme";
 import { effectiveRate } from "../lib/effectiveRate";
 import { applicationEfficiencyTable, applicationProjectMatrixTable } from "../lib/exportRows";
+import { displayedAverageSession, displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 import {
   formatCacheHitRate,
   formatCompact,
@@ -75,6 +77,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) { const { locale } = useI18n();
+  const basis = useTokenDisplayBasis();
   const data = analytics ?? emptyAnalytics;
   const [selectedSource, setSelectedSource] = useState<string | null>(null);
   const drawerBodyRef = useRef<HTMLDivElement>(null);
@@ -115,8 +118,8 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
   });
 
   const option = useMemo(
-    () => applicationStackedTrendOption(data.trend, data.by_application, theme),
-    [data.trend, data.by_application, theme],
+    () => applicationStackedTrendOption(data.trend, data.by_application, theme, basis),
+    [data.trend, data.by_application, theme, basis],
   );
   const efficiencyExport = useMemo(() => applicationEfficiencyTable(data), [data, locale]);
   const matrixExport = useMemo(() => applicationProjectMatrixTable(data), [data, locale]);
@@ -147,7 +150,14 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
           icon="sessions"
           tone="cyan"
           label={t("平均会话 Token")}
-          value={formatAverage(data.summary.average_session_tokens)}
+          value={formatAverage(
+            displayedAverageSession(
+              data.summary.session_count,
+              data.summary.average_session_tokens,
+              data.summary.non_cache_tokens,
+              basis,
+            ),
+          )}
           hint={`${formatTokens(data.summary.session_count)} ${t("个去重会话")}`}
         />
         <KpiCard
@@ -239,11 +249,23 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
                   source={row.source}
                   application={row.application}
                   totalTokens={row.metrics.total_tokens}
+                  shownTokens={displayedTokens(
+                    {
+                      total_tokens: row.metrics.total_tokens,
+                      non_cache_tokens: row.metrics.non_cache_tokens,
+                    },
+                    basis,
+                  )}
                   cost={row.metrics.cost}
                   unpriced={row.metrics.unpriced}
                   pricedTokens={row.metrics.priced_tokens}
                   sessionCount={row.metrics.session_count}
-                  averageSessionTokens={row.metrics.average_session_tokens}
+                  averageSessionTokens={displayedAverageSession(
+                    row.metrics.session_count,
+                    row.metrics.average_session_tokens,
+                    row.metrics.non_cache_tokens,
+                    basis,
+                  )}
                   cacheHitRate={row.metrics.cache_hit_rate}
                   cacheSavingsUsd={row.metrics.cache_savings_usd ?? null}
                   reasoningShare={row.metrics.reasoning_share}
@@ -325,6 +347,7 @@ function EfficiencyRow({
   source,
   application,
   totalTokens,
+  shownTokens,
   cost,
   unpriced,
   pricedTokens,
@@ -340,6 +363,7 @@ function EfficiencyRow({
   source: string;
   application: string;
   totalTokens: number;
+  shownTokens: number;
   cost: number | null;
   unpriced: boolean;
   pricedTokens: number;
@@ -383,7 +407,7 @@ function EfficiencyRow({
           </strong>
         </span>
       </td>
-      <td>{formatTokens(totalTokens)}</td>
+      <td>{formatTokens(shownTokens)}</td>
       <td>
         {formatCost(cost, unpriced)}
         {unpriced ? t(" · 单价未配置") : ""}

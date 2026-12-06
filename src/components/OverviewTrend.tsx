@@ -12,6 +12,8 @@ import { RangeBackButton } from "./RangeBackButton";
 import { GrainSwitch } from "./ui/GrainSwitch";
 import { VendorIcon } from "./VendorIcon";
 import { useI18n, t } from "../i18n/index";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
 
 export function OverviewTrend({
   trend,
@@ -34,10 +36,14 @@ export function OverviewTrend({
   onRangeBack?: () => void;
   onModelClick?: (model: string) => void;
 }) { const { locale } = useI18n();
+  const basis = useTokenDisplayBasis();
   const last = trend[trend.length - 1];
-  const modelItems = modelSlices(models);
+  const modelItems = modelSlices(models, basis);
   const tokenTotal = formatCompact(totalTokens);
-  const trendOption = useMemo(() => areaTrendOption(trend, theme), [trend, theme, locale]);
+  const trendOption = useMemo(
+    () => areaTrendOption(trend, theme, basis),
+    [trend, theme, basis, locale],
+  );
   const modelOption = useMemo(() => donutOption(modelItems, theme), [modelItems, theme, locale]);
 
   function selectTrendPoint(params: unknown) {
@@ -83,7 +89,9 @@ export function OverviewTrend({
         <div className="current-strip">
           <div className="cs-main">
             <span className="cs-label">{t("当前 Token 使用量")}</span>
-            <strong className="cs-value">{formatCompact(last?.total_tokens ?? 0)}</strong>
+            <strong className="cs-value">
+              {formatCompact(last ? displayedTokens(last, basis) : 0)}
+            </strong>
           </div>
           <div className="cs-split">
             <span>

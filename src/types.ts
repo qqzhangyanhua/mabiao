@@ -38,6 +38,7 @@ export type OverviewDto = {
   cost_sources: OverviewCostSources;
   speed_premium_usd: number;
   speed_tier_unmet: boolean;
+  non_cache_tokens?: number;
 };
 
 export type OverviewBundleRequest = {
@@ -47,6 +48,7 @@ export type OverviewBundleRequest = {
   grain: Grain;
   top_sessions_limit?: number | null;
   include_options: boolean;
+  token_basis?: string | null;
 };
 
 export type OverviewBundleDto = {
@@ -433,6 +435,7 @@ export type SeriesPoint = {
   reasoning_tokens: number;
   cost: number | null;
   cache_savings_usd: number | null;
+  non_cache_tokens?: number;
 };
 
 export type NamedAmount = {
@@ -444,6 +447,8 @@ export type NamedAmount = {
   unpriced: boolean;
   /** 已定价记录的 Token。未定价行不计入，综合百万均价用它做分母。 */
   priced_tokens: number;
+  non_cache_tokens?: number;
+  non_cache_share?: number;
 };
 
 export type UsageCallRow = {
@@ -459,6 +464,7 @@ export type UsageCallRow = {
   cache_creation_tokens: number;
   reasoning_tokens: number;
   total_tokens: number;
+  non_cache_tokens?: number;
   cost: number | null;
   unpriced: boolean;
   ttft_ms: number | null;
@@ -476,6 +482,7 @@ export type EfficiencyMetrics = {
   cache_hit_rate: number | null;
   average_session_tokens: number | null;
   reasoning_share: number | null;
+  non_cache_tokens?: number;
   cache_savings_usd: number | null;
   /** 已定价记录的 Token。来源页顶摘要只含本机消耗，不含 Cursor 账号用量。 */
   priced_tokens: number;
@@ -493,12 +500,16 @@ export type ApplicationTrendPoint = {
   bucket: string;
   total_tokens: number;
   values: Record<string, number>;
+  non_cache_tokens?: number;
+  non_cache_values?: Record<string, number>;
 };
 
 export type ProjectApplicationRow = {
   project: string;
   total_tokens: number;
   values: Record<string, number>;
+  non_cache_tokens?: number;
+  non_cache_values?: Record<string, number>;
 };
 
 export type ApplicationAnalyticsDto = {
@@ -516,6 +527,8 @@ export type ProviderChannelSummary = {
   call_count: number;
   total_tokens: number;
   share: number;
+  non_cache_tokens?: number;
+  non_cache_share?: number;
   cost: number | null;
   unpriced: boolean;
 };
@@ -525,6 +538,7 @@ export type ProviderSummary = {
   call_count: number;
   session_count: number;
   total_tokens: number;
+  non_cache_tokens?: number;
   cost: number | null;
   cache_savings_usd: number | null;
   unpriced_count: number;
@@ -547,6 +561,8 @@ export type ProviderRow = {
   reasoning_tokens: number;
   total_tokens: number;
   share: number;
+  non_cache_tokens?: number;
+  non_cache_share?: number;
   cost: number | null;
   cache_savings_usd: number | null;
   unpriced: boolean;
@@ -563,6 +579,8 @@ export type ProviderTrendPoint = {
   total_cost: number | null;
   token_values: Record<string, number>;
   cost_values: Record<string, number>;
+  non_cache_tokens?: number;
+  non_cache_token_values?: Record<string, number>;
 };
 
 export type ProviderAnalyticsDto = {
@@ -602,6 +620,7 @@ export type SessionRow = ResponseTiming & {
   project: string;
   model: string;
   total_tokens: number;
+  non_cache_tokens?: number;
   started_at: string;
   ended_at: string;
   source_file: string;
@@ -613,6 +632,7 @@ export type SessionPage = {
   rows: SessionRow[];
   total: number;
   total_tokens: number;
+  non_cache_tokens?: number;
   last_ended: string | null;
 };
 
@@ -632,6 +652,7 @@ export type ConversationQuery = {
   tool_failed?: boolean;
   sort_by?: CatalogSortKey | null;
   sort_dir?: SortDir | null;
+  token_basis?: string | null;
 };
 
 export type CatalogSortKey = "ended_at" | "tokens" | "cost" | "speed" | "ttft";
@@ -691,6 +712,7 @@ export type ConversationSessionRow = ResponseTiming & {
   support_status: string;
   file_available: boolean;
   total_tokens: number;
+  non_cache_tokens?: number;
   cost: number | null;
   unpriced: boolean;
   event_index_ready?: boolean;

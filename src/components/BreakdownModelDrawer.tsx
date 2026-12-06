@@ -36,6 +36,8 @@ import { ResponseTimingCells, ResponseTimingHeaders } from "./SessionTableParts"
 import { SourceLabel } from "./SourceIcon";
 import { VendorIcon } from "./VendorIcon";
 import { t } from "../i18n/index";
+import { displayedShare, displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 
 const SESSION_PAGE_SIZE = 10;
 const EMPTY_SESSION_PAGE: SessionPage = {
@@ -66,6 +68,9 @@ export function BreakdownModelDrawer({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) {
+  const basis = useTokenDisplayBasis();
+  const tokens = displayedTokens(row, basis);
+  const share = displayedShare(row, basis);
   const scopedFilter = useMemo(() => modelScopeFilter(filter, row.name), [filter, row.name]);
   const resetKey = `${JSON.stringify(scopedFilter)}\n${revision}`;
   const {
@@ -125,8 +130,8 @@ export function BreakdownModelDrawer({
         <section className="provider-drawer-metrics" aria-label={t("模型指标摘要")}>
           <div className="provider-drawer-metric">
             <span>{t("总 Token")}</span>
-            <strong title={formatTokens(row.total_tokens)}>{formatCompact(row.total_tokens)}</strong>
-            <small>{t("占比")} {(row.share * 100).toFixed(1)}%</small>
+            <strong title={formatTokens(tokens)}>{formatCompact(tokens)}</strong>
+            <small>{t("占比")} {(share * 100).toFixed(1)}%</small>
           </div>
           <div className="provider-drawer-metric">
             <span>{t("费用")}</span>
@@ -229,6 +234,7 @@ function ModelSessionRow({
   row: SessionRow;
   onOpenConversation?: (session: { id: string; source: string }) => void;
 }) {
+  const basis = useTokenDisplayBasis();
   const canOpen = Boolean(row.session_id && onOpenConversation);
   const open = (event: MouseEvent<HTMLTableRowElement> | KeyboardEvent<HTMLTableRowElement>) => {
     event.stopPropagation();
@@ -267,7 +273,7 @@ function ModelSessionRow({
       </td>
       <td title={row.project}>{projectLabel(row.project)}</td>
       <td>
-        <strong>{formatTokens(row.total_tokens)}</strong>
+        <strong>{formatTokens(displayedTokens(row, basis))}</strong>
       </td>
       <td>
         {formatCost(row.cost, row.unpriced)}

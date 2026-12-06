@@ -18,6 +18,8 @@ import { EmptyState } from "./EmptyState";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { Pagination } from "./Pagination";
 import { ResponseTimingCells, SortArrow } from "./SessionTableParts";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
 import { SourceLabel } from "./SourceIcon";
 import { DatePicker } from "./ui/DatePicker";
 import { Segmented } from "./ui/Segmented";
@@ -79,11 +81,12 @@ export function BreakdownCallTable({
   const [customTo, setCustomTo] = useState("");
   const [sortBy, setSortBy] = useState<CallSortKey>("time");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const basis = useTokenDisplayBasis();
   const callFilter = useMemo(
     () => filterWithCallRange(filter, rangePreset, customFrom, customTo),
     [filter, rangePreset, customFrom, customTo],
   );
-  const resetKey = `${JSON.stringify(callFilter)}\n${revision}\n${sortBy}:${sortDir}`;
+  const resetKey = `${JSON.stringify(callFilter)}\n${revision}\n${sortBy}:${sortDir}\n${basis}`;
   const [page, setPage] = useState(1);
   const [seenResetKey, setSeenResetKey] = useState(resetKey);
   const requestKey = `${resetKey}\n${page}`;
@@ -128,6 +131,7 @@ export function BreakdownCallTable({
       pageSize: PAGE_SIZE,
       sortBy,
       sortDir,
+      tokenBasis: basis,
     })
       .then((next) => {
         if (generation === generationRef.current) {
@@ -147,7 +151,7 @@ export function BreakdownCallTable({
     return () => {
       generationRef.current += 1;
     };
-  }, [callFilter, page, sortBy, sortDir, revision, onError]);
+  }, [basis, callFilter, page, sortBy, sortDir, revision, onError]);
 
   const pageCount = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
   const columnCount = showProviderColumn ? 12 : 11;
@@ -285,6 +289,7 @@ function UsageCallRowView({
   showProviderColumn: boolean;
   onOpenConversation?: (session: { id: string; source: string }) => void;
 }) {
+  const basis = useTokenDisplayBasis();
   const canOpen = Boolean(row.session_id && onOpenConversation);
   const open = () => {
     if (canOpen) {
@@ -335,8 +340,8 @@ function UsageCallRowView({
       <td className={cacheTotal > 0 ? undefined : "muted"} title={cacheTitle}>
         {cacheTotal > 0 ? formatCompact(cacheTotal) : "—"}
       </td>
-      <td title={formatTokens(row.total_tokens)}>
-        <strong>{formatCompact(row.total_tokens)}</strong>
+      <td title={formatTokens(displayedTokens(row, basis))}>
+        <strong>{formatCompact(displayedTokens(row, basis))}</strong>
       </td>
       <td>
         {formatUsd(row.cost, row.unpriced)}

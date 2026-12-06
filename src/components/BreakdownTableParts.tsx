@@ -19,6 +19,8 @@ import { SortArrow } from "./SessionTableParts";
 import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
 import { ModelLabel } from "./VendorIcon";
 import { t } from "../i18n/index";
+import { displayedShare, displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 
 export type BreakdownMode = "model" | "project";
 
@@ -135,6 +137,9 @@ export function BreakdownListRow({
   onSelectRow: (name: string) => void;
   onRowKeyDown: (event: KeyboardEvent<HTMLTableRowElement>, name: string) => void;
 }) {
+  const basis = useTokenDisplayBasis();
+  const tokens = displayedTokens(row, basis);
+  const share = displayedShare(row, basis);
   const isModelView = mode === "model";
   const displayName = mode === "project" ? projectLabel(row.name) : row.name;
   const clickable = Boolean(filter);
@@ -171,11 +176,11 @@ export function BreakdownListRow({
       </td>
       <td>
         <span className="cell-bar">
-          <i style={{ width: `${row.share * 100}%` }} />
+          <i style={{ width: `${share * 100}%` }} />
         </span>
-        <span className="cell-bar-label">{(row.share * 100).toFixed(1)}%</span>
+        <span className="cell-bar-label">{(share * 100).toFixed(1)}%</span>
       </td>
-      <td>{formatTokens(row.total_tokens)}</td>
+      <td>{formatTokens(tokens)}</td>
       <td>
         {formatCost(row.cost, row.unpriced)}
         {row.unpriced ? t(" · 单价未配置") : ""}
@@ -223,6 +228,7 @@ export function BreakdownTopRankPanel({
   showVendorBadge: boolean;
   label: (row: NamedAmount) => string;
 }) {
+  const basis = useTokenDisplayBasis();
   if (top.length === 0) {
     return null;
   }
@@ -240,9 +246,9 @@ export function BreakdownTopRankPanel({
               {showVendorBadge ? <ModelLabel name={row.name} fallback={label(row)} /> : label(row)}
             </span>
             <span className="rank-bar">
-              <i style={{ width: `${(row.total_tokens / maxTotal) * 100}%` }} />
+              <i style={{ width: `${(displayedTokens(row, basis) / maxTotal) * 100}%` }} />
             </span>
-            <span className="rank-val">{formatTokens(row.total_tokens)}</span>
+            <span className="rank-val">{formatTokens(displayedTokens(row, basis))}</span>
           </li>
         ))}
       </ol>

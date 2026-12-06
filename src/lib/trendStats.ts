@@ -1,6 +1,7 @@
 import type { SeriesPoint } from "../types";
 import type { TrendStats, TrendTableRow } from "./type";
 import { deltaPct } from "./format";
+import { displayedTokens, type TokenDisplayBasis } from "./tokenDisplayBasis";
 
 export type { TrendStats, TrendTableRow };
 
@@ -8,7 +9,10 @@ export function cacheTokens(point: SeriesPoint): number {
   return point.cache_read_tokens + point.cache_creation_tokens;
 }
 
-export function summarizeTrend(points: SeriesPoint[]): TrendStats {
+export function summarizeTrend(
+  points: SeriesPoint[],
+  basis: TokenDisplayBasis = "with_cache",
+): TrendStats {
   if (points.length === 0) {
     return {
       totalTokens: 0,
@@ -31,13 +35,15 @@ export function summarizeTrend(points: SeriesPoint[]): TrendStats {
   let totalCacheSavings = 0;
   let hasCacheSavings = false;
   let peak = points[0];
+  const amount = (point: SeriesPoint) => displayedTokens(point, basis);
   const sparkTokens: number[] = [];
   const sparkCost: number[] = [];
   const sparkCacheSavings: number[] = [];
 
   for (const point of points) {
-    totalTokens += point.total_tokens;
-    sparkTokens.push(point.total_tokens);
+    const tokens = amount(point);
+    totalTokens += tokens;
+    sparkTokens.push(tokens);
     sparkCost.push(point.cost ?? 0);
     sparkCacheSavings.push(point.cache_savings_usd ?? 0);
     if (point.cost != null) {
@@ -48,7 +54,7 @@ export function summarizeTrend(points: SeriesPoint[]): TrendStats {
       hasCacheSavings = true;
       totalCacheSavings += point.cache_savings_usd;
     }
-    if (point.total_tokens > peak.total_tokens) {
+    if (tokens > amount(peak)) {
       peak = point;
     }
   }
@@ -64,7 +70,7 @@ export function summarizeTrend(points: SeriesPoint[]): TrendStats {
     sparkTokens,
     sparkCost,
     sparkCacheSavings,
-    maxTotal: Math.max(1, peak.total_tokens),
+    maxTotal: Math.max(1, amount(peak)),
   };
 }
 

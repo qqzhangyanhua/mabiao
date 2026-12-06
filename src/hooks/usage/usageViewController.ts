@@ -69,6 +69,7 @@ import {
   type ViewScope,
 } from "./viewFreshness";
 import { t } from "../../i18n/index";
+import type { TokenDisplayBasis } from "../../lib/tokenDisplayBasis";
 
 export {
   emptyViewScope,
@@ -151,6 +152,7 @@ export type UsageControllerOptions = {
   initialPreset?: string;
   initialConversationFocus?: ConversationFocus | null;
   initialWorktimeDay?: string | null;
+  initialTokenBasis?: TokenDisplayBasis;
   storage?: Storage | null;
   onSyncLocationHash?: (hash: string) => void;
   onClearSessionDetailCache?: () => void;
@@ -209,12 +211,14 @@ export class UsageViewController {
   private cursorRefreshInflight: Promise<void> | null = null;
   private ingestOperationInFlight = false;
   private quotaVisibilityGeneration = 0;
+  private tokenBasis: TokenDisplayBasis;
 
   private state: InternalState;
   private snapshot: UsageControllerSnapshot;
 
   constructor(options: UsageControllerOptions) {
     this.backend = options.backend;
+    this.tokenBasis = options.initialTokenBasis ?? "with_cache";
     const storage = options.storage === undefined ? defaultControllerStorage() : options.storage;
     this.legacyQuotaVisibility = new LegacyQuotaVisibilityMigrator(storage);
     this.onSyncLocationHash = options.onSyncLocationHash ?? (() => undefined);
@@ -748,16 +752,20 @@ export class UsageViewController {
     }
     if (view === "application") {
       tasks.push(
-        this.backend.getApplicationAnalytics(nextFilter, grain).then((applicationAnalytics) => {
-          commit({ applicationAnalytics });
-        }),
+        this.backend
+          .getApplicationAnalytics(nextFilter, grain, this.tokenBasis)
+          .then((applicationAnalytics) => {
+            commit({ applicationAnalytics });
+          }),
       );
     }
     if (view === "provider") {
       tasks.push(
-        this.backend.getProviderAnalytics(nextFilter, grain).then((providerAnalytics) => {
-          commit({ providerAnalytics });
-        }),
+        this.backend
+          .getProviderAnalytics(nextFilter, grain, this.tokenBasis)
+          .then((providerAnalytics) => {
+            commit({ providerAnalytics });
+          }),
       );
     }
 
@@ -1060,6 +1068,14 @@ export class UsageViewController {
     return run;
   };
 
+  setTokenBasis = async (basis: TokenDisplayBasis): Promise<void> => {
+    if (this.tokenBasis === basis) {
+      return;
+    }
+    this.tokenBasis = basis;
+    await this.refreshActiveView();
+  };
+
   refreshActiveView = async (
     overrideFilter?: Filter,
     overridePreset?: string,
@@ -1102,6 +1118,7 @@ export class UsageViewController {
             grain,
             top_sessions_limit: OVERVIEW_TOP_SESSIONS_LIMIT,
             include_options: needsOptions,
+            token_basis: this.tokenBasis,
           })
           .then((bundle) => {
             if (generation !== this.requestGeneration) {
@@ -1158,28 +1175,32 @@ export class UsageViewController {
       }
       if (view === "application") {
         tasks.push(
-          this.backend.getApplicationAnalytics(nextFilter, grain).then((applicationAnalytics) => {
-            commit({ applicationAnalytics });
-          }),
+          this.backend
+            .getApplicationAnalytics(nextFilter, grain, this.tokenBasis)
+            .then((applicationAnalytics) => {
+              commit({ applicationAnalytics });
+            }),
         );
       }
       if (view === "model") {
         tasks.push(
-          this.backend.getBreakdown(nextFilter, "model").then((models) => {
+          this.backend.getBreakdown(nextFilter, "model", this.tokenBasis).then((models) => {
             commit({ models });
           }),
         );
       }
       if (view === "provider") {
         tasks.push(
-          this.backend.getProviderAnalytics(nextFilter, grain).then((providerAnalytics) => {
-            commit({ providerAnalytics });
-          }),
+          this.backend
+            .getProviderAnalytics(nextFilter, grain, this.tokenBasis)
+            .then((providerAnalytics) => {
+              commit({ providerAnalytics });
+            }),
         );
       }
       if (view === "project") {
         tasks.push(
-          this.backend.getBreakdown(nextFilter, "project").then((projects) => {
+          this.backend.getBreakdown(nextFilter, "project", this.tokenBasis).then((projects) => {
             commit({ projects });
           }),
         );

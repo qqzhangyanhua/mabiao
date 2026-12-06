@@ -24,6 +24,8 @@ import { ResponseTimingCells, ResponseTimingHeaders } from "./SessionTableParts"
 import { SourceLabel } from "./SourceIcon";
 import { ModelLabel } from "./VendorIcon";
 import { t } from "../i18n/index";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 
 const emptyPage: ConversationPage = { rows: [], total: 0 };
 
@@ -157,6 +159,7 @@ function ProjectSessionRow({
   row: ConversationSessionRow;
   onOpenConversation?: (session: { id: string; source: string }) => void;
 }) {
+  const basis = useTokenDisplayBasis();
   const canOpen = Boolean(row.session_id && onOpenConversation);
   const open = (event: MouseEvent<HTMLTableRowElement> | KeyboardEvent<HTMLTableRowElement>) => {
     event.stopPropagation();
@@ -202,7 +205,7 @@ function ProjectSessionRow({
         )}
       </td>
       <td>
-        <strong>{formatTokens(row.total_tokens)}</strong>
+        <strong>{formatTokens(displayedTokens(row, basis))}</strong>
       </td>
       <td>
         {costCell}

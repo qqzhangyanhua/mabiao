@@ -1,9 +1,10 @@
-import { Suspense, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import { CommandPalette } from "./components/CommandPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoadingOverlay } from "./components/LoadingOverlay";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
+import { TokenDisplayBasisProvider } from "./components/TokenDisplayBasis";
 import { useFilterPresets } from "./hooks/useFilterPresets";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useOfficialQuotaUpdates } from "./hooks/useOfficialQuotaUpdates";
@@ -11,6 +12,7 @@ import { useOnboardingChecklist } from "./hooks/useOnboardingChecklist";
 import { useOverviewLayout } from "./hooks/useOverviewLayout";
 import { useTheme } from "./hooks/useTheme";
 import { useUsageData } from "./hooks/useUsageData";
+import { loadTokenDisplayBasis, saveTokenDisplayBasis, type TokenDisplayBasis } from "./lib/tokenDisplayBasis";
 import { clearDimensionFilters, withModelFilter, withProviderFilter } from "./lib/filterChips";
 import { parseWorktimeDay } from "./lib/viewHash";
 import {
@@ -34,7 +36,8 @@ import { useI18n, t } from "./i18n/index";
 
 export default function App() {
   useI18n();
-  const data = useUsageData();
+  const [tokenBasis, setTokenBasisState] = useState(loadTokenDisplayBasis);
+  const data = useUsageData({ initialTokenBasis: tokenBasis });
   const { theme, mode: themeMode, setMode: setThemeMode } = useTheme();
   const { layout: overviewLayout, setLayout: setOverviewLayout } = useOverviewLayout();
   const onboarding = useOnboardingChecklist();
@@ -58,7 +61,17 @@ export default function App() {
     onClearFilters: () => data.applyFilter(clearDimensionFilters(data.filter)),
   });
 
+  const changeTokenBasis = useCallback(
+    (next: TokenDisplayBasis) => {
+      setTokenBasisState(next);
+      saveTokenDisplayBasis(next);
+      void data.setTokenBasis(next);
+    },
+    [data],
+  );
+
   return (
+    <TokenDisplayBasisProvider basis={tokenBasis}>
     <div className="app">
       <Sidebar
         view={view}
@@ -86,6 +99,8 @@ export default function App() {
           onApplyFilterPreset={data.applyFilterPreset}
           onSaveFilterPreset={filterPresets.savePreset}
           onDeleteFilterPreset={filterPresets.removePreset}
+          tokenBasis={tokenBasis}
+          onTokenBasisChange={changeTokenBasis}
         />
         <main className="main">
           <LoadingOverlay
@@ -351,5 +366,6 @@ export default function App() {
         </Suspense>
       ) : null}
     </div>
+    </TokenDisplayBasisProvider>
   );
 }

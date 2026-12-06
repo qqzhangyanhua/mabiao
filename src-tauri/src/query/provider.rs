@@ -3,9 +3,10 @@ use std::collections::BTreeMap;
 use rusqlite::{params_from_iter, Connection};
 
 use crate::domain::{
-    cache_hit_rate, call_latency_metrics, classify_provider_channel, Filter, NamedAmount,
-    PriceTable, ProviderAnalyticsDto, ProviderChannel, ProviderChannelSummary, ProviderRow,
-    ProviderSummary, ProviderTrendPoint, SessionLatencyAccumulator, Source,
+    cache_hit_rate, call_latency_metrics, classify_provider_channel, cmp_token_rank_desc,
+    non_cache_tokens, token_share, Filter, NamedAmount, PriceTable, ProviderAnalyticsDto,
+    ProviderChannel, ProviderChannelSummary, ProviderRow, ProviderSummary, ProviderTrendPoint,
+    SessionLatencyAccumulator, Source, TokenDisplayBasis,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -34,6 +35,8 @@ struct RawProviderAggregate {
 struct RawProviderModel {
     name: String,
     total_tokens: i64,
+    cache_read_tokens: i64,
+    cache_creation_tokens: i64,
     cost: Option<f64>,
     cache_savings_usd: Option<f64>,
     unpriced: bool,
@@ -117,16 +120,16 @@ fn build_channel_summaries(rows: &[ProviderRow], grand_tokens: i64) -> Vec<Provi
         let has_cost = matching.iter().any(|r| r.cost.is_some());
         let cost = has_cost.then(|| matching.iter().filter_map(|r| r.cost).sum());
         let unpriced = matching.iter().any(|r| r.unpriced);
+        let non_cache: i64 = matching.iter().map(|row| row.non_cache_tokens).sum();
+        let grand_non_cache: i64 = rows.iter().map(|row| row.non_cache_tokens).sum();
         result.push(ProviderChannelSummary {
             channel,
             provider_count,
             call_count,
             total_tokens,
-            share: if grand_tokens == 0 {
-                0.0
-            } else {
-                total_tokens as f64 / grand_tokens as f64
-            },
+            share: token_share(total_tokens, grand_tokens),
+            non_cache_tokens: non_cache,
+            non_cache_share: token_share(non_cache, grand_non_cache),
             cost,
             unpriced,
         });
@@ -142,6 +145,16 @@ pub fn provider_analytics(
     filter: &Filter,
     prices: &PriceTable,
     grain: &str,
+) -> Result<ProviderAnalyticsDto, String> {
+    provider_analytics_for_basis(conn, filter, prices, grain, TokenDisplayBasis::WithCache)
+}
+
+pub fn provider_analytics_for_basis(
+    conn: &Connection,
+    filter: &Filter,
+    prices: &PriceTable,
+    grain: &str,
+    basis: TokenDisplayBasis,
 ) -> Result<ProviderAnalyticsDto, String> {
     install_prices(conn, prices)?;
     let inner = rollup_source(
@@ -161,7 +174,7 @@ pub fn provider_analytics(
     )
     .map_err(|e| e.to_string())?;
 
-    let result = query_provider_analytics_from_temp(conn, filter, grain);
+    let result = query_provider_analytics_from_temp(conn, filter, grain, basis);
     let _ = conn.execute("DROP TABLE IF EXISTS provider_analytics_src", []);
     result
 }
@@ -170,6 +183,7 @@ fn query_provider_analytics_from_temp(
     conn: &Connection,
     filter: &Filter,
     grain: &str,
+    basis: TokenDisplayBasis,
 ) -> Result<ProviderAnalyticsDto, String> {
     let session_count: i64 = conn
         .query_row(
@@ -229,7 +243,9 @@ fn query_provider_analytics_from_temp(
             SUM({ROLLUP_COST_EXPR}),
             SUM({ROLLUP_CACHE_SAVINGS_EXPR}),
             COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0),
-            COALESCE(SUM({ROLLUP_PRICED_TOKENS_EXPR}), 0)
+            COALESCE(SUM({ROLLUP_PRICED_TOKENS_EXPR}), 0),
+            COALESCE(SUM(d.cache_read_tokens), 0),
+            COALESCE(SUM(d.cache_creation_tokens), 0)
          FROM provider_analytics_src d
          {ROLLUP_PRICE_JOINS}
          GROUP BY d.provider, d.model"
@@ -245,14 +261,25 @@ fn query_provider_analytics_from_temp(
                 row.get::<_, Option<f64>>(4)?,
                 row.get::<_, i64>(5)? > 0,
                 row.get::<_, i64>(6)?,
+                row.get::<_, i64>(7)?,
+                row.get::<_, i64>(8)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     let mut models_by_provider: BTreeMap<String, Vec<RawProviderModel>> = BTreeMap::new();
-    for (provider, model, total_tokens, cost, cache_savings_usd, unpriced, priced_tokens) in
-        raw_models
+    for (
+        provider,
+        model,
+        total_tokens,
+        cost,
+        cache_savings_usd,
+        unpriced,
+        priced_tokens,
+        cache_read_tokens,
+        cache_creation_tokens,
+    ) in raw_models
     {
         models_by_provider
             .entry(provider)
@@ -260,6 +287,8 @@ fn query_provider_analytics_from_temp(
             .push(RawProviderModel {
                 name: model_display_name(&model),
                 total_tokens,
+                cache_read_tokens,
+                cache_creation_tokens,
                 cost,
                 cache_savings_usd,
                 unpriced,
@@ -295,7 +324,9 @@ fn query_provider_analytics_from_temp(
     let trend_sql = format!(
         "SELECT {bucket} AS bucket, d.provider,
             COALESCE(SUM(d.total_tokens), 0),
-            SUM({ROLLUP_COST_EXPR})
+            SUM({ROLLUP_COST_EXPR}),
+            COALESCE(SUM(d.cache_read_tokens), 0),
+            COALESCE(SUM(d.cache_creation_tokens), 0)
          FROM provider_analytics_src d
          {ROLLUP_PRICE_JOINS}
          GROUP BY 1, 2
@@ -309,13 +340,15 @@ fn query_provider_analytics_from_temp(
                 row.get::<_, String>(1)?,
                 row.get::<_, i64>(2)?,
                 row.get::<_, Option<f64>>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, i64>(5)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     let mut trend_map: BTreeMap<String, ProviderTrendPoint> = BTreeMap::new();
-    for (bucket_key, provider, total_tokens, cost) in trend_rows {
+    for (bucket_key, provider, total_tokens, cost, cache_read, cache_creation) in trend_rows {
         let point = trend_map
             .entry(bucket_key.clone())
             .or_insert_with(|| ProviderTrendPoint {
@@ -324,9 +357,17 @@ fn query_provider_analytics_from_temp(
                 total_cost: None,
                 token_values: BTreeMap::new(),
                 cost_values: BTreeMap::new(),
+                non_cache_tokens: 0,
+                non_cache_token_values: BTreeMap::new(),
             });
         point.total_tokens += total_tokens;
         *point.token_values.entry(provider.clone()).or_default() += total_tokens;
+        let provider_non_cache = non_cache_tokens(total_tokens, cache_read, cache_creation);
+        point.non_cache_tokens += provider_non_cache;
+        *point
+            .non_cache_token_values
+            .entry(provider.clone())
+            .or_default() += provider_non_cache;
         if let Some(c) = cost {
             point.total_cost = Some(point.total_cost.unwrap_or(0.0) + c);
             *point.cost_values.entry(provider).or_default() += c;
@@ -355,30 +396,55 @@ fn query_provider_analytics_from_temp(
             .sum()
     });
 
+    let grand_non_cache: i64 = raw_providers
+        .iter()
+        .map(|row| {
+            non_cache_tokens(
+                row.total_tokens,
+                row.cache_read_tokens,
+                row.cache_creation_tokens,
+            )
+        })
+        .sum();
     let mut by_provider: Vec<ProviderRow> = raw_providers
         .into_iter()
         .map(|raw| {
+            let provider_non_cache = non_cache_tokens(
+                raw.total_tokens,
+                raw.cache_read_tokens,
+                raw.cache_creation_tokens,
+            );
             let mut model_entries = models_by_provider.remove(&raw.provider).unwrap_or_default();
             model_entries.sort_by(|a, b| {
-                b.total_tokens
-                    .cmp(&a.total_tokens)
-                    .then_with(|| a.name.cmp(&b.name))
+                cmp_token_rank_desc(
+                    basis,
+                    a.total_tokens,
+                    non_cache_tokens(a.total_tokens, a.cache_read_tokens, a.cache_creation_tokens),
+                    b.total_tokens,
+                    non_cache_tokens(b.total_tokens, b.cache_read_tokens, b.cache_creation_tokens),
+                )
+                .then_with(|| a.name.cmp(&b.name))
             });
             let top_models = model_entries
                 .into_iter()
                 .take(MAX_PROVIDER_TOP_MODELS)
-                .map(|item| NamedAmount {
-                    name: item.name,
-                    total_tokens: item.total_tokens,
-                    share: if raw.total_tokens == 0 {
-                        0.0
-                    } else {
-                        item.total_tokens as f64 / raw.total_tokens as f64
-                    },
-                    cost: item.cost,
-                    cache_savings_usd: item.cache_savings_usd,
-                    unpriced: item.unpriced,
-                    priced_tokens: item.priced_tokens,
+                .map(|item| {
+                    let item_non_cache = non_cache_tokens(
+                        item.total_tokens,
+                        item.cache_read_tokens,
+                        item.cache_creation_tokens,
+                    );
+                    NamedAmount {
+                        name: item.name,
+                        total_tokens: item.total_tokens,
+                        share: token_share(item.total_tokens, raw.total_tokens),
+                        cost: item.cost,
+                        cache_savings_usd: item.cache_savings_usd,
+                        unpriced: item.unpriced,
+                        priced_tokens: item.priced_tokens,
+                        non_cache_tokens: item_non_cache,
+                        non_cache_share: token_share(item_non_cache, provider_non_cache),
+                    }
                 })
                 .collect();
 
@@ -410,11 +476,9 @@ fn query_provider_analytics_from_temp(
                 cache_creation_tokens: raw.cache_creation_tokens,
                 reasoning_tokens: raw.reasoning_tokens,
                 total_tokens: raw.total_tokens,
-                share: if grand_tokens == 0 {
-                    0.0
-                } else {
-                    raw.total_tokens as f64 / grand_tokens as f64
-                },
+                share: token_share(raw.total_tokens, grand_tokens),
+                non_cache_tokens: provider_non_cache,
+                non_cache_share: token_share(provider_non_cache, grand_non_cache),
                 cost: raw.cost,
                 cache_savings_usd: raw.cache_savings_usd,
                 unpriced: raw.unpriced,
@@ -427,9 +491,14 @@ fn query_provider_analytics_from_temp(
         .collect();
 
     by_provider.sort_by(|a, b| {
-        b.total_tokens
-            .cmp(&a.total_tokens)
-            .then_with(|| a.display_name.cmp(&b.display_name))
+        cmp_token_rank_desc(
+            basis,
+            a.total_tokens,
+            a.non_cache_tokens,
+            b.total_tokens,
+            b.non_cache_tokens,
+        )
+        .then_with(|| a.display_name.cmp(&b.display_name))
     });
 
     let unpriced_count = by_provider.iter().filter(|row| row.unpriced).count() as u32;
@@ -441,6 +510,7 @@ fn query_provider_analytics_from_temp(
             call_count: total_calls,
             session_count,
             total_tokens: grand_tokens,
+            non_cache_tokens: grand_non_cache,
             cost: total_cost,
             cache_savings_usd: total_cache_savings,
             unpriced_count,

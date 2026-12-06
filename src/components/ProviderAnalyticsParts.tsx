@@ -31,6 +31,8 @@ import { GrainSwitch } from "./ui/GrainSwitch";
 import { Segmented } from "./ui/Segmented";
 import { ModelLabel, VendorIcon } from "./VendorIcon";
 import { useI18n, t } from "../i18n/index";
+import { displayedShare, displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 
 const TREND_METRIC_OPTIONS = [
   { value: "tokens", label: "Token" },
@@ -55,14 +57,15 @@ export function ProviderTrendPanel({
   theme: ResolvedTheme;
 }) {
   const { locale } = useI18n();
+  const basis = useTokenDisplayBasis();
   const seriesItems = useMemo(() => providerTrendSeries(providers), [providers, locale]);
   const hasTrendCost = useMemo(
     () => trend.some((point) => (point.total_cost ?? 0) > 0),
     [trend],
   );
   const option = useMemo(
-    () => providerStackedTrendOption(trend, providers, metric, theme),
-    [trend, providers, metric, theme, locale],
+    () => providerStackedTrendOption(trend, providers, metric, theme, basis),
+    [trend, providers, metric, theme, basis, locale],
   );
 
   return (
@@ -136,6 +139,7 @@ export function ProviderChannelStrip({
   activeChannel: ProviderChannelFilter;
   onToggle: (channel: ProviderChannelSummary["channel"]) => void;
 }) {
+  const basis = useTokenDisplayBasis();
   return (
     <section className="panel provider-channel-panel" aria-label={t("官方与中转渠道占比")}>
       <div className="provider-channel-head">
@@ -147,8 +151,13 @@ export function ProviderChannelStrip({
           <i
             key={item.channel}
             className={`provider-channel-seg ${item.channel}`}
-            style={{ width: `${Math.max(item.share * 100, item.total_tokens > 0 ? 1.5 : 0)}%` }}
-            title={`${providerChannelLabel(item.channel)} ${(item.share * 100).toFixed(1)}%`}
+            style={{
+              width: `${Math.max(
+                displayedShare(item, basis) * 100,
+                displayedTokens(item, basis) > 0 ? 1.5 : 0,
+              )}%`,
+            }}
+            title={`${providerChannelLabel(item.channel)} ${(displayedShare(item, basis) * 100).toFixed(1)}%`}
           />
         ))}
       </div>
@@ -167,11 +176,11 @@ export function ProviderChannelStrip({
                 <span className={`channel-badge ${item.channel}`}>
                   {providerChannelLabel(item.channel)}
                 </span>
-                <strong>{(item.share * 100).toFixed(1)}%</strong>
+                <strong>{(displayedShare(item, basis) * 100).toFixed(1)}%</strong>
               </div>
               <div className="provider-channel-card-meta">
-                <span title={formatTokens(item.total_tokens)}>
-                  {formatCompact(item.total_tokens)} Token
+                <span title={formatTokens(displayedTokens(item, basis))}>
+                  {formatCompact(displayedTokens(item, basis))} Token
                 </span>
                 <span>{formatUsd(item.cost, item.unpriced)}</span>
                 <span>
@@ -259,6 +268,9 @@ export function ProviderTableRow({
   rowRef?: (node: HTMLTableRowElement | null) => void;
   onSelect: () => void;
 }) {
+  const basis = useTokenDisplayBasis();
+  const tokens = displayedTokens(row, basis);
+  const share = displayedShare(row, basis);
   const onKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -292,11 +304,11 @@ export function ProviderTableRow({
       <td className="num-col">{formatTokens(row.call_count)}</td>
       <td>
         <div className="provider-token-cell">
-          <strong title={formatTokens(row.total_tokens)}>{formatCompact(row.total_tokens)}</strong>
+          <strong title={formatTokens(tokens)}>{formatCompact(tokens)}</strong>
           <span className="cell-bar">
-            <i style={{ width: `${row.share * 100}%` }} />
+            <i style={{ width: `${share * 100}%` }} />
           </span>
-          <span className="cell-bar-label">{(row.share * 100).toFixed(1)}%</span>
+          <span className="cell-bar-label">{(share * 100).toFixed(1)}%</span>
         </div>
       </td>
       <td className={row.cache_hit_rate == null ? "num-col muted" : "num-col"}>

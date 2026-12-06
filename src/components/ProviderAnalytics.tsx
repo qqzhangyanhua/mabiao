@@ -17,6 +17,8 @@ import {
   type ProviderSortKey,
 } from "../lib/providerAnalytics";
 import { unpricedKpiLink } from "../lib/unpricedKpi";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 import type {
   Filter,
   Grain,
@@ -79,6 +81,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
   onOpenUnpricedDiagnosis?: () => void;
   onError?: (error: unknown) => void;
 }) { const { locale } = useI18n();
+  const basis = useTokenDisplayBasis();
   const data = analytics ?? EMPTY_ANALYTICS;
   const [trendMetric, setTrendMetric] = useState<ProviderTrendMetric>("tokens");
   const [channelFilter, setChannelFilter] = useState<ProviderChannelFilter>("all");
@@ -117,8 +120,9 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
         search,
         sortBy,
         sortDir,
+        basis,
       ),
-    [data.by_provider, effectiveChannelFilter, search, sortBy, sortDir],
+    [data.by_provider, effectiveChannelFilter, search, sortBy, sortDir, basis],
   );
 
   const selectedIndex =
@@ -194,8 +198,8 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
           icon="tokens"
           tone="cyan"
           label={t("合计 Token")}
-          value={formatCompact(data.summary.total_tokens)}
-          title={formatTokens(data.summary.total_tokens)}
+          value={formatCompact(displayedTokens(data.summary, basis))}
+          title={formatTokens(displayedTokens(data.summary, basis))}
           hint={t("{v0} 次调用 · {v1} 个会话", { v0: formatTokens(data.summary.call_count), v1: formatTokens(data.summary.session_count) })}
         />
         <KpiCard

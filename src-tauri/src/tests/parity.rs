@@ -1913,6 +1913,7 @@ fn assert_priced_token_split(
         }),
         &events,
         prices,
+        crate::domain::TokenDisplayBasis::WithCache,
     );
     assert_named_priced(
         &sql_projects,
@@ -1927,6 +1928,7 @@ fn assert_priced_token_split(
         &events,
         prices,
         "day",
+        crate::domain::TokenDisplayBasis::WithCache,
     );
     assert_eq!(
         sql_apps.summary.total_tokens, 14,

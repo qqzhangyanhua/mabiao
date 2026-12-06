@@ -100,6 +100,7 @@ describe("BreakdownCallTable", () => {
       pageSize: 20,
       sortBy: "time",
       sortDir: "desc",
+      tokenBasis: "with_cache",
     });
 
     const speedHeader = screen.getByRole("columnheader", { name: "速度" });
@@ -137,6 +138,7 @@ describe("BreakdownCallTable", () => {
         pageSize: 20,
         sortBy: "ttft",
         sortDir: "asc",
+        tokenBasis: "with_cache",
       });
     });
   });

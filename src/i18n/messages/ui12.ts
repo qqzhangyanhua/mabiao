@@ -163,6 +163,10 @@ export const ui12Zh = {
   "{v0} · {v1} · {v2} · 已过期": "{v0} · {v1} · {v2} · 已过期",
   "收起多账号汇总": "收起多账号汇总",
   "展开多账号汇总": "展开多账号汇总",
+  "Token 口径": "Token 口径",
+  "含缓存": "含缓存",
+  "不含缓存": "不含缓存",
+  "总量不含缓存读和缓存写，推理仍计在内。无用量时段不出现，环比相对": "总量不含缓存读和缓存写，推理仍计在内。无用量时段不出现，环比相对",
 };
 
 export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
@@ -329,4 +333,8 @@ export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
   "{v0} · {v1} · {v2} · 已过期": "{v0} · {v1} · {v2} · stale",
   "收起多账号汇总": "Collapse account summary",
   "展开多账号汇总": "Expand account summary",
+  "Token 口径": "Token basis",
+  "含缓存": "With cache",
+  "不含缓存": "Without cache",
+  "总量不含缓存读和缓存写，推理仍计在内。无用量时段不出现，环比相对": "Total excludes cache read and cache write. Reasoning stays included. Empty periods are omitted, and the change is versus the previous ",
 };
