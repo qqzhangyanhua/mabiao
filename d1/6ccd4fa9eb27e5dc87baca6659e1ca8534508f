@@ -1,0 +1,117 @@
+src-tauri/src/commands/conversations.rs
+  s_2ca26112e793a4::t_a5365713e494ae 199
+src-tauri/src/commands/ingestion.rs
+  s_2ca26112e793a4::t_e8d4c25fbbbfb8 1,14,16-20,22,30-39
+src-tauri/src/commands/io.rs
+  s_2ca26112e793a4::t_3303abfe045bc3 72
+src-tauri/src/commands/settings.rs
+  s_2ca26112e793a4::t_3a71726471bbf6 144,171
+src-tauri/src/conversation/backfill.rs
+  s_2ca26112e793a4::t_a6c04ed9db8cf6 27,31-34,40-47,54-55
+src-tauri/src/conversation/mod.rs
+  s_62256eb509e3a3::t_798a74875c887e 760-765
+src-tauri/src/domain/conversation.rs
+  s_2ca26112e793a4::t_117f04652e9447 661-664,675-678
+src-tauri/src/domain/ingest.rs
+  s_2ca26112e793a4::t_ae2e13b8f348eb 49-50
+src-tauri/src/ingest.rs
+  s_62256eb509e3a3::t_09f44fd128ac98 10,14,17-19,23-25,120,125-133,136,144,148-149,160-161,181-182,196-216,223-224,238-239,257-264,271,283-290,298-299,303-332,351-352,359-361,367-368,373-389,403-410,439-440,443-456,591,632-640,654,668-669,674-675,808-814,828-834,866,872-879,890
+src-tauri/src/ingest_usage_batch.rs
+  s_20fa6ba8785c09::t_ef62b26ca7d425 1-388
+src-tauri/src/lib.rs
+  s_20fa6ba8785c09::t_3f536b39602408 25-26,124-180,200,211-223,225-232,256-261,402,412,436-439,444-447,450-455,466
+src-tauri/src/staged.rs
+  s_2ca26112e793a4::t_2c8478b8d80a0c 19,38,42,47,49-52,54-57,66,68-73,76,83,111,113-117,120-122,125,129,131-138,143,145-151,277-278,324,330-335,341-342,349-352,355,364-366,372,375,379-381,387,391,393,403,405,424-425,430,528
+src-tauri/src/tests/ingest_stages.rs
+  s_20fa6ba8785c09::t_5a12a2304f5666 241-242,249-250,254-263,399-641
+src-tauri/src/tests/read_pool.rs
+  s_2ca26112e793a4::t_6055e5addd66b0 74-148
+src-tauri/src/tray.rs
+  s_2ca26112e793a4::t_da563645bb06b9 13,188-191,416-423,431-436
+src/App.tsx
+  s_2c0c0e8c7a01e9::t_82aca4eb38344a 65,67-73
+src/components/ConversationCatalog.tsx
+  s_2c0c0e8c7a01e9::t_ae0b6e437915d4 16,86-87,113-114,188,191
+src/components/ConversationIndexPanel.tsx
+  s_2c0c0e8c7a01e9::t_822b6523fc61e6 1-2,19,32-33,47-49,65
+src/components/Conversations.tsx
+  s_2c0c0e8c7a01e9::t_a965157af36f6e 74-75,354-355
+src/components/Sidebar.tsx
+  s_2c0c0e8c7a01e9::t_0d69b06ceb4dec 52,61,68-69,71,133-146
+src/hooks/usage/usageViewController.test.ts
+  s_2c0c0e8c7a01e9::t_ac9cf13a1631a8 604-638,640-672,1129-1212
+src/hooks/usage/usageViewController.ts
+  s_20fa6ba8785c09::t_45f609f7ee055e 14-20,53,58,65,70,146-147,223,288-289,636,643-647,649-676,679-686,691-692,702,704-708,710,712-716,942,1129-1192,1197
+src/hooks/usage/useIdleCacheReclaim.ts
+  s_20fa6ba8785c09::t_4c51b408077ed2 1-118
+src/hooks/usage/viewFreshness.ts
+  s_20fa6ba8785c09::t_4657afcdc77fa0 259-342
+src/hooks/useUsageData.hook.test.tsx
+  s_2c0c0e8c7a01e9::t_e8f07b2d799c6a 3-6,12,374-531
+src/hooks/useUsageData.ts
+  s_20fa6ba8785c09::t_a5d2f3254d8db1 27,60-66,98-106,245
+src/lib/progressEta.test.ts
+  s_2c0c0e8c7a01e9::t_e8eab45e124549 1-82
+src/lib/useConversationCatalog.ts
+  s_2c0c0e8c7a01e9::t_4de6f56a3743cb 63-67,213-214
+src/lib/useConversationIndexProgress.hook.test.tsx
+  s_2c0c0e8c7a01e9::t_0e159661acde1a 1-120
+src-tauri/src/conversation/refresh.rs
+  s_20fa6ba8785c09::t_425b3ae4d7235b 1,4,9,63-86,96,101-116,123-306,314-315,318-338,347,364-365,419,453-478,481-484,486-514
+src-tauri/src/ingest_schedule.rs
+  s_20fa6ba8785c09::t_adb46ea00ebcbf 1-139
+src/hooks/usage/usageBackendFake.ts
+  s_20fa6ba8785c09::t_63653701a09542 30,35,1054-1058,1100-1103
+src/hooks/usage/useCatalogProgress.ts
+  s_20fa6ba8785c09::t_25f1741192b544 5-12,31-32,36-39,59-66,81-112,117,120,122-134,137-162,177,189,193-196,204-206,208-210,217-218
+src/i18n/messages/ui12.ts
+  s_20fa6ba8785c09::t_b6dd7e2ddd9cdc 166-169,336-339
+src/lib/ingestStatus.ts
+  s_20fa6ba8785c09::t_e07e3bdad3d39c 4-16,22-26,30,36,100-105,119,123,130,132
+src/lib/progressEta.ts
+  s_20fa6ba8785c09::t_01dc456b0eac64 1-110
+src/lib/useConversationIndexProgress.ts
+  s_20fa6ba8785c09::t_814cf4de3d1907 4-11,15-28,31-32,36-37,45-54,56-82,84-89,98,103
+src/types.ts
+  s_20fa6ba8785c09::t_af4a1d5785c154 942-943,1272-1273,1282-1283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "d16ccd4fa9eb27e5dc87baca6659e1ca8534508f",
+  "prompts": {},
+  "sessions": {
+    "s_20fa6ba8785c09": {
+      "agent_id": {
+        "tool": "droid",
+        "id": "c176cbab-6245-41d6-bf17-4dee0b615de7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_2c0c0e8c7a01e9": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a2497a-f004-74d2-9ecc-1c9beba0e8ed",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_2ca26112e793a4": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a2497a-f004-7062-8f1f-cee91daf4984",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_62256eb509e3a3": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "abd5d49a-c809-465b-a868-5cbf70c45b83",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
