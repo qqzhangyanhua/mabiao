@@ -1,0 +1,77 @@
+src-tauri/src/conversation/context_series.rs
+  s_7626ff150c3837::t_fa10d029e11cd6 36
+src/components/SessionCheckupPanel.tsx
+  s_7626ff150c3837::t_39428df05f106f 6,113
+  s_7626ff150c3837::t_0114de6afa9e02 76
+src-tauri/src/domain/parameter_tuning.rs
+  s_7626ff150c3837::t_759296f1f81a0d 1-81
+src-tauri/src/commands/conversations.rs
+  s_7626ff150c3837::t_8685309b90b203 10,58-75
+  s_c0dec9257c6a76::t_cc8bf1bb3dac65 76-78
+src-tauri/src/conversation/parameter_tuning.rs
+  s_7626ff150c3837::t_15c6e7dfbdf5ca 1-135
+src-tauri/src/conversation/parameter_tuning_replay.rs
+  s_7626ff150c3837::t_4fe397ec4e1e50 1-146,148-220,236-250,252-260,267,273-274,276,291-671
+  s_7626ff150c3837::t_974bfad04d28f3 221-235
+  s_7626ff150c3837::t_1cd0eea03296ad 279-290
+  s_7626ff150c3837::t_3b001a9b7d34a8 251,261-266,268-272,275,277-278
+  s_7626ff150c3837::t_90016e0d9a00b1 147
+src-tauri/src/domain.rs
+  s_7626ff150c3837::t_89f96773d209fa 10,31
+src/components/SessionCheckupPanel.hook.test.tsx
+  s_7626ff150c3837::t_5498738ec5c465 3,59-140
+  s_7626ff150c3837::t_70e60bbfb77ddb 141
+src/i18n/messages/ui03.ts
+  s_7626ff150c3837::t_8383fcb02f5ed1 204-233,438-467
+src-tauri/src/tests/parameter_tuning.rs
+  s_7626ff150c3837::t_46ada56c399029 820,828-830
+  s_7626ff150c3837::t_663696f58b549e 256-258,260,335-336
+  s_7626ff150c3837::t_79881966fc9022 1-196,199-214,218,220-255,259,261-276,278-334,337-525,527-534,536-552,554-603,605-606,640-641,664-665,677,679-739,741-788,790-802,808-811,835-841,852-876
+  s_7626ff150c3837::t_065f07c99fb2ce 197-198,215-217,219
+  s_7626ff150c3837::t_1cd0eea03296ad 607-639,642-663,668-675
+  s_7626ff150c3837::t_768fca670bb3ee 604,666-667,676,678,740
+  s_7626ff150c3837::t_710f5ec1c255ff 803-807,812-819,821-827,831-834,842-851
+  s_7626ff150c3837::t_0ebccfdb15c890 277,526,535,553,789
+src/types.ts
+  s_7626ff150c3837::t_c0713e661c2c05 677-729
+src/styles/views/conversation-checkup.css
+  s_7626ff150c3837::t_02883fd88ddbe3 55-92
+src/components/ParameterTuningPanel.tsx
+  s_7626ff150c3837::t_d66b205900aa1a 14,16,19-24
+  s_7626ff150c3837::t_0dceba2c2e596c 1-13,15,17-18,25-59,64-224
+  s_7626ff150c3837::t_91cbda2c535e2f 60-63
+docs/agent-layers.md
+  s_7626ff150c3837::t_9b1ef725dff6b0 85
+src-tauri/src/lib.rs
+  s_7626ff150c3837::t_22fde42dacaa60 497
+CONTEXT.md
+  s_7626ff150c3837::t_f6c49a1d4b0440 63-66
+src-tauri/src/conversation/mod.rs
+  s_7626ff150c3837::t_16a179a8614f00 62-63,120-122
+src-tauri/src/tests/mod.rs
+  s_7626ff150c3837::t_ba099ec3437c29 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "6b29d08300ae1559bccffd0fce9b919c8d519972",
+  "prompts": {},
+  "sessions": {
+    "s_7626ff150c3837": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a249e2-7b9b-70b2-8f43-1e745bc39bea",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_c0dec9257c6a76": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a249e2-7b94-7360-b24d-21bd97d7a1e0",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
