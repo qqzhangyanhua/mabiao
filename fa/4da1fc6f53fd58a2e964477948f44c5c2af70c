@@ -1,0 +1,65 @@
+src/components/WorkTimelineKpis.tsx
+  s_d4a2d5b9e04555::t_89d3970fa9c35e 8,14-16,23,25,31,33,41,43-44,50-51
+src/lib/workTimelineWeek.ts
+  s_d4a2d5b9e04555::t_3b1627f915de4d 27-64
+src/icons.tsx
+  s_d4a2d5b9e04555::t_e8539cdd36be43 36-37,240-242
+  s_d4a2d5b9e04555::t_92b41808a95162 243-244
+src/components/Kpi.tsx
+  s_d4a2d5b9e04555::t_775296483f92eb 5,11,27,42,58
+src/components/CacheSavingsViews.hook.test.tsx
+  s_d4a2d5b9e04555::t_b4accc818e3a16 150
+src/i18n/messages/ui04.ts
+  s_d4a2d5b9e04555::t_85b875268de990 152,154,344,346
+src/components/ApplicationAnalytics.tsx
+  s_d4a2d5b9e04555::t_bc245c56a74f79 10,127-140,142-159
+src/styles/views/work-timeline-week.css
+  s_d4a2d5b9e04555::t_534d0f94a6127b 26,49-50
+  s_d4a2d5b9e04555::t_ee744664d12dd4 32,41,43
+  s_d4a2d5b9e04555::t_000c08b50b0f05 23-25,27-31,33-39,42,44-48,51-66
+src/styles/views/overview.css
+  s_d4a2d5b9e04555::t_0c43ee29a6bac7 36,38-39,101-102,105,110-114,130-134,136-137,176-181,193,196
+src/lib/workTimelineWeek.test.ts
+  s_d4a2d5b9e04555::t_c529572fa2f781 5,48-60
+  s_d4a2d5b9e04555::t_7167504ca63e8e 61-63
+src/styles/views/settings-extra.css
+  s_d4a2d5b9e04555::t_ee235197952791 195
+CONTEXT.md
+  s_8f172058cfe42d::t_a185949835880e 8,29,100-101
+docs/adr/0034-cli-mcp-and-no-local-otlp-listener.md
+  s_8f172058cfe42d::t_16499deb3fc145 3,8-9
+src-tauri/src/query/meta.rs
+  s_142c5495af19f5::t_d68dfff666c3f4 12,17-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "fa4da1fc6f53fd58a2e964477948f44c5c2af70c",
+  "prompts": {},
+  "sessions": {
+    "s_142c5495af19f5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2467a-d8b8-76c1-ab7a-74b37f8158b3",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_8f172058cfe42d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a244e6-7ae5-72c2-a2a3-6cba8d8f4f51",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_d4a2d5b9e04555": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a24662-1206-7443-b3db-2782cc520449",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
