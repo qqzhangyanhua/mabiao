@@ -1,0 +1,73 @@
+src/components/Breakdown.tsx
+  s_1b8a189a740658::t_4b519837f8178a 2,13-14,16,19,44-45,59-60,205,211-218,262,267-268,286-291,353,388
+src/components/BreakdownCallTable.tsx
+  s_1b8a189a740658::t_1ce27dc7624065 16,69,77,252,287,292,301,348-370
+src/components/BreakdownModelDrawer.tsx
+  s_1b8a189a740658::t_4226a492ae36ec 10,58,69,137-148,232
+src/components/BreakdownTableParts.tsx
+  s_1b8a189a740658::t_70fcc32dd4ad72 6,24-25,130,141,185-202,249,264,351
+src/components/BreakdownTopRankPanel.tsx
+  s_1b8a189a740658::t_515fe817f35da9 1-80
+src/components/CursorOverviewPanel.tsx
+  s_1b8a189a740658::t_b102be918be644 3,28,33,98-106
+src/components/FilterChipsBar.tsx
+  s_62256eb509e3a3::t_6059a1e30328b4 1-113
+src/components/Overview.tsx
+  s_1b8a189a740658::t_68d1ee702f94ea 30,105,150,380
+src/components/OverviewPanels.tsx
+  s_1b8a189a740658::t_015e178a43e78a 2,52,89,113,163
+src/components/OverviewTrend.tsx
+  s_1b8a189a740658::t_d97cc3440c75da 6,27,38,42-45,122-151
+src/components/PriceEntryRow.tsx
+  s_1b8a189a740658::t_218611d1301003 154,208-212
+src/components/ProviderAnalytics.tsx
+  s_1b8a189a740658::t_bc2834bcac1f1f 20,70,82,368
+src/components/ProviderDetailDrawer.tsx
+  s_1b8a189a740658::t_f586bb15f58250 13,30,41,161-172,185
+src/i18n/messages/statsUx.ts
+  s_1b8a189a740658::t_b8017efd899047 1-66
+src/lib/inlinePrice.test.ts
+  s_1b8a189a740658::t_bfd6d493134d7a 1-138
+src/lib/inlinePrice.ts
+  s_1b8a189a740658::t_843961be505ad8 1-162
+src/styles.css
+  s_1b8a189a740658::t_a439d2558e0536 8
+src/styles/layout/lent-filters.css
+  s_1b8a189a740658::t_8042662e6e070d 1-330
+src/App.tsx
+  s_62256eb509e3a3::t_acc9ad403f2da8 4,13,16-18,46,49,64,84,89,92-98,154-157,162-168,215,219,235-243,361,369-372,390-397
+src/components/Breakdown.model.hook.test.tsx
+  s_62256eb509e3a3::t_9f557e3ecb4888 16,24-30,32,165,401-440
+src/components/InlinePriceDialog.tsx
+  s_62256eb509e3a3::t_3eb301dc38ded5 1-303
+src/components/TimeRangePicker.tsx
+  s_62256eb509e3a3::t_123b15b34ae545 1-295
+src/components/Topbar.hook.test.tsx
+  s_62256eb509e3a3::t_08145abe9d37e4 5,7-8,100,115,120-122,126-127,311-429
+src/lib/format.test.ts
+  s_62256eb509e3a3::t_71e7e9b86cf361 34,41,43,935-972
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "bbce840bdab42540d528dcff6001c63b5f9163c2",
+  "prompts": {},
+  "sessions": {
+    "s_1b8a189a740658": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a249e2-7b99-7ae3-8870-9c265bd16443",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_62256eb509e3a3": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "abd5d49a-c809-465b-a868-5cbf70c45b83",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
