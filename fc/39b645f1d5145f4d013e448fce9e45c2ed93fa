@@ -1,0 +1,41 @@
+docs/adr/0010-writing-user-owned-files.md
+  s_b0a4f0bc436884::t_47e05aa94764a5 3-4
+docs/adr/0014-conversation-body-search.md
+  s_b0a4f0bc436884::t_92f194afce8fdc 3-4
+docs/adr/0037-controlled-session-file-operations.md
+  s_b0a4f0bc436884::t_8d48deb5ac9bd1 1-22
+docs/adr/0038-fts-unicode61-cjk-bigram-search.md
+  s_b0a4f0bc436884::t_c013b4c8b70aa5 1-20
+src-tauri/src/commands/conversations.rs
+  s_b0a4f0bc436884::t_70b648ac95fad7 71
+src-tauri/src/commands/mod.rs
+  s_b0a4f0bc436884::t_4288373d8673e6 13,31
+src-tauri/src/commands/usage.rs
+  s_b0a4f0bc436884::t_99285bd7b49e83 135
+src-tauri/src/conversation/catalog_sort.rs
+  s_b0a4f0bc436884::t_28d2fdbc518e40 185-201
+src-tauri/src/conversation/mod.rs
+  s_b0a4f0bc436884::t_a31aad085286dc 141
+src-tauri/src/conversation/parameter_tuning.rs
+  s_b0a4f0bc436884::t_8eb52a6233c845 23,38-41,43-45,48
+src-tauri/src/tests/token_display_basis.rs
+  s_b0a4f0bc436884::t_e2527eb3fbeecd 226-256
+src/types.ts
+  s_b0a4f0bc436884::t_8db14903707f73 2068-2069
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "fc39b645f1d5145f4d013e448fce9e45c2ed93fa",
+  "prompts": {},
+  "sessions": {
+    "s_b0a4f0bc436884": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24979-e8fc-7b41-bd30-7308b5bc9214",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
