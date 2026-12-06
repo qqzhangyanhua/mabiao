@@ -1,0 +1,72 @@
+src-tauri/src/claude_relocate/db_rekey.rs
+  h_4132837b09b7e7 1-446
+src-tauri/src/claude_relocate/mod.rs
+  h_4132837b09b7e7 1-6
+src-tauri/src/claude_relocate/ops.rs
+  h_4132837b09b7e7 1-404
+src-tauri/src/commands/claude_relocate.rs
+  h_4132837b09b7e7 1-57
+src-tauri/src/commands/mod.rs
+  h_4132837b09b7e7 2,18
+src-tauri/src/conversation/mod.rs
+  h_4132837b09b7e7 128
+src-tauri/src/domain.rs
+  h_4132837b09b7e7 4,26
+src-tauri/src/domain/claude_relocate.rs
+  h_4132837b09b7e7 1-62
+src-tauri/src/ingest.rs
+  h_4132837b09b7e7 493,991
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 9,519-520
+src-tauri/src/tests/claude_relocate.rs
+  h_4132837b09b7e7 1-1094
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 15
+src-tauri/src/user_files.rs
+  h_4132837b09b7e7 1-2,18-26
+src-tauri/src/user_files/claude_relocate.rs
+  h_4132837b09b7e7 1-792
+src-tauri/src/user_files/claude_relocate_rewrite.rs
+  h_4132837b09b7e7 1-345
+src-tauri/src/user_files/session_trash.rs
+  h_4132837b09b7e7 445
+src/components/ClaudeRelocate.hook.test.tsx
+  h_4132837b09b7e7 1-282
+src/components/ClaudeRelocateDialog.tsx
+  h_4132837b09b7e7 1-360
+src/components/ConversationCatalog.tsx
+  h_4132837b09b7e7 8,21,90-92,124,209-213,248-252,326-331
+src/components/ConversationCatalogRow.tsx
+  h_4132837b09b7e7 2,17,255,261,264,268-280,282-287,289-293
+src/components/ConversationProjectGroupMenu.tsx
+  h_4132837b09b7e7 1-70
+src/components/Conversations.tsx
+  h_4132837b09b7e7 21,23,33,137-140,432-438,523-540
+src/components/type.ts
+  h_4132837b09b7e7 3-4,7-9,16,93-125
+src/i18n/messages/index.ts
+  h_4132837b09b7e7 16,18-19
+src/i18n/messages/ui15.ts
+  h_4132837b09b7e7 1-67
+src/lib/claudeRelocate.test.ts
+  h_4132837b09b7e7 1-89
+src/lib/claudeRelocate.ts
+  h_4132837b09b7e7 1-116
+src/styles.css
+  h_4132837b09b7e7 35
+src/styles/views/conversation-relocate.css
+  h_4132837b09b7e7 1-198
+src/types.ts
+  h_4132837b09b7e7 1772-1824
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "2e3b0037eedcc8f7d9aa79e882552edc417f567d",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
