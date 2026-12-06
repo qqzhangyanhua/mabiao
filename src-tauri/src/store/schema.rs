@@ -227,7 +227,8 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             error TEXT,
             plan TEXT,
             prev_windows_json TEXT,
-            prev_captured_at TEXT
+            prev_captured_at TEXT,
+            local_estimates_json TEXT
         );
 
         CREATE TABLE IF NOT EXISTS work_notes_generated_sessions (
@@ -243,6 +244,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
     ensure_column(conn, "official_quota", "plan", "TEXT")?;
     ensure_column(conn, "official_quota", "prev_windows_json", "TEXT")?;
     ensure_column(conn, "official_quota", "prev_captured_at", "TEXT")?;
+    ensure_column(conn, "official_quota", "local_estimates_json", "TEXT")?;
     ensure_column(conn, "ingested_files", "source", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(
         conn,

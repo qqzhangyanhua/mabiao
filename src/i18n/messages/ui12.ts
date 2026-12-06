@@ -216,6 +216,15 @@ export const ui12Zh = {
   "{v0} / {v1} 格": "{v0} / {v1} 格",
   "清除锁定": "清除锁定",
   "悬浮或点击色块与下方条目双向联动；仅统计真实已注入分段。": "悬浮或点击色块与下方条目双向联动；仅统计真实已注入分段。",
+  "仅基于本机调用估算，多设备共用偏低": "仅基于本机调用估算，多设备共用偏低",
+  "整窗 ≈ {v0} tokens · ≈ {v1} API 标价": "整窗 ≈ {v0} tokens · ≈ {v1} API 标价",
+  "整窗 ≈ {v0} tokens": "整窗 ≈ {v0} tokens",
+  "上期（{v0}）整窗 ≈ {v1} tokens · ≈ {v2} API 标价": "上期（{v0}）整窗 ≈ {v1} tokens · ≈ {v2} API 标价",
+  "上期（{v0}）整窗 ≈ {v1} tokens": "上期（{v0}）整窗 ≈ {v1} tokens",
+  "当前周期（{v0}）· 本机 {v1} tokens ÷ {v2}% · 仅基于本机调用估算，多设备共用偏低": "当前周期（{v0}）· 本机 {v1} tokens ÷ {v2}% · 仅基于本机调用估算，多设备共用偏低",
+  "当前周期（{v0}）· 本机 {v1} tokens ÷ {v2}% · 含未定价模型，标价偏低 · 仅基于本机调用估算，多设备共用偏低": "当前周期（{v0}）· 本机 {v1} tokens ÷ {v2}% · 含未定价模型，标价偏低 · 仅基于本机调用估算，多设备共用偏低",
+  "来源周期（{v0}）· 新窗口尚不足 5% 或暂无本机消耗，暂对照上期有效估值 · 仅基于本机调用估算，多设备共用偏低": "来源周期（{v0}）· 新窗口尚不足 5% 或暂无本机消耗，暂对照上期有效估值 · 仅基于本机调用估算，多设备共用偏低",
+  "来源周期（{v0}）· 新窗口尚不足 5% 或暂无本机消耗，暂对照上期有效估值 · 含未定价模型，标价偏低 · 仅基于本机调用估算，多设备共用偏低": "来源周期（{v0}）· 新窗口尚不足 5% 或暂无本机消耗，暂对照上期有效估值 · 含未定价模型，标价偏低 · 仅基于本机调用估算，多设备共用偏低",
 };
 
 export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
@@ -435,4 +444,13 @@ export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
   "{v0} / {v1} 格": "{v0} / {v1} cells",
   "清除锁定": "Clear selection",
   "悬浮或点击色块与下方条目双向联动；仅统计真实已注入分段。": "Hover or click blocks to highlight matching items below; only real injected segments are shown.",
+  "仅基于本机调用估算，多设备共用偏低": "Estimated from local usage only; lower when shared across devices",
+  "整窗 ≈ {v0} tokens · ≈ {v1} API 标价": "Window ≈ {v0} tokens · ≈ {v1} API list price",
+  "整窗 ≈ {v0} tokens": "Window ≈ {v0} tokens",
+  "上期（{v0}）整窗 ≈ {v1} tokens · ≈ {v2} API 标价": "Prev ({v0}) window ≈ {v1} tokens · ≈ {v2} API list price",
+  "上期（{v0}）整窗 ≈ {v1} tokens": "Prev ({v0}) window ≈ {v1} tokens",
+  "当前周期（{v0}）· 本机 {v1} tokens ÷ {v2}% · 仅基于本机调用估算，多设备共用偏低": "Current cycle ({v0}) · local {v1} tokens ÷ {v2}% · Estimated from local usage only; lower when shared across devices",
+  "当前周期（{v0}）· 本机 {v1} tokens ÷ {v2}% · 含未定价模型，标价偏低 · 仅基于本机调用估算，多设备共用偏低": "Current cycle ({v0}) · local {v1} tokens ÷ {v2}% · Includes unpriced models · Estimated from local usage only; lower when shared across devices",
+  "来源周期（{v0}）· 新窗口尚不足 5% 或暂无本机消耗，暂对照上期有效估值 · 仅基于本机调用估算，多设备共用偏低": "Source cycle ({v0}) · Showing previous valid estimate until the new window reaches 5% with local usage · Estimated from local usage only; lower when shared across devices",
+  "来源周期（{v0}）· 新窗口尚不足 5% 或暂无本机消耗，暂对照上期有效估值 · 含未定价模型，标价偏低 · 仅基于本机调用估算，多设备共用偏低": "Source cycle ({v0}) · Showing previous valid estimate until the new window reaches 5% with local usage · Includes unpriced models · Estimated from local usage only; lower when shared across devices",
 };

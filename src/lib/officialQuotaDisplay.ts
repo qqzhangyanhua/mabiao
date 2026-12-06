@@ -4,9 +4,18 @@ import type {
   OfficialQuotaRow,
   OfficialQuotaWindow,
   QuotaExhaustDto,
+  QuotaLocalEstimateDto,
+  QuotaLocalEstimatePeriod,
 } from "../types";
 import { appCopy } from "./appCopy";
-import { formatClock, formatUtcClock, formatWindowClock, relativeTime } from "./format";
+import {
+  formatClock,
+  formatCompact,
+  formatUsdCompact,
+  formatUtcClock,
+  formatWindowClock,
+  relativeTime,
+} from "./format";
 import { officialQuotaAttributionId, officialQuotaProviderLabel } from "./overviewLayout";
 import { t } from "../i18n/index";
 
@@ -68,6 +77,88 @@ export function formatQuotaAmount(value: number, currency: string | null): strin
 }
 
 export const OFFICIAL_QUOTA_EXHAUST_TITLE = "按最近两次官方快照估计，不是官方给出的时间";
+
+export const OFFICIAL_QUOTA_LOCAL_ESTIMATE_NOTE = "仅基于本机调用估算，多设备共用偏低";
+
+export type OfficialQuotaLocalEstimateDisplay = {
+  period: QuotaLocalEstimatePeriod;
+  text: string;
+  title: string;
+};
+
+/** 格式化估值对应的固定周期范围；同日省略结束日期，跨日保留两端日期时间。 */
+export function formatQuotaEstimatePeriod(windowStart: string, windowEnd: string): string {
+  const start = new Date(windowStart);
+  const end = new Date(windowEnd);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return `${windowStart}–${windowEnd}`;
+  }
+  const sameDay =
+    start.getFullYear() === end.getFullYear() &&
+    start.getMonth() === end.getMonth() &&
+    start.getDate() === end.getDate();
+  if (sameDay) {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${formatWindowClock(windowStart)}–${pad(end.getHours())}:${pad(end.getMinutes())}`;
+  }
+  return `${formatWindowClock(windowStart)}–${formatWindowClock(windowEnd)}`;
+}
+
+/** 固定窗口本机整窗吞吐与等效 API 标价估算行的统一展示文案与归属提示。 */
+export function officialQuotaLocalEstimateLabel(
+  estimate: QuotaLocalEstimateDto | null | undefined,
+): OfficialQuotaLocalEstimateDisplay | null {
+  if (!estimate || !Number.isFinite(estimate.estimated_window_tokens) || estimate.estimated_window_tokens <= 0) {
+    return null;
+  }
+  const tokens = formatCompact(estimate.estimated_window_tokens);
+  const usd =
+    estimate.estimated_api_usd != null &&
+    Number.isFinite(estimate.estimated_api_usd) &&
+    estimate.estimated_api_usd >= 0
+      ? formatUsdCompact(estimate.estimated_api_usd, false)
+      : null;
+  const periodLabel = formatQuotaEstimatePeriod(estimate.window_start, estimate.window_end);
+  const partial = estimate.partial_pricing === true;
+
+  if (estimate.period === "previous") {
+    const text = usd
+      ? t("上期（{v0}）整窗 ≈ {v1} tokens · ≈ {v2} API 标价", {
+          v0: periodLabel,
+          v1: tokens,
+          v2: usd,
+        })
+      : t("上期（{v0}）整窗 ≈ {v1} tokens", { v0: periodLabel, v1: tokens });
+    const title = partial
+      ? t(
+          "来源周期（{v0}）· 新窗口尚不足 5% 或暂无本机消耗，暂对照上期有效估值 · 含未定价模型，标价偏低 · 仅基于本机调用估算，多设备共用偏低",
+          { v0: periodLabel },
+        )
+      : t(
+          "来源周期（{v0}）· 新窗口尚不足 5% 或暂无本机消耗，暂对照上期有效估值 · 仅基于本机调用估算，多设备共用偏低",
+          { v0: periodLabel },
+        );
+    return { period: "previous", text, title };
+  }
+
+  const text = usd
+    ? t("整窗 ≈ {v0} tokens · ≈ {v1} API 标价", { v0: tokens, v1: usd })
+    : t("整窗 ≈ {v0} tokens", { v0: tokens });
+  const localTokens = formatCompact(estimate.local_tokens);
+  const percent = Number.isFinite(estimate.used_percent)
+    ? String(Math.round(estimate.used_percent * 10) / 10)
+    : "—";
+  const title = partial
+    ? t(
+        "当前周期（{v0}）· 本机 {v1} tokens ÷ {v2}% · 含未定价模型，标价偏低 · 仅基于本机调用估算，多设备共用偏低",
+        { v0: periodLabel, v1: localTokens, v2: percent },
+      )
+    : t(
+        "当前周期（{v0}）· 本机 {v1} tokens ÷ {v2}% · 仅基于本机调用估算，多设备共用偏低",
+        { v0: periodLabel, v1: localTokens, v2: percent },
+      );
+  return { period: "current", text, title };
+}
 
 /** Copilot 高级请求按 GitHub 文档每月 1 日 00:00:00 UTC 重置，不是本机时区日切。 */
 export const COPILOT_RESET_TITLE =

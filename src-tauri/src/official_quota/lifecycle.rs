@@ -7,7 +7,7 @@
 //! - 活跃刷新（`refresh_and_notify`）在数据库锁外并发取数，写完即放锁，最后只评估一次
 //!   阈值告警并广播 [`EVENT_UPDATED`] 事件（托盘与主窗口同口径）。
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -16,15 +16,15 @@ use rusqlite::Connection;
 
 use super::{
     accounts, apply_failure, apply_fetch_results, apply_success, claude, custom, detect,
-    fetch_all_targets_in, fetch_target_forced_in, fetch_target_throttled_in, load_config, notify,
-    quota_row_application, resolve_target_with_accounts_in, row_from_stored, visible_rows,
-    QuotaEnv, QuotaTarget, ThrottledFetch, STALE_AFTER_MINUTES,
+    fetch_all_targets_in, fetch_target_forced_in, fetch_target_throttled_in, load_config,
+    local_estimate, notify, quota_row_application, resolve_target_with_accounts_in,
+    row_from_stored, visible_rows, QuotaEnv, QuotaTarget, ThrottledFetch, STALE_AFTER_MINUTES,
 };
 use crate::domain::{
     OfficialQuotaConfig, OfficialQuotaDto, OfficialQuotaFreshness, OfficialQuotaProvider,
-    OfficialQuotaRow,
+    OfficialQuotaRow, PriceTable,
 };
-use crate::store::{self, ConnectionSource};
+use crate::store::{self, ConnectionSource, StoredQuotaLocalEstimate};
 
 /// 刷新或配置变更后广播给主窗口与托盘悬浮面板的全量快照事件名。
 pub const EVENT_UPDATED: &str = "official-quota-updated";
@@ -99,6 +99,7 @@ pub fn load_dto_in(
         env.now(),
         Some(&env.paths.claude_capture),
         |provider| detect::has_local_credentials_in(env, provider),
+        || env.effective_prices(),
     )
 }
 
@@ -108,6 +109,7 @@ pub(crate) fn assemble_dto(
     now: DateTime<Utc>,
     claude_capture: Option<&Path>,
     has_local_credentials: impl Fn(OfficialQuotaProvider) -> bool,
+    load_prices: impl FnOnce() -> PriceTable,
 ) -> OfficialQuotaDto {
     let DtoAssemblyInputs {
         config,
@@ -117,15 +119,20 @@ pub(crate) fn assemble_dto(
     } = inputs;
     let accounts = accounts::with_live_profiles_at(accounts, now);
     let mut rows = Vec::new();
+    let mut saved_estimates: HashMap<String, BTreeMap<String, StoredQuotaLocalEstimate>> =
+        HashMap::new();
     for provider in OfficialQuotaProvider::ALL {
         match accounts::plan::plan_provider(provider, &accounts, logins) {
             accounts::plan::ProviderPlan::Unchanged => {
                 // 本机没凭证、也没历史缓存的 provider 不占一行。
-                let row = load_builtin_row(conn, provider, now, claude_capture);
+                let (row, saved) = load_builtin_row(conn, provider, now, claude_capture);
                 if !row.windows.is_empty()
                     || row.captured_at.is_some()
                     || has_local_credentials(provider)
                 {
+                    if !saved.is_empty() {
+                        saved_estimates.insert(row.provider.clone(), saved);
+                    }
                     rows.push(row);
                 }
             }
@@ -134,18 +141,25 @@ pub(crate) fn assemble_dto(
                 placements,
             } => {
                 if show_builtin {
-                    let mut row = load_builtin_row(conn, provider, now, claude_capture);
+                    let (mut row, saved) = load_builtin_row(conn, provider, now, claude_capture);
                     row.is_active_local = true;
                     row.application = quota_row_application(provider.display_name(), None);
+                    if !saved.is_empty() {
+                        saved_estimates.insert(row.provider.clone(), saved);
+                    }
                     rows.push(row);
                 }
                 for placement in placements {
-                    rows.push(super::load_account_row(
+                    let (row, saved) = super::load_account_row(
                         conn,
                         placement.account,
                         placement.active_local,
                         now,
-                    ));
+                    );
+                    if !saved.is_empty() {
+                        saved_estimates.insert(row.provider.clone(), saved);
+                    }
+                    rows.push(row);
                 }
             }
         }
@@ -171,6 +185,14 @@ pub(crate) fn assemble_dto(
             .filter(|provider| provider.config.enabled)
             .map(|provider| super::load_custom_row(conn, provider, now)),
     );
+    let brand_counts = local_estimate::brand_row_counts(&rows);
+    local_estimate::attach_to_rows(
+        conn,
+        &mut rows,
+        &saved_estimates,
+        &brand_counts,
+        load_prices,
+    );
     OfficialQuotaDto {
         rows,
         alerts_enabled: config.alerts_enabled,
@@ -186,7 +208,7 @@ fn load_builtin_row(
     provider: OfficialQuotaProvider,
     now: DateTime<Utc>,
     claude_capture: Option<&Path>,
-) -> OfficialQuotaRow {
+) -> (OfficialQuotaRow, BTreeMap<String, StoredQuotaLocalEstimate>) {
     let id = provider.as_str();
     let display_name = provider.display_name();
     match store::load_official_quota_row(conn, id) {
@@ -198,11 +220,17 @@ fn load_builtin_row(
                 _ => stored,
             };
             match stored {
-                Some(row) => row_from_stored(id, display_name, row, now),
-                None => super::empty_row(id, display_name, None),
+                Some(row) => {
+                    let saved = row.local_estimates.clone();
+                    (row_from_stored(id, display_name, row, now), saved)
+                }
+                None => (super::empty_row(id, display_name, None), BTreeMap::new()),
             }
         }
-        Err(error) => super::empty_row(id, display_name, Some(error)),
+        Err(error) => (
+            super::empty_row(id, display_name, Some(error)),
+            BTreeMap::new(),
+        ),
     }
 }
 
@@ -226,18 +254,28 @@ pub(crate) fn overlay_claude_capture(
     }
     match claude::refresh_from_capture(capture_path) {
         Ok((windows, captured_at)) => {
-            let (prev_windows, prev_captured_at, plan) = match stored {
+            let (prev_windows, prev_captured_at, plan, local_estimates) = match stored {
                 Some(row) => {
                     if !row.captured_at.is_empty()
                         && row.captured_at != captured_at
                         && !row.windows.is_empty()
                     {
-                        (row.windows, Some(row.captured_at), row.plan)
+                        (
+                            row.windows,
+                            Some(row.captured_at),
+                            row.plan,
+                            row.local_estimates,
+                        )
                     } else {
-                        (row.prev_windows, row.prev_captured_at, row.plan)
+                        (
+                            row.prev_windows,
+                            row.prev_captured_at,
+                            row.plan,
+                            row.local_estimates,
+                        )
                     }
                 }
-                None => (Vec::new(), None, None),
+                None => (Vec::new(), None, None, Default::default()),
             };
             Some(store::StoredOfficialQuota {
                 windows,
@@ -246,6 +284,7 @@ pub(crate) fn overlay_claude_capture(
                 plan,
                 prev_windows,
                 prev_captured_at,
+                local_estimates,
             })
         }
         Err(error) => match stored {
@@ -260,6 +299,7 @@ pub(crate) fn overlay_claude_capture(
                 plan: None,
                 prev_windows: Vec::new(),
                 prev_captured_at: None,
+                local_estimates: Default::default(),
             }),
         },
     }
@@ -358,6 +398,7 @@ pub fn refresh_and_notify(
         let conn = conns.write()?;
         let _ = sync_claude_capture_at(&conn, &env.paths.claude_capture);
         apply_fetch_results(&conn, leftover)?;
+        local_estimate::persist_current_estimates(&conn, env, &accounts, &logins, None)?;
     }
 
     finalize_after_write(conns, env, &options)
@@ -388,9 +429,19 @@ pub fn refresh_target_throttled(
             Ok(dto)
         }
         ThrottledFetch::Attempted(result) => {
+            let target_provider = local_estimate::provider_of_quota_id(target.quota_id());
             {
                 let conn = conns.write()?;
                 apply_fetch_results(&conn, [(target, result)])?;
+                if let Some(provider) = target_provider {
+                    local_estimate::persist_current_estimates(
+                        &conn,
+                        env,
+                        &accounts,
+                        &logins,
+                        Some(provider),
+                    )?;
+                }
             }
             finalize_after_write(conns, env, &options)
         }
@@ -408,10 +459,20 @@ pub fn refresh_target_forced(
     let accounts = accounts::load_resolved(&env.paths.accounts);
     let logins = accounts::probe_default_logins_in(env, &accounts);
     let target = resolve_target_with_accounts_in(env, id, &custom, &accounts, &logins)?;
+    let target_provider = local_estimate::provider_of_quota_id(target.quota_id());
     let result = fetch_target_forced_in(env, &target);
     {
         let conn = conns.write()?;
         apply_fetch_results(&conn, [(target, result)])?;
+        if let Some(provider) = target_provider {
+            local_estimate::persist_current_estimates(
+                &conn,
+                env,
+                &accounts,
+                &logins,
+                Some(provider),
+            )?;
+        }
     }
     finalize_after_write(conns, env, &options)
 }
@@ -433,11 +494,21 @@ pub fn refresh_saved_account(
         ThrottledFetch::Cooldown(_) => return,
         ThrottledFetch::Attempted(result) => result,
     };
+    let target_provider = local_estimate::provider_of_quota_id(target.quota_id());
     {
         let Ok(conn) = conns.write() else {
             return;
         };
         let _ = apply_fetch_results(&conn, [(target, result)]);
+        if let Some(provider) = target_provider {
+            let _ = local_estimate::persist_current_estimates(
+                &conn,
+                env,
+                &accounts,
+                &logins,
+                Some(provider),
+            );
+        }
     }
     if let Some(on_updated) = on_updated {
         if let Ok(conn) = conns.read() {
