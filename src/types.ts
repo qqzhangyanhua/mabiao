@@ -839,6 +839,59 @@ export type SessionCheckupReport = {
   findings: SessionCheckupFinding[];
 };
 
+export type CacheTtlRole = "main" | "subagent";
+
+export type CacheTtlRecommendation = "insufficient" | "keep" | "use_5m" | "use_1h";
+
+export type CacheTtlLane = {
+  role: CacheTtlRole;
+  call_count: number;
+  pauses_within_5m: number;
+  pauses_5m_to_1h: number;
+  pauses_over_1h: number;
+  fallback_5m: boolean;
+  fallback_1h: boolean;
+  weighted_5m: number;
+  weighted_1h: number;
+  savings_ratio: number;
+  recommendation: CacheTtlRecommendation;
+};
+
+export type CacheTtlReplay = {
+  lanes: CacheTtlLane[];
+};
+
+export type AutoCompactRecommendation = "insufficient" | "window_unknown" | "keep" | "threshold";
+
+export type AutoCompactPoint = {
+  threshold_tokens: number;
+  weighted_cost: number;
+  compaction_count: number;
+};
+
+export type AutoCompactGroup = {
+  source: string;
+  model: string;
+  call_count: number;
+  base_context_tokens: number;
+  median_growth_tokens: number;
+  compaction_peak_tokens: number | null;
+  post_baseline_tokens: number | null;
+  rework_tokens: number;
+  observed_compactions: number;
+  priced: boolean;
+  window_tokens: number | null;
+  points: AutoCompactPoint[];
+  savings_ratio: number;
+  recommended_threshold: number | null;
+  recommendation: AutoCompactRecommendation;
+};
+
+export type ParameterTuningReport = {
+  cache_ttl: CacheTtlReplay;
+  auto_compact: AutoCompactGroup[];
+};
+
 export type ConversationMatchField = "title" | "body";
 
 export type ConversationSessionRow = ResponseTiming & {

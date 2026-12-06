@@ -606,6 +606,7 @@ pub fn run() {
             commands::get_conversation_sessions_page,
             commands::get_conversation_catalog_export,
             commands::get_session_checkup,
+            commands::get_parameter_tuning_replay,
             commands::get_conversation_tool_names,
             commands::get_conversation_detail,
             commands::get_conversation_events,
