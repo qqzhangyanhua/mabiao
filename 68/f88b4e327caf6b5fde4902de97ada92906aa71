@@ -1,0 +1,29 @@
+src-tauri/src/conversation/claude_test.rs
+  s_20fa6ba8785c09::t_e13582e1961e62 523-568
+  s_20fa6ba8785c09::t_090d66cd2d5305 522
+src-tauri/src/conversation/claude.rs
+  s_20fa6ba8785c09::t_2a1c4417035f83 446-449
+  s_20fa6ba8785c09::t_23b8dc2c55625d 263
+CONTEXT.md
+  s_20fa6ba8785c09::t_364ca2cf547da2 56
+src-tauri/src/domain/conversation.rs
+  s_20fa6ba8785c09::t_9b7a9d47b3af04 330
+src/types.ts
+  s_20fa6ba8785c09::t_f6866d6ae52eaa 780
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "68f88b4e327caf6b5fde4902de97ada92906aa71",
+  "prompts": {},
+  "sessions": {
+    "s_20fa6ba8785c09": {
+      "agent_id": {
+        "tool": "droid",
+        "id": "c176cbab-6245-41d6-bf17-4dee0b615de7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
