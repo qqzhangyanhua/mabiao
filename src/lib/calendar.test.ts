@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  HEATMAP_QUANTILE_MIN_DAYS,
   bucketToDateRange,
   calendarCells,
   formatDateLabel,
   heatmapGrid,
   heatmapMonthLabels,
+  heatmapScale,
   heatmapWindow,
   monthTitle,
   pad2,
@@ -231,6 +233,43 @@ describe("tokenHeatmapLevel", () => {
   it("caps the level at 4 even with more than 4 distinct cuts", () => {
     const cuts = [10, 20, 30, 40, 50, 60];
     expect(tokenHeatmapLevel(1000, cuts)).toBe(4);
+  });
+});
+
+describe("heatmapScale (7 vs 8 non-zero days boundary)", () => {
+  it("uses linear proportional cuts when fewer than 8 non-zero days exist", () => {
+    expect(HEATMAP_QUANTILE_MIN_DAYS).toBe(8);
+
+    const empty = heatmapScale([0, 0, 0]);
+    expect(empty).toEqual({ mode: "linear", activeDays: 0, max: 0, cuts: [] });
+
+    // Single active day reaches level 4 (peak) instead of quantile level 1
+    const single = heatmapScale([0, 5000, 0]);
+    expect(single.mode).toBe("linear");
+    expect(single.activeDays).toBe(1);
+    expect(tokenHeatmapLevel(5000, single.cuts)).toBe(4);
+
+    // Exactly 7 non-zero days (ignoring zeros): linear scale prevents tiny values from looking hot
+    const seven = heatmapScale([0, 0, 10, 12, 15, 18, 20, 25, 10_000, 0]);
+    expect(seven.mode).toBe("linear");
+    expect(seven.activeDays).toBe(7);
+    expect(seven.cuts).toEqual([2_500, 5_000, 7_500, 10_000]);
+    expect(tokenHeatmapLevel(25, seven.cuts)).toBe(1);
+    expect(tokenHeatmapLevel(3_000, seven.cuts)).toBe(2);
+    expect(tokenHeatmapLevel(6_000, seven.cuts)).toBe(3);
+    expect(tokenHeatmapLevel(10_000, seven.cuts)).toBe(4);
+  });
+
+  it("switches to quantile scale at 8 or more non-zero days", () => {
+    const values = [10, 12, 15, 18, 20, 25, 30, 10_000];
+    const eight = heatmapScale([0, ...values, 0]);
+    expect(eight.mode).toBe("quantile");
+    expect(eight.activeDays).toBe(8);
+    expect(eight.cuts).toEqual(quantileCuts(values));
+    // sorted[2]=15, sorted[4]=20, sorted[5]=25, sorted[7]=10_000
+    expect(tokenHeatmapLevel(25, eight.cuts)).toBe(3);
+    expect(tokenHeatmapLevel(30, eight.cuts)).toBe(4);
+    expect(tokenHeatmapLevel(10_000, eight.cuts)).toBe(4);
   });
 });
 

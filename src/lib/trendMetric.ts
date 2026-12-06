@@ -3,6 +3,7 @@ import type { SeriesPoint } from "../types";
 import { chartClickDataIndex } from "./chartClick";
 import { chartPalette, formatBucket, type ChartTheme } from "./chartTheme";
 import { deltaPct, formatCompact, formatUsd, formatUsdCompact } from "./format";
+import { applyMonotoneSplineLines } from "./monotoneSpline";
 import { displayedTokens, type TokenDisplayBasis } from "./tokenDisplayBasis";
 import { cacheTokens } from "./trendStats";
 import { t } from "../i18n/index";
@@ -177,7 +178,7 @@ export function metricTrendOption(
   const showSymbol = points.length <= 48;
   const hasPrevious = Boolean(previousSeries && previousSeries.length > 0);
   const legendNames = hasPrevious ? [name, t("上一周期")] : [name];
-  return {
+  return applyMonotoneSplineLines({
     tooltip: {
       backgroundColor: palette.tooltipBg,
       borderColor: palette.tooltipBorder,
@@ -218,7 +219,7 @@ export function metricTrendOption(
       {
         name,
         type: "line",
-        smooth: 0.35,
+        smooth: false,
         symbol: "circle",
         symbolSize: 7,
         showSymbol,
@@ -246,7 +247,7 @@ export function metricTrendOption(
             {
               name: t("上一周期"),
               type: "line" as const,
-              smooth: 0.35,
+              smooth: false,
               symbol: "circle",
               symbolSize: 5,
               showSymbol,
@@ -258,5 +259,5 @@ export function metricTrendOption(
           ]
         : []),
     ],
-  };
+  });
 }

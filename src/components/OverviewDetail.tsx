@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { openDimensionColor } from "../lib/chartColors";
 import { chartPalette, donutOption } from "../lib/chartTheme";
 import { costComposition } from "../lib/costComposition";
 import { sourceLabel, formatCompact, formatUsdAmount, projectLabel, relativeTime } from "../lib/format";
@@ -126,7 +127,12 @@ export function OverviewDetail({
                 {projectLabel(row.name)}
               </button>
               <span className="rank-bar">
-                <i style={{ width: `${(displayedTokens(row, basis) / Math.max(maxProject, 1)) * 100}%` }} />
+                <i
+                  style={{
+                    width: `${(displayedTokens(row, basis) / Math.max(maxProject, 1)) * 100}%`,
+                    background: openDimensionColor("project", row.name),
+                  }}
+                />
               </span>
               <span className="rank-val">{formatCompact(displayedTokens(row, basis))}</span>
             </li>

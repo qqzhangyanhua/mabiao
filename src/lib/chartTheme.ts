@@ -11,22 +11,15 @@ import type {
   SeriesPoint,
 } from "../types";
 import { chartClickDataIndex } from "./chartClick";
+import { OTHER_CHART_COLOR, openDimensionColor, sourceChartColor } from "./chartColors";
 import { formatCompact, formatUsd, formatUsdAmount } from "./format";
-import { displayedTokens, type TokenDisplayBasis } from "./tokenDisplayBasis";
+import { foldLongTail } from "./longTail";
+import { applyMonotoneSplineLines } from "./monotoneSpline";
+import { displayedShare, displayedTokens, type TokenDisplayBasis } from "./tokenDisplayBasis";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import { t } from "../i18n/index";
 
 export type ChartTheme = ResolvedTheme;
-
-export const modelPalette = [
-  "#8b6cff",
-  "#3b82f6",
-  "#22d3ee",
-  "#64748b",
-  "#f59e0b",
-  "#34d399",
-  "#f472b6",
-];
 
 /** 模型环图把 Top 3 之外的用量合并到这一扇区；点选时不应写入模型筛选。 */
 export const MODEL_OTHER_SLICE = "其他";
@@ -131,7 +124,7 @@ export function areaTrendOption(
 ): EChartsOption {
   const p = paletteFor(theme);
   const showSymbol = points.length <= 48;
-  return {
+  return applyMonotoneSplineLines({
     tooltip: {
       ...tooltipBase(theme),
       trigger: "axis",
@@ -169,7 +162,7 @@ export function areaTrendOption(
       {
         name: t("输入 Token"),
         type: "line",
-        smooth: 0.35,
+        smooth: false,
         symbol: "circle",
         symbolSize: 7,
         showSymbol,
@@ -194,7 +187,7 @@ export function areaTrendOption(
       {
         name: t("输出 Token"),
         type: "line",
-        smooth: 0.35,
+        smooth: false,
         symbol: "circle",
         symbolSize: 7,
         showSymbol,
@@ -217,7 +210,7 @@ export function areaTrendOption(
         },
       },
     ],
-  };
+  });
 }
 
 export function cursorSessionDailyOption(
@@ -225,7 +218,7 @@ export function cursorSessionDailyOption(
   theme: ChartTheme = "dark",
 ): EChartsOption {
   const p = paletteFor(theme);
-  return {
+  return applyMonotoneSplineLines({
     tooltip: {
       ...tooltipBase(theme),
       trigger: "axis",
@@ -262,7 +255,7 @@ export function cursorSessionDailyOption(
       {
         name: t("会话数"),
         type: "line",
-        smooth: 0.35,
+        smooth: false,
         symbol: "circle",
         symbolSize: 7,
         showSymbol: true,
@@ -273,7 +266,7 @@ export function cursorSessionDailyOption(
       {
         name: t("轮次数"),
         type: "line",
-        smooth: 0.35,
+        smooth: false,
         symbol: "circle",
         symbolSize: 7,
         showSymbol: true,
@@ -282,7 +275,7 @@ export function cursorSessionDailyOption(
         itemStyle: { color: p.output },
       },
     ],
-  };
+  });
 }
 
 export function codeVolumeDailyOption(
@@ -290,7 +283,7 @@ export function codeVolumeDailyOption(
   theme: ChartTheme = "dark",
 ): EChartsOption {
   const p = paletteFor(theme);
-  return {
+  return applyMonotoneSplineLines({
     tooltip: {
       ...tooltipBase(theme),
       trigger: "axis",
@@ -327,7 +320,7 @@ export function codeVolumeDailyOption(
       {
         name: t("新增行"),
         type: "line",
-        smooth: 0.35,
+        smooth: false,
         symbol: "circle",
         symbolSize: 7,
         showSymbol: true,
@@ -338,7 +331,7 @@ export function codeVolumeDailyOption(
       {
         name: t("删除行"),
         type: "line",
-        smooth: 0.35,
+        smooth: false,
         symbol: "circle",
         symbolSize: 7,
         showSymbol: true,
@@ -349,7 +342,7 @@ export function codeVolumeDailyOption(
       {
         name: t("AI 生成行"),
         type: "line",
-        smooth: 0.35,
+        smooth: false,
         symbol: "circle",
         symbolSize: 7,
         showSymbol: true,
@@ -358,7 +351,7 @@ export function codeVolumeDailyOption(
         itemStyle: { color: "#f59e0b" },
       },
     ],
-  };
+  });
 }
 
 export function barTrendOption(
@@ -411,6 +404,68 @@ export function barTrendOption(
   };
 }
 
+const MAX_APPLICATION_TREND_SERIES = 8;
+
+export type ApplicationTrendSeriesItem = {
+  key: string;
+  label: string;
+  color: string;
+  isOther: boolean;
+  source?: string;
+  otherApplications?: ApplicationEfficiency[];
+};
+
+/** 拆出来源趋势堆叠图系列：来源色 100% 沿用 ADR 0028 `BRAND_CHART_COLORS`，长尾折叠入「其他」。 */
+export function applicationTrendSeries(
+  applications: ApplicationEfficiency[],
+  basis: TokenDisplayBasis = "with_cache",
+): ApplicationTrendSeriesItem[] {
+  const grand = applications.reduce(
+    (sum, item) =>
+      sum +
+      displayedTokens(
+        { total_tokens: item.metrics.total_tokens, non_cache_tokens: item.metrics.non_cache_tokens },
+        basis,
+      ),
+    0,
+  );
+  const folded = foldLongTail(
+    applications,
+    (item) => {
+      if (grand <= 0) {
+        return 0;
+      }
+      return (
+        displayedTokens(
+          {
+            total_tokens: item.metrics.total_tokens,
+            non_cache_tokens: item.metrics.non_cache_tokens,
+          },
+          basis,
+        ) / grand
+      );
+    },
+    { maxVisible: MAX_APPLICATION_TREND_SERIES, minShare: 0.01, minHead: 3, minTailCount: 2 },
+  );
+  const items: ApplicationTrendSeriesItem[] = folded.head.map((application) => ({
+    key: application.source,
+    label: application.application,
+    color: sourceChartColor(application.source),
+    isOther: false,
+    source: application.source,
+  }));
+  if (folded.tail.length > 0) {
+    items.push({
+      key: "__other__",
+      label: t("其他 {v0} 个来源", { v0: folded.tail.length }),
+      color: OTHER_CHART_COLOR,
+      isOther: true,
+      otherApplications: folded.tail,
+    });
+  }
+  return items;
+}
+
 export function applicationStackedTrendOption(
   points: ApplicationTrendPoint[],
   applications: ApplicationEfficiency[],
@@ -418,6 +473,8 @@ export function applicationStackedTrendOption(
   basis: TokenDisplayBasis = "with_cache",
 ): EChartsOption {
   const p = paletteFor(theme);
+  const seriesItems = applicationTrendSeries(applications, basis);
+  const topSources = new Set(seriesItems.filter((item) => !item.isOther).map((item) => item.key));
   return {
     tooltip: {
       ...tooltipBase(theme),
@@ -444,34 +501,34 @@ export function applicationStackedTrendOption(
         formatter: (value: number) => formatCompact(value),
       },
     },
-    series: applications.map((application, index) => ({
-      name: application.application,
+    series: seriesItems.map((item, index) => ({
+      name: item.label,
       type: "bar",
       stack: "applications",
       barMaxWidth: 38,
       emphasis: { focus: "series" },
       itemStyle: {
-        color: modelPalette[index % modelPalette.length],
-        borderRadius: index === applications.length - 1 ? [5, 5, 0, 0] : 0,
+        color: item.color,
+        borderRadius: index === seriesItems.length - 1 ? [5, 5, 0, 0] : 0,
       },
       data: points.map((point) => {
         const values = basis === "without_cache" ? (point.non_cache_values ?? point.values) : point.values;
-        return values[application.source] ?? 0;
+        if (!item.isOther) {
+          return values[item.key] ?? 0;
+        }
+        let sum = 0;
+        for (const [source, val] of Object.entries(values)) {
+          if (!topSources.has(source)) {
+            sum += val;
+          }
+        }
+        return sum;
       }),
     })),
   };
 }
 
-export const providerTrendPalette = [
-  "#8b6cff",
-  "#22d3ee",
-  "#34d399",
-  "#3b82f6",
-  "#f59e0b",
-  "#f472b6",
-];
-
-const PROVIDER_OTHER_COLOR = "#64748b";
+const PROVIDER_OTHER_COLOR = OTHER_CHART_COLOR;
 const MAX_PROVIDER_TREND_SERIES = 6;
 
 export type ProviderTrendMetric = "tokens" | "cost";
@@ -483,25 +540,34 @@ export type ProviderTrendSeriesItem = {
   isOther: boolean;
   channel?: ProviderChannel;
   provider?: string;
+  otherProviders?: ProviderRow[];
 };
 
-/** 拆出接口趋势堆叠图的图例与系列：前 6 个独立着色，其余归入「其他接口」。 */
-export function providerTrendSeries(providers: ProviderRow[]): ProviderTrendSeriesItem[] {
-  const top = providers.slice(0, MAX_PROVIDER_TREND_SERIES);
-  const items: ProviderTrendSeriesItem[] = top.map((row, index) => ({
+/** 拆出接口趋势堆叠图的图例与系列：主项按名称哈希锁色，低占比/超额长尾归入可展开的「其他接口」。 */
+export function providerTrendSeries(
+  providers: ProviderRow[],
+  basis: TokenDisplayBasis = "with_cache",
+): ProviderTrendSeriesItem[] {
+  const folded = foldLongTail(
+    providers,
+    (row) => displayedShare(row, basis),
+    { maxVisible: MAX_PROVIDER_TREND_SERIES, minShare: 0.01, minHead: 3, minTailCount: 2 },
+  );
+  const items: ProviderTrendSeriesItem[] = folded.head.map((row) => ({
     key: row.provider,
     label: row.display_name,
-    color: providerTrendPalette[index % providerTrendPalette.length],
+    color: openDimensionColor("provider", row.provider || row.display_name),
     isOther: false,
     channel: row.channel,
     provider: row.provider,
   }));
-  if (providers.length > MAX_PROVIDER_TREND_SERIES) {
+  if (folded.tail.length > 0) {
     items.push({
       key: "__other__",
-      label: t("其他 {v0} 个接口", { v0: providers.length - MAX_PROVIDER_TREND_SERIES }),
+      label: t("其他 {v0} 个接口", { v0: folded.tail.length }),
       color: PROVIDER_OTHER_COLOR,
       isOther: true,
+      otherProviders: folded.tail,
     });
   }
   return items;
@@ -540,7 +606,7 @@ export function providerStackedTrendOption(
   basis: TokenDisplayBasis = "with_cache",
 ): EChartsOption {
   const p = paletteFor(theme);
-  const seriesItems = providerTrendSeries(providers);
+  const seriesItems = providerTrendSeries(providers, basis);
   const topKeys = new Set(seriesItems.filter((item) => !item.isOther).map((item) => item.key));
   const formatVal = (v: number) => (metric === "cost" ? formatUsdAmount(v) : formatCompact(v));
 
@@ -620,8 +686,20 @@ export function breakdownBarOption(
   values: number[],
   theme: ChartTheme = "dark",
   metric: "tokens" | "cost" = "tokens",
+  colors?: readonly string[],
 ): EChartsOption {
   const p = paletteFor(theme);
+  const fallbackGradient = {
+    type: "linear" as const,
+    x: 0,
+    y: 0,
+    x2: 1,
+    y2: 0,
+    colorStops: [
+      { offset: 0, color: "#5b4dff" },
+      { offset: 1, color: "#22d3ee" },
+    ],
+  };
   return {
     tooltip: {
       ...tooltipBase(theme),
@@ -656,17 +734,10 @@ export function breakdownBarOption(
         data: values,
         barMaxWidth: 16,
         itemStyle: {
-          color: {
-            type: "linear",
-            x: 0,
-            y: 0,
-            x2: 1,
-            y2: 0,
-            colorStops: [
-              { offset: 0, color: "#5b4dff" },
-              { offset: 1, color: "#22d3ee" },
-            ],
-          },
+          color:
+            colors && colors.length > 0
+              ? (params: { dataIndex: number }) => colors[params.dataIndex] ?? OTHER_CHART_COLOR
+              : fallbackGradient,
           borderRadius: [0, 8, 8, 0],
         },
       },
@@ -760,22 +831,47 @@ export function donutOption(
   };
 }
 
+export type ModelSliceItem = {
+  name: string;
+  value: number;
+  color: string;
+  isOther?: boolean;
+};
+
+export function modelSlicesWithTail(
+  rows: NamedAmount[],
+  basis: TokenDisplayBasis = "with_cache",
+): { slices: ModelSliceItem[]; tail: NamedAmount[] } {
+  const grand = rows.reduce((sum, row) => sum + displayedTokens(row, basis), 0);
+  const shareOf = (row: NamedAmount) =>
+    grand > 0 ? displayedTokens(row, basis) / grand : displayedShare(row, basis);
+  const folded =
+    rows.length > 3
+      ? foldLongTail(rows, shareOf, { maxVisible: 3, minShare: 0.01, minHead: 1, minTailCount: 1 })
+      : foldLongTail(rows, shareOf, { maxVisible: 3, minShare: 0.01, minHead: 1, minTailCount: 2 });
+
+  const slices: ModelSliceItem[] = folded.head.map((row) => ({
+    name: row.name,
+    value: displayedTokens(row, basis),
+    color: openDimensionColor("model", row.name),
+  }));
+  const restTotal = folded.tail.reduce((sum, row) => sum + displayedTokens(row, basis), 0);
+  if (restTotal > 0) {
+    slices.push({
+      name: MODEL_OTHER_SLICE,
+      value: restTotal,
+      color: OTHER_CHART_COLOR,
+      isOther: true,
+    });
+  }
+  return { slices, tail: restTotal > 0 ? folded.tail : [] };
+}
+
 export function modelSlices(
   rows: NamedAmount[],
   basis: TokenDisplayBasis = "with_cache",
 ): { name: string; value: number; color: string }[] {
-  const top = rows.slice(0, 3);
-  const rest = rows.slice(3);
-  const items = top.map((row, i) => ({
-    name: row.name,
-    value: displayedTokens(row, basis),
-    color: modelPalette[i] ?? "#64748b",
-  }));
-  const restTotal = rest.reduce((sum, row) => sum + displayedTokens(row, basis), 0);
-  if (restTotal > 0) {
-    items.push({ name: MODEL_OTHER_SLICE, value: restTotal, color: modelPalette[3] ?? "#64748b" });
-  }
-  return items;
+  return modelSlicesWithTail(rows, basis).slices;
 }
 
 export function formatBucket(bucket: string): string {

@@ -3,26 +3,28 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, mem
 import { Icon, type IconName } from "../icons";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import {
+  buildBreakdownChartEntries,
   buildBreakdownExport,
   filterAndSortBreakdownRows,
   nextBreakdownSort,
+  summarizeBreakdownRows,
   type BreakdownChartMetric,
   type BreakdownSortKey,
 } from "../lib/breakdownTable";
 import { breakdownBarOption } from "../lib/chartTheme";
 import { chartClickDataIndex } from "../lib/chartClick";
 import { canExpandProjectSessions } from "../lib/filterChips";
-import { formatTokens, formatUsdKpi, projectLabel } from "../lib/format";
+import { formatUsdKpi, projectLabel } from "../lib/format";
 import type { InlinePriceTarget } from "../lib/inlinePrice";
+import { foldLongTail, summarizeBreakdownOther } from "../lib/longTail";
 import { unpricedKpiLink } from "../lib/unpricedKpi";
-import { displayedTokens } from "../lib/tokenDisplayBasis";
+import { displayedShare, displayedTokens } from "../lib/tokenDisplayBasis";
 import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 import type { Filter, ModelLatencyBenchmark, NamedAmount, SortDir } from "../types";
-import { BreakdownDrawers, BreakdownListRow, BreakdownTableHead, BreakdownTopRankPanel, type BreakdownMode } from "./BreakdownTableParts";
-import { EmptyState } from "./EmptyState";
+import { BreakdownKpiRow, BreakdownTableBody } from "./BreakdownOtherRow";
+import { BreakdownDrawers, BreakdownTableHead, BreakdownTopRankPanel, type BreakdownMode } from "./BreakdownTableParts";
 import { ExportableChart } from "./ExportableChart";
 import { ExportButton } from "./ExportButton";
-import { KpiCard } from "./Kpi";
 import { Segmented } from "./ui/Segmented";
 import { useI18n, t } from "../i18n/index";
 
@@ -74,6 +76,7 @@ export const Breakdown = memo(function Breakdown({
   const [sortBy, setSortBy] = useState<BreakdownSortKey>("total_tokens");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
+  const [otherExpanded, setOtherExpanded] = useState(false);
   const [benchmarks, setBenchmarks] = useState<ModelLatencyBenchmark[]>([]);
   const drawerBodyRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
@@ -87,6 +90,7 @@ export const Breakdown = memo(function Breakdown({
     setSortBy("total_tokens");
     setSortDir("desc");
     setSelectedItem(null);
+    setOtherExpanded(false);
   }
 
   const label = useCallback(
@@ -129,23 +133,43 @@ export const Breakdown = memo(function Breakdown({
     [rows, search, isProjectView, sortBy, sortDir, basis],
   );
 
-  const option = useMemo(() => {
-    const labels = visibleRows.map(label).reverse();
-    const values = visibleRows
-      .map((row) => (chartMetric === "cost" ? (row.cost ?? 0) : displayedTokens(row, basis)))
-      .reverse();
-    return breakdownBarOption(labels, values, theme, chartMetric);
-  }, [visibleRows, label, theme, chartMetric, basis]);
+  const canFoldTail =
+    search.trim().length === 0 &&
+    sortDir === "desc" &&
+    (sortBy === "total_tokens" || sortBy === "share");
+  const folded = useMemo(
+    () =>
+      canFoldTail
+        ? foldLongTail(visibleRows, (row) => displayedShare(row, basis))
+        : { head: visibleRows, tail: [] as NamedAmount[] },
+    [canFoldTail, visibleRows, basis],
+  );
+  const otherSummary = useMemo(
+    () =>
+      folded.tail.length > 0
+        ? summarizeBreakdownOther(folded.tail, isModelView ? latencyByModel : undefined, basis)
+        : null,
+    [folded.tail, isModelView, latencyByModel, basis],
+  );
 
-  const stats = useMemo(() => {
-    const totalTokens = rows.reduce((sum, row) => sum + displayedTokens(row, basis), 0);
-    const unpricedCount = rows.filter((row) => row.unpriced).length;
-    const totalCost = rows.reduce((sum, row) => sum + (row.cost ?? 0), 0);
-    const hasCost = rows.some((row) => row.cost != null);
-    const totalCacheSavings = rows.reduce((sum, row) => sum + (row.cache_savings_usd ?? 0), 0);
-    const hasCacheSavings = rows.some((row) => row.cache_savings_usd != null);
-    return { totalTokens, unpricedCount, totalCost, hasCost, totalCacheSavings, hasCacheSavings };
-  }, [rows, basis]);
+  const chartEntries = useMemo(
+    () =>
+      buildBreakdownChartEntries(folded.head, otherSummary, isProjectView, chartMetric, basis),
+    [folded.head, otherSummary, isProjectView, chartMetric, basis, locale],
+  );
+
+  const option = useMemo(() => {
+    const reversed = [...chartEntries].reverse();
+    return breakdownBarOption(
+      reversed.map((item) => item.label),
+      reversed.map((item) => item.value),
+      theme,
+      chartMetric,
+      reversed.map((item) => item.color),
+    );
+  }, [chartEntries, theme, chartMetric]);
+
+  const stats = useMemo(() => summarizeBreakdownRows(rows, basis), [rows, basis]);
 
   const costKpi = formatUsdKpi(stats.hasCost ? stats.totalCost : null, !stats.hasCost);
   const savingsKpi = formatUsdKpi(
@@ -176,6 +200,9 @@ export const Breakdown = memo(function Breakdown({
 
   function selectRow(name: string) {
     pendingFocusRef.current = null;
+    if (folded.tail.some((row) => row.name === name)) {
+      setOtherExpanded(true);
+    }
     if (name !== selectedRow?.name && drawerBodyRef.current) {
       drawerBodyRef.current.scrollTop = 0;
     }
@@ -212,10 +239,17 @@ export const Breakdown = memo(function Breakdown({
   }
 
   function handleChartClick(params: unknown) {
-    const index = onFilterItem ? chartClickDataIndex(params) : null;
-    const row = index == null ? undefined : visibleRows[visibleRows.length - 1 - index];
-    if (row && (isModelView || canExpandProjectSessions(row.name))) {
-      onFilterItem?.(row.name, "chart");
+    const index = chartClickDataIndex(params);
+    const entry = index == null ? undefined : chartEntries[chartEntries.length - 1 - index];
+    if (!entry) {
+      return;
+    }
+    if (entry.isOther) {
+      setOtherExpanded((current) => !current);
+      return;
+    }
+    if (onFilterItem && (isModelView || canExpandProjectSessions(entry.key))) {
+      onFilterItem(entry.key, "chart");
     }
   }
 
@@ -226,40 +260,17 @@ export const Breakdown = memo(function Breakdown({
 
   return (
     <div className="stack">
-      <section className={isModelView ? "kpi-row" : "kpi-row kpi-row-4"}>
-        <KpiCard icon={icon} tone="purple" label={t("覆盖条目")} value={formatTokens(rows.length)} />
-        <KpiCard
-          icon="tokens"
-          tone="cyan"
-          label={t("合计 Token")}
-          value={formatTokens(stats.totalTokens)}
-        />
-        <KpiCard
-          icon="cost"
-          tone="orange"
-          label={t("合计费用")}
-          value={costKpi.value}
-          title={costKpi.title}
-        />
-        {isModelView ? (
-          <KpiCard
-            icon="share"
-            tone="cyan"
-            label={t("缓存省钱估算")}
-            value={savingsKpi.value}
-            title={savingsKpi.title}
-          />
-        ) : null}
-        <KpiCard
-          icon="filter"
-          tone="blue"
-          label={t("单价未配置")}
-          value={t("{v0} 项", { v0: stats.unpricedCount })}
-          hint={unpricedLink?.hint ? t(unpricedLink.hint) : undefined}
-          actionLabel={unpricedLink?.actionLabel}
-          onClick={unpricedLink ? onOpenUnpricedDiagnosis : undefined}
-        />
-      </section>
+      <BreakdownKpiRow
+        isModelView={isModelView}
+        icon={icon}
+        rowCount={rows.length}
+        totalTokens={stats.totalTokens}
+        unpricedCount={stats.unpricedCount}
+        costKpi={costKpi}
+        savingsKpi={savingsKpi}
+        unpricedLink={unpricedLink}
+        onOpenUnpricedDiagnosis={onOpenUnpricedDiagnosis}
+      />
 
       <BreakdownTopRankPanel
         mode={mode}
@@ -290,7 +301,7 @@ export const Breakdown = memo(function Breakdown({
           option={option}
           style={{ height: 360 }}
           filename={t("{v0}图", { v0: title })}
-          onEvents={onFilterItem ? { click: handleChartClick } : undefined}
+          onEvents={onFilterItem || otherSummary ? { click: handleChartClick } : undefined}
         />
       </div>
 
@@ -334,43 +345,31 @@ export const Breakdown = memo(function Breakdown({
         <div className="table-scroll">
           <table>
             <BreakdownTableHead mode={mode} sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} />
-            <tbody>
-              {visibleRows.map((row) => (
-                <BreakdownListRow
-                  key={row.name}
-                  row={row}
-                  mode={mode}
-                  showVendorBadge={showVendorBadge}
-                  filter={filter}
-                  latency={isModelView ? latencyByModel.get(row.name) : undefined}
-                  selectedName={selectedRow?.name ?? null}
-                  rowRef={(node) => {
-                    if (node) {
-                      rowRefs.current.set(row.name, node);
-                    } else {
-                      rowRefs.current.delete(row.name);
-                    }
-                  }}
-                  onSelectRow={selectRow}
-                  onRowKeyDown={onRowKeyDown}
-                  onSetPrice={onSetPrice}
-                />
-              ))}
-              {visibleRows.length === 0 ? (
-                <tr>
-                  <td colSpan={isModelView ? 7 : 4} className="analytics-empty">
-                    <EmptyState
-                      icon={icon}
-                      title={
-                        rows.length > 0 && search.trim()
-                          ? t("未找到匹配的条目")
-                          : t("当前筛选条件下暂无数据")
-                      }
-                    />
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
+            <BreakdownTableBody
+              mode={mode}
+              icon={icon}
+              head={folded.head}
+              tail={folded.tail}
+              otherSummary={otherSummary}
+              otherExpanded={otherExpanded}
+              onToggleOther={() => setOtherExpanded((current) => !current)}
+              totalRowCount={rows.length}
+              hasSearch={search.trim().length > 0}
+              showVendorBadge={showVendorBadge}
+              filter={filter}
+              latencyByModel={latencyByModel}
+              selectedName={selectedRow?.name ?? null}
+              onRowRef={(name, node) => {
+                if (node) {
+                  rowRefs.current.set(name, node);
+                } else {
+                  rowRefs.current.delete(name);
+                }
+              }}
+              onSelectRow={selectRow}
+              onRowKeyDown={onRowKeyDown}
+              onSetPrice={onSetPrice}
+            />
           </table>
         </div>
       </div>

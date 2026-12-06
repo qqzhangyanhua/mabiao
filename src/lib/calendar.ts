@@ -217,6 +217,17 @@ export function heatmapMonthLabels(weeks: HeatmapWeek[]): HeatmapMonthLabel[] {
   return labels;
 }
 
+export const HEATMAP_QUANTILE_MIN_DAYS = 8;
+
+export type HeatmapScaleMode = "linear" | "quantile";
+
+export type HeatmapScale = {
+  mode: HeatmapScaleMode;
+  activeDays: number;
+  max: number;
+  cuts: number[];
+};
+
 export function quantileCuts(values: number[]): number[] {
   if (values.length === 0) {
     return [];
@@ -227,6 +238,32 @@ export function quantileCuts(values: number[]): number[] {
   return [...new Set([at(0.25), at(0.5), at(0.75), sorted[sorted.length - 1]])].sort(
     (a, b) => a - b,
   );
+}
+
+/**
+ * 活动热力图色阶：非零活跃天数少于 8 天时改用线性比例分档（max 的 25%/50%/75%/100%），
+ * 避免小样本下分位数把低用量天拉高；≥ 8 天维持分位数色阶。
+ */
+export function heatmapScale(values: readonly number[]): HeatmapScale {
+  const positive = values.filter((value) => Number.isFinite(value) && value > 0);
+  if (positive.length === 0) {
+    return { mode: "linear", activeDays: 0, max: 0, cuts: [] };
+  }
+  const max = Math.max(...positive);
+  if (positive.length < HEATMAP_QUANTILE_MIN_DAYS) {
+    return {
+      mode: "linear",
+      activeDays: positive.length,
+      max,
+      cuts: [max * 0.25, max * 0.5, max * 0.75, max],
+    };
+  }
+  return {
+    mode: "quantile",
+    activeDays: positive.length,
+    max,
+    cuts: quantileCuts(positive),
+  };
 }
 
 /** 0 为空档，1–4 为非零分位（与旧 visualMap 分档一致）。 */

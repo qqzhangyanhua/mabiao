@@ -1,3 +1,4 @@
+import { openDimensionColor } from "../lib/chartColors";
 import { canExpandProjectSessions } from "../lib/filterChips";
 import { formatTokens } from "../lib/format";
 import { canInlinePriceModel, type InlinePriceTarget } from "../lib/inlinePrice";
@@ -63,7 +64,12 @@ export function BreakdownTopRankPanel({
                 </span>
               )}
               <span className="rank-bar">
-                <i style={{ width: `${(shownTokens / maxTotal) * 100}%` }} />
+                <i
+                  style={{
+                    width: `${(shownTokens / maxTotal) * 100}%`,
+                    background: openDimensionColor(mode, row.name),
+                  }}
+                />
               </span>
               <span className="rank-val">{formatTokens(shownTokens)}</span>
               {isModelView && onSetPrice && canInlinePriceModel(row.name) ? (

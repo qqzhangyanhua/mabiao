@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "../icons";
+import { monotoneCubicSvgPaths } from "../lib/monotoneSpline";
 import { t } from "../i18n/index";
 
 export type KpiTone = "purple" | "cyan" | "orange" | "blue" | "green";
@@ -108,16 +109,15 @@ export function Spark({ values, color }: { values: number[]; color: string }) {
   const span = max - min || 1;
   const w = 120;
   const h = 36;
-  const pts = values.map((v, i) => {
-    const x = (i / (values.length - 1)) * w;
-    const y = h - ((v - min) / span) * (h - 6) - 3;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
-  const line = pts.join(" ");
+  const pts = values.map((v, i) => ({
+    x: (i / (values.length - 1)) * w,
+    y: h - ((v - min) / span) * (h - 6) - 3,
+  }));
+  const paths = monotoneCubicSvgPaths(pts, h);
   return (
     <svg className="spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
-      <polygon points={`0,${h} ${line} ${w},${h}`} fill={color} opacity="0.16" />
-      <polyline points={line} fill="none" stroke={color} strokeWidth="1.8" />
+      <path d={paths.area} fill={color} opacity="0.16" />
+      <path d={paths.stroke} fill="none" stroke={color} strokeWidth="1.8" />
     </svg>
   );
 }

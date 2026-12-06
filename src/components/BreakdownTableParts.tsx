@@ -31,11 +31,18 @@ export type BreakdownMode = "model" | "project";
 const PROJECT_DRAWER_TITLE_ID = "project-session-drawer-title";
 const MODEL_DRAWER_TITLE_ID = "model-detail-drawer-title";
 
-function rowClassName(selected: boolean, clickable: boolean): string | undefined {
+function rowClassName(selected: boolean, clickable: boolean, nested = false): string | undefined {
+  const classes: string[] = [];
   if (clickable) {
-    return selected ? "clickable selected" : "clickable";
+    classes.push("clickable");
   }
-  return selected ? "selected" : undefined;
+  if (selected) {
+    classes.push("selected");
+  }
+  if (nested) {
+    classes.push("tail-child-row");
+  }
+  return classes.length > 0 ? classes.join(" ") : undefined;
 }
 
 function breakdownRowTitle(
@@ -124,6 +131,8 @@ export function BreakdownListRow({
   row,
   mode,
   showVendorBadge,
+  color,
+  nested = false,
   filter,
   latency,
   selectedName,
@@ -135,6 +144,8 @@ export function BreakdownListRow({
   row: NamedAmount;
   mode: BreakdownMode;
   showVendorBadge: boolean;
+  color?: string;
+  nested?: boolean;
   filter?: Filter;
   latency?: ModelLatencyBenchmark;
   selectedName: string | null;
@@ -171,7 +182,7 @@ export function BreakdownListRow({
   return (
     <tr
       ref={clickable ? rowRef : undefined}
-      className={rowClassName(selected, clickable)}
+      className={rowClassName(selected, clickable, nested)}
       tabIndex={clickable ? 0 : undefined}
       aria-expanded={clickable ? selected : undefined}
       aria-selected={clickable ? selected : undefined}
@@ -183,6 +194,14 @@ export function BreakdownListRow({
         {clickable ? (
           <span className="breakdown-expand-toggle">
             <Icon name="chevron" size={12} className="breakdown-expand-caret" />
+            {color ? (
+              <span className="color-swatch-dot" style={{ background: color }} aria-hidden />
+            ) : null}
+            {nameCell}
+          </span>
+        ) : color ? (
+          <span className="breakdown-expand-toggle">
+            <span className="color-swatch-dot" style={{ background: color }} aria-hidden />
             {nameCell}
           </span>
         ) : (
@@ -191,7 +210,7 @@ export function BreakdownListRow({
       </td>
       <td>
         <span className="cell-bar">
-          <i style={{ width: `${share * 100}%` }} />
+          <i style={{ width: `${share * 100}%`, ...(color ? { background: color } : {}) }} />
         </span>
         <span className="cell-bar-label">{(share * 100).toFixed(1)}%</span>
       </td>

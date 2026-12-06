@@ -10,9 +10,9 @@ import {
 import {
   heatmapGrid,
   heatmapMonthLabels,
+  heatmapScale,
   heatmapWeekdayMarks,
   placeHeatmapTooltip,
-  quantileCuts,
   tokenHeatmapLevel,
 } from "../lib/calendar";
 import { formatCompact, formatUsd } from "../lib/format";
@@ -43,13 +43,11 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
   const weeks = useMemo(() => heatmapGrid(range.from, range.to), [range.from, range.to]);
   const months = useMemo(() => heatmapMonthLabels(weeks), [weeks, locale]);
   const byDay = useMemo(() => new Map(points.map((point) => [point.bucket, point])), [points]);
-  const cuts = useMemo(
-    () =>
-      quantileCuts(
-        points.map((point) => displayedTokens(point, basis)).filter((value) => value > 0),
-      ),
+  const scale = useMemo(
+    () => heatmapScale(points.map((point) => displayedTokens(point, basis))),
     [points, basis],
   );
+  const cuts = scale.cuts;
   const [hover, setHover] = useState<HoverTip | null>(null);
   const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -100,7 +98,11 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
   }
 
   return (
-    <div className="heatmap" style={{ "--heat-weeks": weeks.length } as CSSProperties}>
+    <div
+      className="heatmap"
+      data-scale={scale.mode}
+      style={{ "--heat-weeks": weeks.length } as CSSProperties}
+    >
       <div className="heatmap-body">
         <div className="heatmap-months" aria-hidden="true">
           {weeks.map((week, weekIndex) => (
@@ -140,7 +142,15 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
           )}
         </div>
       </div>
-      <div className="heatmap-legend" aria-hidden="true">
+      <div
+        className="heatmap-legend"
+        aria-hidden="true"
+        title={
+          scale.mode === "linear"
+            ? t("非零活跃天数不足 8 天，按线性比例分档")
+            : t("按非零活跃天分位数分档")
+        }
+      >
         <span>{t("少")}</span>
         {LEVELS.map((level) => (
           <i key={level} className={`heat-cell heat-${level}`} />

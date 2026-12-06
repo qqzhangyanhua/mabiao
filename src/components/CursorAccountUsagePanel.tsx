@@ -2,12 +2,20 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import { CURSOR_ACCOUNT_AUTO_REFRESH_MINUTES } from "../hooks/usage/constants";
 import type { ResolvedTheme } from "../hooks/useTheme";
-import { areaTrendOption, donutOption, modelSlices } from "../lib/chartTheme";
+import { chartClickName } from "../lib/chartClick";
+import { openDimensionColor } from "../lib/chartColors";
+import {
+  MODEL_OTHER_SLICE,
+  areaTrendOption,
+  donutOption,
+  modelSlicesWithTail,
+} from "../lib/chartTheme";
 import { formatClock, formatCompact, formatTokens, humanStatus } from "../lib/format";
 import { cursorAccountDailyTable, cursorAccountModelTable } from "../lib/exportRows";
 import type { CursorAccountUsageDto } from "../types";
 import { CursorAccountEventTable } from "./CursorAccountEventTable";
 import { DonutChart } from "./DonutChart";
+import { DonutOtherLegend } from "./DonutOtherLegend";
 import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { ExportableChart } from "./ExportableChart";
@@ -90,10 +98,15 @@ export function CursorAccountUsagePanel({
   const data = usage ?? emptyUsage();
   const asOf = formatClock(data.as_of);
   const showEmpty = data.event_count === 0 && data.total_tokens === 0;
+  const [otherModelsOpen, setOtherModelsOpen] = useState(false);
+  const { slices: cursorModelSlices, tail: cursorOtherModels } = useMemo(
+    () => modelSlicesWithTail(data.by_model),
+    [data.by_model],
+  );
   const trendOption = useMemo(() => areaTrendOption(data.daily, theme), [data.daily, theme, locale]);
   const modelOption = useMemo(
-    () => donutOption(modelSlices(data.by_model), theme),
-    [data.by_model, theme, locale],
+    () => donutOption(cursorModelSlices, theme),
+    [cursorModelSlices, theme, locale],
   );
   const headlessOption = useMemo(
     () =>
@@ -203,21 +216,68 @@ export function CursorAccountUsagePanel({
                 />
               </div>
               <div className="donut-wrap">
-                <DonutChart option={modelOption} centerValue={formatCompact(data.total_tokens)} />
+                <DonutChart
+                  option={modelOption}
+                  centerValue={formatCompact(data.total_tokens)}
+                  onEvents={
+                    cursorOtherModels.length > 0
+                      ? {
+                          click: (params) => {
+                            if (chartClickName(params) === MODEL_OTHER_SLICE) {
+                              setOtherModelsOpen((open) => !open);
+                            }
+                          },
+                        }
+                      : undefined
+                  }
+                />
                 <div className="legend-col">
-                  {modelSlices(data.by_model).map((item) => (
-                    <LegendRow
-                      key={item.name}
-                      color={item.color}
-                      label={item.name}
-                      value={formatTokens(item.value)}
-                      extra={
-                        data.total_tokens > 0
-                          ? `${((item.value / data.total_tokens) * 100).toFixed(1)}%`
-                          : undefined
-                      }
-                    />
-                  ))}
+                  {cursorModelSlices.map((item) =>
+                    item.isOther ? (
+                      <DonutOtherLegend
+                        key={item.name}
+                        color={item.color}
+                        count={cursorOtherModels.length}
+                        open={otherModelsOpen}
+                        value={formatTokens(item.value)}
+                        extra={
+                          data.total_tokens > 0
+                            ? `${((item.value / data.total_tokens) * 100).toFixed(1)}%`
+                            : undefined
+                        }
+                        expandLabel={t("展开其他 {v0} 个模型", { v0: cursorOtherModels.length })}
+                        collapseLabel={t("收起其他 {v0} 个模型", { v0: cursorOtherModels.length })}
+                        onToggle={() => setOtherModelsOpen((open) => !open)}
+                      >
+                        {cursorOtherModels.map((row) => (
+                          <div className="legend-row-wrap" key={row.name} role="listitem">
+                            <LegendRow
+                              color={openDimensionColor("model", row.name)}
+                              label={row.name}
+                              value={formatTokens(row.total_tokens)}
+                              extra={
+                                data.total_tokens > 0
+                                  ? `${((row.total_tokens / data.total_tokens) * 100).toFixed(1)}%`
+                                  : undefined
+                              }
+                            />
+                          </div>
+                        ))}
+                      </DonutOtherLegend>
+                    ) : (
+                      <LegendRow
+                        key={item.name}
+                        color={item.color}
+                        label={item.name}
+                        value={formatTokens(item.value)}
+                        extra={
+                          data.total_tokens > 0
+                            ? `${((item.value / data.total_tokens) * 100).toFixed(1)}%`
+                            : undefined
+                        }
+                      />
+                    ),
+                  )}
                 </div>
               </div>
             </section>
