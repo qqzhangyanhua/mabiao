@@ -1,0 +1,106 @@
+src-tauri/src/activity.rs
+  h_4132837b09b7e7 1-262
+src-tauri/src/backup.rs
+  h_4132837b09b7e7 142-143
+src-tauri/src/behavior_health.rs
+  h_4132837b09b7e7 1-617
+src-tauri/src/commands/usage.rs
+  h_4132837b09b7e7 6-9,122-142
+src-tauri/src/conversation/catalog.rs
+  h_4132837b09b7e7 21-27
+src-tauri/src/conversation/context_series.rs
+  h_4132837b09b7e7 36,68
+src-tauri/src/conversation/event_store/tables.rs
+  h_4132837b09b7e7 40-41,61-62,73-91,93
+src-tauri/src/conversation/mod.rs
+  h_4132837b09b7e7 97,101
+src-tauri/src/domain.rs
+  h_4132837b09b7e7 2,25
+src-tauri/src/domain/behavior.rs
+  h_4132837b09b7e7 1-220
+src-tauri/src/domain/work_timeline.rs
+  h_4132837b09b7e7 46-49,59,73
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 1,6,272,276-280,282,292-298,320,415
+src-tauri/src/query.rs
+  h_4132837b09b7e7 10-11,25
+src-tauri/src/query/behavior.rs
+  h_4132837b09b7e7 1-663
+src-tauri/src/query/behavior_health.rs
+  h_4132837b09b7e7 1-353
+src-tauri/src/query/windows.rs
+  h_4132837b09b7e7 117-144
+src-tauri/src/store.rs
+  h_4132837b09b7e7 25,44-47,60-61
+src-tauri/src/store/conversation_fts.rs
+  h_4132837b09b7e7 507-512
+src-tauri/src/store/conversation_summaries.rs
+  h_4132837b09b7e7 1-258
+src-tauri/src/store/schema.rs
+  h_4132837b09b7e7 7-9,737,747-748,751-775,779-790,841-842,869
+src-tauri/src/tests/backup.rs
+  h_4132837b09b7e7 280-293
+src-tauri/src/tests/behavior_health.rs
+  h_4132837b09b7e7 1-561
+src-tauri/src/tests/behavior_portrait.rs
+  h_4132837b09b7e7 1-375
+src-tauri/src/tests/conversation_cache_layout.rs
+  h_4132837b09b7e7 272-402
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 10-11
+src-tauri/src/tests/parity.rs
+  h_4132837b09b7e7 212-215,225-259
+src-tauri/src/tests/work_timeline.rs
+  h_4132837b09b7e7 584,616
+src-tauri/src/work_notes.rs
+  h_4132837b09b7e7 43
+src-tauri/src/work_timeline.rs
+  h_4132837b09b7e7 149-168,176,236
+src/components/ApplicationAnalyticsPage.hook.test.tsx
+  h_4132837b09b7e7 1-277
+src/components/ApplicationAnalyticsPage.tsx
+  h_4132837b09b7e7 1-44
+src/components/BehaviorContextHealthSection.tsx
+  h_4132837b09b7e7 1-202
+src/components/BehaviorPortrait.tsx
+  h_4132837b09b7e7 1-198
+src/components/BehaviorShapeSection.tsx
+  h_4132837b09b7e7 1-141
+src/components/BehaviorToolsSection.tsx
+  h_4132837b09b7e7 1-146
+src/components/WorkTimeline.hook.test.tsx
+  h_4132837b09b7e7 40,240,292,298,303-306
+src/components/WorkTimeline.week.hook.test.tsx
+  h_4132837b09b7e7 21
+src/components/WorkTimelineKpis.tsx
+  h_4132837b09b7e7 41-55,60,63-68
+src/i18n/messages/ui07.ts
+  h_4132837b09b7e7 141-217,406-482
+src/lib/behaviorPortrait.test.ts
+  h_4132837b09b7e7 1-62
+src/lib/behaviorPortrait.ts
+  h_4132837b09b7e7 1-266
+src/styles.css
+  h_4132837b09b7e7 13-14
+src/styles/views/behavior-health.css
+  h_4132837b09b7e7 1-206
+src/styles/views/behavior-portrait.css
+  h_4132837b09b7e7 1-292
+src/styles/views/work-timeline-week.css
+  h_4132837b09b7e7 23,29,38
+src/types.ts
+  h_4132837b09b7e7 511-627,772,1370
+src/views/lazyViews.tsx
+  h_4132837b09b7e7 20-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "ba12e73370ab799642111d1cfb0cf020d8fdc9a1",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
