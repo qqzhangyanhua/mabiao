@@ -1,9 +1,8 @@
 import { useMemo, useState } from "react";
+import { openDimensionColor } from "../lib/chartColors";
 import {
   breakdownBarOption,
   cursorSessionDailyOption,
-  donutOption,
-  modelPalette,
 } from "../lib/chartTheme";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import {
@@ -13,7 +12,6 @@ import {
 } from "../lib/exportRows";
 import {
   formatClock,
-  formatCompact,
   formatPercent,
   formatRatio,
   formatTokens,
@@ -22,12 +20,12 @@ import {
 } from "../lib/format";
 import type { CursorSessionSummaryDto } from "../types";
 import type { ConversationOpenRequest } from "./type";
+import { CursorSessionModelSection } from "./CursorSessionModelSection";
 import { CursorSessionTable } from "./CursorSessionTable";
-import { DonutChart } from "./DonutChart";
 import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { ExportableChart } from "./ExportableChart";
-import { KpiCard, LegendRow } from "./Kpi";
+import { KpiCard } from "./Kpi";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import { useI18n, t } from "../i18n/index";
@@ -92,33 +90,26 @@ export function CursorSessionPanel({
     const top = data.by_project.slice(0, 8);
     const labels = top.map((row) => projectLabel(row.name)).reverse();
     const values = top.map((row) => row.session_count).reverse();
-    return breakdownBarOption(labels, values, theme);
+    const colors = top.map((row) => openDimensionColor("project", row.name)).reverse();
+    return breakdownBarOption(labels, values, theme, "tokens", colors);
   }, [data.by_project, theme, locale]);
-
-  const modelOption = useMemo(() => {
-    const slices = data.by_model.map((row, index) => ({
-      name: row.name,
-      value: row.session_count,
-      color: modelPalette[index % modelPalette.length],
-    }));
-    return donutOption(slices, theme);
-  }, [data.by_model, theme, locale]);
 
   const toolOption = useMemo(() => {
     const top = data.top_tools.slice(0, 10);
     const labels = top.map((row) => row.name).reverse();
     const values = top.map((row) => row.call_count).reverse();
-    return breakdownBarOption(labels, values, theme);
+    const colors = top.map((row) => openDimensionColor("tool_category", row.name)).reverse();
+    return breakdownBarOption(labels, values, theme, "tokens", colors);
   }, [data.top_tools, theme]);
 
   const toolGroupOption = useMemo(() => {
     const labels = data.tool_groups.map((row) => t(TOOL_GROUP_LABELS[row.name]) ?? row.name).reverse();
     const values = data.tool_groups.map((row) => row.call_count).reverse();
-    return breakdownBarOption(labels, values, theme);
+    const colors = data.tool_groups
+      .map((row) => openDimensionColor("tool_category", row.name))
+      .reverse();
+    return breakdownBarOption(labels, values, theme, "tokens", colors);
   }, [data.tool_groups, theme, locale]);
-
-  const modelTotal = data.by_model.reduce((sum, row) => sum + row.session_count, 0);
-  const sourceTotal = data.by_source.reduce((sum, row) => sum + row.session_count, 0);
 
   if (!summary && loading) {
     return (
@@ -227,45 +218,7 @@ export function CursorSessionPanel({
       </section>
 
       <div className="split-2">
-        <section className="panel partition">
-          <div className="panel-head">
-            <h2>{t("按模型")}</h2>
-          </div>
-          {data.by_model.length > 0 ? (
-            <div className="donut-wrap">
-              <DonutChart option={modelOption} centerValue={formatCompact(modelTotal)} />
-              <div className="legend-col">
-                {data.by_model.slice(0, 8).map((row, index) => (
-                  <LegendRow
-                    key={row.name}
-                    color={modelPalette[index % modelPalette.length]}
-                    label={row.name}
-                    value={t("{v0} 会话", { v0: formatTokens(row.session_count) })}
-                  />
-                ))}
-                {data.by_source.length > 0 ? (
-                  <p className="note">
-                    {t("来源")}{" "}
-                    {data.by_source
-                      .map((row) => `${row.name} ${formatTokens(row.session_count)}`)
-                      .join(" · ")}
-                    {sourceTotal > 0 ? t("（{v0}）", { v0: formatTokens(sourceTotal) }) : ""}
-                  </p>
-                ) : null}
-                {data.by_extension.length > 0 ? (
-                  <p className="note">
-                    {t("扩展名")}{" "}
-                    {data.by_extension
-                      .map((row) => `${row.name} ${formatTokens(row.file_count)}`)
-                      .join(" · ")}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          ) : (
-            <p className="note">{t("暂无模型 enrich 数据（纯问答或未关联 ai_code_hashes）。")}</p>
-          )}
-        </section>
+        <CursorSessionModelSection data={data} theme={theme} />
 
         <section className="panel partition">
           <div className="panel-head">

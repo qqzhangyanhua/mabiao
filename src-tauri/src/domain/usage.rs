@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::brand::Brand;
+use super::speed_hist::{SpeedAbsentReason, SpeedGroup, SpeedHist};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -273,6 +274,51 @@ impl Source {
         matches!(self, Source::Agy | Source::Codex | Source::Trae)
     }
 
+    /// 来源是否有真实首字锚点。没有锚点的来源不拿整轮时长冒充出字速度（ADR 0031）。
+    pub fn has_first_token_anchor(self) -> bool {
+        match self {
+            Source::Codex
+            | Source::Claude
+            | Source::Opencode
+            | Source::Dsh
+            | Source::Grok
+            | Source::Agy
+            | Source::Qoder
+            | Source::QoderCn
+            | Source::Trae => true,
+            Source::Pi
+            | Source::Omp
+            | Source::Kimi
+            | Source::Gemini
+            | Source::Qwen
+            | Source::Factory
+            | Source::CursorAgent
+            | Source::Copilot
+            | Source::Hermes
+            | Source::Cline
+            | Source::WorkBuddy
+            | Source::Zcode
+            | Source::Alma
+            | Source::CodeBuddy
+            | Source::CodeBuddyIde
+            | Source::Goose
+            | Source::Roo
+            | Source::Kilo
+            | Source::Amp
+            | Source::Zed
+            | Source::Cherry
+            | Source::OpenClaw
+            | Source::Crush
+            | Source::Aider
+            | Source::Warp
+            | Source::Windsurf
+            | Source::ClineIde
+            | Source::ContinueDev
+            | Source::CopilotChat
+            | Source::Kiro => false,
+        }
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "codex" => Some(Source::Codex),
@@ -367,12 +413,16 @@ pub const MAX_VALID_TOKENS_PER_SECOND: f64 = 10_000.0;
 pub struct CallLatencyMetrics {
     pub ttft_ms: Option<i64>,
     pub tokens_per_second: Option<f64>,
+    pub speed_absent_reason: Option<SpeedAbsentReason>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct SessionLatencyMetrics {
     pub ttft_ms: Option<f64>,
     pub tokens_per_second: Option<f64>,
+    /// 出字速度留空时的主导原因。有速度样本时为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_absent_reason: Option<SpeedAbsentReason>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -406,10 +456,18 @@ pub fn summarize_latency_quantiles(mut samples: Vec<f64>) -> LatencyQuantiles {
     }
 }
 
+pub(crate) struct FinishedModelLatency {
+    pub ttft_ms: LatencyQuantiles,
+    pub tokens_per_second: LatencyQuantiles,
+    pub speed_hist: SpeedHist,
+    pub speed_absent_reason: Option<SpeedAbsentReason>,
+}
+
 #[derive(Default)]
 pub(crate) struct ModelLatencyAccumulator {
     ttft: Vec<f64>,
-    speed: Vec<f64>,
+    speed_samples: Vec<f64>,
+    speed: SpeedGroup,
 }
 
 impl ModelLatencyAccumulator {
@@ -418,15 +476,22 @@ impl ModelLatencyAccumulator {
             self.ttft.push(ms as f64);
         }
         if let Some(tps) = call.tokens_per_second {
-            self.speed.push(tps);
+            self.speed_samples.push(tps);
         }
+        self.speed
+            .observe_speed(call.tokens_per_second, call.speed_absent_reason);
     }
 
-    pub(crate) fn finish(self) -> (LatencyQuantiles, LatencyQuantiles) {
-        (
-            summarize_latency_quantiles(self.ttft),
-            summarize_latency_quantiles(self.speed),
-        )
+    pub(crate) fn finish(self) -> FinishedModelLatency {
+        let mut tokens_per_second = summarize_latency_quantiles(self.speed_samples);
+        tokens_per_second.median = self.speed.median();
+        let speed_absent_reason = self.speed.absent_reason();
+        FinishedModelLatency {
+            ttft_ms: summarize_latency_quantiles(self.ttft),
+            tokens_per_second,
+            speed_hist: self.speed.hist,
+            speed_absent_reason,
+        }
     }
 }
 
@@ -435,6 +500,7 @@ pub(crate) struct SessionLatencyAccumulator {
     // 两项独立记样本数，有首字估算的调用可能没有有效速度，反过来也一样。
     ttft: (f64, u64),
     speed: (f64, u64),
+    speed_reasons: super::speed_hist::SpeedReasonTally,
 }
 
 impl SessionLatencyAccumulator {
@@ -446,14 +512,21 @@ impl SessionLatencyAccumulator {
         if let Some(speed) = call.tokens_per_second {
             self.speed.0 += speed;
             self.speed.1 += 1;
+        } else if let Some(reason) = call.speed_absent_reason {
+            self.speed_reasons.add(reason);
         }
     }
 
     pub(crate) fn finish(self) -> SessionLatencyMetrics {
         let average = |(sum, count): (f64, u64)| (count > 0).then(|| sum / count as f64);
+        let tokens_per_second = average(self.speed);
         SessionLatencyMetrics {
             ttft_ms: average(self.ttft),
-            tokens_per_second: average(self.speed),
+            tokens_per_second,
+            speed_absent_reason: tokens_per_second
+                .is_none()
+                .then(|| self.speed_reasons.dominant())
+                .flatten(),
         }
     }
 }
@@ -476,29 +549,52 @@ pub fn call_latency_metrics(
     output_tokens: i64,
     reasoning_tokens: i64,
 ) -> CallLatencyMetrics {
-    let ttft_ms = sanitize_ttft_ms(ttft_ms);
-    let tokens_per_second = decode_ms.and_then(|ms| {
-        if ms < MIN_VALID_DECODE_MS {
-            return None;
-        }
-        let generated_tokens = if source.is_some_and(Source::speed_uses_output_tokens_only) {
-            output_tokens
-        } else {
-            output_tokens.saturating_add(reasoning_tokens)
-        };
-        if generated_tokens < MIN_VALID_DECODE_TOKENS {
-            return None;
-        }
-        let tps = (generated_tokens as f64 * 1000.0) / (ms as f64);
-        if tps.is_finite() && tps <= MAX_VALID_TOKENS_PER_SECOND {
-            Some(tps)
-        } else {
-            None
-        }
-    });
+    let (tokens_per_second, speed_absent_reason) =
+        output_speed(source, decode_ms, output_tokens, reasoning_tokens, false);
     CallLatencyMetrics {
-        ttft_ms,
+        ttft_ms: sanitize_ttft_ms(ttft_ms),
         tokens_per_second,
+        speed_absent_reason,
+    }
+}
+
+/// 出字速度与缺值原因。`failed_or_cancelled` 为真时不给出速度。
+/// 没有首字锚点的来源即使带了整轮时长也返回空速度。
+pub fn output_speed(
+    source: Option<Source>,
+    decode_ms: Option<i64>,
+    output_tokens: i64,
+    reasoning_tokens: i64,
+    failed_or_cancelled: bool,
+) -> (Option<f64>, Option<SpeedAbsentReason>) {
+    if failed_or_cancelled {
+        return (None, Some(SpeedAbsentReason::FailedOrCancelled));
+    }
+    let Some(source) = source.filter(|source| source.has_first_token_anchor()) else {
+        return (None, Some(SpeedAbsentReason::SourceWithoutFirstTokenAnchor));
+    };
+    let Some(ms) = decode_ms.filter(|ms| *ms > 0) else {
+        return (None, Some(SpeedAbsentReason::MissingStreamAnchors));
+    };
+    if ms < MIN_VALID_DECODE_MS {
+        return (None, Some(SpeedAbsentReason::DecodeBelowMin));
+    }
+    if source.speed_uses_output_tokens_only() && output_tokens <= 0 && reasoning_tokens > 0 {
+        return (None, Some(SpeedAbsentReason::ReasoningOnly));
+    }
+    let generated_tokens = if source.speed_uses_output_tokens_only() {
+        output_tokens
+    } else {
+        output_tokens.saturating_add(reasoning_tokens)
+    };
+    if generated_tokens < MIN_VALID_DECODE_TOKENS {
+        return (None, Some(SpeedAbsentReason::OutputBelowMin));
+    }
+    let tps = (generated_tokens as f64 * 1000.0) / (ms as f64);
+    if tps.is_finite() && tps <= MAX_VALID_TOKENS_PER_SECOND {
+        (Some(tps), None)
+    } else {
+        (None, Some(SpeedAbsentReason::AboveSpeedCap))
     }
 }
 
@@ -512,5 +608,65 @@ impl UsageRecord {
                 + self.reasoning_tokens;
         }
         self
+    }
+}
+
+#[cfg(test)]
+mod output_speed_tests {
+    use super::*;
+
+    #[test]
+    fn missing_speed_reason_follows_priority_and_keeps_anchor_boundary() {
+        let blocked = output_speed(Some(Source::Gemini), Some(1_000), 400, 0, true);
+        assert_eq!(blocked, (None, Some(SpeedAbsentReason::FailedOrCancelled)));
+
+        let whole_turn = output_speed(Some(Source::Gemini), Some(1_000), 400, 0, false);
+        assert_eq!(whole_turn.0, None);
+        assert_eq!(
+            whole_turn.1,
+            Some(SpeedAbsentReason::SourceWithoutFirstTokenAnchor)
+        );
+        assert_eq!(
+            output_speed(None, Some(1_000), 400, 0, false).1,
+            Some(SpeedAbsentReason::SourceWithoutFirstTokenAnchor)
+        );
+
+        assert_eq!(
+            output_speed(Some(Source::Dsh), None, 400, 0, false).1,
+            Some(SpeedAbsentReason::MissingStreamAnchors)
+        );
+        assert_eq!(
+            output_speed(Some(Source::Dsh), Some(0), 400, 0, false).1,
+            Some(SpeedAbsentReason::MissingStreamAnchors)
+        );
+        assert_eq!(
+            output_speed(Some(Source::Codex), Some(100), 0, 400, false).1,
+            Some(SpeedAbsentReason::DecodeBelowMin)
+        );
+        assert_eq!(
+            output_speed(Some(Source::Codex), Some(1_000), 0, 400, false).1,
+            Some(SpeedAbsentReason::ReasoningOnly)
+        );
+
+        let claude = output_speed(Some(Source::Claude), Some(1_000), 0, 400, false);
+        assert_eq!(claude.1, None);
+        assert!((claude.0.expect("reasoning counts") - 400.0).abs() < 1e-9);
+
+        assert_eq!(
+            output_speed(Some(Source::Dsh), Some(1_000), 50, 0, false).1,
+            Some(SpeedAbsentReason::OutputBelowMin)
+        );
+        assert_eq!(
+            output_speed(Some(Source::Dsh), Some(10), 200, 0, false).1,
+            Some(SpeedAbsentReason::DecodeBelowMin)
+        );
+        assert_eq!(
+            output_speed(Some(Source::Dsh), Some(1_000), 200_000, 0, false).1,
+            Some(SpeedAbsentReason::AboveSpeedCap)
+        );
+
+        let valid = output_speed(Some(Source::Dsh), Some(1_000), 200, 0, false);
+        assert_eq!(valid.1, None);
+        assert!((valid.0.expect("speed") - 200.0).abs() < 1e-9);
     }
 }

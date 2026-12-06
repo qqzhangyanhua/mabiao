@@ -3,6 +3,7 @@ import { Icon } from "../icons";
 import type { BreakdownSortKey } from "../lib/breakdownTable";
 import { effectiveRate } from "../lib/effectiveRate";
 import { canExpandProjectSessions } from "../lib/filterChips";
+import { canInlinePriceModel, type InlinePriceTarget } from "../lib/inlinePrice";
 import {
   formatCost,
   formatSpeedQuantilesSummary,
@@ -12,6 +13,7 @@ import {
   projectLabel,
   RESPONSE_TIMING_HEADER_HINT,
 } from "../lib/format";
+import { speedDashTitle } from "../lib/speedAbsent";
 import type { Filter, ModelLatencyBenchmark, NamedAmount, SortDir } from "../types";
 import { BreakdownModelDrawer } from "./BreakdownModelDrawer";
 import { BreakdownProjectSessions } from "./BreakdownProjectSessions";
@@ -19,17 +21,28 @@ import { SortArrow } from "./SessionTableParts";
 import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
 import { ModelLabel } from "./VendorIcon";
 import { t } from "../i18n/index";
+import { displayedShare, displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
+
+export { BreakdownTopRankPanel } from "./BreakdownTopRankPanel";
 
 export type BreakdownMode = "model" | "project";
 
 const PROJECT_DRAWER_TITLE_ID = "project-session-drawer-title";
 const MODEL_DRAWER_TITLE_ID = "model-detail-drawer-title";
 
-function rowClassName(selected: boolean, clickable: boolean): string | undefined {
+function rowClassName(selected: boolean, clickable: boolean, nested = false): string | undefined {
+  const classes: string[] = [];
   if (clickable) {
-    return selected ? "clickable selected" : "clickable";
+    classes.push("clickable");
   }
-  return selected ? "selected" : undefined;
+  if (selected) {
+    classes.push("selected");
+  }
+  if (nested) {
+    classes.push("tail-child-row");
+  }
+  return classes.length > 0 ? classes.join(" ") : undefined;
 }
 
 function breakdownRowTitle(
@@ -118,23 +131,32 @@ export function BreakdownListRow({
   row,
   mode,
   showVendorBadge,
+  color,
+  nested = false,
   filter,
   latency,
   selectedName,
   rowRef,
   onSelectRow,
   onRowKeyDown,
+  onSetPrice,
 }: {
   row: NamedAmount;
   mode: BreakdownMode;
   showVendorBadge: boolean;
+  color?: string;
+  nested?: boolean;
   filter?: Filter;
   latency?: ModelLatencyBenchmark;
   selectedName: string | null;
   rowRef?: (node: HTMLTableRowElement | null) => void;
   onSelectRow: (name: string) => void;
   onRowKeyDown: (event: KeyboardEvent<HTMLTableRowElement>, name: string) => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
 }) {
+  const basis = useTokenDisplayBasis();
+  const tokens = displayedTokens(row, basis);
+  const share = displayedShare(row, basis);
   const isModelView = mode === "model";
   const displayName = mode === "project" ? projectLabel(row.name) : row.name;
   const clickable = Boolean(filter);
@@ -146,12 +168,21 @@ export function BreakdownListRow({
   );
   const ttftCount = latency?.ttft_ms.sample_count ?? 0;
   const speedCount = latency?.tokens_per_second.sample_count ?? 0;
+  const speedSummary = formatSpeedQuantilesSummary(latency?.tokens_per_second);
+  const speedTitle =
+    speedCount > 0
+      ? t("有效样本 {v0} 次", { v0: formatTokens(speedCount) })
+      : speedDashTitle(
+          speedSummary,
+          latency?.tokens_per_second.median,
+          latency?.speed_absent_reason,
+        );
   const rate = effectiveRate(row);
 
   return (
     <tr
       ref={clickable ? rowRef : undefined}
-      className={rowClassName(selected, clickable)}
+      className={rowClassName(selected, clickable, nested)}
       tabIndex={clickable ? 0 : undefined}
       aria-expanded={clickable ? selected : undefined}
       aria-selected={clickable ? selected : undefined}
@@ -163,6 +194,14 @@ export function BreakdownListRow({
         {clickable ? (
           <span className="breakdown-expand-toggle">
             <Icon name="chevron" size={12} className="breakdown-expand-caret" />
+            {color ? (
+              <span className="color-swatch-dot" style={{ background: color }} aria-hidden />
+            ) : null}
+            {nameCell}
+          </span>
+        ) : color ? (
+          <span className="breakdown-expand-toggle">
+            <span className="color-swatch-dot" style={{ background: color }} aria-hidden />
             {nameCell}
           </span>
         ) : (
@@ -171,14 +210,30 @@ export function BreakdownListRow({
       </td>
       <td>
         <span className="cell-bar">
-          <i style={{ width: `${row.share * 100}%` }} />
+          <i style={{ width: `${share * 100}%`, ...(color ? { background: color } : {}) }} />
         </span>
-        <span className="cell-bar-label">{(row.share * 100).toFixed(1)}%</span>
+        <span className="cell-bar-label">{(share * 100).toFixed(1)}%</span>
       </td>
-      <td>{formatTokens(row.total_tokens)}</td>
+      <td>{formatTokens(tokens)}</td>
       <td>
-        {formatCost(row.cost, row.unpriced)}
-        {row.unpriced ? t(" · 单价未配置") : ""}
+        <span className="breakdown-cost-cell">
+          <span>
+            {formatCost(row.cost, row.unpriced)}
+            {row.unpriced ? t(" · 单价未配置") : ""}
+          </span>
+          {isModelView && onSetPrice && canInlinePriceModel(row.name) ? (
+            <button
+              type="button"
+              className={row.unpriced ? "inline-price-btn is-unpriced" : "inline-price-btn"}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSetPrice({ model: row.name });
+              }}
+            >
+              {t("设置单价…")}
+            </button>
+          ) : null}
+        </span>
       </td>
       {isModelView ? (
         <td className={rate.rate == null ? "muted" : undefined} title={rate.title}>
@@ -200,53 +255,12 @@ export function BreakdownListRow({
         </td>
       ) : null}
       {isModelView ? (
-        <td
-          className="timing-col"
-          title={speedCount > 0 ? t("有效样本 {v0} 次", { v0: formatTokens(speedCount) }) : undefined}
-        >
-          <span>{formatSpeedQuantilesSummary(latency?.tokens_per_second)}</span>
+        <td className="timing-col" title={speedTitle}>
+          <span>{speedSummary}</span>
           {speedCount > 0 ? <small className="muted"> ({formatTokens(speedCount)}{t("次)")}</small> : null}
         </td>
       ) : null}
     </tr>
-  );
-}
-
-export function BreakdownTopRankPanel({
-  top,
-  maxTotal,
-  showVendorBadge,
-  label,
-}: {
-  top: NamedAmount[];
-  maxTotal: number;
-  showVendorBadge: boolean;
-  label: (row: NamedAmount) => string;
-}) {
-  if (top.length === 0) {
-    return null;
-  }
-  return (
-    <div className="panel">
-      <div className="panel-head">
-        <h2>Top {top.length}</h2>
-        <span className="muted">{t("按 Token 用量排序")}</span>
-      </div>
-      <ol className="rank-list">
-        {top.map((row, index) => (
-          <li key={row.name}>
-            <span className="rank">{index + 1}</span>
-            <span className="rank-name" title={row.name}>
-              {showVendorBadge ? <ModelLabel name={row.name} fallback={label(row)} /> : label(row)}
-            </span>
-            <span className="rank-bar">
-              <i style={{ width: `${(row.total_tokens / maxTotal) * 100}%` }} />
-            </span>
-            <span className="rank-val">{formatTokens(row.total_tokens)}</span>
-          </li>
-        ))}
-      </ol>
-    </div>
   );
 }
 
@@ -263,6 +277,7 @@ export function BreakdownDrawers({
   onSelectRow,
   onClose,
   onOpenConversation,
+  onSetPrice,
   onError,
 }: {
   mode: BreakdownMode;
@@ -277,6 +292,7 @@ export function BreakdownDrawers({
   onSelectRow: (name: string) => void;
   onClose: () => void;
   onOpenConversation?: (session: { id: string; source: string }) => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
   onError?: (error: unknown) => void;
 }) {
   if (!filter || !selectedRow) {
@@ -363,6 +379,7 @@ export function BreakdownDrawers({
         filter={filter}
         revision={revision}
         onOpenConversation={onOpenConversation}
+        onSetPrice={onSetPrice}
         onError={onError}
       />
     </SideDrawer>

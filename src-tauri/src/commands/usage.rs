@@ -108,12 +108,14 @@ pub async fn get_application_analytics(
     app: tauri::AppHandle,
     filter: Filter,
     grain: String,
+    token_basis: Option<String>,
 ) -> Result<ApplicationAnalyticsDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
         let prices = state.effective_prices();
-        query::application_analytics_with_prices(&conn, &filter, &prices, &grain)
+        let basis = crate::domain::TokenDisplayBasis::parse(token_basis.as_deref());
+        query::application_analytics_for_basis(&conn, &filter, &prices, &grain, basis)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -159,12 +161,14 @@ pub async fn get_provider_analytics(
     app: tauri::AppHandle,
     filter: Filter,
     grain: String,
+    token_basis: Option<String>,
 ) -> Result<ProviderAnalyticsDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
         let prices = state.effective_prices();
-        query::provider_analytics(&conn, &filter, &prices, &grain)
+        let basis = crate::domain::TokenDisplayBasis::parse(token_basis.as_deref());
+        query::provider_analytics_for_basis(&conn, &filter, &prices, &grain, basis)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -195,6 +199,8 @@ pub async fn get_low_cache_hit_sessions(
 pub(crate) struct NamedQuery {
     filter: Filter,
     dimension: String,
+    #[serde(default)]
+    token_basis: Option<String>,
 }
 
 #[tauri::command]
@@ -206,7 +212,8 @@ pub async fn get_breakdown(
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
         let prices = state.effective_prices();
-        query::breakdown(&conn, &query.filter, &prices, &query.dimension)
+        let basis = crate::domain::TokenDisplayBasis::parse(query.token_basis.as_deref());
+        query::breakdown_for_basis(&conn, &query.filter, &prices, &query.dimension, basis)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -220,12 +227,14 @@ pub async fn get_usage_calls_page(
     page_size: Option<u32>,
     sort_by: Option<String>,
     sort_dir: Option<String>,
+    token_basis: Option<String>,
 ) -> Result<UsageCallPage, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
         let prices = state.effective_prices();
-        query::usage_calls_page_sorted(
+        let basis = crate::domain::TokenDisplayBasis::parse(token_basis.as_deref());
+        query::usage_calls_page_for_basis(
             &conn,
             &filter,
             &prices,
@@ -233,6 +242,7 @@ pub async fn get_usage_calls_page(
             page_size.unwrap_or(20),
             sort_by.as_deref(),
             sort_dir.as_deref(),
+            basis,
         )
     })
     .await
@@ -244,12 +254,14 @@ pub async fn get_top_sessions(
     app: tauri::AppHandle,
     filter: Filter,
     limit: Option<usize>,
+    token_basis: Option<String>,
 ) -> Result<Vec<SessionRow>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
         let prices = state.effective_prices();
-        query::top_sessions(&conn, &filter, &prices, limit.unwrap_or(20))
+        let basis = crate::domain::TokenDisplayBasis::parse(token_basis.as_deref());
+        query::top_sessions_for_basis(&conn, &filter, &prices, limit.unwrap_or(20), basis)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -270,6 +282,7 @@ pub fn sessions_page_query(
         page,
         page_size,
         include_cost: Some(true),
+        token_basis: None,
     }
 }
 

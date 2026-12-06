@@ -1,4 +1,5 @@
 import type { ResolvedTheme } from "../hooks/useTheme";
+import type { InlinePriceTarget } from "../lib/inlinePrice";
 import type {
   BillingWindowsDto,
   CursorAccountUsageDto,
@@ -17,6 +18,8 @@ import { OfficialQuotaPanel } from "./OfficialQuotaPanel";
 import { OverviewDetail } from "./OverviewDetail";
 import { OverviewTrend } from "./OverviewTrend";
 import { WeeklyWindows } from "./WeeklyWindows";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
 import { t } from "../i18n/index";
 
 export function OverviewPanels({
@@ -48,6 +51,7 @@ export function OverviewPanels({
   onOpenQuotaSettings,
   onOpenCursor,
   onModelClick,
+  onSetPrice,
   onGrain,
   onRangeSelect,
   onRangeBack,
@@ -84,6 +88,7 @@ export function OverviewPanels({
   onOpenQuotaSettings?: (anchor: string) => void;
   onOpenCursor: () => void;
   onModelClick?: (model: string) => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
   onGrain: (grain: Grain) => void;
   onRangeSelect?: (from: string, to: string) => void;
   onRangeBack?: () => void;
@@ -92,6 +97,7 @@ export function OverviewPanels({
   onProjectClick?: (project: string) => void;
   onSessionClick?: (session: { id: string; source: string }) => void;
 }) {
+  const basis = useTokenDisplayBasis();
   return (
     <>
       {showOfficial ? (
@@ -107,6 +113,7 @@ export function OverviewPanels({
           data={cursorAccountUsage}
           onOpenCursor={onOpenCursor}
           onModelClick={onModelClick}
+          onSetPrice={onSetPrice}
         />
       ) : null}
       {showBilling ? (
@@ -149,13 +156,14 @@ export function OverviewPanels({
           <OverviewTrend
             trend={trend}
             models={models}
-            totalTokens={data.total_tokens}
+            totalTokens={displayedTokens(data, basis)}
             grain={grain}
             theme={theme}
             onGrain={onGrain}
             onRangeSelect={onRangeSelect}
             onRangeBack={onRangeBack}
             onModelClick={onModelClick}
+            onSetPrice={onSetPrice}
           />
         </CollapsibleSection>
       ) : null}
@@ -166,7 +174,7 @@ export function OverviewPanels({
           className="panel heatmap-panel"
           extra={
             <span className="muted">
-              {heatmap.some((point) => point.total_tokens > 0)
+              {heatmap.some((point) => displayedTokens(point, basis) > 0)
                 ? t("近 53 周 · 按日 Token · 点击打开当天时间线")
                 : t("近 53 周暂无 Token")}
             </span>

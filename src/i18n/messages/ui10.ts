@@ -128,6 +128,15 @@ export const ui10Zh = {
   "后台任务通知": "后台任务通知",
   "命令输出": "命令输出",
   "非人工输入：{v0}": "非人工输入：{v0}",
+  "这次请求失败或已取消，没有可展示的出字速度": "这次请求失败或已取消，没有可展示的出字速度",
+  "这个来源没有首字锚点，不估算整轮出字速度": "这个来源没有首字锚点，不估算整轮出字速度",
+  "这次调用没有首字或流式锚点，无法拆出出字速度": "这次调用没有首字或流式锚点，无法拆出出字速度",
+  "流式时长不足 200ms，出字速度不展示": "流式时长不足 200ms，出字速度不展示",
+  "纯推理、没有可见正文，出字速度不展示": "纯推理、没有可见正文，出字速度不展示",
+  "输出不足 100 token，出字速度不展示": "输出不足 100 token，出字速度不展示",
+  "出字速度超过 10000 tok/s 防失真上限，不展示": "出字速度超过 10000 tok/s 防失真上限，不展示",
+  "缺少可展示的出字速度": "缺少可展示的出字速度",
+  "出字速度低于 1 tok/s，四舍五入后不展示": "出字速度低于 1 tok/s，四舍五入后不展示",
 } as const;
 
 export const ui10En: { [K in keyof typeof ui10Zh]: string } = {
@@ -259,4 +268,13 @@ export const ui10En: { [K in keyof typeof ui10Zh]: string } = {
   "后台任务通知": "Background task notice",
   "命令输出": "Command output",
   "非人工输入：{v0}": "Not typed by a person: {v0}",
+  "这次请求失败或已取消，没有可展示的出字速度": "This request failed or was canceled, so there is no output speed to show",
+  "这个来源没有首字锚点，不估算整轮出字速度": "This source has no first-token anchor, so a whole-turn output speed is not estimated",
+  "这次调用没有首字或流式锚点，无法拆出出字速度": "This call has no first-token or stream anchor, so output speed cannot be split out",
+  "流式时长不足 200ms，出字速度不展示": "The stream was shorter than 200ms, so output speed is hidden",
+  "纯推理、没有可见正文，出字速度不展示": "Reasoning only, with no visible text, so output speed is hidden",
+  "输出不足 100 token，出字速度不展示": "Output is under 100 tokens, so output speed is hidden",
+  "出字速度超过 10000 tok/s 防失真上限，不展示": "Output speed is over the 10000 tok/s distortion cap, so it is hidden",
+  "缺少可展示的出字速度": "No output speed to show",
+  "出字速度低于 1 tok/s，四舍五入后不展示": "Output speed is under 1 tok/s and rounds away",
 };

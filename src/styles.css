@@ -5,6 +5,7 @@
 @import "./styles/ui/controls.css";
 @import "./styles/ui/drawer.css";
 @import "./styles/layout/filter-presets.css";
+@import "./styles/layout/lent-filters.css";
 @import "./styles/layout/command-palette.css";
 @import "./styles/views/overview.css";
 @import "./styles/views/overview-guidance.css";

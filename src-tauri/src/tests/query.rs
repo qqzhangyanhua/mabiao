@@ -1996,6 +1996,7 @@ fn overview_bundle_matches_individual_queries_with_cursor_overlay_and_budget() {
         grain: "week".to_string(),
         top_sessions_limit: Some(8),
         include_options: true,
+        token_basis: None,
     };
 
     let bundle =
@@ -2052,6 +2053,7 @@ fn overview_bundle_matches_individual_queries_with_cursor_overlay_and_budget() {
         grain: "day".to_string(),
         top_sessions_limit: None,
         include_options: false,
+        token_basis: None,
     };
     let minimal = query::overview_bundle(
         &conn,
@@ -2115,6 +2117,7 @@ fn overview_bundle_reflects_updated_prices_and_cleared_cursor_cache_on_same_conn
         grain: "day".to_string(),
         top_sessions_limit: Some(8),
         include_options: false,
+        token_basis: None,
     };
     let budget_config = BudgetConfig {
         monthly_usd: Some(20.0),
@@ -2507,6 +2510,11 @@ fn provider_analytics_aggregates_channels_timing_models_and_trend_across_rollup_
             .unwrap();
         assert_eq!(openrouter.timing.ttft_ms, None);
         assert_eq!(openrouter.timing.tokens_per_second, None);
+        assert_eq!(
+            openrouter.timing.speed_absent_reason,
+            Some(crate::domain::SpeedAbsentReason::DecodeBelowMin)
+        );
+        assert!(openrouter.speed_hist.is_empty());
 
         let unlabeled = dto
             .by_provider
@@ -2515,6 +2523,11 @@ fn provider_analytics_aggregates_channels_timing_models_and_trend_across_rollup_
             .unwrap();
         assert_eq!(unlabeled.display_name, "（未标注）");
         assert_eq!(unlabeled.channel, ProviderChannel::Unlabeled);
+        assert_eq!(unlabeled.timing.tokens_per_second, None);
+        assert_eq!(
+            unlabeled.timing.speed_absent_reason,
+            Some(crate::domain::SpeedAbsentReason::MissingStreamAnchors)
+        );
 
         assert_eq!(dto.trend.len(), 2);
         assert_eq!(dto.trend[0].bucket, "2026-08-10");

@@ -219,6 +219,7 @@ fn hydrate_usage(
             continue;
         }
         row.total_tokens = parts.iter().map(|usage| usage.total_tokens).sum();
+        row.non_cache_tokens = parts.iter().map(|usage| usage.non_cache_tokens).sum();
         row.cost = parts
             .iter()
             .filter_map(|usage| usage.cost)

@@ -376,13 +376,47 @@ export const RANGE_PRESET_OPTIONS = [
   { value: "30", label: "近 30 天" },
   { value: "month", label: "本月" },
   { value: "last_month", label: "上月" },
+  { value: "90", label: "近 90 天" },
   { value: "all", label: "全部历史" },
   { value: "custom", label: "自定义区间" },
 ] as const;
 
-export type RangePreset = (typeof RANGE_PRESET_OPTIONS)[number]["value"];
+export const MAX_ROLLING_HOURS = 8760;
 
-const DIRECT_RANGE_LABEL_PRESETS = new Set<RangePreset>([
+export type NamedRangePreset = (typeof RANGE_PRESET_OPTIONS)[number]["value"];
+export type RollingHoursPreset = `last:${number}h`;
+export type RangePreset = NamedRangePreset | RollingHoursPreset;
+
+export function parseRollingHoursPreset(preset: string): number | null {
+  const match = /^last:(\d+)h$/i.exec(preset.trim());
+  if (!match) {
+    return null;
+  }
+  const hours = Number(match[1]);
+  if (!Number.isSafeInteger(hours) || hours < 1 || hours > MAX_ROLLING_HOURS) {
+    return null;
+  }
+  return hours;
+}
+
+export function rollingHoursPreset(hours: number): RollingHoursPreset {
+  return `last:${hours}h`;
+}
+
+const RANGE_PRESET_LABEL_MAP: ReadonlyMap<string, string> = new Map(
+  RANGE_PRESET_OPTIONS.map((option) => [option.value, option.label]),
+);
+
+export function rangePresetLabel(preset: string): string {
+  const rollingHours = parseRollingHoursPreset(preset);
+  if (rollingHours !== null) {
+    return t("最近 {v0} 小时", { v0: rollingHours });
+  }
+  const found = RANGE_PRESET_LABEL_MAP.get(preset);
+  return found ? t(found) : preset;
+}
+
+const DIRECT_RANGE_LABEL_PRESETS = new Set<NamedRangePreset>([
   "today",
   "yesterday",
   "last_week",
@@ -398,6 +432,10 @@ const DIRECT_RANGE_LABELS: ReadonlyMap<string, string> = new Map(
 );
 
 export function formatRangeLabel(filter: Filter, preset: string): string {
+  const rollingHours = parseRollingHoursPreset(preset);
+  if (rollingHours !== null) {
+    return t("最近 {v0} 小时", { v0: rollingHours });
+  }
   const direct = DIRECT_RANGE_LABELS.get(preset);
   if (direct) {
     return t(direct);
@@ -462,6 +500,12 @@ export function rangeFromPreset(
   preset: string,
   now = new Date(),
 ): { from: string | null; to: string | null } {
+  const rollingHours = parseRollingHoursPreset(preset);
+  if (rollingHours !== null) {
+    const to = new Date(now.getTime());
+    const from = new Date(to.getTime() - rollingHours * 3600 * 1000);
+    return { from: from.toISOString(), to: to.toISOString() };
+  }
   if (/^\d+$/.test(preset)) {
     const days = Number(preset);
     if (days > 0) {
@@ -582,10 +626,11 @@ export function filterWithCallRange(
 }
 
 export function previousFilter(filter: Filter, preset: string): Filter | null {
+  const isPositiveDays = /^\d+$/.test(preset) && Number(preset) > 0;
+  const isRollingHours = parseRollingHoursPreset(preset) !== null;
   if (
-    preset !== "3" &&
-    preset !== "7" &&
-    preset !== "30" &&
+    !isPositiveDays &&
+    !isRollingHours &&
     preset !== "custom" &&
     preset !== "today" &&
     preset !== "yesterday" &&
@@ -653,11 +698,18 @@ export function presetPeriodDays(
   if (preset === "last_month") {
     return Math.max(new Date(now.getFullYear(), now.getMonth(), 0).getDate(), 1);
   }
-  if (preset === "7" || preset === "last_week") {
-    return 7;
+  const rollingHours = parseRollingHoursPreset(preset);
+  if (rollingHours !== null) {
+    return Math.max(rollingHours / 24, 1);
   }
-  if (preset === "30") {
-    return 30;
+  if (/^\d+$/.test(preset)) {
+    const days = Number(preset);
+    if (days > 0) {
+      return days;
+    }
+  }
+  if (preset === "last_week") {
+    return 7;
   }
   if (grain === "week") {
     return Math.max(bucketCount * 7, 1);

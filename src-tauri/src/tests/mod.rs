@@ -133,6 +133,7 @@ mod source_sqlite;
 mod staged;
 mod store;
 mod terminal;
+mod token_display_basis;
 mod trae_conversation;
 mod tray;
 mod tray_popup;

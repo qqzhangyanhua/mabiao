@@ -150,13 +150,12 @@ fn add_day_timing(
     day_start: &str,
     day_end: &str,
 ) -> Result<(), String> {
-    // 只扫当天带计时字段的记录，复用逐条调用的估算规则。
+    // 当天每条调用都分类。没有速度的调用只贡献缺值原因，不改变平均速度。
     let mut stmt = conn
         .prepare(
             "SELECT source, session_id, ttft_ms, decode_ms, output_tokens, reasoning_tokens
              FROM usage_records
-             WHERE occurred_at >= ?1 AND occurred_at < ?2
-               AND (ttft_ms IS NOT NULL OR decode_ms IS NOT NULL)",
+             WHERE occurred_at >= ?1 AND occurred_at < ?2",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt

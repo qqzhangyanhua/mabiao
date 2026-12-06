@@ -103,24 +103,52 @@ pub fn summarize_cursor_usage(events: &[CursorUsageEvent]) -> CursorAccountUsage
 }
 
 fn bucket_models(events: &[CursorUsageEvent], grand: i64) -> Vec<NamedAmount> {
-    let mut buckets: BTreeMap<String, i64> = BTreeMap::new();
-    for event in events {
-        *buckets.entry(event.model.clone()).or_insert(0) += event.total_tokens();
+    #[derive(Default)]
+    struct ModelAcc {
+        total_tokens: i64,
+        cache_read_tokens: i64,
+        cache_creation_tokens: i64,
     }
+    let mut buckets: BTreeMap<String, ModelAcc> = BTreeMap::new();
+    for event in events {
+        let entry = buckets.entry(event.model.clone()).or_default();
+        entry.total_tokens += event.total_tokens();
+        entry.cache_read_tokens += event.cache_read_tokens;
+        entry.cache_creation_tokens += event.cache_creation_tokens;
+    }
+    let grand_non_cache: i64 = buckets
+        .values()
+        .map(|acc| {
+            crate::domain::non_cache_tokens(
+                acc.total_tokens,
+                acc.cache_read_tokens,
+                acc.cache_creation_tokens,
+            )
+        })
+        .sum();
     let mut rows: Vec<NamedAmount> = buckets
         .into_iter()
-        .map(|(name, total_tokens)| NamedAmount {
-            name,
-            total_tokens,
-            share: if grand == 0 {
-                0.0
-            } else {
-                total_tokens as f64 / grand as f64
-            },
-            cost: None,
-            cache_savings_usd: None,
-            unpriced: true,
-            priced_tokens: 0,
+        .map(|(name, acc)| {
+            let non_cache = crate::domain::non_cache_tokens(
+                acc.total_tokens,
+                acc.cache_read_tokens,
+                acc.cache_creation_tokens,
+            );
+            NamedAmount {
+                name,
+                total_tokens: acc.total_tokens,
+                share: if grand == 0 {
+                    0.0
+                } else {
+                    acc.total_tokens as f64 / grand as f64
+                },
+                cost: None,
+                cache_savings_usd: None,
+                unpriced: true,
+                priced_tokens: 0,
+                non_cache_tokens: non_cache,
+                non_cache_share: crate::domain::token_share(non_cache, grand_non_cache),
+            }
         })
         .collect();
     rows.sort_by(|a, b| {
@@ -163,6 +191,11 @@ fn bucket_daily(events: &[CursorUsageEvent]) -> Vec<SeriesPoint> {
             reasoning_tokens: 0,
             cost: None,
             cache_savings_usd: None,
+            non_cache_tokens: crate::domain::non_cache_tokens(
+                acc.total_tokens,
+                acc.cache_read_tokens,
+                acc.cache_creation_tokens,
+            ),
         })
         .collect()
 }

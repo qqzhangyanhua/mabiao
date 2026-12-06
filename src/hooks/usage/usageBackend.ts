@@ -32,9 +32,21 @@ export interface UsageBackend {
   getFilterOptions(): Promise<FilterOptions>;
   getOverviewBundle(request: OverviewBundleRequest): Promise<OverviewBundleDto>;
   getTrend(filter: Filter, grain: Grain): Promise<SeriesPoint[]>;
-  getApplicationAnalytics(filter: Filter, grain: Grain): Promise<ApplicationAnalyticsDto>;
-  getProviderAnalytics(filter: Filter, grain: Grain): Promise<ProviderAnalyticsDto>;
-  getBreakdown(filter: Filter, dimension: BreakdownDimension): Promise<NamedAmount[]>;
+  getApplicationAnalytics(
+    filter: Filter,
+    grain: Grain,
+    tokenBasis?: string | null,
+  ): Promise<ApplicationAnalyticsDto>;
+  getProviderAnalytics(
+    filter: Filter,
+    grain: Grain,
+    tokenBasis?: string | null,
+  ): Promise<ProviderAnalyticsDto>;
+  getBreakdown(
+    filter: Filter,
+    dimension: BreakdownDimension,
+    tokenBasis?: string | null,
+  ): Promise<NamedAmount[]>;
   getCodeVolume(): Promise<CodeVolumeSummary>;
   getCursorSessionSummary(): Promise<CursorSessionSummaryDto>;
   getPrices(): Promise<PriceTable>;
@@ -61,12 +73,12 @@ export const tauriUsageBackend: UsageBackend = {
   getFilterOptions: () => invoke<FilterOptions>("get_filter_options"),
   getOverviewBundle: (request) => invoke<OverviewBundleDto>("get_overview_bundle", { request }),
   getTrend: (filter, grain) => invoke<SeriesPoint[]>("get_trend", { filter, grain }),
-  getApplicationAnalytics: (filter, grain) =>
-    invoke<ApplicationAnalyticsDto>("get_application_analytics", { filter, grain }),
-  getProviderAnalytics: (filter, grain) =>
-    invoke<ProviderAnalyticsDto>("get_provider_analytics", { filter, grain }),
-  getBreakdown: (filter, dimension) =>
-    invoke<NamedAmount[]>("get_breakdown", { query: { filter, dimension } }),
+  getApplicationAnalytics: (filter, grain, tokenBasis) =>
+    invoke<ApplicationAnalyticsDto>("get_application_analytics", { filter, grain, tokenBasis }),
+  getProviderAnalytics: (filter, grain, tokenBasis) =>
+    invoke<ProviderAnalyticsDto>("get_provider_analytics", { filter, grain, tokenBasis }),
+  getBreakdown: (filter, dimension, tokenBasis) =>
+    invoke<NamedAmount[]>("get_breakdown", { query: { filter, dimension, token_basis: tokenBasis } }),
   getCodeVolume: () => invoke<CodeVolumeSummary>("get_code_volume"),
   getCursorSessionSummary: () => invoke<CursorSessionSummaryDto>("get_cursor_session_summary"),
   getPrices: () => invoke<PriceTable>("get_prices"),

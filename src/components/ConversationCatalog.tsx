@@ -30,6 +30,8 @@ import {
   ConversationProjectGroupRow,
 } from "./ConversationCatalogRow";
 import { ConversationTrashToolbar } from "./ConversationTrashToolbar";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
 import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { LoadingOverlay } from "./LoadingOverlay";
@@ -99,9 +101,10 @@ export function ConversationCatalog({
     overrides: Record<string, boolean>;
   }>({ query: "", overrides: {} });
   const activeSearchOverrides = searchGroupState.query === search ? searchGroupState.overrides : {};
+  const basis = useTokenDisplayBasis();
   const { rows, total } = pageData;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const maxTotal = Math.max(1, ...rows.map((row) => row.total_tokens));
+  const maxTotal = Math.max(1, ...rows.map((row) => displayedTokens(row, basis)));
   const searching = search.length > 0;
   const indexIncomplete = conversationIndexIncomplete(indexProgress);
   const selectionMode = trash?.selectionMode ?? false;

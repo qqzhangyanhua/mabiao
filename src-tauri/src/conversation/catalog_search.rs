@@ -189,7 +189,8 @@ fn metric_search_page(
         {with_sql}
         SELECT ranked.source, ranked.session_id, ranked.match_rank, filtered.ended_at,
                usage_metrics.total_tokens, usage_metrics.cost,
-               timing_metrics.ttft_ms, timing_metrics.tokens_per_second
+               timing_metrics.ttft_ms, timing_metrics.tokens_per_second,
+               usage_metrics.non_cache_tokens
         FROM ranked
         JOIN filtered
           ON filtered.source = ranked.source AND filtered.session_id = ranked.session_id
@@ -200,7 +201,8 @@ fn metric_search_page(
     );
     let mut keys = catalog_sort::query_sort_rows(conn, &sql, &ranked.params)?;
     let order = catalog_sort::catalog_order(query);
-    keys.sort_by(|left, right| catalog_sort::cmp_catalog_rows(left, right, order));
+    let basis = crate::domain::TokenDisplayBasis::parse(query.token_basis.as_deref());
+    keys.sort_by(|left, right| catalog_sort::cmp_catalog_rows(left, right, order, basis));
     let (mut rows, total) = catalog_sort::rows_for_sorted_keys(conn, keys, query, ranked.cap)?;
     hydrate_body_matches(conn, ranked.search, ranked.body_plan, &mut rows)?;
     hydrate::sessions(conn, Some(prices), &mut rows)?;

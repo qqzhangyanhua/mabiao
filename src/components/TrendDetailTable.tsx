@@ -18,6 +18,8 @@ import {
   type TrendMetric,
 } from "../lib/trendMetric";
 import { cacheTokens, type TrendStats } from "../lib/trendStats";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 import type { Filter, Grain, SeriesPoint } from "../types";
 import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
@@ -70,6 +72,7 @@ export function TrendKpiSection({
   mean: number | null;
   peak: { bucket: string; value: number } | null;
 }) {
+  const basis = useTokenDisplayBasis();
   const meanKpi =
     metric === "cost"
       ? formatUsdKpi(mean, mean == null)
@@ -111,7 +114,7 @@ export function TrendKpiSection({
         label={metricAverageLabel(metric, grain)}
         value={meanKpi.value}
         title={meanKpi.title}
-        spark={points.map((point) => metricValue(point, metric) ?? 0)}
+        spark={points.map((point) => metricValue(point, metric, basis) ?? 0)}
       />
       <KpiCard
         icon="trend"
@@ -155,13 +158,18 @@ export function TrendDetailTable({
   onSelectBucket: (bucket: string) => void;
   onPageChange: (page: number) => void;
 }) {
+  const basis = useTokenDisplayBasis();
   return (
     <div className="panel">
       <div className="panel-head">
         <div>
           <h2>{t(grainDetailTitle[grain])}</h2>
           <p className="panel-note">
-            {t("总量含缓存和推理。无用量时段不出现，环比相对")}{t(grainSparsePrev[grain])}{t("。共")} {totalPoints}{" "}
+            {t(
+              basis === "without_cache"
+                ? "总量不含缓存读和缓存写，推理仍计在内。无用量时段不出现，环比相对"
+                : "总量含缓存和推理。无用量时段不出现，环比相对",
+            )}{t(grainSparsePrev[grain])}{t("。共")} {totalPoints}{" "}
             {t("段，最新在上。")}</p>
         </div>
         <ExportButton
@@ -233,7 +241,7 @@ export function TrendDetailTable({
                       </>
                     )}
                   </td>
-                  <TokenCell value={point.total_tokens} />
+                  <TokenCell value={displayedTokens(point, basis)} />
                   <TokenCell value={point.input_tokens} />
                   <TokenCell value={point.output_tokens} />
                   <TokenCell value={cacheTokens(point)} />

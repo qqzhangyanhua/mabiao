@@ -20,6 +20,8 @@ import { SourceLabel } from "./SourceIcon";
 import type { ConversationCatalogRowProps } from "./type";
 import type { CatalogSortKey, SortDir } from "../types";
 import { Button } from "./ui/Button";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
 import { t } from "../i18n/index";
 
 export function ConversationCatalogRow({
@@ -36,6 +38,8 @@ export function ConversationCatalogRow({
   onSummarize,
   onViewSummary,
 }: ConversationCatalogRowProps) {
+  const basis = useTokenDisplayBasis();
+  const tokens = displayedTokens(row, basis);
   const rangeTitle = conversationRangeTitle(row);
   const workNotesSnippet = conversationWorkNotesSnippet(row);
   const hasSummary = conversationWorkNotesSummaries(row).length > 0;
@@ -136,9 +140,9 @@ export function ConversationCatalogRow({
       <td>{row.model || t("未标注")}</td>
       <td>
         <span className="cell-bar">
-          <i style={{ width: `${(row.total_tokens / maxTotal) * 100}%` }} />
+          <i style={{ width: `${(tokens / maxTotal) * 100}%` }} />
         </span>
-        <span className="cell-bar-label">{formatTokens(row.total_tokens)}</span>
+        <span className="cell-bar-label">{formatTokens(tokens)}</span>
       </td>
       <td title={row.unpriced ? t("部分轮次单价未配置") : undefined}>
         {row.total_tokens === 0 && row.cost == null ? "—" : formatCost(row.cost, row.unpriced)}
@@ -261,6 +265,8 @@ export function ConversationProjectGroupRow({
   onRelocateProject?: (group: ConversationProjectGroup) => void;
 }) {
   const heading = projectGroupHeading(group);
+  const basis = useTokenDisplayBasis();
+  const tokens = group.rows.reduce((total, row) => total + displayedTokens(row, basis), 0);
   const canRelocate = Boolean(onRelocateProject) && groupHasRelocatableClaudeProject(group);
   return (
     <tr className={`conversation-project-group-row kind-${group.kind}`}>
@@ -283,7 +289,7 @@ export function ConversationProjectGroupRow({
               <span className="conversation-project-group-count">
                 {t("{v0} 场会话", { v0: group.rows.length })}
               </span>
-              <span>{formatTokens(group.totalTokens)} tok</span>
+              <span>{formatTokens(tokens)} tok</span>
               {group.latestAt ? <span>{formatClock(group.latestAt)}</span> : null}
             </span>
           </button>

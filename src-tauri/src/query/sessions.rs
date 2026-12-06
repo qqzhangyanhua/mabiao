@@ -1,9 +1,9 @@
 use rusqlite::{params_from_iter, types::Value, Connection};
 
 use crate::domain::{
-    call_latency_metrics, CostSource, Filter, PriceTable, SessionPage, SessionQuery, SessionRow,
-    Source, TurnRow, UsageCallPage, UsageCallRow, MAX_VALID_TOKENS_PER_SECOND, MAX_VALID_TTFT_MS,
-    MIN_VALID_DECODE_MS, MIN_VALID_DECODE_TOKENS,
+    call_latency_metrics, non_cache_tokens, CostSource, Filter, PriceTable, SessionPage,
+    SessionQuery, SessionRow, Source, TokenDisplayBasis, TurnRow, UsageCallPage, UsageCallRow,
+    MAX_VALID_TOKENS_PER_SECOND, MAX_VALID_TTFT_MS, MIN_VALID_DECODE_MS, MIN_VALID_DECODE_TOKENS,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -17,17 +17,28 @@ pub fn top_sessions(
     prices: &PriceTable,
     limit: usize,
 ) -> Result<Vec<SessionRow>, String> {
+    top_sessions_for_basis(conn, filter, prices, limit, TokenDisplayBasis::WithCache)
+}
+
+pub fn top_sessions_for_basis(
+    conn: &Connection,
+    filter: &Filter,
+    prices: &PriceTable,
+    limit: usize,
+    basis: TokenDisplayBasis,
+) -> Result<Vec<SessionRow>, String> {
     if limit == 0 {
         return Ok(Vec::new());
     }
     install_prices(conn, prices)?;
-    top_sessions_installed(conn, filter, limit)
+    top_sessions_installed(conn, filter, limit, basis)
 }
 
 pub(super) fn top_sessions_installed(
     conn: &Connection,
     filter: &Filter,
     limit: usize,
+    basis: TokenDisplayBasis,
 ) -> Result<Vec<SessionRow>, String> {
     if limit == 0 {
         return Ok(Vec::new());
@@ -41,7 +52,7 @@ pub(super) fn top_sessions_installed(
         ),
         filter,
     );
-    let sql = session_rollup_sql(&inner.sql, true, true);
+    let sql = session_rollup_sql(&inner.sql, true, true, basis);
     let mut params = inner.params;
     params.push(Value::Integer(i64::try_from(limit).unwrap_or(i64::MAX)));
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
@@ -59,6 +70,7 @@ pub(super) fn top_sessions_installed(
                 source_file: row.get(7)?,
                 cost: row.get(8)?,
                 unpriced: row.get::<_, i64>(9)? > 0,
+                non_cache_tokens: row.get(10)?,
                 timing: Default::default(),
             })
         })
@@ -91,7 +103,12 @@ pub fn sessions_page(
         ),
         &query.filter,
     );
-    let sessions_cte = session_rollup_sql(&inner.sql, include_cost, false);
+    let sessions_cte = session_rollup_sql(
+        &inner.sql,
+        include_cost,
+        false,
+        TokenDisplayBasis::WithCache,
+    );
     let mut params = inner.params;
 
     let search_clause = match query
@@ -113,6 +130,7 @@ pub fn sessions_page(
         None => String::new(),
     };
 
+    let basis = TokenDisplayBasis::parse(query.token_basis.as_deref());
     let sort_column = match query.sort_by.as_deref() {
         Some("session") => "session_id",
         Some("application") => "source",
@@ -120,7 +138,10 @@ pub fn sessions_page(
         Some("model") => "model",
         Some("cost") => "cost",
         Some("time") => "ended_at",
-        _ => "total_tokens",
+        _ => match basis {
+            TokenDisplayBasis::WithoutCache => "non_cache_tokens",
+            TokenDisplayBasis::WithCache => "total_tokens",
+        },
     };
     let sort_dir = if query.sort_dir.as_deref() == Some("asc") {
         "ASC"
@@ -142,19 +163,21 @@ pub fn sessions_page(
             summary AS (
                 SELECT COUNT(*) AS match_count,
                     COALESCE(SUM(total_tokens), 0) AS match_tokens,
-                    MAX(ended_at) AS match_last_ended
+                    MAX(ended_at) AS match_last_ended,
+                    COALESCE(SUM(non_cache_tokens), 0) AS match_non_cache
                 FROM filtered
             ),
             page AS (
                 SELECT session_id, source, project, model, total_tokens, started_at, ended_at,
-                    source_file, cost, unpriced_count
+                    source_file, cost, unpriced_count, non_cache_tokens
                 FROM filtered
                 ORDER BY {sort_column} {sort_dir}, session_id ASC
                 LIMIT ? OFFSET ?
             )
          SELECT summary.match_count, summary.match_tokens, summary.match_last_ended,
             page.session_id, page.source, page.project, page.model, page.total_tokens,
-            page.started_at, page.ended_at, page.source_file, page.cost, page.unpriced_count
+            page.started_at, page.ended_at, page.source_file, page.cost, page.unpriced_count,
+            summary.match_non_cache, page.non_cache_tokens
          FROM summary
          LEFT JOIN page ON 1"
     );
@@ -175,6 +198,8 @@ pub fn sessions_page(
                 row.get::<_, Option<String>>(10)?,
                 row.get::<_, Option<f64>>(11)?,
                 row.get::<_, Option<i64>>(12)?,
+                row.get::<_, i64>(13)?,
+                row.get::<_, Option<i64>>(14)?,
             ))
         })
         .map_err(|e| e.to_string())?
@@ -183,6 +208,7 @@ pub fn sessions_page(
 
     let mut total = 0;
     let mut total_tokens = 0;
+    let mut non_cache_tokens = 0;
     let mut last_ended = None;
     let mut rows = Vec::new();
     let mut timing = SessionTimingQuery::new(conn, &query.filter)?;
@@ -200,10 +226,13 @@ pub fn sessions_page(
         source_file,
         cost,
         unpriced_count,
+        match_non_cache,
+        row_non_cache,
     ) in raw
     {
         total = match_count;
         total_tokens = match_tokens;
+        non_cache_tokens = match_non_cache;
         last_ended = match_last_ended;
         let Some(session_id) = session_id else {
             continue;
@@ -221,6 +250,7 @@ pub fn sessions_page(
             source_file: source_file.unwrap_or_default(),
             cost,
             unpriced: unpriced_count.unwrap_or(0) > 0,
+            non_cache_tokens: row_non_cache.unwrap_or(0),
         });
     }
 
@@ -228,6 +258,7 @@ pub fn sessions_page(
         rows,
         total,
         total_tokens,
+        non_cache_tokens,
         last_ended,
     })
 }
@@ -290,7 +321,11 @@ pub fn session_turns(
 
 const MAX_USAGE_CALL_PAGE_SIZE: u32 = 200;
 
-fn usage_call_order_by(sort_by: Option<&str>, sort_dir: Option<&str>) -> String {
+fn usage_call_order_by(
+    sort_by: Option<&str>,
+    sort_dir: Option<&str>,
+    basis: TokenDisplayBasis,
+) -> String {
     let dir = if sort_dir == Some("asc") {
         "ASC"
     } else {
@@ -298,7 +333,15 @@ fn usage_call_order_by(sort_by: Option<&str>, sort_dir: Option<&str>) -> String 
     };
     match sort_by {
         Some("tokens") => {
-            format!("r.total_tokens {dir}, r.occurred_at DESC, r.source ASC, r.session_id ASC")
+            let rank = match basis {
+                TokenDisplayBasis::WithoutCache => non_cache_sum_sql(
+                    "r.total_tokens",
+                    "r.cache_read_tokens",
+                    "r.cache_creation_tokens",
+                ),
+                TokenDisplayBasis::WithCache => "r.total_tokens".to_string(),
+            };
+            format!("{rank} {dir}, r.occurred_at DESC, r.source ASC, r.session_id ASC")
         }
         Some("cost") => format!(
             "CASE WHEN ({COST_EXPR}) IS NULL THEN 1 ELSE 0 END ASC, ({COST_EXPR}) {dir}, r.occurred_at DESC, r.source ASC, r.session_id ASC"
@@ -344,6 +387,29 @@ pub fn usage_calls_page_sorted(
     sort_by: Option<&str>,
     sort_dir: Option<&str>,
 ) -> Result<UsageCallPage, String> {
+    usage_calls_page_for_basis(
+        conn,
+        filter,
+        prices,
+        page,
+        page_size,
+        sort_by,
+        sort_dir,
+        TokenDisplayBasis::WithCache,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn usage_calls_page_for_basis(
+    conn: &Connection,
+    filter: &Filter,
+    prices: &PriceTable,
+    page: u32,
+    page_size: u32,
+    sort_by: Option<&str>,
+    sort_dir: Option<&str>,
+    basis: TokenDisplayBasis,
+) -> Result<UsageCallPage, String> {
     install_prices(conn, prices)?;
     let page = page.max(1);
     let page_size = page_size.clamp(1, MAX_USAGE_CALL_PAGE_SIZE);
@@ -360,7 +426,7 @@ pub fn usage_calls_page_sorted(
     let mut list_params = params;
     list_params.push(Value::Integer(i64::from(page_size)));
     list_params.push(Value::Integer(offset));
-    let order_by = usage_call_order_by(sort_by, sort_dir);
+    let order_by = usage_call_order_by(sort_by, sort_dir, basis);
     let sql = format!(
         "SELECT r.occurred_at, r.source, r.model, r.provider, r.project, r.session_id,
             r.input_tokens, r.output_tokens, r.cache_read_tokens, r.cache_creation_tokens,
@@ -379,7 +445,10 @@ pub fn usage_calls_page_sorted(
         .query_map(params_from_iter(list_params.iter()), |row| {
             let source: String = row.get(1)?;
             let output_tokens: i64 = row.get(7)?;
+            let cache_read_tokens: i64 = row.get(8)?;
+            let cache_creation_tokens: i64 = row.get(9)?;
             let reasoning_tokens: i64 = row.get(10)?;
+            let total_tokens: i64 = row.get(11)?;
             let metrics = call_latency_metrics(
                 Source::parse(&source),
                 row.get(14)?,
@@ -396,14 +465,20 @@ pub fn usage_calls_page_sorted(
                 session_id: row.get(5)?,
                 input_tokens: row.get(6)?,
                 output_tokens,
-                cache_read_tokens: row.get(8)?,
-                cache_creation_tokens: row.get(9)?,
+                cache_read_tokens,
+                cache_creation_tokens,
                 reasoning_tokens,
-                total_tokens: row.get(11)?,
+                total_tokens,
+                non_cache_tokens: non_cache_tokens(
+                    total_tokens,
+                    cache_read_tokens,
+                    cache_creation_tokens,
+                ),
                 cost: row.get(12)?,
                 unpriced: row.get::<_, i64>(13)? > 0,
                 ttft_ms: metrics.ttft_ms,
                 tokens_per_second: metrics.tokens_per_second,
+                speed_absent_reason: metrics.speed_absent_reason,
             })
         })
         .map_err(|e| e.to_string())?

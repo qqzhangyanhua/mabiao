@@ -3,6 +3,8 @@ import type { SeriesPoint } from "../types";
 import { chartClickDataIndex } from "./chartClick";
 import { chartPalette, formatBucket, type ChartTheme } from "./chartTheme";
 import { deltaPct, formatCompact, formatUsd, formatUsdCompact } from "./format";
+import { applyMonotoneSplineLines } from "./monotoneSpline";
+import { displayedTokens, type TokenDisplayBasis } from "./tokenDisplayBasis";
 import { cacheTokens } from "./trendStats";
 import { t } from "../i18n/index";
 
@@ -16,11 +18,15 @@ export const TREND_METRICS = [
 
 export type TrendMetric = (typeof TREND_METRICS)[number]["value"];
 
-/** 总量用上报的 total_tokens。缓存是读与创建之和。费用 null 是未知，0 是已知零。 */
-export function metricValue(point: SeriesPoint, metric: TrendMetric): number | null {
+/** 总量跟随桌面口径。缓存是读与创建之和。费用 null 是未知，0 是已知零。 */
+export function metricValue(
+  point: SeriesPoint,
+  metric: TrendMetric,
+  basis: TokenDisplayBasis = "with_cache",
+): number | null {
   switch (metric) {
     case "total":
-      return point.total_tokens;
+      return displayedTokens(point, basis);
     case "input":
       return point.input_tokens;
     case "output":
@@ -33,11 +39,15 @@ export function metricValue(point: SeriesPoint, metric: TrendMetric): number | n
 }
 
 /** 分母是有数据的桶。费用里 null 不算，0 算。空日历档不在 points 里，不参与。 */
-export function metricMean(points: SeriesPoint[], metric: TrendMetric): number | null {
+export function metricMean(
+  points: SeriesPoint[],
+  metric: TrendMetric,
+  basis: TokenDisplayBasis = "with_cache",
+): number | null {
   let sum = 0;
   let count = 0;
   for (const point of points) {
-    const value = metricValue(point, metric);
+    const value = metricValue(point, metric, basis);
     if (value == null) {
       continue;
     }
@@ -54,10 +64,11 @@ export function metricMean(points: SeriesPoint[], metric: TrendMetric): number |
 export function metricPeak(
   points: SeriesPoint[],
   metric: TrendMetric,
+  basis: TokenDisplayBasis = "with_cache",
 ): { bucket: string; value: number } | null {
   let peak: { bucket: string; value: number } | null = null;
   for (const point of points) {
-    const value = metricValue(point, metric);
+    const value = metricValue(point, metric, basis);
     if (value == null) {
       continue;
     }
@@ -75,17 +86,21 @@ export type MetricTableRow = {
 };
 
 /** 占比和环比只数有数据的桶。费用 null 跳过；0 保留。环比不看日历空档。 */
-export function metricTableRows(points: SeriesPoint[], metric: TrendMetric): MetricTableRow[] {
+export function metricTableRows(
+  points: SeriesPoint[],
+  metric: TrendMetric,
+  basis: TokenDisplayBasis = "with_cache",
+): MetricTableRow[] {
   let knownSum = 0;
   for (const point of points) {
-    const value = metricValue(point, metric);
+    const value = metricValue(point, metric, basis);
     if (value != null) {
       knownSum += value;
     }
   }
   let previous: number | null = null;
   return points.map((point) => {
-    const value = metricValue(point, metric);
+    const value = metricValue(point, metric, basis);
     if (value == null) {
       return { point, share: null, periodDelta: null };
     }
@@ -99,8 +114,9 @@ export function metricTableRows(points: SeriesPoint[], metric: TrendMetric): Met
 export function metricTableRowsNewestFirst(
   points: SeriesPoint[],
   metric: TrendMetric,
+  basis: TokenDisplayBasis = "with_cache",
 ): MetricTableRow[] {
-  return [...metricTableRows(points, metric)].reverse();
+  return [...metricTableRows(points, metric, basis)].reverse();
 }
 
 const METRIC_SERIES_NAME: Record<TrendMetric, string> = {
@@ -115,6 +131,7 @@ function metricTooltip(
   points: SeriesPoint[],
   metric: TrendMetric,
   previousSeries?: readonly { bucket: string; value: number | null }[],
+  basis: TokenDisplayBasis = "with_cache",
 ) {
   return (raw: unknown): string => {
     const items = Array.isArray(raw) ? raw : [raw];
@@ -125,7 +142,7 @@ function metricTooltip(
     }
     const lines = [
       formatBucket(point.bucket),
-      t("总量 {v0}", { v0: formatCompact(point.total_tokens) }),
+      t("总量 {v0}", { v0: formatCompact(displayedTokens(point, basis)) }),
       t("输入 {v0}", { v0: formatCompact(point.input_tokens) }),
       t("输出 {v0}", { v0: formatCompact(point.output_tokens) }),
       t("缓存 {v0}", { v0: formatCompact(cacheTokens(point)) }),
@@ -154,19 +171,20 @@ export function metricTrendOption(
   metric: TrendMetric,
   theme: ChartTheme = "dark",
   previousSeries?: readonly { bucket: string; value: number | null }[],
+  basis: TokenDisplayBasis = "with_cache",
 ): EChartsOption {
   const palette = chartPalette(theme);
   const name = t(METRIC_SERIES_NAME[metric]);
   const showSymbol = points.length <= 48;
   const hasPrevious = Boolean(previousSeries && previousSeries.length > 0);
   const legendNames = hasPrevious ? [name, t("上一周期")] : [name];
-  return {
+  return applyMonotoneSplineLines({
     tooltip: {
       backgroundColor: palette.tooltipBg,
       borderColor: palette.tooltipBorder,
       textStyle: { color: palette.tooltipText, fontSize: 12 },
       trigger: "axis",
-      formatter: metricTooltip(points, metric, previousSeries),
+      formatter: metricTooltip(points, metric, previousSeries, basis),
     },
     legend: {
       data: legendNames,
@@ -201,13 +219,13 @@ export function metricTrendOption(
       {
         name,
         type: "line",
-        smooth: 0.35,
+        smooth: false,
         symbol: "circle",
         symbolSize: 7,
         showSymbol,
         cursor: "pointer",
         connectNulls: false,
-        data: points.map((point) => metricValue(point, metric)),
+        data: points.map((point) => metricValue(point, metric, basis)),
         lineStyle: { width: 2.4, color: palette.input },
         itemStyle: { color: palette.input },
         areaStyle: {
@@ -229,7 +247,7 @@ export function metricTrendOption(
             {
               name: t("上一周期"),
               type: "line" as const,
-              smooth: 0.35,
+              smooth: false,
               symbol: "circle",
               symbolSize: 5,
               showSymbol,
@@ -241,5 +259,5 @@ export function metricTrendOption(
           ]
         : []),
     ],
-  };
+  });
 }

@@ -16,6 +16,7 @@ import { catalogExportRows } from "./conversationCatalogExport";
 import { catalogSortFields, nextCatalogSort } from "./conversationCatalogSort";
 import { humanStatus } from "./format";
 import { useConversationIndexProgress } from "./useConversationIndexProgress";
+import type { TokenDisplayBasis } from "./tokenDisplayBasis";
 
 function catalogQueryKey(
   filter: Filter,
@@ -26,6 +27,7 @@ function catalogQueryKey(
   sortDir: SortDir,
   sortExplicit: boolean,
   viewMode: CatalogViewMode,
+  tokenBasis: TokenDisplayBasis,
 ): string {
   return JSON.stringify({
     search,
@@ -35,6 +37,7 @@ function catalogQueryKey(
     sortDir,
     sortExplicit,
     viewMode,
+    tokenBasis,
     sources: filter.sources,
     projects: filter.projects,
     models: filter.models,
@@ -48,10 +51,12 @@ export function useConversationCatalog({
   filter,
   revision,
   onError,
+  tokenBasis = "with_cache",
 }: {
   filter: Filter;
   revision: number;
   onError?: (error: unknown) => void;
+  tokenBasis?: TokenDisplayBasis;
 }) {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -80,6 +85,7 @@ export function useConversationCatalog({
     sortDir,
     sortExplicit,
     viewMode,
+    tokenBasis,
   );
   const [seenQueryKey, setSeenQueryKey] = useState(queryKey);
   if (seenQueryKey !== queryKey) {
@@ -114,6 +120,7 @@ export function useConversationCatalog({
         to: filter.to,
         tool_names: toolNames,
         tool_failed: toolFailed,
+        token_basis: tokenBasis,
         ...catalogSortFields(sortBy, sortDir, sortExplicit),
       },
     })
@@ -145,6 +152,7 @@ export function useConversationCatalog({
     sortBy,
     sortDir,
     sortExplicit,
+    tokenBasis,
     onError,
   ]);
 

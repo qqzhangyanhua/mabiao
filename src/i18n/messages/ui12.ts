@@ -186,6 +186,10 @@ export const ui12Zh = {
   "无法生成该会话的恢复命令": "无法生成该会话的恢复命令",
   "在对应项目目录下执行，可直接粘贴或一键在终端打开": "在对应项目目录下执行，可直接粘贴或一键在终端打开",
   "{v0}（未安装）": "{v0}（未安装）",
+  "Token 口径": "Token 口径",
+  "含缓存": "含缓存",
+  "不含缓存": "不含缓存",
+  "总量不含缓存读和缓存写，推理仍计在内。无用量时段不出现，环比相对": "总量不含缓存读和缓存写，推理仍计在内。无用量时段不出现，环比相对",
 };
 
 export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
@@ -375,4 +379,8 @@ export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
   "无法生成该会话的恢复命令": "Could not build a resume command for this session",
   "在对应项目目录下执行，可直接粘贴或一键在终端打开": "Runs in the session directory. Copy it or open directly in your terminal.",
   "{v0}（未安装）": "{v0} (not installed)",
+  "Token 口径": "Token basis",
+  "含缓存": "With cache",
+  "不含缓存": "Without cache",
+  "总量不含缓存读和缓存写，推理仍计在内。无用量时段不出现，环比相对": "Total excludes cache read and cache write. Reasoning stays included. Empty periods are omitted, and the change is versus the previous ",
 };
