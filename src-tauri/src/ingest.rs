@@ -490,7 +490,7 @@ struct WatchedInput {
     extra_fingerprint: String,
 }
 
-fn cache_key(path: &Path, extra_fingerprint: &str) -> String {
+pub(crate) fn cache_key(path: &Path, extra_fingerprint: &str) -> String {
     format!(
         "{}|{extra_fingerprint}",
         crate::session_files::metadata_fingerprint(path)
@@ -988,7 +988,7 @@ fn push_issue(report: &mut IngestReport, source: Source, path: &str, message: &s
     });
 }
 
-fn modified_millis(meta: &fs::Metadata) -> i64 {
+pub(crate) fn modified_millis(meta: &fs::Metadata) -> i64 {
     meta.modified()
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())

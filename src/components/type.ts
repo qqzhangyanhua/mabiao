@@ -1,13 +1,19 @@
 import type { ThemeMode } from "../hooks/useTheme";
 import type { IconName } from "../icons";
+import type { ClaudeRelocateCandidate } from "../lib/claudeRelocate";
+import type { CatalogViewMode } from "../lib/conversationCatalogGrouping";
 import type { SettingsTabId } from "../lib/type";
 import type {
+  CatalogSortKey,
+  ConversationIndexProgressDto,
+  ConversationPage,
   ConversationSessionRow,
   CursorSessionDetailDto,
   CursorSessionListRow,
   OfficialQuotaRow,
   SessionTrashEligibility,
   SessionTrashTargetRef,
+  SortDir,
 } from "../types";
 
 export type ThemeOption = {
@@ -82,6 +88,39 @@ export type ConversationCatalogTrashProps = {
   onQuickSelectLowToken: (maxTokens: number, label: string) => void;
   onPreviewMoveToTrash: () => void;
   onOpenTrash: () => void;
+};
+
+export type ConversationCatalogProps = {
+  searchInput: string;
+  onSearchInput: (value: string) => void;
+  search: string;
+  page: number;
+  onPage: (page: number) => void;
+  pageData: ConversationPage;
+  loading: boolean;
+  error: string | null;
+  indexProgress: ConversationIndexProgressDto | null;
+  toolNames: string[];
+  toolNameOptions: string[];
+  toolFailed: boolean;
+  sortBy: CatalogSortKey;
+  sortDir: SortDir;
+  sortExplicit: boolean;
+  viewMode?: CatalogViewMode;
+  onViewModeChange?: (mode: CatalogViewMode) => void;
+  pageSize?: number;
+  onSort: (column: CatalogSortKey) => void;
+  loadExportRows: () => Promise<(string | number)[][]>;
+  onToolNames: (names: string[]) => void;
+  onToolFailed: (failed: boolean) => void;
+  onPush: () => void;
+  onOpen: (row: ConversationSessionRow) => void;
+  onSummarize: (row: ConversationSessionRow) => void;
+  onViewSummary: (row: ConversationSessionRow) => void;
+  sources: string[];
+  trash?: ConversationCatalogTrashProps;
+  relocateNotice?: string | null;
+  onRelocateCandidates?: (candidates: ClaudeRelocateCandidate[]) => void;
 };
 
 export type CursorSessionDetailProps = {

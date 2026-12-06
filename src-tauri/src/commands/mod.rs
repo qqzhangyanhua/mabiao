@@ -1,4 +1,5 @@
 mod attribution;
+mod claude_relocate;
 mod conversations;
 mod cursor;
 mod ingestion;
@@ -14,6 +15,7 @@ mod usage;
 mod work_notes;
 
 pub use attribution::*;
+pub use claude_relocate::*;
 pub use conversations::*;
 pub use cursor::*;
 pub use ingestion::*;

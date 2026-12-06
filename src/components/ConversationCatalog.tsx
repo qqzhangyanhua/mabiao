@@ -1,14 +1,11 @@
 import { Fragment, useState } from "react";
 import type {
   CatalogSortKey,
-  ConversationIndexProgressDto,
-  ConversationPage,
   ConversationSessionRow,
   SessionTrashEligibility,
   SessionTrashTargetRef,
-  SortDir,
 } from "../types";
-import type { ConversationCatalogTrashProps } from "./type";
+import type { ConversationCatalogProps } from "./type";
 import {
   CATALOG_PAGE_SIZE,
   conversationCatalogEmptyCopy,
@@ -21,6 +18,7 @@ import {
   type CatalogViewMode,
   type ConversationProjectGroup,
 } from "../lib/conversationCatalogGrouping";
+import { claudeRelocateCandidatesFromRows } from "../lib/claudeRelocate";
 import { CATALOG_EXPORT_HEADERS } from "../lib/conversationCatalogExport";
 import { isDefaultCatalogSort } from "../lib/conversationCatalogSort";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
@@ -89,36 +87,9 @@ export function ConversationCatalog({
   onViewSummary,
   sources,
   trash,
-}: {
-  searchInput: string;
-  onSearchInput: (value: string) => void;
-  search: string;
-  page: number;
-  onPage: (page: number) => void;
-  pageData: ConversationPage;
-  loading: boolean;
-  error: string | null;
-  indexProgress: ConversationIndexProgressDto | null;
-  toolNames: string[];
-  toolNameOptions: string[];
-  toolFailed: boolean;
-  sortBy: CatalogSortKey;
-  sortDir: SortDir;
-  sortExplicit: boolean;
-  viewMode?: CatalogViewMode;
-  onViewModeChange?: (mode: CatalogViewMode) => void;
-  pageSize?: number;
-  onSort: (column: CatalogSortKey) => void;
-  loadExportRows: () => Promise<(string | number)[][]>;
-  onToolNames: (names: string[]) => void;
-  onToolFailed: (failed: boolean) => void;
-  onPush: () => void;
-  onOpen: (row: ConversationSessionRow) => void;
-  onSummarize: (row: ConversationSessionRow) => void;
-  onViewSummary: (row: ConversationSessionRow) => void;
-  sources: string[];
-  trash?: ConversationCatalogTrashProps;
-}) {
+  relocateNotice,
+  onRelocateCandidates,
+}: ConversationCatalogProps) {
   const [localViewMode, setLocalViewMode] = useState<CatalogViewMode>("list");
   const viewMode = controlledViewMode ?? localViewMode;
   const setViewMode = onViewModeChange ?? setLocalViewMode;
@@ -150,6 +121,7 @@ export function ConversationCatalog({
     !sortExplicit && isDefaultCatalogSort(sortBy, sortDir),
   );
   const projectGroups = viewMode === "grouped" ? groupCatalogRowsByProject(rows) : [];
+  const claudeRelocateCandidates = onRelocateCandidates ? claudeRelocateCandidatesFromRows(rows) : [];
   const emptyCopy = conversationCatalogEmptyCopy({
     searching,
     query: search,
@@ -234,6 +206,11 @@ export function ConversationCatalog({
               </Button>
             </>
           ) : null}
+          {onRelocateCandidates && claudeRelocateCandidates.length > 0 ? (
+            <Button size="sm" onClick={() => onRelocateCandidates(claudeRelocateCandidates)}>
+              {t("迁移项目会话")}
+            </Button>
+          ) : null}
           <ExportButton
             label={t("导出目录")}
             filename={t("对话目录")}
@@ -266,6 +243,11 @@ export function ConversationCatalog({
       {trash?.catalogNotice ? (
         <p className="session-trash-banner is-success" role="status">
           {trash.catalogNotice}
+        </p>
+      ) : null}
+      {relocateNotice ? (
+        <p className="session-trash-banner is-success" role="status">
+          {relocateNotice}
         </p>
       ) : null}
       {indexProgress && indexIncomplete ? (
@@ -341,6 +323,12 @@ export function ConversationCatalog({
                           expanded={expanded}
                           colSpan={columnCount}
                           onToggle={toggleProjectGroup}
+                          onRelocateProject={
+                            onRelocateCandidates
+                              ? (targetGroup) =>
+                                  onRelocateCandidates(claudeRelocateCandidatesFromRows(targetGroup.rows))
+                              : undefined
+                          }
                         />
                         {expanded ? group.rows.map(renderSessionRow) : null}
                       </Fragment>

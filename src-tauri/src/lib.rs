@@ -6,6 +6,7 @@ pub mod billing_window;
 pub mod budget;
 pub(crate) mod canonical_project;
 pub(crate) mod ccusage_export;
+pub mod claude_relocate;
 pub mod cli;
 pub mod clipboard;
 mod commands;
@@ -515,6 +516,8 @@ pub fn run() {
             commands::move_sessions_to_trash,
             commands::restore_session_from_trash,
             commands::open_session_trash_dir,
+            commands::preview_relocate_claude_project,
+            commands::relocate_claude_project,
             commands::get_session_commit_attribution,
             commands::get_commit_attribution_summary,
             commands::refresh_cursor_account_usage,

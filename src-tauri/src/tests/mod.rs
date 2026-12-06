@@ -12,6 +12,7 @@ mod budget;
 mod canonical_project;
 mod cherry_conversation;
 mod claude_quota;
+mod claude_relocate;
 mod claude_usage;
 mod cli_context_disk;
 mod cli_dispatch;

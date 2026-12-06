@@ -125,6 +125,7 @@ pub use read::{detail_state, load_detail, load_parsed_detail};
 pub(crate) use read::{finish_prepared_detail, prepare_detail, prepare_detail_read};
 #[cfg(test)]
 pub(crate) use read::{load_prepared_parsed, read_consistent_snapshot};
+pub(crate) use revisions::source_revision_for;
 #[cfg(test)]
 pub(crate) use scan_roots::catalog_roots;
 pub(crate) use scan_roots::catalog_roots_with_env;
@@ -651,9 +652,6 @@ pub(crate) fn conversation_adapter(source: Source) -> Result<&'static Conversati
         .find(|adapter| adapter.source == source)
         .ok_or_else(|| "该来源尚未支持对话详情".to_string())
 }
-
-#[cfg(test)]
-pub(crate) use revisions::source_revision_for;
 
 pub(super) fn raw_export_extension(source: Source) -> Result<Option<&'static str>, String> {
     Ok(conversation_adapter(source)?.raw_extension)

@@ -442,7 +442,7 @@ fn atomic_move_no_replace(src: &Path, dst: &Path) -> Result<(), String> {
     })
 }
 
-fn is_cross_device_error(error: &std::io::Error) -> bool {
+pub(super) fn is_cross_device_error(error: &std::io::Error) -> bool {
     if error.kind() == std::io::ErrorKind::CrossesDevices {
         return true;
     }

@@ -18,7 +18,9 @@ import { useConversationCatalog } from "../lib/useConversationCatalog";
 import { useConversationDetailLoader } from "../lib/useConversationDetailLoader";
 import { useConversationTimelineFollow } from "../lib/useConversationTimelineFollow";
 import { useSessionTrash } from "../lib/useSessionTrash";
+import type { ClaudeRelocateCandidate } from "../lib/claudeRelocate";
 import type {
+  ClaudeRelocateResultDto,
   ConversationAgentLink,
   ConversationDetailDto,
   ConversationFocus,
@@ -28,6 +30,7 @@ import type {
   SessionCheckupFinding,
   WorkNotesSessionSummary,
 } from "../types";
+import { ClaudeRelocateDialog } from "./ClaudeRelocateDialog";
 import { ConversationCatalog } from "./ConversationCatalog";
 import { ConversationDetailView } from "./ConversationDetailView";
 import { ConversationPushDialog } from "./ConversationPushDialog";
@@ -131,6 +134,10 @@ export function Conversations({
   const [summaryTarget, setSummaryTarget] = useState<ConversationSessionRow | null>(null);
   const [viewTarget, setViewTarget] = useState<ConversationSessionRow | null>(null);
   const [pushOpen, setPushOpen] = useState(false);
+  const [relocateCandidates, setRelocateCandidates] = useState<ClaudeRelocateCandidate[] | null>(
+    null,
+  );
+  const [relocateNotice, setRelocateNotice] = useState<string | null>(null);
   const { prepareOpen, prepareClose, prepareBack, prepareEnterChild, rememberEventsScroll } =
     follow;
   const usageIdentity =
@@ -422,6 +429,13 @@ export function Conversations({
             setViewTarget(row);
           }}
           sources={conversationSourcesFromUsageFilter(filter.sources)}
+          relocateNotice={relocateNotice}
+          onRelocateCandidates={(candidates) => {
+            if (candidates.length > 0) {
+              setRelocateNotice(null);
+              setRelocateCandidates(candidates);
+            }
+          }}
           trash={{
             trashCount: trash.trashCount,
             selectionMode: trash.selectionMode,
@@ -504,6 +518,24 @@ export function Conversations({
           targets={trash.selectedTargets}
           onClose={trash.closePreview}
           onMoved={trash.handleMoveCompleted}
+        />
+      ) : null}
+      {relocateCandidates ? (
+        <ClaudeRelocateDialog
+          candidates={relocateCandidates}
+          onClose={() => setRelocateCandidates(null)}
+          onRelocated={(result: ClaudeRelocateResultDto) => {
+            setRelocateCandidates(null);
+            setRelocateNotice(
+              t("已迁移 Claude Code 项目会话至 {v0}（{v1} 场会话、{v2} 条用量记录已同步改键，原件已保留字节级备份）", {
+                v0: result.target_project_path,
+                v1: result.affected_sessions,
+                v2: result.table_counts.usage_records,
+              }),
+            );
+            reloadCatalog();
+            onSessionsMutated?.();
+          }}
         />
       ) : null}
     </>

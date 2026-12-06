@@ -1,4 +1,5 @@
 import { Icon } from "../icons";
+import { groupHasRelocatableClaudeProject } from "../lib/claudeRelocate";
 import type { ConversationProjectGroup } from "../lib/conversationCatalogGrouping";
 import {
   capabilityLabel,
@@ -13,6 +14,7 @@ import {
 } from "../lib/conversationDisplay";
 import { formatClock, formatCost, formatTokens, projectLabel } from "../lib/format";
 import { HighlightedSnippet } from "../lib/highlightMatch";
+import { ConversationProjectGroupMenu } from "./ConversationProjectGroupMenu";
 import { ResponseTimingCells, SortArrow } from "./SessionTableParts";
 import { SourceLabel } from "./SourceIcon";
 import type { ConversationCatalogRowProps } from "./type";
@@ -250,37 +252,45 @@ export function ConversationProjectGroupRow({
   expanded,
   colSpan,
   onToggle,
+  onRelocateProject,
 }: {
   group: ConversationProjectGroup;
   expanded: boolean;
   colSpan: number;
   onToggle: (group: ConversationProjectGroup) => void;
+  onRelocateProject?: (group: ConversationProjectGroup) => void;
 }) {
   const heading = projectGroupHeading(group);
+  const canRelocate = Boolean(onRelocateProject) && groupHasRelocatableClaudeProject(group);
   return (
     <tr className={`conversation-project-group-row kind-${group.kind}`}>
       <td colSpan={colSpan}>
-        <button
-          type="button"
-          className="conversation-project-group-toggle"
-          aria-expanded={expanded}
-          onClick={() => onToggle(group)}
-        >
-          <span className="conversation-project-group-main">
-            <Icon name="chevron" size={12} className="conversation-project-group-chevron" />
-            <span className="conversation-project-group-name">{heading.name}</span>
-            <span className="conversation-project-group-path" title={heading.sub}>
-              {heading.sub}
+        <div className="conversation-project-group-bar">
+          <button
+            type="button"
+            className="conversation-project-group-toggle"
+            aria-expanded={expanded}
+            onClick={() => onToggle(group)}
+          >
+            <span className="conversation-project-group-main">
+              <Icon name="chevron" size={12} className="conversation-project-group-chevron" />
+              <span className="conversation-project-group-name">{heading.name}</span>
+              <span className="conversation-project-group-path" title={heading.sub}>
+                {heading.sub}
+              </span>
             </span>
-          </span>
-          <span className="conversation-project-group-meta">
-            <span className="conversation-project-group-count">
-              {t("{v0} 场会话", { v0: group.rows.length })}
+            <span className="conversation-project-group-meta">
+              <span className="conversation-project-group-count">
+                {t("{v0} 场会话", { v0: group.rows.length })}
+              </span>
+              <span>{formatTokens(group.totalTokens)} tok</span>
+              {group.latestAt ? <span>{formatClock(group.latestAt)}</span> : null}
             </span>
-            <span>{formatTokens(group.totalTokens)} tok</span>
-            {group.latestAt ? <span>{formatClock(group.latestAt)}</span> : null}
-          </span>
-        </button>
+          </button>
+          {canRelocate ? (
+            <ConversationProjectGroupMenu onRelocate={() => onRelocateProject?.(group)} />
+          ) : null}
+        </div>
       </td>
     </tr>
   );

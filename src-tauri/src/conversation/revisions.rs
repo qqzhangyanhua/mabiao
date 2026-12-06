@@ -16,7 +16,6 @@ pub(super) fn codex_source_revision(path: &Path) -> Result<String, String> {
     with_compact_revision(path)
 }
 
-#[cfg(test)]
 pub(crate) fn source_revision_for(
     source: crate::domain::Source,
     path: &Path,

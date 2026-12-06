@@ -1769,3 +1769,56 @@ export type RestoreTrashedSessionResult = {
   restored_paths: string[];
   records_written: number;
 };
+
+export type ClaudeRelocatePreviewRequest = {
+  source_project_path: string;
+  target_project_path: string;
+  source_storage_dir?: string | null;
+};
+
+export type ClaudeRelocatePreviewDto = {
+  source_project_path: string;
+  target_project_path: string;
+  source_storage_dir: string;
+  target_storage_dir: string;
+  affected_sessions: number;
+  file_count: number;
+  jsonl_file_count: number;
+  total_bytes: number;
+  usage_record_count: number;
+  archived_usage_record_count: number;
+  confirm_token: string;
+  remote_server_configured: boolean;
+  remote_fingerprint_warning?: string | null;
+};
+
+export type ClaudeRelocateConfirmRequest = {
+  source_project_path: string;
+  target_project_path: string;
+  source_storage_dir?: string | null;
+  confirm_token: string;
+};
+
+export type ClaudeRelocateTableCounts = {
+  ingested_files: number;
+  usage_records: number;
+  archived_usage_records: number;
+  conversation_sessions: number;
+  conversation_session_files: number;
+  conversation_files: number;
+  usage_rollup_rows: number;
+};
+
+export type ClaudeRelocateResultDto = {
+  source_project_path: string;
+  target_project_path: string;
+  source_storage_dir: string;
+  target_storage_dir: string;
+  backup_dir: string;
+  affected_sessions: number;
+  file_count: number;
+  total_bytes: number;
+  rewritten_jsonl_files: number;
+  rewritten_index_file: boolean;
+  table_counts: ClaudeRelocateTableCounts;
+};

@@ -32,6 +32,7 @@
 @import "./styles/views/quota-tray.css";
 @import "./styles/views/conversation-catalog.css";
 @import "./styles/views/conversation-catalog-grouped.css";
+@import "./styles/views/conversation-relocate.css";
 @import "./styles/views/conversation-trash.css";
 @import "./styles/views/conversation-checkup.css";
 @import "./styles/views/conversation-work-notes.css";

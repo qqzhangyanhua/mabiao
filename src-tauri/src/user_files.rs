@@ -1,3 +1,5 @@
+mod claude_relocate;
+mod claude_relocate_rewrite;
 mod session_create;
 mod session_locks;
 mod session_trash;
@@ -13,6 +15,15 @@ use chrono::{DateTime, Utc};
 
 use crate::domain::{InstructionBackupEntry, WriteUserFileResult};
 
+#[cfg(test)]
+pub(crate) use claude_relocate::relocate_claude_project_dir_with_publisher;
+pub use claude_relocate::{
+    inspect_claude_project_relocation, relocate_claude_project_dir, ClaudeProjectStoragePair,
+    ClaudeRelocateDiskOutcome, ClaudeRelocateFileEntry, ClaudeRelocateSnapshot,
+    CLAUDE_RELOCATE_BACKUP_MANIFEST_NAME,
+};
+pub use claude_relocate_rewrite::{encode_claude_project_dir, normalize_project_path};
+pub(crate) use claude_relocate_rewrite::{rewrite_path_prefix, strip_trailing_seps};
 pub use session_create::{create_session_file, create_session_file_with};
 pub use session_locks::{
     check_active_write_window, check_native_locks, check_session_mutation_safety,
