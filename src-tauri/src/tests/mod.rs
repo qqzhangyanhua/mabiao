@@ -46,6 +46,7 @@ mod conversation_index_backfill;
 mod conversation_index_incremental;
 mod conversation_index_sources;
 mod conversation_line_direct;
+mod conversation_lineage;
 mod conversation_sources;
 mod conversation_text_reference;
 mod conversation_usage_cost;

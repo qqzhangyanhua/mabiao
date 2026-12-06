@@ -4,6 +4,7 @@ import type {
   ConversationEventActor,
   ConversationEventCapabilityStatus,
   ConversationEventKind,
+  ConversationPromptOrigin,
 } from "../types";
 import { t } from "../i18n/index";
 
@@ -31,8 +32,23 @@ const CAPABILITY_STATUS_LABELS: Record<ConversationEventCapabilityStatus, string
   unadapted_missing_timestamp: "尚未适配、时间缺失",
 };
 
+const PROMPT_ORIGIN_LABELS: Record<ConversationPromptOrigin, string> = {
+  meta: "程序注入",
+  system_reminder: "系统提醒",
+  task_notification: "后台任务通知",
+  command_output: "命令输出",
+};
+
 export function actorLabel(actor: ConversationEventActor): string {
   return t(ACTOR_LABELS[actor]);
+}
+
+/** 用户侧输入的非人工来由；人写的提示返回 null。未知取值（新后端）按「程序注入」显示。 */
+export function promptOriginLabel(origin: ConversationPromptOrigin | undefined): string | null {
+  if (!origin) {
+    return null;
+  }
+  return t(PROMPT_ORIGIN_LABELS[origin] ?? PROMPT_ORIGIN_LABELS.meta);
 }
 
 export function capabilityStatusLabel(status: ConversationEventCapabilityStatus): string {

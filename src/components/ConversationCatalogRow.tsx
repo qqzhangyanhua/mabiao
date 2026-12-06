@@ -47,6 +47,20 @@ export function ConversationCatalogRow({
         <div className="conversation-title-cell">
           <strong>{row.title}</strong>
           <span className="mono">{row.session_id}</span>
+          {row.branch_count || row.subagent_count ? (
+            <span className="conversation-family-counts">
+              {row.branch_count ? (
+                <span className="conversation-family-count is-branch">
+                  {t("{v0} 个分支", { v0: row.branch_count })}
+                </span>
+              ) : null}
+              {row.subagent_count ? (
+                <span className="conversation-family-count is-subagent">
+                  {t("{v0} 个子代理", { v0: row.subagent_count })}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
           {workNotesSnippet ? (
             <span className="conversation-work-notes-snippet" title={workNotesSnippet}>
               {workNotesSnippet}

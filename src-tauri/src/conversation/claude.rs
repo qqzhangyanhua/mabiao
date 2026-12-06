@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::lineage::SessionLineage;
 use super::normalize::{
     content_text, finish_source_conversation, first_text, normalize_tool_call_details,
     normalize_tool_result_details, optional_text, parse_jsonl_conversation_values,
@@ -202,6 +203,7 @@ pub(super) fn parse_from_values(
     let mut events = Vec::new();
     let mut custom_title = String::new();
     let mut first_prompt = String::new();
+    let mut lineage = SessionLineage::default();
     let path_is_subagent = path
         .components()
         .any(|part| part.as_os_str() == "subagents");
@@ -219,6 +221,7 @@ pub(super) fn parse_from_values(
             project = first_text(value, &["cwd"]);
         }
         let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
+        record_lineage(&mut lineage, kind, value);
         let message = value.get("message").unwrap_or(&Value::Null);
         let role = first_text(message, &["role"]);
         let next_model = first_text(message, &["model"]);
@@ -244,7 +247,7 @@ pub(super) fn parse_from_values(
             let text = content_text(content);
             if !text.is_empty() {
                 if let Some(name) = claude_residue_status_name(value, &role, &text) {
-                    events.push(semantic_event(
+                    let mut event = semantic_event(
                         *index,
                         EventKind::SystemStatus,
                         &timestamp,
@@ -252,12 +255,21 @@ pub(super) fn parse_from_values(
                         Some(name.to_string()),
                         Some(text),
                         value.clone(),
-                    ));
+                    );
+                    event.prompt_origin = Some(residue_prompt_origin(name).to_string());
+                    events.push(event);
                 } else {
-                    if role == "user" && first_prompt.is_empty() && !is_claude_slash_command(&text)
+                    let prompt_origin = (role == "user")
+                        .then(|| claude_prompt_origin(&text))
+                        .flatten();
+                    if role == "user"
+                        && prompt_origin.is_none()
+                        && first_prompt.is_empty()
+                        && !is_claude_slash_command(&text)
                     {
                         first_prompt = text;
                     }
+                    let pushed = events.len();
                     push_projected_message(
                         *index,
                         &timestamp,
@@ -267,6 +279,11 @@ pub(super) fn parse_from_values(
                         &mut messages,
                         &mut events,
                     );
+                    if let Some(origin) = prompt_origin {
+                        for event in &mut events[pushed..] {
+                            event.prompt_origin = Some(origin.to_string());
+                        }
+                    }
                 }
             }
         }
@@ -396,7 +413,7 @@ pub(super) fn parse_from_values(
             peeled
         }
     };
-    finish_source_conversation(
+    let mut parsed = finish_source_conversation(
         source,
         path,
         session_id,
@@ -409,7 +426,57 @@ pub(super) fn parse_from_values(
         events,
         is_top_level,
         ConversationFinishPrep::NONE,
-    )
+    )?;
+    parsed.lineage = lineage;
+    Ok(parsed)
+}
+
+/// 主线消息（非 sidechain 的 user/assistant 行）按文件顺序进链；压缩边界的
+/// `logicalParentUuid` 记为链外指向。续聊/分叉复制历史时这两类行原样保留，其它行不保证。
+fn record_lineage(lineage: &mut SessionLineage, kind: &str, value: &Value) {
+    if value.get("isSidechain").and_then(Value::as_bool) == Some(true) {
+        return;
+    }
+    if matches!(kind, "user" | "assistant") {
+        lineage.push_node(&text_field(value, "uuid"), &text_field(value, "timestamp"));
+    }
+    lineage.push_link(&text_field(value, "logicalParentUuid"));
+}
+
+/// 用户侧输入里由程序注入的部分。只认整条都是注入标签的内容；人写的提示里提到这些标签不算。
+/// `entrypoint`（cli / sdk-*）只说明会话经哪条通道接入，SDK 宿主里也有人在提问，不能单凭它判定。
+fn claude_prompt_origin(text: &str) -> Option<&'static str> {
+    injected_wrapper_origin(text)
+}
+
+fn injected_wrapper_origin(text: &str) -> Option<&'static str> {
+    const WRAPPERS: &[(&str, &str)] = &[
+        ("system-reminder", "system_reminder"),
+        ("task-notification", "task_notification"),
+        ("local-command-stdout", "command_output"),
+        ("local-command-stderr", "command_output"),
+        ("bash-stdout", "command_output"),
+        ("bash-stderr", "command_output"),
+    ];
+    let mut rest = text.trim_start();
+    let mut origin = None;
+    while !rest.is_empty() {
+        let (tag, name) = WRAPPERS
+            .iter()
+            .find(|(tag, _)| rest.starts_with(&format!("<{tag}>")))?;
+        let close = format!("</{tag}>");
+        let end = rest.find(&close)?;
+        origin.get_or_insert(*name);
+        rest = rest[end + close.len()..].trim_start();
+    }
+    origin
+}
+
+fn residue_prompt_origin(status_name: &str) -> &'static str {
+    match status_name {
+        "caveat" => "command_output",
+        _ => "meta",
+    }
 }
 
 fn claude_status_name(kind: &str, value: &Value) -> String {

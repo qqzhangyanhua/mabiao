@@ -15,6 +15,7 @@ use serde_json::Value;
 use crate::domain::{ConversationEvent, Source};
 
 use super::super::conversation_adapter;
+use super::super::lineage::store_session_lineage;
 use super::super::merge::{
     event_identity_hash, format_identity_hash, merge_indexed_files, summarize_for_index,
     IndexedFile,
@@ -133,6 +134,7 @@ pub(in crate::conversation) fn commit_session(
                 event_count: Some(merged.event_count),
             },
         )?;
+        store_session_lineage(tx, source, session_id, &merged.lineage)?;
         update_session_files(tx, source, session_id, &source_files, replace_files)?;
         if mark_dirty {
             mark_session_events_dirty(tx, source, session_id)?;
@@ -236,7 +238,7 @@ pub(super) fn insert_events(
     };
     let insert_sql = format!(
         "INSERT INTO conversation_events({columns}) \
-         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)",
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)",
         columns = crate::store::CONVERSATION_EVENT_COLUMN_LIST,
     );
     let mut statement = conn.prepare(&insert_sql).map_err(|e| e.to_string())?;
@@ -267,6 +269,7 @@ pub(super) fn insert_events(
                 generation,
                 text_ref.map(|text_ref| text_ref.line_offset),
                 text_ref.map(|text_ref| text_ref.text_hash),
+                event.prompt_origin,
             ])
             .map_err(|error| error.to_string())?;
         *occurrence += 1;

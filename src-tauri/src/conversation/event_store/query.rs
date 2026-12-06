@@ -16,14 +16,14 @@ use super::storage::{hydrate_texts, restore_event_id, split_derived_event_id, Te
 const EVENT_SELECT: &str = r#"
     SELECT e.event_id, f.path, e.source_sequence, e.kind, e.actor, e.name, e.occurred_at, e.text,
            e.attachments_json, e.capability_status, e.content_status, e.sequence,
-           e.line_offset, e.text_hash
+           e.line_offset, e.text_hash, e.prompt_origin
     FROM conversation_events e
     JOIN conversation_files f ON f.file_id = e.file_id
     WHERE e.source = ?1 AND e.session_id = ?2 AND e.index_generation = ?3
 "#;
 
 pub(super) enum IndexedEventLookup {
-    Found(ConversationEvent),
+    Found(Box<ConversationEvent>),
     NotFound,
     ReferenceMismatch,
 }
@@ -69,7 +69,7 @@ pub(super) fn lookup_indexed_event(
     };
     match hydrated(source, session_id, vec![row.into_event()?]) {
         Some(events) => match events.into_iter().next() {
-            Some(event) => Ok(IndexedEventLookup::Found(event)),
+            Some(event) => Ok(IndexedEventLookup::Found(Box::new(event))),
             None => Ok(IndexedEventLookup::NotFound),
         },
         None => Ok(IndexedEventLookup::ReferenceMismatch),
@@ -406,6 +406,7 @@ struct IndexedRow {
     sequence: u32,
     line_offset: Option<i64>,
     text_hash: Option<i64>,
+    prompt_origin: Option<String>,
 }
 
 impl IndexedRow {
@@ -425,6 +426,7 @@ impl IndexedRow {
             sequence: row.get(11)?,
             line_offset: row.get(12)?,
             text_hash: row.get(13)?,
+            prompt_origin: row.get(14)?,
         })
     }
 
@@ -456,6 +458,7 @@ impl IndexedRow {
             attachments,
             capability_status: parse_token(&self.capability_status)?,
             content_status: parse_token(&self.content_status)?,
+            prompt_origin: self.prompt_origin,
         };
         Ok((event, text_ref))
     }
