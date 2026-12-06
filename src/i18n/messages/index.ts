@@ -1,3 +1,4 @@
+import { carryEn, carryZh } from "./carry";
 import { coreEn, coreZh } from "./core";
 import { ui01En, ui01Zh } from "./ui01";
 import { ui02En, ui02Zh } from "./ui02";
@@ -15,6 +16,6 @@ import { ui13En, ui13Zh } from "./ui13";
 import { ui14En, ui14Zh } from "./ui14";
 import { ui15En, ui15Zh } from "./ui15";
 
-export const zh = { ...coreZh, ...ui01Zh, ...ui02Zh, ...ui03Zh, ...ui04Zh, ...ui05Zh, ...ui06Zh, ...ui07Zh, ...ui08Zh, ...ui09Zh, ...ui10Zh, ...ui11Zh, ...ui12Zh, ...ui13Zh, ...ui14Zh, ...ui15Zh };
-export const en: { [K in keyof typeof zh]: string } = { ...coreEn, ...ui01En, ...ui02En, ...ui03En, ...ui04En, ...ui05En, ...ui06En, ...ui07En, ...ui08En, ...ui09En, ...ui10En, ...ui11En, ...ui12En, ...ui13En, ...ui14En, ...ui15En };
+export const zh = { ...coreZh, ...carryZh, ...ui01Zh, ...ui02Zh, ...ui03Zh, ...ui04Zh, ...ui05Zh, ...ui06Zh, ...ui07Zh, ...ui08Zh, ...ui09Zh, ...ui10Zh, ...ui11Zh, ...ui12Zh, ...ui13Zh, ...ui14Zh, ...ui15Zh };
+export const en: { [K in keyof typeof zh]: string } = { ...coreEn, ...carryEn, ...ui01En, ...ui02En, ...ui03En, ...ui04En, ...ui05En, ...ui06En, ...ui07En, ...ui08En, ...ui09En, ...ui10En, ...ui11En, ...ui12En, ...ui13En, ...ui14En, ...ui15En };
 export type MessageKey = keyof typeof zh;

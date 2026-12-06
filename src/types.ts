@@ -1066,6 +1066,7 @@ export interface ConversationDetailDto {
   context_manifest?: ConversationContextManifest | null;
   /** 整场会话的人类提问轮次锚点（按 sequence 升序，排除非人类提示与工具结果影子消息）。 */
   turn_anchors?: ConversationTurnAnchor[];
+  resume?: SessionResumeDto | null;
 }
 
 export type ConversationDetailStateDto = {
@@ -1935,4 +1936,89 @@ export type ClaudeRelocateResultDto = {
   rewritten_jsonl_files: number;
   rewritten_index_file: boolean;
   table_counts: ClaudeRelocateTableCounts;
+export type TerminalPlatform = "macos" | "windows" | "linux";
+
+export type TerminalOptionDto = {
+  id: string;
+  label: string;
+  available: boolean;
+  detected_path?: string | null;
+  manual_paste_required?: boolean;
+};
+
+export type TerminalPrefsView = {
+  platform: TerminalPlatform;
+  preferred_terminal: string | null;
+  effective_terminal: string | null;
+  terminals: TerminalOptionDto[];
+};
+
+export type CodexProviderResolutionStatus = "matched" | "overridden" | "unavailable";
+
+export type CodexProviderResolutionDto = {
+  status: CodexProviderResolutionStatus;
+  rollout_provider: string;
+  current_provider: string;
+};
+
+export type SessionResumeDto = {
+  command: string | null;
+  unavailable_reason?: string | null;
+  codex_provider?: CodexProviderResolutionDto | null;
+  wsl_distro?: string | null;
+};
+
+export type OpenTerminalResultDto = {
+  terminal_id: string;
+  terminal_name: string;
+  command: string;
+  manual_paste_required?: boolean;
+  codex_provider?: CodexProviderResolutionDto | null;
+};
+
+export type SessionCarryMode = "pure_file" | "opencode_cli";
+
+export type SessionCarryTargetOptionDto = {
+  target: string;
+  available: boolean;
+  mode: SessionCarryMode;
+  unavailable_reason?: string | null;
+};
+
+export type SessionCarryStatsDto = {
+  message_count: number;
+  user_message_count: number;
+  assistant_message_count: number;
+  shell_call_count: number;
+  tool_note_count: number;
+  image_count: number;
+  truncated_tool_results: number;
+  dropped_thinking_count: number;
+};
+
+export type SessionCarryPreviewDto = {
+  source: string;
+  source_session_id: string;
+  target: string;
+  target_mode: SessionCarryMode;
+  title: string;
+  cwd: string;
+  target_root?: string | null;
+  stats: SessionCarryStatsDto;
+  already_carried_session_id?: string | null;
+  source_fingerprint: string;
+  warnings: string[];
+};
+
+export type SessionCarryResultDto = {
+  source: string;
+  source_session_id: string;
+  target: string;
+  target_mode: SessionCarryMode;
+  target_session_id: string;
+  target_path?: string | null;
+  cwd: string;
+  cached: boolean;
+  resume: SessionResumeDto;
+  stats: SessionCarryStatsDto;
 };

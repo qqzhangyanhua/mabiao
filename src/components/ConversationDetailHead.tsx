@@ -12,6 +12,7 @@ import {
 import { formatClock, projectLabel } from "../lib/format";
 import { workNotesEngineLabel } from "../lib/workNotesPreference";
 import { CollapsibleSection } from "./CollapsibleSection";
+import { SessionCarryControl } from "./SessionCarryControl";
 import { SessionResumeCommand } from "./SessionResumeCommand";
 import { SourceLabel } from "./SourceIcon";
 import { Spinner } from "./Spinner";
@@ -31,6 +32,7 @@ export function ConversationDetailHead({
   exportError,
   exportDisabled,
   rawExportUnavailable,
+  resume,
   onBack,
   onExport,
   onSummarize,
@@ -86,6 +88,11 @@ export function ConversationDetailHead({
               <Button variant="text" onClick={onSummarize}>
                 {t("生成摘要")}</Button>
             )}
+            <SessionCarryControl
+              source={session.source}
+              sessionId={session.session_id}
+              fileAvailable={fileAvailable}
+            />
             <span className="conversation-export-actions" aria-label={t("导出会话")}>
               <Icon name="download" size={14} />
               <div className="conversation-export-menu-wrap" ref={markdownMenuRef}>
@@ -235,6 +242,7 @@ export function ConversationDetailHead({
           source={session.source}
           sessionId={session.session_id}
           cwd={session.project}
+          resume={resume}
         />
       </CollapsibleSection>
     </section>

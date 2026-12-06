@@ -14,6 +14,7 @@ import type {
   SessionTrashEligibility,
   SessionTrashTargetRef,
   SortDir,
+  SessionResumeDto,
 } from "../types";
 
 export type ThemeOption = {
@@ -159,6 +160,7 @@ export type ConversationDetailHeadProps = {
   exportError: boolean;
   exportDisabled: boolean;
   rawExportUnavailable?: string | null;
+  resume?: SessionResumeDto | null;
   onBack: () => void;
   onExport: (format: ConversationExportFormat) => void;
   onSummarize: () => void;

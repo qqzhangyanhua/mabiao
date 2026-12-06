@@ -245,8 +245,11 @@ pub(super) fn parse_from_values(
         let content = message.get("content").unwrap_or(&Value::Null);
         if matches!(role.as_str(), "user" | "assistant") {
             let text = content_text(content);
-            if !text.is_empty() {
-                if let Some(name) = claude_residue_status_name(value, &role, &text) {
+            if !text.is_empty() || super::attachments::payload_has_local_media(content) {
+                let residue = (!text.is_empty())
+                    .then(|| claude_residue_status_name(value, &role, &text))
+                    .flatten();
+                if let Some(name) = residue {
                     let mut event = semantic_event(
                         *index,
                         EventKind::SystemStatus,

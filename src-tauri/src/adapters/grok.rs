@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::adapters::project::decode_url_dir;
-use crate::adapters::{finish, i64_field, parse_jsonl_values, text_field};
+use crate::adapters::{finish, has_billable_tokens, i64_field, parse_jsonl_values, text_field};
 use crate::domain::{Source, UsageRecord};
 use crate::ingest;
 use crate::session_files;
@@ -93,7 +93,7 @@ pub fn parse_grok_updates(
 ) -> Vec<UsageRecord> {
     let session_id = path_session_id(source_file);
     let project = path_project(source_file);
-    let turns = parse_turn_completed(
+    let (turns, saw_turn_usage) = parse_turn_completed(
         content,
         source_file,
         &session_id,
@@ -101,7 +101,8 @@ pub fn parse_grok_updates(
         fallback_model,
         events,
     );
-    if !turns.is_empty() {
+    // 见过轮次用量就不再回退上下文占用，避免全零轮次再记成 `_meta.totalTokens`。
+    if saw_turn_usage {
         return turns;
     }
     parse_context_totals(content, source_file, &session_id, &project, fallback_model)
@@ -116,11 +117,12 @@ fn parse_turn_completed(
     project: &str,
     fallback_model: &str,
     events: &str,
-) -> Vec<UsageRecord> {
+) -> (Vec<UsageRecord>, bool) {
     let mut last_by_key: HashMap<(String, String), UsageRecord> = HashMap::new();
     let mut order: Vec<(String, String)> = Vec::new();
     let timings = timing::turn_timings(events);
     let mut streams = HashMap::new();
+    let mut saw_turn_usage = false;
 
     for value in parse_jsonl_values(content) {
         let params = &value["params"];
@@ -138,6 +140,7 @@ fn parse_turn_completed(
             Some(usage) if usage.is_object() => usage,
             _ => continue,
         };
+        saw_turn_usage = true;
 
         let prompt_id = text_field(update, &["prompt_id"]);
         let occurred = event_occurred_at(&value, params);
@@ -161,48 +164,50 @@ fn parse_turn_completed(
             let cache_creation = i64_field(&counters, &["cacheCreationTokens"]);
             let reasoning = i64_field(&counters, &["reasoningTokens"]);
             let reported_total = i64_field(&counters, &["totalTokens"]);
-            if input == 0 && output == 0 && cache_read == 0 && reported_total == 0 {
+            let spent = grok_spent(input, output, cache_read, cache_creation, reasoning);
+            let record = finish(UsageRecord {
+                occurred_at: occurred.clone(),
+                source: Source::Grok,
+                model,
+                provider: String::new(),
+                project: project.to_string(),
+                session_id: session_id.to_string(),
+                source_file: source_file.to_string(),
+                input_tokens: spent.input,
+                output_tokens: spent.output,
+                cache_read_tokens: spent.cache_read,
+                cache_creation_tokens: spent.cache_creation,
+                cache_creation_1h_tokens: 0,
+                reasoning_tokens: spent.reasoning,
+                total_tokens: if reported_total > 0 {
+                    reported_total
+                } else {
+                    input + output
+                },
+                native_cost: ticks_to_usd(&counters),
+                ttft_ms,
+                decode_ms,
+                service_tier: String::new(),
+            });
+            // 拆分后没有可计费 token 的不入账，也不覆盖同一 prompt 上一条有效记录。
+            if !has_billable_tokens(&record) {
                 continue;
             }
-            let spent = grok_spent(input, output, cache_read, cache_creation, reasoning);
-            let key = (prompt_id.clone(), model.clone());
+            let key = (prompt_id.clone(), record.model.clone());
             if !last_by_key.contains_key(&key) {
                 order.push(key.clone());
             }
-            last_by_key.insert(
-                key,
-                finish(UsageRecord {
-                    occurred_at: occurred.clone(),
-                    source: Source::Grok,
-                    model,
-                    provider: String::new(),
-                    project: project.to_string(),
-                    session_id: session_id.to_string(),
-                    source_file: source_file.to_string(),
-                    input_tokens: spent.input,
-                    output_tokens: spent.output,
-                    cache_read_tokens: spent.cache_read,
-                    cache_creation_tokens: spent.cache_creation,
-                    cache_creation_1h_tokens: 0,
-                    reasoning_tokens: spent.reasoning,
-                    total_tokens: if reported_total > 0 {
-                        reported_total
-                    } else {
-                        input + output
-                    },
-                    native_cost: ticks_to_usd(&counters),
-                    ttft_ms,
-                    decode_ms,
-                    service_tier: String::new(),
-                }),
-            );
+            last_by_key.insert(key, record);
         }
     }
 
-    order
-        .into_iter()
-        .filter_map(|key| last_by_key.remove(&key))
-        .collect()
+    (
+        order
+            .into_iter()
+            .filter_map(|key| last_by_key.remove(&key))
+            .collect(),
+        saw_turn_usage,
+    )
 }
 
 /// 旧日志兜底：只有 `_meta.totalTokens`（上下文占用），无分项。
@@ -227,10 +232,15 @@ fn parse_context_totals(
         }
         let meta = params.get("_meta").cloned().unwrap_or_default();
         let prompt_id = text_field(&meta, &["promptId"]);
-        let total = meta
+        let Some(total) = meta
             .get("totalTokens")
-            .and_then(|v| v.as_i64().or_else(|| v.as_u64().map(|n| n as i64)));
-        if prompt_id.is_empty() || total.is_none() {
+            .and_then(|v| v.as_i64().or_else(|| v.as_u64().map(|n| n as i64)))
+            .filter(|total| *total > 0)
+        else {
+            // 后来的 0 不能擦掉同一 prompt 上一条正的上下文占用。
+            continue;
+        };
+        if prompt_id.is_empty() {
             continue;
         }
         let occurred = meta
@@ -257,7 +267,7 @@ fn parse_context_totals(
                 cache_creation_tokens: 0,
                 cache_creation_1h_tokens: 0,
                 reasoning_tokens: 0,
-                total_tokens: total.unwrap_or(0),
+                total_tokens: total,
                 native_cost: None,
                 ttft_ms: None,
                 decode_ms: None,

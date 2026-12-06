@@ -10,7 +10,9 @@ mod quota;
 mod quota_hook;
 mod remote_server;
 mod session_trash;
+mod session_carry;
 mod settings;
+mod terminal;
 mod usage;
 mod work_notes;
 
@@ -26,7 +28,9 @@ pub use quota::*;
 pub use quota_hook::*;
 pub use remote_server::*;
 pub use session_trash::*;
+pub use session_carry::*;
 pub use settings::*;
+pub use terminal::*;
 pub use usage::*;
 pub use work_notes::*;
 

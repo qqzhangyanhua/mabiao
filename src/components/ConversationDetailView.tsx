@@ -256,6 +256,7 @@ export function ConversationDetailView({
         exportError={exportError}
         exportDisabled={!detailFileAvailable || !detail}
         rawExportUnavailable={detail?.raw_export_unavailable}
+        resume={detail?.resume}
         onBack={onBack}
         onExport={onExport}
         onSummarize={onSummarize}

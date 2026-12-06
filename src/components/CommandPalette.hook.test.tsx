@@ -108,7 +108,7 @@ describe("CommandPalette component seam", () => {
     window.localStorage.clear();
   });
 
-  it("renders all 13 views, 16 settings sub-anchors, common actions, saved presets, and up to 5 openable recent conversations on empty query", async () => {
+  it("renders all 13 views, 17 settings sub-anchors, common actions, saved presets, and up to 5 openable recent conversations on empty query", async () => {
     const bodylessSource = BODYLESS_CONVERSATION_SOURCES[0] ?? "aider";
     const recentReq = queue.enqueue<ConversationPage>("get_conversation_sessions_page");
 
@@ -165,11 +165,11 @@ describe("CommandPalette component seam", () => {
     });
 
     const options = screen.getAllByRole("option");
-    // 13 views + 16 settings anchors + builtin actions + 1 saved preset + 5 recent conversations
+    // 13 views + 17 settings anchors + builtin actions + 1 saved preset + 5 recent conversations
     const expectedAnchorCount = SETTINGS_TABS.flatMap((tab) => tab.anchors).length;
     expect(NAV_VIEWS).toHaveLength(13);
-    expect(expectedAnchorCount).toBe(16);
-    expect(options).toHaveLength(13 + 16 + PALETTE_BUILTIN_ACTION_KINDS.length + 1 + 5);
+    expect(expectedAnchorCount).toBe(17);
+    expect(options).toHaveLength(13 + 17 + PALETTE_BUILTIN_ACTION_KINDS.length + 1 + 5);
 
     expect(screen.getByRole("option", { name: /预算与提醒/ })).toBeTruthy();
     expect(screen.getByRole("option", { name: /刷新数据/ })).toBeTruthy();

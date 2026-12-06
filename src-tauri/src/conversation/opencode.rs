@@ -84,6 +84,19 @@ pub(super) fn detail(
         .ok_or_else(|| "OpenCode 数据库中未找到该会话".to_string())
 }
 
+pub(super) fn read_attachment_payload(
+    path: &Path,
+    session_id: &str,
+    source_sequence: u32,
+) -> Result<Value, String> {
+    let snapshot = if crate::adapters::opencode::is_legacy_session(path) {
+        json_store::read_snapshot(path)?
+    } else {
+        snapshot::read_snapshot(path)?
+    };
+    project::read_attachment_payload(snapshot, session_id, source_sequence)
+}
+
 /// 进修订号的 OpenCode 归一化代次。库没变时目录同步直接跳过，所以 OpenCode 的事件或会话
 /// 归一化输出变了要改它，让已有缓存整份重解析一次；不必递增全来源共用的
 /// `CONVERSATION_ADAPTER_VERSION`。

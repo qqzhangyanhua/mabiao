@@ -38,6 +38,7 @@
 @import "./styles/views/conversation-trash.css";
 @import "./styles/views/conversation-checkup.css";
 @import "./styles/views/conversation-work-notes.css";
+@import "./styles/views/conversation-carry.css";
 @import "./styles/views/conversation-push.css";
 @import "./styles/views/conversation-timeline.css";
 @import "./styles/views/conversation-markdown.css";

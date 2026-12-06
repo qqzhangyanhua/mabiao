@@ -525,6 +525,9 @@ pub struct ConversationDetailDto {
     /// 整场会话的人类提问轮次锚点（按 sequence 升序，排除非人类提示与工具结果影子消息）。
     #[serde(default)]
     pub turn_anchors: Vec<ConversationTurnAnchor>,
+    /// 统一解析后的恢复命令与 Codex 供应商状态，保持复制与一键终端打开参数一致。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<super::terminal::SessionResumeDto>,
 }
 
 /// 证据层级。`injected` 层可表述为已注入；`on_disk_possible` 不得。
