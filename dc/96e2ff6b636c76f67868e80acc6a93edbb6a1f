@@ -1,0 +1,24 @@
+src-tauri/src/tests/parity.rs
+  s_1b8a189a740658::t_cb44222172f0b7 225-236
+src-tauri/src/tests/behavior_portrait.rs
+  s_1b8a189a740658::t_bdb81ac7d228e7 187-254
+  s_1b8a189a740658::t_c3bde28cd90a90 186
+src-tauri/src/activity.rs
+  s_1b8a189a740658::t_8ecd47ad231dc1 58-59,65,68,71-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "dc96e2ff6b636c76f67868e80acc6a93edbb6a1f",
+  "prompts": {},
+  "sessions": {
+    "s_1b8a189a740658": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a249e2-7b99-7ae3-8870-9c265bd16443",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
