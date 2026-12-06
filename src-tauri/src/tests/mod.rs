@@ -120,6 +120,7 @@ mod rollup_split;
 mod roo_conversation;
 mod scan_paths;
 mod session_checkup;
+mod session_file_ops;
 mod source_sqlite;
 mod staged;
 mod store;

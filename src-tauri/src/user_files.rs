@@ -1,3 +1,9 @@
+mod session_create;
+mod session_locks;
+mod session_trash;
+mod session_trash_manifest;
+mod session_trust;
+
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -6,6 +12,27 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use chrono::{DateTime, Utc};
 
 use crate::domain::{InstructionBackupEntry, WriteUserFileResult};
+
+pub use session_create::{create_session_file, create_session_file_with};
+pub use session_locks::{
+    check_active_write_window, check_native_locks, check_session_mutation_safety,
+    ACTIVE_WRITE_WINDOW_SECS,
+};
+pub use session_trash::{move_session_to_trash, restore_session_from_trash};
+#[cfg(test)]
+pub(crate) use session_trash::{
+    move_session_to_trash_with_mover, restore_session_from_trash_with_mover,
+};
+pub use session_trash_manifest::{
+    list_trashed_sessions, read_trash_manifest, session_relocate_backup_root, session_trash_root,
+    RestoreSessionResult, SessionTrashManifest, SessionTrashStatus, TrashedItemKind,
+    TrashedSessionEntry, TrashedSessionItem, SESSION_RELOCATE_BACKUP_DIR, SESSION_TRASH_DIR,
+    SESSION_TRASH_MANIFEST_NAME,
+};
+pub use session_trust::{
+    is_pure_file_session_source, is_third_party_database_path, trusted_pure_file_session_roots,
+    validate_trusted_new_session_path, validate_trusted_session_path,
+};
 
 const BACKUP_KEEP: usize = 5;
 const INSTRUCTION_BACKUP_DIR: &str = "instruction-backups";

@@ -563,3 +563,147 @@ fn explicit_backup_uses_a_new_directory_without_overwriting_existing_backup() {
     );
     assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
 }
+
+#[test]
+fn backup_excludes_session_trash_and_relocate_backup_dirs() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    let live = root.path().join("live");
+    let dest = root.path().join("backup");
+    std::fs::create_dir_all(&live).unwrap();
+
+    assert!(backup::EXCLUDED_SESSION_DIRS.contains(&crate::user_files::SESSION_TRASH_DIR));
+    assert!(backup::EXCLUDED_SESSION_DIRS.contains(&crate::user_files::SESSION_RELOCATE_BACKUP_DIR));
+    assert!(backup::is_excluded_session_dir(
+        crate::user_files::SESSION_TRASH_DIR
+    ));
+    assert!(backup::is_excluded_session_dir(
+        crate::user_files::SESSION_RELOCATE_BACKUP_DIR
+    ));
+    assert!(!backup::is_excluded_session_dir(backup::DB_NAME));
+
+    // 通过受控写入底座制造真实回收站条目，并构造项目迁移原件备份目录
+    const TRASH_SENTINEL: &str = "TRASH_SENTINEL_NEVER_IN_BACKUP";
+    const RELOCATE_SENTINEL: &str = "RELOCATE_SENTINEL_NEVER_IN_BACKUP";
+    let session_file = home.join(".claude/projects/proj-x/sess-trash.jsonl");
+    std::fs::create_dir_all(session_file.parent().unwrap()).unwrap();
+    std::fs::write(
+        &session_file,
+        format!("{{\"body\":\"{TRASH_SENTINEL}\"}}\n"),
+    )
+    .unwrap();
+    let now = std::fs::metadata(&session_file)
+        .unwrap()
+        .modified()
+        .unwrap()
+        + std::time::Duration::from_secs(120);
+    let scan_env = crate::scan_paths::ScanEnv::new(&home);
+    let trashed = crate::user_files::move_session_to_trash(
+        &scan_env,
+        &live,
+        Source::Claude,
+        "sess-trash",
+        std::slice::from_ref(&session_file),
+        now,
+    )
+    .unwrap();
+    assert!(trashed.manifest_path.is_file());
+
+    let relocate_backup = crate::user_files::session_relocate_backup_root(&live)
+        .join("20261206T000000Z-proj-x/orig.jsonl");
+    std::fs::create_dir_all(relocate_backup.parent().unwrap()).unwrap();
+    std::fs::write(
+        &relocate_backup,
+        format!("{{\"body\":\"{RELOCATE_SENTINEL}\"}}\n"),
+    )
+    .unwrap();
+
+    let paths = backup_paths(&live);
+    let conn = store::open_db(paths.db_path.to_str().unwrap()).unwrap();
+    let manifest = backup::backup_to(&conn, &dest, &paths).unwrap();
+    drop(conn);
+
+    assert!(manifest.note.contains("回收站"), "{}", manifest.note);
+    assert!(manifest.note.contains("迁移"), "{}", manifest.note);
+    assert!(
+        !manifest
+            .files
+            .iter()
+            .any(|name| backup::is_excluded_session_dir(name)),
+        "备份清单不得包含回收站或迁移原件备份：{manifest:?}"
+    );
+    assert!(!dest.join(crate::user_files::SESSION_TRASH_DIR).exists());
+    assert!(!dest
+        .join(crate::user_files::SESSION_RELOCATE_BACKUP_DIR)
+        .exists());
+
+    // 全量遍历备份目录，确认无任何回收站或迁移备份正文泄露
+    let mut stack = vec![dest.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                let raw = std::fs::read(&path).unwrap();
+                let text = String::from_utf8_lossy(&raw);
+                assert!(
+                    !text.contains(TRASH_SENTINEL),
+                    "备份文件 {} 不得包含回收站内容",
+                    path.display()
+                );
+                assert!(
+                    !text.contains(RELOCATE_SENTINEL),
+                    "备份文件 {} 不得包含迁移原件备份内容",
+                    path.display()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn restore_preserves_local_session_trash_and_relocate_backups_and_ignores_injected_ones() {
+    let root = tempfile::tempdir().unwrap();
+    let live = root.path().join("live");
+    let dest = root.path().join("backup");
+    std::fs::create_dir_all(&live).unwrap();
+
+    let paths = backup_paths(&live);
+    let conn = store::open_db(paths.db_path.to_str().unwrap()).unwrap();
+    backup::backup_to(&conn, &dest, &paths).unwrap();
+    drop(conn);
+
+    // 本机已有回收站与迁移原件备份
+    let local_trash =
+        crate::user_files::session_trash_root(&live).join("claude/local-entry/session.json");
+    let local_reloc =
+        crate::user_files::session_relocate_backup_root(&live).join("local-reloc/orig.jsonl");
+    std::fs::create_dir_all(local_trash.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(local_reloc.parent().unwrap()).unwrap();
+    std::fs::write(&local_trash, b"LOCAL_TRASH_KEEP").unwrap();
+    std::fs::write(&local_reloc, b"LOCAL_RELOCATE_KEEP").unwrap();
+
+    // 即便有人手动向备份包塞入这两个目录，恢复也必须完全忽略
+    let injected_trash = dest
+        .join(crate::user_files::SESSION_TRASH_DIR)
+        .join("claude/from-backup/session.json");
+    let injected_reloc = dest
+        .join(crate::user_files::SESSION_RELOCATE_BACKUP_DIR)
+        .join("from-backup/orig.jsonl");
+    std::fs::create_dir_all(injected_trash.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(injected_reloc.parent().unwrap()).unwrap();
+    std::fs::write(&injected_trash, b"INJECTED_TRASH").unwrap();
+    std::fs::write(&injected_reloc, b"INJECTED_RELOCATE").unwrap();
+
+    backup::restore_from(&dest, &paths).unwrap();
+
+    assert_eq!(std::fs::read(&local_trash).unwrap(), b"LOCAL_TRASH_KEEP");
+    assert_eq!(std::fs::read(&local_reloc).unwrap(), b"LOCAL_RELOCATE_KEEP");
+    assert!(!crate::user_files::session_trash_root(&live)
+        .join("claude/from-backup")
+        .exists());
+    assert!(!crate::user_files::session_relocate_backup_root(&live)
+        .join("from-backup")
+        .exists());
+}
