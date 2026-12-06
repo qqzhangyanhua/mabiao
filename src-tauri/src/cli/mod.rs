@@ -3,12 +3,15 @@ mod console;
 mod export_cmd;
 mod format;
 mod mcp;
+mod mcp_self;
+mod mcp_window;
 mod push_cmd;
 mod quota;
 mod readonly;
 mod search;
 mod stats;
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -65,6 +68,7 @@ pub struct Env {
     pub home: PathBuf,
     pub app_data: PathBuf,
     pub now: DateTime<Utc>,
+    pub caller_env: BTreeMap<String, String>,
 }
 
 impl Env {
@@ -75,6 +79,7 @@ impl Env {
             home: dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")),
             app_data,
             now: Utc::now(),
+            caller_env: mcp_self::read_live_caller_env(),
         }
     }
 }

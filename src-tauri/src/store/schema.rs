@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 use super::conversation_fts::{
     ensure_conversation_events_fts, migrate_fts_maintenance_to_rebuild,
-    CONVERSATION_FTS_DEFINITION, CONVERSATION_FTS_POPULATE, CONVERSATION_FTS_TRIGGERS,
+    populate_conversation_fts_batched, CONVERSATION_FTS_DEFINITION, CONVERSATION_FTS_TRIGGERS,
 };
 use super::LOWERCASE_MODEL_VERSION;
 
@@ -794,45 +794,56 @@ pub(crate) fn migrate_conversation_events_layout(conn: &Connection) -> Result<()
     if !conversation_events_needs_layout_migration(conn)? {
         return Ok(());
     }
-    let migration = conn.execute_batch(&format!(
-        r#"
-        SAVEPOINT migrate_conversation_events_layout;
-        DROP TABLE IF EXISTS conversation_events_fts;
-        DROP TRIGGER IF EXISTS conversation_events_ai;
-        DROP TRIGGER IF EXISTS conversation_events_ad;
-        DROP TRIGGER IF EXISTS conversation_events_au;
-        DROP TABLE IF EXISTS conversation_events_v2;
-        INSERT OR IGNORE INTO conversation_files(path)
-            SELECT DISTINCT source_file FROM conversation_events;
-        CREATE TABLE conversation_events_v2 ({CONVERSATION_EVENTS_COLUMNS});
-        INSERT INTO conversation_events_v2({CONVERSATION_EVENT_LEGACY_COLUMN_LIST})
-        SELECT e.source, e.session_id, e.event_id, e.sequence, f.file_id, e.source_sequence,
-               e.kind, e.actor, e.name, e.occurred_at, e.occurred_at_sort, e.text,
-               e.attachments_json, e.capability_status, e.content_status, e.identity_hash,
-               e.identity_occurrence, e.index_generation
-        FROM conversation_events e
-        JOIN conversation_files f ON f.path = e.source_file;
-        DROP TABLE conversation_events;
-        ALTER TABLE conversation_events_v2 RENAME TO conversation_events;
-        DROP INDEX IF EXISTS idx_conversation_events_session_kind_name;
-        CREATE INDEX IF NOT EXISTS idx_conversation_events_session_gen
-            ON conversation_events(source, session_id, index_generation, sequence);
-        DELETE FROM conversation_session_tools;
-        {tools};
-        CREATE VIRTUAL TABLE conversation_events_fts USING fts5({CONVERSATION_FTS_DEFINITION});
-        {triggers}
-        {populate}
-        RELEASE migrate_conversation_events_layout;
-        "#,
-        tools = conversation_session_tools_sql("1 = 1"),
-        triggers = CONVERSATION_FTS_TRIGGERS,
-        populate = CONVERSATION_FTS_POPULATE,
-    ));
+    let migration = (|| -> Result<(), String> {
+        conn.execute_batch(&format!(
+            r#"
+            SAVEPOINT migrate_conversation_events_layout;
+            DROP TABLE IF EXISTS conversation_events_fts;
+            DROP TRIGGER IF EXISTS conversation_events_ai;
+            DROP TRIGGER IF EXISTS conversation_events_ad;
+            DROP TRIGGER IF EXISTS conversation_events_au;
+            DROP TABLE IF EXISTS conversation_events_v2;
+            INSERT OR IGNORE INTO conversation_files(path)
+                SELECT DISTINCT source_file FROM conversation_events;
+            CREATE TABLE conversation_events_v2 ({CONVERSATION_EVENTS_COLUMNS});
+            INSERT INTO conversation_events_v2({CONVERSATION_EVENT_LEGACY_COLUMN_LIST})
+            SELECT e.source, e.session_id, e.event_id, e.sequence, f.file_id, e.source_sequence,
+                   e.kind, e.actor, e.name, e.occurred_at, e.occurred_at_sort, e.text,
+                   e.attachments_json, e.capability_status, e.content_status, e.identity_hash,
+                   e.identity_occurrence, e.index_generation
+            FROM conversation_events e
+            JOIN conversation_files f ON f.path = e.source_file;
+            DROP TABLE conversation_events;
+            ALTER TABLE conversation_events_v2 RENAME TO conversation_events;
+            DROP INDEX IF EXISTS idx_conversation_events_session_kind_name;
+            CREATE INDEX IF NOT EXISTS idx_conversation_events_session_gen
+                ON conversation_events(source, session_id, index_generation, sequence);
+            DELETE FROM conversation_session_tools;
+            {tools};
+            CREATE VIRTUAL TABLE conversation_events_fts USING fts5({CONVERSATION_FTS_DEFINITION});
+            {triggers}
+            "#,
+            tools = conversation_session_tools_sql("1 = 1"),
+            triggers = CONVERSATION_FTS_TRIGGERS,
+        ))
+        .map_err(|e| e.to_string())?;
+        populate_conversation_fts_batched(conn)?;
+        conn.execute_batch(
+            r#"
+            UPDATE conversation_fts_maintenance
+            SET deleted_since_optimize = 0,
+                rows_at_optimize = (SELECT COUNT(*) FROM conversation_events)
+            WHERE id = 1;
+            RELEASE migrate_conversation_events_layout;
+            "#,
+        )
+        .map_err(|e| e.to_string())
+    })();
     if let Err(error) = migration {
         let _ = conn.execute_batch(
             "ROLLBACK TO migrate_conversation_events_layout; RELEASE migrate_conversation_events_layout;",
         );
-        return Err(error.to_string());
+        return Err(error);
     }
     Ok(())
 }

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
@@ -29,6 +30,7 @@ pub fn scratch() -> Scratch {
             home,
             app_data: app,
             now: fixed_now(),
+            caller_env: BTreeMap::new(),
         },
         _root: root,
     }

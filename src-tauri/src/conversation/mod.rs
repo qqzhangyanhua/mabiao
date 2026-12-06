@@ -112,8 +112,8 @@ pub use event_store::{
     adopt_text_references, indexed_events, load_events_with_category, search_session_events,
 };
 pub(crate) use event_store::{
-    catalog_event_count, finish_prepared_session_search, load_session_events,
-    prepare_session_search,
+    catalog_event_count, find_first_session_event_match, find_match_span,
+    finish_prepared_session_search, load_session_events, prepare_session_search,
 };
 pub use line_direct::{load_event_content, parse_session_events, rebuild_events_from_line};
 pub use push_source::{

@@ -1,15 +1,20 @@
 use std::path::Path;
 
-use rusqlite::{params, params_from_iter, Connection};
+use rusqlite::{params_from_iter, Connection};
 
 use crate::domain::{
     ConversationMatchField, ConversationPage, ConversationQuery, ConversationSessionRow,
     PriceTable, Source,
 };
+use crate::store::{
+    build_trigram_match_query, build_unicode61_match_query, conversation_fts_tokenizer,
+    decode_percent_text, encode_non_ascii_and_spaces, ConversationFtsTokenizer,
+};
 
 use super::catalog_sort;
 use super::event_store::{
-    event_index_ready_sql, excerpt_span, referenced_text, restore_event_id, ReferencedLine, TextRef,
+    event_index_ready_sql, excerpt_span, referenced_text, restore_event_id, CompiledSearchNeedle,
+    ReferencedLine, TextRef,
 };
 use super::hydrate;
 use super::session_store::row_from_sql;
@@ -18,10 +23,73 @@ use crate::query::sql::install_prices;
 
 const TITLE_LIKE_FIELDS: usize = 8;
 const SNIPPET_RADIUS: usize = 48;
-const FTS_MIN_CHARS: usize = 3;
-const MAX_TRIGRAM_TERMS: usize = 16;
-/// 每个会话最多回源文件复核这么多条三元组候选；再往后仍找不到真命中就不给片段。
+/// 每个会话最多回源文件复核这么多条倒排候选；再往后仍找不到真命中就不给片段。
 const MAX_REFERENCED_CANDIDATES: usize = 32;
+
+struct BodySearchPlan {
+    match_query: String,
+    like_patterns: Vec<String>,
+}
+
+fn plan_body_search(conn: &Connection, search: &str) -> Result<Option<BodySearchPlan>, String> {
+    let Some(tokenizer) = conversation_fts_tokenizer(conn)? else {
+        return Ok(None);
+    };
+    let (match_query, like_patterns) = match tokenizer {
+        ConversationFtsTokenizer::Unicode61 => {
+            let Some(query) = build_unicode61_match_query(search) else {
+                return Ok(None);
+            };
+            (query, body_like_patterns(search))
+        }
+        ConversationFtsTokenizer::Trigram => {
+            let Some(query) = build_trigram_match_query(search) else {
+                return Ok(None);
+            };
+            (query, vec![like_pattern(search)])
+        }
+    };
+    Ok(Some(BodySearchPlan {
+        match_query,
+        like_patterns,
+    }))
+}
+
+fn body_like_patterns(search: &str) -> Vec<String> {
+    let mut patterns = vec![like_pattern(search)];
+    let mut push_candidate = |candidate: &str| {
+        if !candidate.is_empty() {
+            let pattern = like_pattern(candidate);
+            if !patterns.contains(&pattern) {
+                patterns.push(pattern);
+            }
+        }
+    };
+    let canonical = decode_percent_text(search).filter(|s| !s.contains('\u{FFFD}'));
+    if let Some(decoded) = canonical.as_deref() {
+        push_candidate(decoded);
+    }
+    let encode_source = canonical.as_deref().unwrap_or(search);
+    let encoded = urlencoding::encode(encode_source);
+    push_candidate(&encoded);
+    let path_encoded = encode_non_ascii_and_spaces(encode_source);
+    push_candidate(&path_encoded);
+    patterns
+}
+
+fn inline_like_predicate(pattern_count: usize) -> String {
+    (0..pattern_count)
+        .map(|_| "(e.text LIKE ? ESCAPE '\\' OR e.name LIKE ? ESCAPE '\\')")
+        .collect::<Vec<_>>()
+        .join(" OR ")
+}
+
+fn push_inline_like_params(params: &mut Vec<rusqlite::types::Value>, patterns: &[String]) {
+    for pattern in patterns {
+        params.push(rusqlite::types::Value::Text(pattern.clone()));
+        params.push(rusqlite::types::Value::Text(pattern.clone()));
+    }
+}
 
 pub(super) fn sessions_page_with_search(
     conn: &Connection,
@@ -35,10 +103,10 @@ pub(super) fn sessions_page_with_search(
     let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, cap);
     let offset = i64::from((page - 1) * page_size);
     let search = query.search.as_deref().unwrap_or("").trim();
-    let include_body = search.chars().count() >= FTS_MIN_CHARS;
-    let with_sql = ranked_with_sql(predicate, include_body);
+    let body_plan = plan_body_search(conn, search)?;
+    let with_sql = ranked_with_sql(predicate, body_plan.as_ref());
     let mut params = filter_params;
-    push_search_params(&mut params, search, include_body);
+    push_search_params(&mut params, search, body_plan.as_ref());
 
     if catalog_sort::needs_metric_sort(query) {
         return metric_search_page(
@@ -49,7 +117,7 @@ pub(super) fn sessions_page_with_search(
                 with_sql: &with_sql,
                 params,
                 search,
-                include_body,
+                body_plan: body_plan.as_ref(),
                 cap,
             },
         );
@@ -96,7 +164,7 @@ pub(super) fn sessions_page_with_search(
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
-    hydrate_body_matches(conn, search, include_body, &mut rows)?;
+    hydrate_body_matches(conn, search, body_plan.as_ref(), &mut rows)?;
     hydrate::sessions(conn, Some(prices), &mut rows)?;
     Ok(ConversationPage { rows, total })
 }
@@ -105,7 +173,7 @@ struct MetricSearch<'a> {
     with_sql: &'a str,
     params: Vec<rusqlite::types::Value>,
     search: &'a str,
-    include_body: bool,
+    body_plan: Option<&'a BodySearchPlan>,
     cap: u32,
 }
 
@@ -134,15 +202,17 @@ fn metric_search_page(
     let order = catalog_sort::catalog_order(query);
     keys.sort_by(|left, right| catalog_sort::cmp_catalog_rows(left, right, order));
     let (mut rows, total) = catalog_sort::rows_for_sorted_keys(conn, keys, query, ranked.cap)?;
-    hydrate_body_matches(conn, ranked.search, ranked.include_body, &mut rows)?;
+    hydrate_body_matches(conn, ranked.search, ranked.body_plan, &mut rows)?;
     hydrate::sessions(conn, Some(prices), &mut rows)?;
     Ok(ConversationPage { rows, total })
 }
 
-fn ranked_with_sql(predicate: &str, include_body: bool) -> String {
+fn ranked_with_sql(predicate: &str, body_plan: Option<&BodySearchPlan>) -> String {
     let ready_sql = event_index_ready_sql("sessions");
-    let body_hits = if include_body {
-        r#"
+    let body_hits = if let Some(plan) = body_plan {
+        let inline_like = inline_like_predicate(plan.like_patterns.len());
+        format!(
+            r#"
         body_hits AS (
             SELECT e.source, e.session_id, 1 AS match_rank
             FROM conversation_events_fts
@@ -152,12 +222,11 @@ fn ranked_with_sql(predicate: &str, include_body: bool) -> String {
              AND s.session_id = e.session_id
              AND e.index_generation = s.event_index_generation
             WHERE conversation_events_fts MATCH ?
-              AND (e.text_hash IS NOT NULL
-                   OR e.text LIKE ? ESCAPE '\' OR e.name LIKE ? ESCAPE '\')
+              AND (e.text_hash IS NOT NULL OR {inline_like})
             GROUP BY e.source, e.session_id
         )
         "#
-        .to_string()
+        )
     } else {
         "body_hits AS (SELECT NULL AS source, NULL AS session_id, 1 AS match_rank WHERE 0)"
             .to_string()
@@ -207,15 +276,18 @@ fn escape_like(value: &str) -> String {
         .replace('_', "\\_")
 }
 
-fn push_search_params(params: &mut Vec<rusqlite::types::Value>, search: &str, include_body: bool) {
+fn push_search_params(
+    params: &mut Vec<rusqlite::types::Value>,
+    search: &str,
+    body_plan: Option<&BodySearchPlan>,
+) {
     let pattern = like_pattern(search);
     for _ in 0..TITLE_LIKE_FIELDS {
         params.push(rusqlite::types::Value::Text(pattern.clone()));
     }
-    if include_body {
-        params.push(rusqlite::types::Value::Text(fts_candidate_query(search)));
-        params.push(rusqlite::types::Value::Text(pattern.clone()));
-        params.push(rusqlite::types::Value::Text(pattern));
+    if let Some(plan) = body_plan {
+        params.push(rusqlite::types::Value::Text(plan.match_query.clone()));
+        push_inline_like_params(params, &plan.like_patterns);
     }
 }
 
@@ -223,15 +295,16 @@ fn like_pattern(search: &str) -> String {
     format!("%{}%", escape_like(search))
 }
 
-/// 目录搜索命中的会话。时间列用和目录相同的 Cursor 回退，正文走同一套 FTS 加 LIKE 复核。
+/// 目录搜索命中的会话。时间列用和目录相同的 Cursor 回退，正文走同一套 FTS 加回表复核。
 pub(super) fn session_search_clause(
+    conn: &Connection,
     search: Option<&str>,
-) -> Option<(String, Vec<rusqlite::types::Value>)> {
+) -> Result<Option<(String, Vec<rusqlite::types::Value>)>, String> {
     let search = search.unwrap_or("").trim();
     if search.is_empty() {
-        return None;
+        return Ok(None);
     }
-    let include_body = search.chars().count() >= FTS_MIN_CHARS;
+    let body_plan = plan_body_search(conn, search)?;
     let pattern = like_pattern(search);
     let started = super::catalog::catalog_session_start_sql();
     let ended = super::catalog::catalog_session_end_sql();
@@ -242,77 +315,44 @@ pub(super) fn session_search_clause(
          OR sessions.session_id LIKE ? ESCAPE '\\' OR {started} LIKE ? ESCAPE '\\' \
          OR {ended} LIKE ? ESCAPE '\\'"
     );
-    let mut params = vec![rusqlite::types::Value::Text(pattern.clone()); TITLE_LIKE_FIELDS];
-    if include_body {
-        sql.push_str(
+    let mut params = vec![rusqlite::types::Value::Text(pattern); TITLE_LIKE_FIELDS];
+    if let Some(plan) = body_plan {
+        let inline_like = inline_like_predicate(plan.like_patterns.len());
+        sql.push_str(&format!(
             " OR EXISTS (\
                 SELECT 1 FROM conversation_events_fts \
                 JOIN conversation_events AS e ON e.rowid = conversation_events_fts.rowid \
                 WHERE e.source = sessions.source AND e.session_id = sessions.session_id \
                   AND e.index_generation = sessions.event_index_generation \
                   AND conversation_events_fts MATCH ? \
-                  AND (e.text_hash IS NOT NULL OR e.text LIKE ? ESCAPE '\\' OR e.name LIKE ? ESCAPE '\\')\
-            )",
-        );
-        params.push(rusqlite::types::Value::Text(fts_candidate_query(search)));
-        params.push(rusqlite::types::Value::Text(pattern.clone()));
-        params.push(rusqlite::types::Value::Text(pattern));
+                  AND (e.text_hash IS NOT NULL OR {inline_like})\
+            )"
+        ));
+        params.push(rusqlite::types::Value::Text(plan.match_query));
+        push_inline_like_params(&mut params, &plan.like_patterns);
     }
     sql.push(')');
-    Some((sql, params))
-}
-
-/// `detail=none` 的倒排里没有位置信息，FTS5 会直接拒绝短语查询。所以不再把整个关键词交给
-/// FTS5，而是自己按字符切成 3 字窗口、每个窗口单独加引号用 AND 连起来：每个窗口被 FTS5
-/// tokenize 出的恰好是一个三元组，大小写折叠这些规则仍由 FTS5 自己决定，不必在 Rust 里
-/// 复刻一份。
-///
-/// 召回是原语义的超集——窗口都出现但不相邻的行也会进来——所以调用方必须再回表用 LIKE 复核。
-/// 这个查询形态在旧的 `detail=full` 表上同样成立，迁移期间不需要维护两套。
-fn fts_candidate_query(search: &str) -> String {
-    let chars: Vec<char> = search.chars().take(200).collect();
-    let mut terms = Vec::<String>::new();
-    for window in chars.windows(FTS_MIN_CHARS) {
-        // 少一项只是少一个交集约束，多召回的部分由回表 LIKE 兜住；不设上限的话，
-        // 粘贴一整段话就会变成上百项的 AND。
-        if terms.len() == MAX_TRIGRAM_TERMS {
-            break;
-        }
-        let term = window.iter().collect::<String>().replace('"', "\"\"");
-        if !terms.contains(&term) {
-            terms.push(term);
-        }
-    }
-    terms
-        .iter()
-        .map(|term| format!("\"{term}\""))
-        .collect::<Vec<_>>()
-        .join(" AND ")
+    Ok(Some((sql, params)))
 }
 
 fn hydrate_body_matches(
     conn: &Connection,
     search: &str,
-    include_body: bool,
+    body_plan: Option<&BodySearchPlan>,
     rows: &mut [ConversationSessionRow],
 ) -> Result<(), String> {
-    if !include_body {
+    let Some(plan) = body_plan else {
         return Ok(());
-    }
-    let match_query = fts_candidate_query(search);
-    let pattern = like_pattern(search);
+    };
+    let Some(needle) = CompiledSearchNeedle::new(search) else {
+        return Ok(());
+    };
     for row in rows.iter_mut() {
         if row.match_field != Some(ConversationMatchField::Body) {
             continue;
         }
-        let Some((event_id, sequence, snippet)) = first_body_hit(
-            conn,
-            &row.source,
-            &row.session_id,
-            &match_query,
-            &pattern,
-            search,
-        )?
+        let Some((event_id, sequence, snippet)) =
+            first_body_hit(conn, &row.source, &row.session_id, plan, &needle)?
         else {
             continue;
         };
@@ -323,16 +363,16 @@ fn hydrate_body_matches(
     Ok(())
 }
 
-/// 外置正文的候选只有三元组召回、没回表复核过，要回源文件读出来按 `LIKE` 同口径
-/// （ASCII 大小写不敏感的子串）复核。按序号顺次找，找到第一条真命中为止。
+/// 倒排召回候选按序号顺次复核：外置正文回源文件读出原文，再与内联正文一起按精确子串
+/// （含 URL 编码片段互匹配）复核并切出居中片段，找到第一条真命中为止。
 fn first_body_hit(
     conn: &Connection,
     source: &str,
     session_id: &str,
-    match_query: &str,
-    pattern: &str,
-    search: &str,
+    plan: &BodySearchPlan,
+    needle: &CompiledSearchNeedle,
 ) -> Result<Option<(String, u32, String)>, String> {
+    let inline_like = inline_like_predicate(plan.like_patterns.len());
     let mut statement = conn
         .prepare(&format!(
             r#"
@@ -345,17 +385,22 @@ fn first_body_hit(
               ON s.source = e.source
              AND s.session_id = e.session_id
              AND e.index_generation = s.event_index_generation
-            WHERE e.source = ?1 AND e.session_id = ?2
-              AND conversation_events_fts MATCH ?3
-              AND (e.text_hash IS NOT NULL
-                   OR e.text LIKE ?4 ESCAPE '\' OR e.name LIKE ?4 ESCAPE '\')
+            WHERE e.source = ? AND e.session_id = ?
+              AND conversation_events_fts MATCH ?
+              AND (e.text_hash IS NOT NULL OR {inline_like})
             ORDER BY e.sequence ASC
             LIMIT {MAX_REFERENCED_CANDIDATES}
             "#
         ))
         .map_err(|error| error.to_string())?;
+    let mut params = vec![
+        rusqlite::types::Value::Text(source.to_string()),
+        rusqlite::types::Value::Text(session_id.to_string()),
+        rusqlite::types::Value::Text(plan.match_query.clone()),
+    ];
+    push_inline_like_params(&mut params, &plan.like_patterns);
     let candidates = statement
-        .query_map(params![source, session_id, match_query, pattern], |row| {
+        .query_map(params_from_iter(params.iter()), |row| {
             Ok(BodyCandidate {
                 stored_event_id: row.get(0)?,
                 source_file: row.get(1)?,
@@ -396,19 +441,8 @@ fn first_body_hit(
             ),
             (Some(_), None) => None,
         };
-        let verified = text
-            .as_deref()
-            .is_some_and(|text| contains_ignore_ascii_case(text, search))
-            || candidate
-                .name
-                .as_deref()
-                .is_some_and(|name| contains_ignore_ascii_case(name, search));
-        if verified {
-            return Ok(Some((
-                event_id,
-                candidate.sequence,
-                snippet_for(search, text.as_deref(), candidate.name.as_deref()),
-            )));
+        if let Some(snippet) = snippet_for(needle, text.as_deref(), candidate.name.as_deref()) {
+            return Ok(Some((event_id, candidate.sequence, snippet)));
         }
     }
     Ok(None)
@@ -424,41 +458,20 @@ struct BodyCandidate {
     text_ref: Option<TextRef>,
 }
 
-fn snippet_for(search: &str, text: Option<&str>, name: Option<&str>) -> String {
-    if let Some(text) = text.filter(|value| contains_ignore_ascii_case(value, search)) {
-        return excerpt(text, search, SNIPPET_RADIUS);
+fn snippet_for(
+    needle: &CompiledSearchNeedle,
+    text: Option<&str>,
+    name: Option<&str>,
+) -> Option<String> {
+    if let Some(text) = text {
+        if let Some((start, end)) = needle.find_span(text) {
+            return Some(excerpt_span(text, start, end, SNIPPET_RADIUS));
+        }
     }
-    if let Some(name) = name.filter(|value| contains_ignore_ascii_case(value, search)) {
-        return excerpt(name, search, SNIPPET_RADIUS);
+    if let Some(name) = name {
+        if let Some((start, end)) = needle.find_span(name) {
+            return Some(excerpt_span(name, start, end, SNIPPET_RADIUS));
+        }
     }
-    if let Some(text) = text.filter(|value| !value.is_empty()) {
-        return excerpt(text, search, SNIPPET_RADIUS);
-    }
-    name.unwrap_or("").to_string()
-}
-
-fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
-    haystack
-        .to_ascii_lowercase()
-        .contains(&needle.to_ascii_lowercase())
-}
-
-fn excerpt(text: &str, query: &str, radius: usize) -> String {
-    let haystack = text.to_ascii_lowercase();
-    let needle = query.to_ascii_lowercase();
-    let Some(byte_at) = haystack.find(&needle) else {
-        return ellipsize(text, radius * 2);
-    };
-    let match_end = (byte_at + query.len()).min(text.len());
-    excerpt_span(text, byte_at, match_end, radius)
-}
-
-fn ellipsize(text: &str, max_chars: usize) -> String {
-    let mut chars = text.chars();
-    let taken: String = chars.by_ref().take(max_chars).collect();
-    if chars.next().is_some() {
-        format!("{taken}…")
-    } else {
-        taken
-    }
+    None
 }

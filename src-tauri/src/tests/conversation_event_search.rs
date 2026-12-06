@@ -240,3 +240,95 @@ fn in_session_search_excerpts_long_text_and_handles_unicode_case_folding_safely(
     assert!(hits[0].snippet.ends_with('…'));
     assert!(hits[0].snippet.contains("ÜBER-Marker"));
 }
+
+#[test]
+fn in_session_search_matches_two_char_cjk_camel_case_and_url_encoded_terms() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let jsonl = [
+        serde_json::json!({
+            "type": "session_meta",
+            "timestamp": "2026-08-21T00:00:00Z",
+            "payload": {"id": "adr0038-1", "cwd": "/workspace/u", "model_provider": "openai"}
+        }),
+        serde_json::json!({
+            "type": "response_item",
+            "timestamp": "2026-08-21T00:00:02Z",
+            "payload": {
+                "type": "message",
+                "role": "user",
+                "content": [{
+                    "type": "input_text",
+                    "text": "请帮忙重构鉴权与缓存逻辑，并检查 useAuthToken"
+                }]
+            }
+        }),
+        serde_json::json!({
+            "type": "response_item",
+            "timestamp": "2026-08-21T00:00:05Z",
+            "payload": {
+                "type": "message",
+                "role": "assistant",
+                "content": [{
+                    "type": "output_text",
+                    "text": "已查看 https://example.com/docs/%E7%99%BB%E5%BD%95?q=hello%20world 和 use%41uth"
+                }]
+            }
+        }),
+    ]
+    .iter()
+    .map(serde_json::Value::to_string)
+    .collect::<Vec<_>>()
+    .join("\n");
+    let file = home.join(".codex/sessions/2026/08/rollout-adr0038-1.jsonl");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, format!("{jsonl}\n")).unwrap();
+
+    let conn = store::open_memory().unwrap();
+    crate::conversation::refresh_codex(&conn, home).unwrap();
+
+    let run = |query: &str| {
+        crate::conversation::search_session_events(
+            &conn,
+            home,
+            "codex",
+            "adr0038-1",
+            query,
+            ConversationEventCategory::All,
+        )
+        .unwrap()
+    };
+
+    // 2-char CJK terms (including decoded match against %E7%99%BB%E5%BD%95)
+    for term in ["重构", "鉴权", "缓存"] {
+        let hits = run(term);
+        assert_eq!(hits.len(), 1, "词 {term:?} 应命中第 1 条消息");
+        assert!(hits[0].snippet.contains(term), "{:?}", hits[0].snippet);
+    }
+    let login_hits = run("登录");
+    assert_eq!(login_hits.len(), 1);
+    assert!(
+        login_hits[0].snippet.contains("%E7%99%BB%E5%BD%95"),
+        "解码查询「登录」应定位并切出原文 URL 编码片段：{:?}",
+        login_hits[0].snippet
+    );
+
+    // Percent-encoded query matches both URL-encoded body and decoded plain body
+    let encoded_login = run("%E7%99%BB%E5%BD%95");
+    assert_eq!(encoded_login.len(), 1);
+    assert!(encoded_login[0].snippet.contains("%E7%99%BB%E5%BD%95"));
+
+    let encoded_refactor = run("%E9%87%8D%E6%9E%84");
+    assert_eq!(encoded_refactor.len(), 1);
+    assert!(encoded_refactor[0].snippet.contains("重构"));
+
+    // Decoded space & percent-encoded ASCII inside URL + camelCase fragment
+    let space_hits = run("hello world");
+    assert_eq!(space_hits.len(), 1);
+    assert!(space_hits[0].snippet.contains("hello%20world"));
+
+    let auth_hits = run("auth");
+    assert_eq!(auth_hits.len(), 2);
+    assert!(auth_hits[0].snippet.contains("useAuthToken"));
+    assert!(auth_hits[1].snippet.contains("use%41uth"));
+}

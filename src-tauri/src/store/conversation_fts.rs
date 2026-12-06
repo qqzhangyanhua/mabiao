@@ -1,23 +1,19 @@
-//! 正文倒排（FTS5）的形态、触发器与持续维护（ADR 0014、0024）。
+//! 正文倒排（FTS5）的形态、触发器与持续维护（ADR 0014、0024、0025、0038）。
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, Statement};
 
+use super::fts_tokenizer::preprocess_for_fts_index;
 use super::FTS_REBUILD_VERSION;
 
-/// `detail=none` 只记「哪一行含这个三元组」，不记它出现在什么位置。位置表在这里是纯开销：
-/// 检索侧不用 `bm25()`/`snippet()`，排序键是手写的 0/1，片段由 Rust 从正文切。106 万事件、
-/// 400MB 正文的真实库实测倒排从 2732MB 降到 294MB，查询还快一倍。代价是 FTS5 不再接受短语
-/// 查询，调用方要自己把关键词切成三元组用 AND 连接、再回表用 LIKE 剔假阳性，
-/// 见 `conversation::catalog_search`。
-///
-/// 不存原文（`content=''`）：正文外置的事件行库里没有 `text`（ADR 0025），倒排无从回表取，
-/// 只能由写入方显式插入。`contentless_delete` 与 `columnsize=0` 互斥，列长度表只好照存。
+/// `detail=none` 只记「哪一行含这个词元」，不记位置表；`content=''` + `contentless_delete=1`
+/// 不存原文以兼容 ADR 0025 外置正文；分词器采用 `unicode61 remove_diacritics 2`（ADR 0038），
+/// 写入与查询两侧经 Rust 统一预处理器补齐 CJK 2-gram、camelCase 词段与 URL 解码词元。
 pub(super) const CONVERSATION_FTS_DEFINITION: &str = r#"
     text,
     name,
     content='',
     contentless_delete=1,
-    tokenize='trigram',
+    tokenize='unicode61 remove_diacritics 2',
     detail='none'
 "#;
 
@@ -31,15 +27,81 @@ CREATE TRIGGER IF NOT EXISTS conversation_events_ad AFTER DELETE ON conversation
 END;
 "#;
 
-/// 从库内正文灌倒排。外置行没有正文，只能灌进工具名；换形态时库里还没有外置行，
-/// 倒排意外缺失时外置行所在会话另行标成待补建。
-pub(super) const CONVERSATION_FTS_POPULATE: &str = r#"
-INSERT INTO conversation_events_fts(rowid, text, name)
-SELECT rowid, COALESCE(text, ''), COALESCE(name, '') FROM conversation_events;
-"#;
+/// 迁移或缺失重建时，经 Rust 分批读取内联正文并预处理写入的批大小。
+const FTS_POPULATE_BATCH_ROWS: i64 = 5_000;
 
 /// 会话索引仍可读，但要由补建按当前存储表示重写一遍。不能用 0：0 是「重建缓存」的强制重解析。
 pub(crate) const STORAGE_STALE_ADAPTER_VERSION: i64 = -1;
+
+/// 实表（`sqlite_master` 中 `conversation_events_fts`）当前使用的分词器。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConversationFtsTokenizer {
+    Trigram,
+    Unicode61,
+}
+
+/// 写入侧按实表形态与分词器动态分派的模式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConversationFtsWriteMode {
+    /// 历史外置 content 表：由触发器回表维护（原样 trigram）。
+    ExternalTriggers,
+    /// ADR 0025 存量 `content=''` + `trigram` 表（后台迁移完成前）：显式写原文。
+    ContentlessTrigram,
+    /// ADR 0038 目标 `content=''` + `unicode61` 表：显式写 Rust 预处理后的词元串。
+    ContentlessUnicode61,
+}
+
+/// 批量写倒排的预编译写入器：一次检查实表模式、一次预编译 INSERT，避免逐行查 `sqlite_master`。
+pub(crate) struct ConversationFtsWriter<'conn> {
+    mode: ConversationFtsWriteMode,
+    statement: Option<Statement<'conn>>,
+}
+
+impl<'conn> ConversationFtsWriter<'conn> {
+    pub(crate) fn prepare(
+        conn: &'conn Connection,
+        mode: ConversationFtsWriteMode,
+    ) -> Result<Self, String> {
+        let statement = match mode {
+            ConversationFtsWriteMode::ExternalTriggers => None,
+            ConversationFtsWriteMode::ContentlessTrigram
+            | ConversationFtsWriteMode::ContentlessUnicode61 => Some(
+                conn.prepare(
+                    "INSERT INTO conversation_events_fts(rowid, text, name) VALUES (?1, ?2, ?3)",
+                )
+                .map_err(|e| e.to_string())?,
+            ),
+        };
+        Ok(Self { mode, statement })
+    }
+
+    pub(crate) fn insert(&mut self, rowid: i64, text: &str, name: &str) -> Result<(), String> {
+        let Some(statement) = self.statement.as_mut() else {
+            return Ok(());
+        };
+        match self.mode {
+            ConversationFtsWriteMode::ExternalTriggers => Ok(()),
+            ConversationFtsWriteMode::ContentlessTrigram => statement
+                .execute(params![rowid, text, name])
+                .map(|_| ())
+                .map_err(|e| e.to_string()),
+            ConversationFtsWriteMode::ContentlessUnicode61 => {
+                if text.is_empty() && name.is_empty() {
+                    return Ok(());
+                }
+                let indexed_text = preprocess_for_fts_index(text);
+                let indexed_name = preprocess_for_fts_index(name);
+                if indexed_text.is_empty() && indexed_name.is_empty() {
+                    return Ok(());
+                }
+                statement
+                    .execute(params![rowid, indexed_text, indexed_name])
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            }
+        }
+    }
+}
 
 /// 外置行的正文只在源文件里，倒排重建灌不进去；让补建回源文件把这些会话重写一遍。
 fn mark_referenced_sessions_stale(conn: &Connection) -> Result<(), String> {
@@ -64,6 +126,46 @@ fn mark_referenced_sessions_stale(conn: &Connection) -> Result<(), String> {
     )
     .map(|_| ())
     .map_err(|e| e.to_string())
+}
+
+/// 经 Rust 统一词元预处理器分批把库内内联正文灌入 `unicode61` 倒排表（ADR 0038）。
+/// 严禁改回纯 SQL `INSERT ... SELECT`，否则会丢失 CJK 2-gram、camelCase 与 URL 解码词元。
+pub(super) fn populate_conversation_fts_batched(conn: &Connection) -> Result<(), String> {
+    let mut select = conn
+        .prepare(
+            "SELECT rowid, text, name FROM conversation_events
+             WHERE rowid > ?1
+             ORDER BY rowid
+             LIMIT ?2",
+        )
+        .map_err(|e| e.to_string())?;
+    let mut writer =
+        ConversationFtsWriter::prepare(conn, ConversationFtsWriteMode::ContentlessUnicode61)?;
+    let mut after = i64::MIN;
+    loop {
+        let batch = select
+            .query_map(params![after, FTS_POPULATE_BATCH_ROWS], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        let Some(&(last_rowid, ..)) = batch.last() else {
+            return Ok(());
+        };
+        for (rowid, text, name) in batch {
+            writer.insert(
+                rowid,
+                text.as_deref().unwrap_or(""),
+                name.as_deref().unwrap_or(""),
+            )?;
+        }
+        after = last_rowid;
+    }
 }
 
 /// 换形态之前的外置 content 倒排靠触发器回表维护，后台迁移完成前老库仍按它写。
@@ -116,60 +218,95 @@ fn is_contentless(sql: &str) -> bool {
     sql.contains("content=''")
 }
 
-/// 旧库建的是回表取正文的外置 content 倒排（更早的还是 `detail=full`）。判据就看建表语句
-/// 里有没有 `content=''`。
-pub(crate) fn conversation_fts_needs_migration(conn: &Connection) -> Result<bool, String> {
-    Ok(conversation_fts_sql(conn)?.is_some_and(|sql| !is_contentless(&sql)))
+fn is_unicode61_tokenizer(sql: &str) -> bool {
+    let lower = sql.to_ascii_lowercase();
+    lower.contains("tokenize='unicode61 remove_diacritics 2'")
+        || lower.contains("tokenize=\"unicode61 remove_diacritics 2\"")
 }
 
-/// 写入方据此决定要不要自己插倒排、能不能外置正文：老形态还靠触发器回表取正文。
+fn is_current_fts_schema(sql: &str) -> bool {
+    is_contentless(sql) && is_unicode61_tokenizer(sql)
+}
+
+/// 迁移判据直接检查 `sqlite_master` 建表语句是否同时满足 `content=''` 与
+/// `tokenize='unicode61 remove_diacritics 2'`（不依赖已落后于当前库版本的 `FTS_REBUILD_VERSION`）。
+pub(crate) fn conversation_fts_needs_migration(conn: &Connection) -> Result<bool, String> {
+    Ok(conversation_fts_sql(conn)?.is_some_and(|sql| !is_current_fts_schema(&sql)))
+}
+
+/// 写入方据此决定能不能外置正文：老形态的外置 content 表仍靠触发器回表取正文。
 pub(crate) fn conversation_fts_is_contentless(conn: &Connection) -> Result<bool, String> {
     Ok(conversation_fts_sql(conn)?.is_some_and(|sql| is_contentless(&sql)))
 }
 
-pub(crate) fn insert_conversation_fts(
+/// 查询侧按实表实际分词器动态分派（后台迁移完成前旧 `trigram` 实表继续无缝服务）。
+pub(crate) fn conversation_fts_tokenizer(
     conn: &Connection,
-    rowid: i64,
-    text: &str,
-    name: &str,
-) -> Result<(), String> {
-    conn.execute(
-        "INSERT INTO conversation_events_fts(rowid, text, name) VALUES (?1, ?2, ?3)",
-        params![rowid, text, name],
-    )
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+) -> Result<Option<ConversationFtsTokenizer>, String> {
+    Ok(conversation_fts_sql(conn)?.map(|sql| {
+        if is_unicode61_tokenizer(&sql) {
+            ConversationFtsTokenizer::Unicode61
+        } else {
+            ConversationFtsTokenizer::Trigram
+        }
+    }))
 }
 
-/// 换成不存原文的倒排，从库内正文整份灌一遍。百万行量级要几十秒，调用方必须放到后台线程
-/// （见 `lib.rs::spawn_conversation_cache_migration`）。刚灌出来的倒排没有删除残留，
-/// 维护基准直接记成当前行数。
+/// 写入侧按实表形态与分词器动态分派。
+pub(crate) fn conversation_fts_write_mode(
+    conn: &Connection,
+) -> Result<ConversationFtsWriteMode, String> {
+    let Some(sql) = conversation_fts_sql(conn)? else {
+        return Ok(ConversationFtsWriteMode::ExternalTriggers);
+    };
+    if !is_contentless(&sql) {
+        Ok(ConversationFtsWriteMode::ExternalTriggers)
+    } else if is_unicode61_tokenizer(&sql) {
+        Ok(ConversationFtsWriteMode::ContentlessUnicode61)
+    } else {
+        Ok(ConversationFtsWriteMode::ContentlessTrigram)
+    }
+}
+
+/// 换成 `content=''` + `unicode61 remove_diacritics 2` 倒排表：内联正文事件经 Rust 分批
+/// 预处理灌入新表，并调用 `mark_referenced_sessions_stale` 让后台补建线程从源文件重灌
+/// ADR 0025 外置正文会话。百万行量级要数十秒，调用方必须放到后台线程
+/// （见 `lib.rs::spawn_conversation_cache_migration`）。
 pub(crate) fn migrate_conversation_events_fts(conn: &Connection) -> Result<(), String> {
     if !conversation_fts_needs_migration(conn)? {
         return Ok(());
     }
-    let migration = conn.execute_batch(&format!(
-        r#"
-        SAVEPOINT migrate_conversation_events_fts;
-        DROP TRIGGER IF EXISTS conversation_events_ai;
-        DROP TRIGGER IF EXISTS conversation_events_ad;
-        DROP TRIGGER IF EXISTS conversation_events_au;
-        DROP TABLE conversation_events_fts;
-        CREATE VIRTUAL TABLE conversation_events_fts USING fts5({CONVERSATION_FTS_DEFINITION});
-        {CONVERSATION_FTS_TRIGGERS}
-        {CONVERSATION_FTS_POPULATE}
-        UPDATE conversation_fts_maintenance
-        SET deleted_since_optimize = 0,
-            rows_at_optimize = (SELECT COUNT(*) FROM conversation_events)
-        WHERE id = 1;
-        RELEASE migrate_conversation_events_fts;
-        "#
-    ));
+    let migration = (|| -> Result<(), String> {
+        conn.execute_batch(&format!(
+            r#"
+            SAVEPOINT migrate_conversation_events_fts;
+            DROP TRIGGER IF EXISTS conversation_events_ai;
+            DROP TRIGGER IF EXISTS conversation_events_ad;
+            DROP TRIGGER IF EXISTS conversation_events_au;
+            DROP TABLE conversation_events_fts;
+            CREATE VIRTUAL TABLE conversation_events_fts USING fts5({CONVERSATION_FTS_DEFINITION});
+            {CONVERSATION_FTS_TRIGGERS}
+            "#
+        ))
+        .map_err(|e| e.to_string())?;
+        populate_conversation_fts_batched(conn)?;
+        mark_referenced_sessions_stale(conn)?;
+        conn.execute_batch(
+            r#"
+            UPDATE conversation_fts_maintenance
+            SET deleted_since_optimize = 0,
+                rows_at_optimize = (SELECT COUNT(*) FROM conversation_events)
+            WHERE id = 1;
+            RELEASE migrate_conversation_events_fts;
+            "#,
+        )
+        .map_err(|e| e.to_string())
+    })();
     if let Err(error) = migration {
         let _ = conn.execute_batch(
             "ROLLBACK TO migrate_conversation_events_fts; RELEASE migrate_conversation_events_fts;",
         );
-        return Err(error.to_string());
+        return Err(error);
     }
     Ok(())
 }
@@ -219,22 +356,33 @@ fn drop_legacy_triggers_on_contentless(conn: &Connection) -> Result<(), String> 
 }
 
 /// 正文全文索引是 `conversation_events` 的派生缓存：源文件仍是权威，重建事件表后可再灌。
-/// trigram 按子串匹配，对应原先目录 LIKE 的「关键字」预期；短于 3 个字符的查询只走标题。
 ///
-/// 这里只负责「没有就建」和维护触发器。已存在的老形态表不在这条路径上换——那要几十秒，
-/// 不能挡启动；换之前继续按老形态的触发器写。
+/// 这里只负责「没有就建」和维护触发器。已存在的老形态/旧分词器表不在这条路径上换——那要
+/// 几十秒，不能挡启动；后台迁移完成前继续按实表形态与分词器读写。
 pub(super) fn ensure_conversation_events_fts(conn: &Connection) -> Result<(), String> {
     ensure_maintenance_table(conn)?;
     let Some(sql) = conversation_fts_sql(conn)? else {
-        conn.execute_batch(&format!(
-            r#"
-            CREATE VIRTUAL TABLE conversation_events_fts USING fts5({CONVERSATION_FTS_DEFINITION});
-            {CONVERSATION_FTS_TRIGGERS}
-            {CONVERSATION_FTS_POPULATE}
-            "#
-        ))
-        .map_err(|e| e.to_string())?;
-        return mark_referenced_sessions_stale(conn);
+        let rebuild = (|| -> Result<(), String> {
+            conn.execute_batch(&format!(
+                r#"
+                SAVEPOINT ensure_conversation_events_fts;
+                CREATE VIRTUAL TABLE conversation_events_fts USING fts5({CONVERSATION_FTS_DEFINITION});
+                {CONVERSATION_FTS_TRIGGERS}
+                "#
+            ))
+            .map_err(|e| e.to_string())?;
+            populate_conversation_fts_batched(conn)?;
+            mark_referenced_sessions_stale(conn)?;
+            conn.execute_batch("RELEASE ensure_conversation_events_fts;")
+                .map_err(|e| e.to_string())
+        })();
+        if let Err(error) = rebuild {
+            let _ = conn.execute_batch(
+                "ROLLBACK TO ensure_conversation_events_fts; RELEASE ensure_conversation_events_fts;",
+            );
+            return Err(error);
+        }
+        return Ok(());
     };
     if is_contentless(&sql) {
         drop_legacy_triggers_on_contentless(conn)?;
@@ -265,7 +413,8 @@ pub(crate) fn merge_conversation_fts_step(conn: &Connection) -> Result<(), Strin
     .map_err(|e| e.to_string())
 }
 
-/// 只读一行维护记录，每轮摄取后都可以问。旧形态倒排交给形态迁移整份重灌，这里不插手。
+/// 只读一行维护记录，每轮摄取后都可以问。待迁移的旧形态/旧分词器倒排交给后台迁移整份重建，
+/// 这里不插手。
 pub(crate) fn conversation_fts_needs_optimize(conn: &Connection) -> Result<bool, String> {
     if conversation_fts_needs_migration(conn)? {
         return Ok(false);

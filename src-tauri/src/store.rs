@@ -24,6 +24,7 @@ mod connect;
 pub(crate) mod conversation_fts;
 pub mod cursor_account;
 pub mod cursor_session;
+pub(crate) mod fts_tokenizer;
 pub mod official_quota;
 pub mod records;
 pub mod rollup;
@@ -33,12 +34,18 @@ mod service_tier_migrate;
 pub use connect::{open_db, open_memory, open_readonly, shrink_memory, vacuum, ConnectionSource};
 pub(crate) use conversation_fts::{
     compact_conversation_fts, conversation_fts_is_contentless, conversation_fts_needs_migration,
-    conversation_fts_needs_optimize, database_vacuum_is_due, insert_conversation_fts,
-    measure_conversation_index_bytes, merge_conversation_fts_step, migrate_conversation_events_fts,
-    store_conversation_index_bytes, stored_conversation_index_bytes, STORAGE_STALE_ADAPTER_VERSION,
+    conversation_fts_needs_optimize, conversation_fts_tokenizer, conversation_fts_write_mode,
+    database_vacuum_is_due, measure_conversation_index_bytes, merge_conversation_fts_step,
+    migrate_conversation_events_fts, store_conversation_index_bytes,
+    stored_conversation_index_bytes, ConversationFtsTokenizer, ConversationFtsWriteMode,
+    ConversationFtsWriter, STORAGE_STALE_ADAPTER_VERSION,
 };
 pub use cursor_account::*;
 pub use cursor_session::*;
+pub(crate) use fts_tokenizer::{
+    build_trigram_match_query, build_unicode61_match_query, decode_percent_byte,
+    decode_percent_text, encode_non_ascii_and_spaces,
+};
 pub use official_quota::*;
 pub use records::*;
 pub use rollup::*;
