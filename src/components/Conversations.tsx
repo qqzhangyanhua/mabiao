@@ -17,10 +17,9 @@ import { consumeEscape, consumeRefreshShortcut } from "../lib/escapeShortcut";
 import { useConversationCatalog } from "../lib/useConversationCatalog";
 import { useConversationDetailLoader } from "../lib/useConversationDetailLoader";
 import { useConversationTimelineFollow } from "../lib/useConversationTimelineFollow";
+import { useClaudeRelocate } from "../lib/useClaudeRelocate";
 import { useSessionTrash } from "../lib/useSessionTrash";
-import type { ClaudeRelocateCandidate } from "../lib/claudeRelocate";
 import type {
-  ClaudeRelocateResultDto,
   ConversationAgentLink,
   ConversationDetailDto,
   ConversationFocus,
@@ -30,15 +29,11 @@ import type {
   SessionCheckupFinding,
   WorkNotesSessionSummary,
 } from "../types";
-import { ClaudeRelocateDialog } from "./ClaudeRelocateDialog";
 import { ConversationCatalog } from "./ConversationCatalog";
 import { ConversationDetailView } from "./ConversationDetailView";
-import { ConversationPushDialog } from "./ConversationPushDialog";
-import { ConversationSummaryDialog } from "./ConversationSummaryDialog";
-import { ConversationSummaryViewDialog } from "./ConversationSummaryViewDialog";
+import { ConversationDialogs } from "./ConversationDialogs";
 import { SessionCheckupPanel } from "./SessionCheckupPanel";
 import { SessionTrashPanel } from "./SessionTrashPanel";
-import { SessionTrashPreviewDialog } from "./SessionTrashPreviewDialog";
 import { Segmented } from "./ui/Segmented";
 import { t } from "../i18n/index";
 
@@ -101,7 +96,7 @@ export function Conversations({
     }),
     [filter, search, toolNames, toolFailed],
   );
-  const handleTrashMutated = useCallback(() => {
+  const handleSessionsMutated = useCallback(() => {
     reloadCatalog();
     onSessionsMutated?.();
   }, [reloadCatalog, onSessionsMutated]);
@@ -109,9 +104,10 @@ export function Conversations({
     revision,
     rows: pageData.rows,
     catalogQuery,
-    onMutated: handleTrashMutated,
+    onMutated: handleSessionsMutated,
     onError,
   });
+  const relocate = useClaudeRelocate({ onMutated: handleSessionsMutated });
   const [checkupContextKey, setCheckupContextKey] = useState<string | null>(null);
   const [matchFocus, setMatchFocus] = useState<{
     eventId: string;
@@ -134,10 +130,6 @@ export function Conversations({
   const [summaryTarget, setSummaryTarget] = useState<ConversationSessionRow | null>(null);
   const [viewTarget, setViewTarget] = useState<ConversationSessionRow | null>(null);
   const [pushOpen, setPushOpen] = useState(false);
-  const [relocateCandidates, setRelocateCandidates] = useState<ClaudeRelocateCandidate[] | null>(
-    null,
-  );
-  const [relocateNotice, setRelocateNotice] = useState<string | null>(null);
   const { prepareOpen, prepareClose, prepareBack, prepareEnterChild, rememberEventsScroll } =
     follow;
   const usageIdentity =
@@ -319,6 +311,16 @@ export function Conversations({
     fetchDetail(link.session);
   }
 
+  function openSummarize(session: ConversationSessionRow) {
+    setViewTarget(null);
+    setSummaryTarget(session);
+  }
+
+  function openViewSummary(session: ConversationSessionRow) {
+    setSummaryTarget(null);
+    setViewTarget(session);
+  }
+
   const linkedParent = loader.detail?.agent_relations.parent;
   const directParent = linkedParent?.status === "linked" ? linkedParent.session : null;
 
@@ -350,14 +352,8 @@ export function Conversations({
         else closeDetail();
       }}
       onExport={(format) => void exportConversation(format)}
-      onSummarize={() => {
-        setViewTarget(null);
-        setSummaryTarget(loader.detail?.session ?? selected);
-      }}
-      onViewSummary={() => {
-        setSummaryTarget(null);
-        setViewTarget(loader.detail?.session ?? selected);
-      }}
+      onSummarize={() => openSummarize(loader.detail?.session ?? selected)}
+      onViewSummary={() => openViewSummary(loader.detail?.session ?? selected)}
       onTabChange={(tab) => {
         rememberEventsScroll(detailTab, tab);
         setDetailTab(tab);
@@ -420,22 +416,11 @@ export function Conversations({
           onToolFailed={setToolFailed}
           onPush={() => setPushOpen(true)}
           onOpen={loadDetail}
-          onSummarize={(row) => {
-            setViewTarget(null);
-            setSummaryTarget(row);
-          }}
-          onViewSummary={(row) => {
-            setSummaryTarget(null);
-            setViewTarget(row);
-          }}
+          onSummarize={openSummarize}
+          onViewSummary={openViewSummary}
           sources={conversationSourcesFromUsageFilter(filter.sources)}
-          relocateNotice={relocateNotice}
-          onRelocateCandidates={(candidates) => {
-            if (candidates.length > 0) {
-              setRelocateNotice(null);
-              setRelocateCandidates(candidates);
-            }
-          }}
+          relocateNotice={relocate.notice}
+          onRelocateCandidates={relocate.open}
           trash={{
             trashCount: trash.trashCount,
             selectionMode: trash.selectionMode,
@@ -488,56 +473,23 @@ export function Conversations({
   return (
     <>
       {view}
-      {pushOpen ? (
-        <ConversationPushDialog
-          filter={filter}
-          onClose={() => setPushOpen(false)}
-          onOpenSettings={() => onOpenRemoteServerSettings?.()}
-        />
-      ) : null}
-      {summaryTarget ? (
-        <ConversationSummaryDialog
-          session={summaryTarget}
-          onClose={() => setSummaryTarget(null)}
-          onGenerated={(summaries) => {
-            const next = { ...summaryTarget, work_notes_summaries: summaries };
-            applySummaries(summaryTarget, summaries);
-            setSummaryTarget(null);
-            setViewTarget(next);
-          }}
-        />
-      ) : null}
-      {viewTarget ? (
-        <ConversationSummaryViewDialog
-          session={viewTarget}
-          onClose={() => setViewTarget(null)}
-        />
-      ) : null}
-      {trash.previewOpen ? (
-        <SessionTrashPreviewDialog
-          targets={trash.selectedTargets}
-          onClose={trash.closePreview}
-          onMoved={trash.handleMoveCompleted}
-        />
-      ) : null}
-      {relocateCandidates ? (
-        <ClaudeRelocateDialog
-          candidates={relocateCandidates}
-          onClose={() => setRelocateCandidates(null)}
-          onRelocated={(result: ClaudeRelocateResultDto) => {
-            setRelocateCandidates(null);
-            setRelocateNotice(
-              t("已迁移 Claude Code 项目会话至 {v0}（{v1} 场会话、{v2} 条用量记录已同步改键，原件已保留字节级备份）", {
-                v0: result.target_project_path,
-                v1: result.affected_sessions,
-                v2: result.table_counts.usage_records,
-              }),
-            );
-            reloadCatalog();
-            onSessionsMutated?.();
-          }}
-        />
-      ) : null}
+      <ConversationDialogs
+        filter={filter}
+        pushOpen={pushOpen}
+        onClosePush={() => setPushOpen(false)}
+        onOpenRemoteServerSettings={onOpenRemoteServerSettings}
+        summaryTarget={summaryTarget}
+        onCloseSummary={() => setSummaryTarget(null)}
+        onGeneratedSummary={(session, summaries) => {
+          applySummaries(session, summaries);
+          setSummaryTarget(null);
+          setViewTarget({ ...session, work_notes_summaries: summaries });
+        }}
+        viewTarget={viewTarget}
+        onCloseViewSummary={() => setViewTarget(null)}
+        trash={trash}
+        relocate={relocate}
+      />
     </>
   );
 }

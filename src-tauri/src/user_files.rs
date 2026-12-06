@@ -1,4 +1,6 @@
 mod claude_relocate;
+mod claude_relocate_backup;
+mod claude_relocate_inspect;
 mod claude_relocate_rewrite;
 mod session_create;
 mod session_locks;
