@@ -1,0 +1,36 @@
+src-tauri/src/tests/claude_relocate/disk_ops.rs
+  h_4132837b09b7e7 1-270
+src-tauri/src/tests/claude_relocate/mod.rs
+  h_4132837b09b7e7 1-42
+src-tauri/src/tests/claude_relocate/recovery_and_concurrency.rs
+  h_4132837b09b7e7 1-208
+src-tauri/src/tests/claude_relocate/safety.rs
+  h_4132837b09b7e7 1-313
+src-tauri/src/tests/claude_relocate/sqlite_rekey.rs
+  h_4132837b09b7e7 1,6
+src-tauri/src/user_files.rs
+  h_4132837b09b7e7 2-3
+src-tauri/src/user_files/claude_relocate.rs
+  h_4132837b09b7e7 19-22,24-28,31
+src-tauri/src/user_files/claude_relocate_backup.rs
+  h_4132837b09b7e7 1-206
+src-tauri/src/user_files/claude_relocate_inspect.rs
+  h_4132837b09b7e7 1-275
+src/components/ConversationDialogs.tsx
+  h_4132837b09b7e7 1-85
+src/components/Conversations.tsx
+  h_4132837b09b7e7 20,34,99,107,110,314-323,355-356,419-420,422-423,476-492
+src/lib/useClaudeRelocate.ts
+  h_4132837b09b7e7 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "6b05db5b73e97142b71f435d56d772da5fbf64c7",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
