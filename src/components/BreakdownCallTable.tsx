@@ -13,6 +13,7 @@ import {
   RESPONSE_TIMING_HEADER_HINT,
   type CallRangePreset,
 } from "../lib/format";
+import { canInlinePriceModel, type InlinePriceTarget } from "../lib/inlinePrice";
 import type { Filter, SortDir, UsageCallPage, UsageCallRow } from "../types";
 import { EmptyState } from "./EmptyState";
 import { LoadingOverlay } from "./LoadingOverlay";
@@ -65,6 +66,7 @@ export function BreakdownCallTable({
   embedded = false,
   showProviderColumn = false,
   onOpenConversation,
+  onSetPrice,
   onError,
 }: {
   filter: Filter;
@@ -72,6 +74,7 @@ export function BreakdownCallTable({
   embedded?: boolean;
   showProviderColumn?: boolean;
   onOpenConversation?: (session: { id: string; source: string }) => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
   onError?: (error: unknown) => void;
 }) {
   const [rangePreset, setRangePreset] = useState<CallRangePreset>("follow");
@@ -246,6 +249,7 @@ export function BreakdownCallTable({
                 row={row}
                 showProviderColumn={showProviderColumn}
                 onOpenConversation={onOpenConversation}
+                onSetPrice={onSetPrice}
               />
             ))}
             {data.rows.length === 0 ? (
@@ -280,10 +284,12 @@ function UsageCallRowView({
   row,
   showProviderColumn,
   onOpenConversation,
+  onSetPrice,
 }: {
   row: UsageCallRow;
   showProviderColumn: boolean;
   onOpenConversation?: (session: { id: string; source: string }) => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
 }) {
   const canOpen = Boolean(row.session_id && onOpenConversation);
   const open = () => {
@@ -292,7 +298,7 @@ function UsageCallRowView({
     }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
-    if (!canOpen) {
+    if (!canOpen || event.target !== event.currentTarget) {
       return;
     }
     if (event.key === "Enter" || event.key === " ") {
@@ -339,8 +345,29 @@ function UsageCallRowView({
         <strong>{formatCompact(row.total_tokens)}</strong>
       </td>
       <td>
-        {formatUsd(row.cost, row.unpriced)}
-        {row.unpriced ? t(" · 单价未配置") : ""}
+        {row.unpriced && onSetPrice && canInlinePriceModel(row.model) ? (
+          <span className="breakdown-cost-cell">
+            <span>
+              {formatUsd(row.cost, row.unpriced)}
+              {t(" · 单价未配置")}
+            </span>
+            <button
+              type="button"
+              className="inline-price-btn is-unpriced"
+              onClick={(event) => {
+                event.stopPropagation();
+                onSetPrice({ model: row.model, provider: row.provider || null });
+              }}
+            >
+              {t("设置单价…")}
+            </button>
+          </span>
+        ) : (
+          <>
+            {formatUsd(row.cost, row.unpriced)}
+            {row.unpriced ? t(" · 单价未配置") : ""}
+          </>
+        )}
       </td>
       <ResponseTimingCells timing={row} />
     </tr>

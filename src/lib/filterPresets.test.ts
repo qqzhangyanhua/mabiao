@@ -557,4 +557,39 @@ describe("matchesFilterPreset & findMatchingFilterPreset", () => {
       }),
     ).toBe("近 7 天 · 全部维度");
   });
+
+  it("saves, persists, resolves, matches, and describes rolling last:Nh and 90-day presets", () => {
+    const now = new Date("2026-08-15T18:00:00.000Z");
+    const saved = saveFilterPreset([], {
+      name: "近 24 小时 Claude",
+      preset: "last:24h",
+      filter: makeFilter({
+        ...rangeFromPreset("last:24h", now),
+        sources: ["claude"],
+      }),
+    });
+    expect(saved.saved).not.toBeNull();
+    expect(saved.saved?.preset).toBe("last:24h");
+
+    const reparsed = parseFilterPresets(JSON.stringify(saved.presets));
+    expect(reparsed).toHaveLength(1);
+    expect(reparsed[0]?.preset).toBe("last:24h");
+    expect(describeFilterPreset(reparsed[0])).toBe("最近 24 小时 · Claude Code");
+
+    const resolved = resolveFilterPreset(reparsed[0], now);
+    expect(resolved.preset).toBe("last:24h");
+    expect(resolved.filter.from).toBe("2026-08-14T18:00:00.000Z");
+    expect(resolved.filter.to).toBe("2026-08-15T18:00:00.000Z");
+
+    expect(matchesFilterPreset(reparsed[0], "last:24h", resolved.filter)).toBe(true);
+    expect(matchesFilterPreset(reparsed[0], "last:12h", resolved.filter)).toBe(false);
+
+    const saved90 = saveFilterPreset(reparsed, {
+      name: "季度回顾",
+      preset: "90",
+      filter: makeFilter(rangeFromPreset("90", now)),
+    });
+    expect(saved90.saved?.preset).toBe("90");
+    expect(describeFilterPreset(saved90.saved!)).toBe("近 90 天 · 全部维度");
+  });
 });

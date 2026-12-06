@@ -1,6 +1,24 @@
 import { heatmapFilter } from "../../lib/calendar";
+import {
+  clearDimensionFilters as clearAllDimensions,
+  removeFilterChip as removeExplicitFilterChip,
+  type FilterChip,
+} from "../../lib/filterChips";
 import { normalizeAliasPrices } from "../../lib/priceAlias";
 import { customRangeFilter, humanStatus, previousFilter, rangeFromPreset } from "../../lib/format";
+import {
+  dropAllLentDimensions,
+  dropLentDimension,
+  dropLentRange,
+  effectiveViewScope,
+  mergeLentFilter,
+  removeLentChip,
+  withExplicitDimension,
+  type LentDimensionKind,
+  type LentFilterOrigin,
+  type LentFilterPatch,
+  type LentFilterState,
+} from "../../lib/lentFilters";
 import {
   cacheRebuildDoneStatus,
   cacheRebuildFailedStatus,
@@ -93,6 +111,8 @@ function resolveUpdater<T>(current: T, next: StateUpdater<T>): T {
 export type UsageControllerSnapshot = {
   view: View;
   filter: Filter;
+  explicitFilter: Filter;
+  lentFilter: LentFilterState | null;
   preset: string;
   grain: Grain;
   options: FilterOptions;
@@ -142,7 +162,7 @@ export type UsageControllerSnapshot = {
 
 type InternalState = Omit<
   UsageControllerSnapshot,
-  "filter" | "preset" | "breakdown" | "viewHasData"
+  "filter" | "explicitFilter" | "lentFilter" | "preset" | "breakdown" | "viewHasData"
 >;
 
 export type UsageControllerOptions = {
@@ -169,13 +189,18 @@ function defaultControllerStorage(): Storage | null {
 function deriveSnapshot(
   state: InternalState,
   viewScopes: Record<View, ViewScope>,
+  lentFilter: LentFilterState | null,
   hydratedViews: ReadonlySet<View>,
 ): UsageControllerSnapshot {
-  const { filter, preset } = viewScopes[state.view];
+  const activeLent = lentFilter && lentFilter.view === state.view ? lentFilter : null;
+  const baseScope = viewScopes[state.view];
+  const { filter, preset } = effectiveViewScope(baseScope, state.view, activeLent);
   const breakdown = state.view === "project" ? state.projects : state.models;
   return {
     ...state,
     filter,
+    explicitFilter: baseScope.filter,
+    lentFilter: activeLent,
     preset,
     breakdown,
     viewHasData: hydratedViews.has(state.view),
@@ -199,6 +224,7 @@ export class UsageViewController {
   private readonly listeners = new Set<() => void>();
 
   private viewScopes: Record<View, ViewScope>;
+  private lentFilter: LentFilterState | null = null;
   private rangeHistory: RangeSnapshot[] = [];
   private hydratedViews = new Set<View>();
   private freshness: ViewFreshnessMap = {};
@@ -278,7 +304,22 @@ export class UsageViewController {
       connected: false,
       canGoBack: false,
     };
-    this.snapshot = deriveSnapshot(this.state, this.viewScopes, this.hydratedViews);
+    this.snapshot = deriveSnapshot(this.state, this.viewScopes, this.lentFilter, this.hydratedViews);
+  }
+
+  private activeScope(view: View = this.state.view): ViewScope {
+    return effectiveViewScope(this.viewScopes[view], view, this.lentFilter);
+  }
+
+  private resetLentOnLeave(nextView: View): void {
+    if (nextView === this.state.view) {
+      return;
+    }
+    this.lentFilter = null;
+    if (this.rangeHistory.length > 0) {
+      this.rangeHistory = [];
+      this.state = { ...this.state, canGoBack: false };
+    }
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -291,7 +332,7 @@ export class UsageViewController {
   getSnapshot = (): UsageControllerSnapshot => this.snapshot;
 
   private emit(): void {
-    this.snapshot = deriveSnapshot(this.state, this.viewScopes, this.hydratedViews);
+    this.snapshot = deriveSnapshot(this.state, this.viewScopes, this.lentFilter, this.hydratedViews);
     for (const listener of this.listeners) {
       listener();
     }
@@ -429,6 +470,7 @@ export class UsageViewController {
     if (!hash) {
       return;
     }
+    this.resetLentOnLeave("worktime");
     this.onSyncLocationHash(hash);
     this.patch({
       view: "worktime",
@@ -440,6 +482,7 @@ export class UsageViewController {
   private applyTrayNavigationTarget(target: TrayNavigationTarget): void {
     switch (target.kind) {
       case "work_timeline": {
+        this.resetLentOnLeave("worktime");
         const hash = worktimeHashForDay(target.day);
         if (hash) {
           this.onSyncLocationHash(hash);
@@ -459,6 +502,7 @@ export class UsageViewController {
         return;
       }
       case "conversation_detail": {
+        this.resetLentOnLeave("conversations");
         const focus: ConversationFocus = {
           source: target.source,
           session_id: target.session_id,
@@ -472,6 +516,7 @@ export class UsageViewController {
         return;
       }
       case "conversation_catalog": {
+        this.resetLentOnLeave("conversations");
         this.onSyncLocationHash("conversations");
         this.patch({
           view: "conversations",
@@ -490,7 +535,7 @@ export class UsageViewController {
     }
     this.applyTrayNavigationTarget(pending);
     const nextView = this.state.view;
-    const scope = this.viewScopes[nextView];
+    const scope = this.activeScope(nextView);
     if (!isEntryFresh(this.freshness[nextView], nextView, scope, this.state.grain, this.revisions)) {
       await this.refreshActiveView();
     }
@@ -543,16 +588,17 @@ export class UsageViewController {
     const nextFilter: Filter = { ...currentFilter, ...range };
     this.viewScopes = syncSharedFilters(this.viewScopes, nextFilter, nextPreset, view);
     this.emit();
-    await this.refreshActiveView(nextFilter, nextPreset);
+    await this.refreshActiveView();
   }
 
   applyPreset = async (
     next: string,
     explicitRange?: { from: string | null; to: string | null },
   ): Promise<void> => {
+    this.lentFilter = dropLentRange(this.lentFilter);
     if (this.rangeHistory.length > 0) {
       this.rangeHistory = [];
-      this.patch({ canGoBack: false });
+      this.state = { ...this.state, canGoBack: false };
     }
     await this.applyScope(next, explicitRange);
   };
@@ -572,6 +618,7 @@ export class UsageViewController {
       projects: [...nextFilter.projects],
       providers: [...nextFilter.providers],
     };
+    this.lentFilter = null;
     if (this.rangeHistory.length > 0) {
       this.rangeHistory = [];
     }
@@ -589,11 +636,11 @@ export class UsageViewController {
       };
     }
     this.emit();
-    await this.refreshActiveView(this.viewScopes[view].filter, nextPreset);
+    await this.refreshActiveView();
   };
 
   drillRange = async (from: string, to: string): Promise<void> => {
-    const scope = this.viewScopes[this.state.view];
+    const scope = this.activeScope();
     const range = customRangeFilter(from, to);
     const current = rangeSnapshot(scope.preset, scope.filter.from, scope.filter.to);
     const next = rangeSnapshot("custom", range.from, range.to);
@@ -601,8 +648,14 @@ export class UsageViewController {
       return;
     }
     this.rangeHistory = pushRangeHistory(this.rangeHistory, current, next);
+    this.lentFilter = mergeLentFilter(
+      this.lentFilter,
+      this.state.view,
+      { range: { preset: "custom", from: range.from, to: range.to } },
+      "chart",
+    );
     this.patch({ canGoBack: this.rangeHistory.length > 0 });
-    await this.applyScope("custom", range);
+    await this.refreshActiveView();
   };
 
   popRange = async (): Promise<void> => {
@@ -611,11 +664,110 @@ export class UsageViewController {
       return;
     }
     this.rangeHistory = popped.history;
+    if (this.rangeHistory.length === 0) {
+      this.lentFilter = dropLentRange(this.lentFilter);
+    } else {
+      this.lentFilter = mergeLentFilter(
+        this.lentFilter,
+        this.state.view,
+        { range: { ...popped.previous } },
+        "chart",
+      );
+    }
     this.patch({ canGoBack: this.rangeHistory.length > 0 });
-    await this.applyScope(popped.previous.preset, {
-      from: popped.previous.from,
-      to: popped.previous.to,
-    });
+    await this.refreshActiveView();
+  };
+
+  applyLentFilter = async (
+    patch: LentFilterPatch,
+    options?: { targetView?: View; origin?: LentFilterOrigin },
+  ): Promise<void> => {
+    const target = options?.targetView ?? this.state.view;
+    const origin = options?.origin ?? "chart";
+    if (target !== this.state.view) {
+      this.resetLentOnLeave(target);
+      this.state = {
+        ...this.state,
+        view: target,
+        ...(target !== "worktime" ? { worktimeDay: null } : {}),
+      };
+    }
+    this.lentFilter = mergeLentFilter(this.lentFilter, target, patch, origin);
+    this.emit();
+    await this.refreshActiveView();
+  };
+
+  clearLentFilters = async (): Promise<void> => {
+    if (this.lentFilter === null && this.rangeHistory.length === 0) {
+      return;
+    }
+    this.lentFilter = null;
+    if (this.rangeHistory.length > 0) {
+      this.rangeHistory = [];
+      this.state = { ...this.state, canGoBack: false };
+    }
+    this.emit();
+    await this.refreshActiveView();
+  };
+
+  clearLentRange = async (): Promise<void> => {
+    if (!this.lentFilter?.patch.range && this.rangeHistory.length === 0) {
+      return;
+    }
+    this.lentFilter = dropLentRange(this.lentFilter);
+    if (this.rangeHistory.length > 0) {
+      this.rangeHistory = [];
+      this.state = { ...this.state, canGoBack: false };
+    }
+    this.emit();
+    await this.refreshActiveView();
+  };
+
+  applyExplicitDimension = async (kind: LentDimensionKind, values: string[]): Promise<void> => {
+    const view = this.state.view;
+    const nextBase = withExplicitDimension(this.viewScopes[view].filter, kind, values);
+    this.viewScopes = syncSharedFilters(
+      this.viewScopes,
+      nextBase,
+      this.viewScopes[view].preset,
+      view,
+    );
+    this.lentFilter = dropLentDimension(this.lentFilter, kind);
+    this.emit();
+    await this.refreshActiveView();
+  };
+
+  removeFilterChip = async (chip: FilterChip, lent: boolean): Promise<void> => {
+    if (lent) {
+      this.lentFilter = removeLentChip(this.lentFilter, chip);
+      this.emit();
+      await this.refreshActiveView();
+      return;
+    }
+    const view = this.state.view;
+    const nextBase = removeExplicitFilterChip(this.viewScopes[view].filter, chip);
+    this.viewScopes = syncSharedFilters(
+      this.viewScopes,
+      nextBase,
+      this.viewScopes[view].preset,
+      view,
+    );
+    this.emit();
+    await this.refreshActiveView();
+  };
+
+  clearDimensionFilters = async (): Promise<void> => {
+    const view = this.state.view;
+    const nextBase = clearAllDimensions(this.viewScopes[view].filter);
+    this.viewScopes = syncSharedFilters(
+      this.viewScopes,
+      nextBase,
+      this.viewScopes[view].preset,
+      view,
+    );
+    this.lentFilter = dropAllLentDimensions(this.lentFilter);
+    this.emit();
+    await this.refreshActiveView();
   };
 
   runIngest = async (label: string): Promise<void> => {
@@ -712,7 +864,7 @@ export class UsageViewController {
     if (view !== "overview" && view !== "trend" && view !== "application" && view !== "provider") {
       return;
     }
-    const activeScope = this.viewScopes[view];
+    const activeScope = this.activeScope(view);
     const nextFilter = overrideFilter ?? activeScope.filter;
     const usedScope: ViewScope = { filter: nextFilter, preset: activeScope.preset };
     const grain = this.state.grain;
@@ -825,6 +977,12 @@ export class UsageViewController {
     await this.refreshActiveView();
   }
 
+  loadPrices = async (): Promise<PriceTable> => {
+    const prices = await this.backend.getPrices();
+    this.patch({ prices });
+    return prices;
+  };
+
   savePrices = async (prices?: PriceTable): Promise<void> => {
     const nextPrices = normalizeAliasPrices(prices ?? this.state.prices);
     try {
@@ -878,7 +1036,7 @@ export class UsageViewController {
     this.wideRefreshGeneration = null;
     const capturedRevisions: FreshnessRevisions = { ...this.revisions };
     const activeView = this.state.view;
-    const activeScope = this.viewScopes[activeView];
+    const activeScope = this.activeScope(activeView);
 
     this.patch({
       sessionsRevision: this.state.sessionsRevision + 1,
@@ -968,11 +1126,12 @@ export class UsageViewController {
   }
 
   navigate = async (next: View): Promise<void> => {
+    this.resetLentOnLeave(next);
     this.patch({
       view: next,
       ...(next !== "worktime" ? { worktimeDay: null } : {}),
     });
-    const scope = this.viewScopes[next];
+    const scope = this.activeScope(next);
     if (isEntryFresh(this.freshness[next], next, scope, this.state.grain, this.revisions)) {
       return;
     }
@@ -980,6 +1139,17 @@ export class UsageViewController {
   };
 
   applyViewFilter = async (target: View, next: Filter): Promise<void> => {
+    const base = this.viewScopes[target].filter;
+    if (this.lentFilter?.view === target) {
+      this.lentFilter = dropAllLentDimensions(this.lentFilter);
+      if (next.from !== base.from || next.to !== base.to) {
+        this.lentFilter = dropLentRange(this.lentFilter);
+        if (this.rangeHistory.length > 0) {
+          this.rangeHistory = [];
+          this.state = { ...this.state, canGoBack: false };
+        }
+      }
+    }
     this.viewScopes = syncSharedFilters(
       this.viewScopes,
       next,
@@ -988,7 +1158,7 @@ export class UsageViewController {
     );
     this.emit();
     if (target === this.state.view) {
-      await this.refreshActiveView(next);
+      await this.refreshActiveView();
     }
   };
 
@@ -1066,7 +1236,7 @@ export class UsageViewController {
   ): Promise<void> => {
     const view = this.state.view;
     const grain = this.state.grain;
-    const activeScope = this.viewScopes[view];
+    const activeScope = this.activeScope(view);
     const nextFilter = overrideFilter ?? activeScope.filter;
     const nextPreset = overridePreset ?? activeScope.preset;
     const usedScope: ViewScope = { filter: nextFilter, preset: nextPreset };

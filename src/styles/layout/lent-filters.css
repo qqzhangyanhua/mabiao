@@ -1,0 +1,330 @@
+/* 借用筛选（Lent Filters）、滚动小时/固定时间预设与内联设价弹窗样式。 */
+.lent-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--orange-fg);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.filter-chip.is-lent {
+  border-style: dashed;
+  border-color: rgba(245, 158, 11, 0.52);
+  background: rgba(245, 158, 11, 0.1);
+  color: var(--orange-fg);
+}
+
+.filter-chip.is-lent:hover:not(:disabled) {
+  border-color: rgba(245, 158, 11, 0.8);
+}
+
+.filter-chip-tag {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  color: var(--orange-fg);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.lent-filter-clear {
+  color: var(--orange-fg);
+}
+
+.pinned-range-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pinned-range-group {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--field-bg);
+  overflow: hidden;
+}
+
+.pinned-range-group.is-active {
+  border-color: rgba(139, 108, 255, 0.55);
+  background: var(--tone-codex-bg);
+}
+
+.pinned-range-pill {
+  padding: 4px 8px 4px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pinned-range-group.is-active .pinned-range-pill {
+  color: var(--purple-fg);
+  font-weight: 600;
+}
+
+.pinned-range-pill:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.pinned-range-unpin {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 28px;
+  padding-right: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pinned-range-unpin:hover:not(:disabled) {
+  color: var(--red-fg);
+}
+
+.time-range-panel {
+  width: 284px;
+  max-width: min(300px, calc(100vw - 16px));
+  gap: 8px;
+}
+
+.time-range-options {
+  display: grid;
+  gap: 2px;
+}
+
+.time-range-option-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.time-range-option-row .select-option {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.range-pin-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.range-pin-btn:hover:not(:disabled) {
+  background: var(--overlay-2);
+  color: var(--text);
+}
+
+.range-pin-btn.is-pinned {
+  border-color: rgba(139, 108, 255, 0.45);
+  background: var(--tone-codex-bg);
+  color: var(--purple-fg);
+}
+
+.range-pin-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.time-range-rolling {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.time-range-rolling-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.time-range-rolling-head code {
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+.time-range-rolling-quick {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.rolling-hour-chip {
+  min-height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--overlay-1);
+  color: var(--text-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.rolling-hour-chip:hover:not(:disabled) {
+  border-color: rgba(139, 108, 255, 0.45);
+  color: var(--text);
+}
+
+.rolling-hour-chip.is-active {
+  border-color: rgba(139, 108, 255, 0.55);
+  background: var(--tone-codex-bg);
+  color: var(--purple-fg);
+  font-weight: 600;
+}
+
+.time-range-rolling-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.time-range-rolling-prefix,
+.time-range-rolling-suffix {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.time-range-rolling-input {
+  width: 68px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-range-rolling-input:focus {
+  outline: none;
+  border-color: rgba(139, 108, 255, 0.45);
+}
+
+.breakdown-cost-cell,
+.inline-price-metric-foot {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-row-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.legend-row-wrap > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.inline-price-btn {
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--overlay-1);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.inline-price-btn:hover {
+  border-color: rgba(139, 108, 255, 0.5);
+  background: var(--tone-codex-bg);
+  color: var(--purple-fg);
+}
+
+.inline-price-btn.is-unpriced {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--orange-fg);
+}
+
+.inline-price-btn.is-unpriced:hover {
+  border-color: rgba(245, 158, 11, 0.78);
+  background: rgba(245, 158, 11, 0.2);
+}
+
+.provider-model-item {
+  grid-template-columns: minmax(0, 1.4fr) minmax(48px, 0.8fr) 44px 64px auto;
+}
+
+.provider-model-cost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.conversation-summary-dialog.inline-price-dialog {
+  width: min(780px, 100%);
+  max-height: min(85vh, 720px);
+  overflow: auto;
+}
+
+.inline-price-body {
+  display: grid;
+  gap: 12px;
+}
+
+.inline-price-candidate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(139, 108, 255, 0.35);
+  border-radius: 10px;
+  background: var(--tone-codex-bg);
+}
+
+.inline-price-candidate-copy {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.inline-price-candidate-copy strong {
+  color: var(--purple-fg);
+  font-weight: 600;
+}
+
+.inline-price-candidate-copy span {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.inline-price-dialog footer .inline-price-delete {
+  margin-right: auto;
+}

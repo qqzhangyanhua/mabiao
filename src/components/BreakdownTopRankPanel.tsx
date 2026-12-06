@@ -1,0 +1,80 @@
+import { canExpandProjectSessions } from "../lib/filterChips";
+import { formatTokens } from "../lib/format";
+import { canInlinePriceModel, type InlinePriceTarget } from "../lib/inlinePrice";
+import type { NamedAmount } from "../types";
+import { ModelLabel } from "./VendorIcon";
+import { t } from "../i18n/index";
+
+export function BreakdownTopRankPanel({
+  mode,
+  top,
+  maxTotal,
+  showVendorBadge,
+  label,
+  onFilterItem,
+  onSetPrice,
+}: {
+  mode: "model" | "project";
+  top: NamedAmount[];
+  maxTotal: number;
+  showVendorBadge: boolean;
+  label: (row: NamedAmount) => string;
+  onFilterItem?: (name: string, origin: "chart" | "rank") => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
+}) {
+  if (top.length === 0) {
+    return null;
+  }
+  const isModelView = mode === "model";
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <h2>Top {top.length}</h2>
+        <span className="muted">{t("按 Token 用量排序")}</span>
+      </div>
+      <ol className="rank-list">
+        {top.map((row, index) => {
+          const canFilter =
+            onFilterItem != null && (isModelView || canExpandProjectSessions(row.name));
+          const display = showVendorBadge ? (
+            <ModelLabel name={row.name} fallback={label(row)} />
+          ) : (
+            label(row)
+          );
+          return (
+            <li key={row.name}>
+              <span className="rank">{index + 1}</span>
+              {canFilter ? (
+                <button
+                  type="button"
+                  className="rank-name rank-link"
+                  title={t("临时筛选 {v0}", { v0: label(row) })}
+                  onClick={() => onFilterItem(row.name, "rank")}
+                >
+                  {display}
+                </button>
+              ) : (
+                <span className="rank-name" title={row.name}>
+                  {display}
+                </span>
+              )}
+              <span className="rank-bar">
+                <i style={{ width: `${(row.total_tokens / maxTotal) * 100}%` }} />
+              </span>
+              <span className="rank-val">{formatTokens(row.total_tokens)}</span>
+              {isModelView && onSetPrice && canInlinePriceModel(row.name) ? (
+                <button
+                  type="button"
+                  className={row.unpriced ? "inline-price-btn is-unpriced" : "inline-price-btn"}
+                  onClick={() => onSetPrice({ model: row.name })}
+                >
+                  {t("设置单价…")}
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}

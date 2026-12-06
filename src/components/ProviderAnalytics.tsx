@@ -17,6 +17,7 @@ import {
   type ProviderSortKey,
 } from "../lib/providerAnalytics";
 import { unpricedKpiLink } from "../lib/unpricedKpi";
+import type { InlinePriceTarget } from "../lib/inlinePrice";
 import type {
   Filter,
   Grain,
@@ -66,6 +67,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
   onApplyGlobalProvider,
   onOpenConversation,
   onOpenUnpricedDiagnosis,
+  onSetPrice,
   onError,
 }: {
   analytics: ProviderAnalyticsDto | null;
@@ -77,6 +79,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
   onApplyGlobalProvider?: (provider: string) => void;
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onOpenUnpricedDiagnosis?: () => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
   onError?: (error: unknown) => void;
 }) { const { locale } = useI18n();
   const data = analytics ?? EMPTY_ANALYTICS;
@@ -362,6 +365,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
             revision={revision}
             onApplyGlobalProvider={onApplyGlobalProvider}
             onOpenConversation={onOpenConversation}
+            onSetPrice={onSetPrice}
             onError={onError}
           />
         </SideDrawer>

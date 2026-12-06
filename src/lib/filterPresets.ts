@@ -4,8 +4,11 @@ import { parseDateValue, toDateValue } from "./calendar";
 import {
   RANGE_PRESET_OPTIONS,
   customRangeFilter,
+  parseRollingHoursPreset,
   projectLabel,
   rangeFromPreset,
+  rangePresetLabel,
+  rollingHoursPreset,
   sourceLabel,
   type RangePreset,
 } from "./format";
@@ -49,8 +52,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isRangePreset(value: unknown): value is RangePreset {
-  return typeof value === "string" && VALID_RANGE_PRESETS.has(value);
+function normalizeRangePreset(value: unknown): RangePreset | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  if (VALID_RANGE_PRESETS.has(value)) {
+    return value as RangePreset;
+  }
+  const rollingHours = parseRollingHoursPreset(value);
+  if (rollingHours !== null) {
+    return rollingHoursPreset(rollingHours);
+  }
+  return null;
 }
 
 function normalizeStringList(value: unknown): string[] {
@@ -107,19 +120,20 @@ export function parseFilterPresets(raw: string | null): FilterPreset[] {
       if (!id || !name || seenIds.has(id) || seenNames.has(name)) {
         continue;
       }
-      if (!isRangePreset(entry.preset)) {
+      const normalizedPreset = normalizeRangePreset(entry.preset);
+      if (!normalizedPreset) {
         continue;
       }
       const base = {
         id,
         name,
-        preset: entry.preset,
+        preset: normalizedPreset,
         projects: normalizeStringList(entry.projects),
         sources: normalizeStringList(entry.sources),
         models: normalizeStringList(entry.models),
         providers: normalizeStringList(entry.providers),
       };
-      if (entry.preset === "custom") {
+      if (normalizedPreset === "custom") {
         const customFrom =
           typeof entry.customFrom === "string" && parseDateValue(entry.customFrom)
             ? entry.customFrom
@@ -211,12 +225,13 @@ export function saveFilterPreset(
   if (!name) {
     return { presets: [...list], saved: null, overwritten: false, reason: "empty_name" };
   }
-  if (!isRangePreset(input.preset)) {
+  const normalizedPreset = normalizeRangePreset(input.preset);
+  if (!normalizedPreset) {
     return { presets: [...list], saved: null, overwritten: false, reason: "invalid_preset" };
   }
 
   let customDates: { customFrom: string; customTo: string } | null = null;
-  if (input.preset === "custom") {
+  if (normalizedPreset === "custom") {
     const customFrom = localDateFromIso(input.filter.from);
     const customTo = localDateFromIso(input.filter.to);
     if (!customFrom || !customTo || customFrom > customTo) {
@@ -239,7 +254,7 @@ export function saveFilterPreset(
   const entry: FilterPreset = {
     id,
     name,
-    preset: input.preset,
+    preset: normalizedPreset,
     ...(customDates ?? {}),
     projects: normalizeStringList(input.filter.projects),
     sources: normalizeStringList(input.filter.sources),
@@ -331,10 +346,6 @@ export function findMatchingFilterPreset(
   return list.find((item) => matchesFilterPreset(item, currentPreset, currentFilter)) ?? null;
 }
 
-const RANGE_PRESET_LABELS: ReadonlyMap<string, string> = new Map(
-  RANGE_PRESET_OPTIONS.map((option) => [option.value, t(option.label)]),
-);
-
 function formatDimensionPart(
   values: readonly string[],
   singleLabel: (value: string) => string,
@@ -353,7 +364,7 @@ export function describeFilterPreset(item: FilterPreset): string {
   const timePart =
     item.preset === "custom" && item.customFrom && item.customTo
       ? `${item.customFrom} ~ ${item.customTo}`
-      : t(RANGE_PRESET_LABELS.get(item.preset) ?? item.preset);
+      : rangePresetLabel(item.preset);
   const dimensions = [
     formatDimensionPart(item.projects, projectLabel, t("项目")),
     formatDimensionPart(item.sources, sourceLabel, t("来源")),

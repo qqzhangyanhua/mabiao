@@ -3,6 +3,7 @@ import { MODEL_OTHER_SLICE, areaTrendOption, donutOption, modelSlices } from "..
 import { bucketToDateRange } from "../lib/calendar";
 import { chartClickDataIndex, chartClickName } from "../lib/chartClick";
 import { formatCompact } from "../lib/format";
+import { canInlinePriceModel, type InlinePriceTarget } from "../lib/inlinePrice";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import type { Grain, NamedAmount, SeriesPoint } from "../types";
 import { DonutChart } from "./DonutChart";
@@ -23,6 +24,7 @@ export function OverviewTrend({
   onRangeSelect,
   onRangeBack,
   onModelClick,
+  onSetPrice,
 }: {
   trend: SeriesPoint[];
   models: NamedAmount[];
@@ -33,9 +35,14 @@ export function OverviewTrend({
   onRangeSelect?: (from: string, to: string) => void;
   onRangeBack?: () => void;
   onModelClick?: (model: string) => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
 }) { const { locale } = useI18n();
   const last = trend[trend.length - 1];
   const modelItems = modelSlices(models);
+  const unpricedModelSet = useMemo(
+    () => new Set(models.filter((item) => item.unpriced).map((item) => item.name)),
+    [models],
+  );
   const tokenTotal = formatCompact(totalTokens);
   const trendOption = useMemo(() => areaTrendOption(trend, theme), [trend, theme, locale]);
   const modelOption = useMemo(() => donutOption(modelItems, theme), [modelItems, theme, locale]);
@@ -112,19 +119,36 @@ export function OverviewTrend({
               }}
             />
             <div className="legend-col">
-              {modelItems.map((item) => (
-                <LegendRow
-                  key={item.name}
-                  color={item.color}
-                  icon={<VendorIcon name={item.name} size={16} />}
-                  label={item.name === MODEL_OTHER_SLICE ? t(item.name) : item.name}
-                  value={`${((item.value / Math.max(totalTokens, 1)) * 100).toFixed(1)}%`}
-                  extra={formatCompact(item.value)}
-                  onClick={
-                    item.name === MODEL_OTHER_SLICE ? undefined : () => selectModel(item.name)
-                  }
-                />
-              ))}
+              {modelItems.map((item) => {
+                const showPriceBtn =
+                  item.name !== MODEL_OTHER_SLICE &&
+                  onSetPrice != null &&
+                  unpricedModelSet.has(item.name) &&
+                  canInlinePriceModel(item.name);
+                return (
+                  <div className="legend-row-wrap" key={item.name}>
+                    <LegendRow
+                      color={item.color}
+                      icon={<VendorIcon name={item.name} size={16} />}
+                      label={item.name === MODEL_OTHER_SLICE ? t(item.name) : item.name}
+                      value={`${((item.value / Math.max(totalTokens, 1)) * 100).toFixed(1)}%`}
+                      extra={formatCompact(item.value)}
+                      onClick={
+                        item.name === MODEL_OTHER_SLICE ? undefined : () => selectModel(item.name)
+                      }
+                    />
+                    {showPriceBtn ? (
+                      <button
+                        type="button"
+                        className="inline-price-btn is-unpriced"
+                        onClick={() => onSetPrice({ model: item.name })}
+                      >
+                        {t("设置单价…")}
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </article>

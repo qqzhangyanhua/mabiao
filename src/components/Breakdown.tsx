@@ -1,14 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo, type KeyboardEvent } from "react";
 import { Icon, type IconName } from "../icons";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import {
@@ -19,16 +10,13 @@ import {
   type BreakdownSortKey,
 } from "../lib/breakdownTable";
 import { breakdownBarOption } from "../lib/chartTheme";
+import { chartClickDataIndex } from "../lib/chartClick";
+import { canExpandProjectSessions } from "../lib/filterChips";
 import { formatTokens, formatUsdKpi, projectLabel } from "../lib/format";
+import type { InlinePriceTarget } from "../lib/inlinePrice";
 import { unpricedKpiLink } from "../lib/unpricedKpi";
 import type { Filter, ModelLatencyBenchmark, NamedAmount, SortDir } from "../types";
-import {
-  BreakdownDrawers,
-  BreakdownListRow,
-  BreakdownTableHead,
-  BreakdownTopRankPanel,
-  type BreakdownMode,
-} from "./BreakdownTableParts";
+import { BreakdownDrawers, BreakdownListRow, BreakdownTableHead, BreakdownTopRankPanel, type BreakdownMode } from "./BreakdownTableParts";
 import { EmptyState } from "./EmptyState";
 import { ExportableChart } from "./ExportableChart";
 import { ExportButton } from "./ExportButton";
@@ -53,6 +41,8 @@ export const Breakdown = memo(function Breakdown({
   theme,
   onOpenConversation,
   onOpenUnpricedDiagnosis,
+  onFilterItem,
+  onSetPrice,
   onError,
 }: {
   title: string;
@@ -66,6 +56,8 @@ export const Breakdown = memo(function Breakdown({
   theme: ResolvedTheme;
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onOpenUnpricedDiagnosis?: () => void;
+  onFilterItem?: (name: string, origin: "chart" | "rank") => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
   onError?: (error: unknown) => void;
 }) { const { locale } = useI18n();
   const mode: BreakdownMode = dimension ?? (projectNames ? "project" : "model");
@@ -210,9 +202,17 @@ export const Breakdown = memo(function Breakdown({
   }
 
   function onRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>, name: string) {
-    if (event.key === "Enter" || event.key === " ") {
+    if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       selectRow(name);
+    }
+  }
+
+  function handleChartClick(params: unknown) {
+    const index = onFilterItem ? chartClickDataIndex(params) : null;
+    const row = index == null ? undefined : visibleRows[visibleRows.length - 1 - index];
+    if (row && (isModelView || canExpandProjectSessions(row.name))) {
+      onFilterItem?.(row.name, "chart");
     }
   }
 
@@ -259,10 +259,13 @@ export const Breakdown = memo(function Breakdown({
       </section>
 
       <BreakdownTopRankPanel
+        mode={mode}
         top={top}
         maxTotal={maxTotal}
         showVendorBadge={showVendorBadge}
         label={label}
+        onFilterItem={onFilterItem}
+        onSetPrice={onSetPrice}
       />
 
       <div className="panel">
@@ -280,7 +283,12 @@ export const Breakdown = memo(function Breakdown({
             onChange={setChartMetric}
           />
         </div>
-        <ExportableChart option={option} style={{ height: 360 }} filename={t("{v0}图", { v0: title })} />
+        <ExportableChart
+          option={option}
+          style={{ height: 360 }}
+          filename={t("{v0}图", { v0: title })}
+          onEvents={onFilterItem ? { click: handleChartClick } : undefined}
+        />
       </div>
 
       <div className="panel breakdown-detail-panel">
@@ -342,6 +350,7 @@ export const Breakdown = memo(function Breakdown({
                   }}
                   onSelectRow={selectRow}
                   onRowKeyDown={onRowKeyDown}
+                  onSetPrice={onSetPrice}
                 />
               ))}
               {visibleRows.length === 0 ? (
@@ -376,6 +385,7 @@ export const Breakdown = memo(function Breakdown({
         onSelectRow={selectRow}
         onClose={closeDrawer}
         onOpenConversation={onOpenConversation}
+        onSetPrice={onSetPrice}
         onError={onError}
       />
     </div>

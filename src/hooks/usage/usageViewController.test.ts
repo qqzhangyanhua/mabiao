@@ -1198,3 +1198,104 @@ describe("UsageViewController — trend filter survives the conversation view", 
     });
   });
 });
+
+describe("UsageViewController — Lent Filters lifecycle", () => {
+  it("applies lent filters temporarily on the active view, clears them on view switch, and keeps explicit filters persistent", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const controller = makeController(backend, "overview");
+    await controller.refreshActiveView();
+
+    // User sets an explicit persistent filter from Topbar
+    await controller.applyExplicitDimension("source", ["claude"]);
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+    expect(controller.getSnapshot().lentFilter).toBeNull();
+
+    // User clicks a model slice -> temporary lent filter on overview
+    await controller.applyLentFilter({ models: ["claude-opus-4"] }, { origin: "chart" });
+    expect(controller.getSnapshot().lentFilter).toEqual({
+      view: "overview",
+      patch: { models: ["claude-opus-4"] },
+      origin: "chart",
+    });
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+    expect(controller.getSnapshot().filter.models).toEqual(["claude-opus-4"]);
+    expect(controller.getSnapshot().explicitFilter.models).toEqual([]);
+
+    // Updating another explicit dimension must NOT promote lent models into explicit filters
+    await controller.applyExplicitDimension("project", ["/app"]);
+    expect(controller.getSnapshot().lentFilter?.patch.models).toEqual(["claude-opus-4"]);
+    expect(controller.getSnapshot().explicitFilter.projects).toEqual(["/app"]);
+    expect(controller.getSnapshot().explicitFilter.models).toEqual([]);
+
+    // Leaving overview auto-clears lent filters while keeping explicit filters intact
+    await controller.navigate("model");
+    expect(controller.getSnapshot().lentFilter).toBeNull();
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+    expect(controller.getSnapshot().filter.projects).toEqual(["/app"]);
+    expect(controller.getSnapshot().filter.models).toEqual([]);
+
+    // Returning to overview also sees clean explicit filters and refreshes stale overview cache
+    backend.resetCounts();
+    await controller.navigate("overview");
+    expect(controller.getSnapshot().filter.models).toEqual([]);
+    expect(backend.count("getOverviewBundle")).toBe(1);
+  });
+
+  it("supports one-click clearLentFilters, chip removal, chart drillRange auto-reset on navigate, and cross-view deeplink lent filters", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const controller = makeController(backend, "overview");
+    await controller.refreshActiveView();
+
+    await controller.applyExplicitDimension("source", ["claude"]);
+    await controller.drillRange("2026-08-15", "2026-08-15");
+    expect(controller.getSnapshot().lentFilter?.patch.range?.preset).toBe("custom");
+    expect(controller.getSnapshot().canGoBack).toBe(true);
+
+    // Leaving overview clears the lent drilled range and restores explicit preset ("all")
+    await controller.navigate("trend");
+    expect(controller.getSnapshot().lentFilter).toBeNull();
+    expect(controller.getSnapshot().canGoBack).toBe(false);
+    expect(controller.getSnapshot().preset).toBe("all");
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+
+    // Cross-view deep link enters model view with a lent filter, clearable in one click
+    await controller.applyLentFilter(
+      { models: ["gpt-5"] },
+      { targetView: "model", origin: "deeplink" },
+    );
+    expect(controller.getSnapshot().view).toBe("model");
+    expect(controller.getSnapshot().lentFilter).toEqual({
+      view: "model",
+      patch: { models: ["gpt-5"] },
+      origin: "deeplink",
+    });
+    expect(controller.getSnapshot().filter.models).toEqual(["gpt-5"]);
+
+    await controller.clearLentFilters();
+    expect(controller.getSnapshot().lentFilter).toBeNull();
+    expect(controller.getSnapshot().filter.models).toEqual([]);
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+
+    // Removing a single lent chip clears only that lent dimension
+    await controller.applyLentFilter({ models: ["claude-opus-4"] }, { origin: "rank" });
+    await controller.removeFilterChip(
+      { id: "model:claude-opus-4", kind: "model", value: "claude-opus-4" },
+      true,
+    );
+    expect(controller.getSnapshot().lentFilter).toBeNull();
+    expect(controller.getSnapshot().filter.models).toEqual([]);
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+  });
+
+  it("loads persisted prices on demand via loadPrices so inline pricing never clobbers existing prices", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const controller = makeController(backend, "model");
+    await controller.refreshActiveView();
+
+    // Model view didn't fetch settings prices yet
+    expect(controller.getSnapshot().prices.prices).toEqual([]);
+    const loaded = await controller.loadPrices();
+    expect(loaded.prices.length).toBeGreaterThan(0);
+    expect(controller.getSnapshot().prices.prices).toEqual(loaded.prices);
+  });
+});
