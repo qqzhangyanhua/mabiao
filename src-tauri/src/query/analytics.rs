@@ -110,7 +110,7 @@ fn query_application_analytics(
             ))
         })
         .map_err(|e| e.to_string())?;
-    let summary = EfficiencyMetrics {
+    let mut summary = EfficiencyMetrics {
         total_tokens: total,
         session_count,
         cache_hit_rate: cache_hit_rate(cache_read, cache_creation, input),
@@ -124,6 +124,9 @@ fn query_application_analytics(
         priced_tokens,
         cost,
         unpriced: unpriced_count > 0,
+        speed_hist: Default::default(),
+        speed_median: None,
+        speed_absent_reason: None,
     };
 
     let app_sql = format!(
@@ -196,6 +199,9 @@ fn query_application_analytics(
                         priced_tokens,
                         cost,
                         unpriced: unpriced_count > 0,
+                        speed_hist: Default::default(),
+                        speed_median: None,
+                        speed_absent_reason: None,
                     },
                 })
             },
@@ -278,6 +284,14 @@ fn query_application_analytics(
             .cmp(&a.total_tokens)
             .then_with(|| a.project.cmp(&b.project))
     });
+
+    let speeds = super::speed::source_speed_groups(conn, filter)?;
+    summary.apply_speed(&speeds.summary);
+    for row in &mut by_application {
+        if let Some(group) = speeds.by_source.get(&row.source) {
+            row.metrics.apply_speed(group);
+        }
+    }
 
     let dto = ApplicationAnalyticsDto {
         summary,

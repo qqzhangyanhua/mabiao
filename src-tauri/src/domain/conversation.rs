@@ -160,6 +160,8 @@ pub struct ConversationUsageRow {
     pub native_cost: Option<f64>,
     pub ttft_ms: Option<i64>,
     pub tokens_per_second: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_absent_reason: Option<super::SpeedAbsentReason>,
     pub cost: Option<f64>,
     pub unpriced: bool,
     pub cost_source: CostSource,
@@ -194,6 +196,7 @@ impl From<UsageRecord> for ConversationUsageRow {
             native_cost: record.native_cost,
             ttft_ms: metrics.ttft_ms,
             tokens_per_second: metrics.tokens_per_second,
+            speed_absent_reason: metrics.speed_absent_reason,
             cost: None,
             unpriced: true,
             cost_source: CostSource::None,

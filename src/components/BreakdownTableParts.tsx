@@ -12,6 +12,7 @@ import {
   projectLabel,
   RESPONSE_TIMING_HEADER_HINT,
 } from "../lib/format";
+import { speedDashTitle } from "../lib/speedAbsent";
 import type { Filter, ModelLatencyBenchmark, NamedAmount, SortDir } from "../types";
 import { BreakdownModelDrawer } from "./BreakdownModelDrawer";
 import { BreakdownProjectSessions } from "./BreakdownProjectSessions";
@@ -146,6 +147,15 @@ export function BreakdownListRow({
   );
   const ttftCount = latency?.ttft_ms.sample_count ?? 0;
   const speedCount = latency?.tokens_per_second.sample_count ?? 0;
+  const speedSummary = formatSpeedQuantilesSummary(latency?.tokens_per_second);
+  const speedTitle =
+    speedCount > 0
+      ? t("有效样本 {v0} 次", { v0: formatTokens(speedCount) })
+      : speedDashTitle(
+          speedSummary,
+          latency?.tokens_per_second.median,
+          latency?.speed_absent_reason,
+        );
   const rate = effectiveRate(row);
 
   return (
@@ -200,11 +210,8 @@ export function BreakdownListRow({
         </td>
       ) : null}
       {isModelView ? (
-        <td
-          className="timing-col"
-          title={speedCount > 0 ? t("有效样本 {v0} 次", { v0: formatTokens(speedCount) }) : undefined}
-        >
-          <span>{formatSpeedQuantilesSummary(latency?.tokens_per_second)}</span>
+        <td className="timing-col" title={speedTitle}>
+          <span>{speedSummary}</span>
           {speedCount > 0 ? <small className="muted"> ({formatTokens(speedCount)}{t("次)")}</small> : null}
         </td>
       ) : null}

@@ -840,6 +840,18 @@ fn assert_application_analytics_parity(
         sql.by_application, mem.by_application,
         "{label} grain={grain} by_application"
     );
+    let pooled = crate::domain::SpeedHist::merged(
+        mem.by_application.iter().map(|row| &row.metrics.speed_hist),
+    );
+    assert_eq!(
+        pooled.median(),
+        mem.summary.speed_median,
+        "{label} grain={grain} pooled median"
+    );
+    assert_eq!(
+        pooled, mem.summary.speed_hist,
+        "{label} grain={grain} pooled hist"
+    );
     assert_eq!(sql.trend, mem.trend, "{label} grain={grain} trend");
     assert_eq!(sql.projects, mem.projects, "{label} grain={grain} projects");
     sql
@@ -1719,7 +1731,7 @@ fn model_latency_benchmarks_match_in_memory_quantiles_and_skip_missing_samples()
     // fast-model：5 条有效样本 + 1 条缺失样本（不得当 0 计入！）
     // ttft 样本: [100, 200, 300, 400, 1000] -> mean=400, median=300, p95=400 + 0.8*(1000-400)=880
     // tps 样本:  [100, 150, 200, 250, 500]  -> mean=240, median=200, p95=250 + 0.8*(500-250)=450
-    let records = vec![
+    let mut records = vec![
         make(1, "fast-model", 100, Some(100), Some(1000)),
         make(2, "fast-model", 150, Some(200), Some(1000)),
         make(3, "fast-model", 200, Some(300), Some(1000)),
@@ -1730,7 +1742,21 @@ fn model_latency_benchmarks_match_in_memory_quantiles_and_skip_missing_samples()
         make(7, "guardrail-model", 50, Some(500), Some(1000)),
         // silent-model：全无耗时样本 -> sample_count=0, 全 None
         make(8, "silent-model", 400, None, None),
+        // 单样本必须返回原速度，不取桶心。200 token / 1600ms = 125 tok/s。
+        make(9, "exact-model", 200, Some(100), Some(1_600)),
     ];
+    let mut whole_turn = rec(
+        "2026-08-06T10:10:00Z",
+        Source::Gemini,
+        "whole-turn-model",
+        "google",
+        "/proj",
+        "lat-whole",
+        550,
+    );
+    whole_turn.output_tokens = 500;
+    whole_turn.decode_ms = Some(2_000);
+    records.push(whole_turn);
     store::insert_records(&conn, &records).unwrap();
     store::backfill_rollup(&conn).unwrap();
 
@@ -1745,8 +1771,17 @@ fn model_latency_benchmarks_match_in_memory_quantiles_and_skip_missing_samples()
     assert_opt_f64_eq(fast.ttft_ms.p95, Some(880.0));
     assert_eq!(fast.tokens_per_second.sample_count, 5);
     assert_opt_f64_eq(fast.tokens_per_second.mean, Some(240.0));
-    assert_opt_f64_eq(fast.tokens_per_second.median, Some(200.0));
     assert_opt_f64_eq(fast.tokens_per_second.p95, Some(450.0));
+    let median = fast
+        .tokens_per_second
+        .median
+        .expect("fast-model pooled median");
+    assert!(
+        (median - 200.0).abs() / 200.0 <= 0.01,
+        "pooled median {median} is outside ±1% of 200"
+    );
+    assert_eq!(fast.tokens_per_second.median, fast.speed_hist.median());
+    assert_eq!(fast.speed_absent_reason, None);
 
     let guard = sql
         .iter()
@@ -1758,6 +1793,10 @@ fn model_latency_benchmarks_match_in_memory_quantiles_and_skip_missing_samples()
     assert_eq!(guard.tokens_per_second.median, None);
     assert_eq!(guard.tokens_per_second.p95, None);
     assert_eq!(guard.tokens_per_second.mean, None);
+    assert_eq!(
+        guard.speed_absent_reason,
+        Some(crate::domain::SpeedAbsentReason::OutputBelowMin)
+    );
 
     let silent = sql.iter().find(|row| row.model == "silent-model").unwrap();
     assert_eq!(silent.ttft_ms.sample_count, 0);
@@ -1766,6 +1805,26 @@ fn model_latency_benchmarks_match_in_memory_quantiles_and_skip_missing_samples()
     assert_eq!(silent.ttft_ms.p95, None);
     assert_eq!(silent.tokens_per_second.sample_count, 0);
     assert_eq!(silent.tokens_per_second.mean, None);
+    assert_eq!(
+        silent.speed_absent_reason,
+        Some(crate::domain::SpeedAbsentReason::MissingStreamAnchors)
+    );
+
+    let exact = sql.iter().find(|row| row.model == "exact-model").unwrap();
+    assert_eq!(exact.tokens_per_second.sample_count, 1);
+    assert_opt_f64_eq(exact.tokens_per_second.median, Some(125.0));
+    assert_eq!(exact.speed_hist.median(), Some(125.0));
+
+    let whole_turn = sql
+        .iter()
+        .find(|row| row.model == "whole-turn-model")
+        .unwrap();
+    assert_eq!(whole_turn.tokens_per_second.sample_count, 0);
+    assert_eq!(whole_turn.tokens_per_second.median, None);
+    assert_eq!(
+        whole_turn.speed_absent_reason,
+        Some(crate::domain::SpeedAbsentReason::SourceWithoutFirstTokenAnchor)
+    );
 }
 
 /// 已定价 Token 只计有费用的行。同一模型里官方 8 token × $0.50 = $4，中转 4 token 无单价。

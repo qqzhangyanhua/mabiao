@@ -9,6 +9,7 @@ import {
   projectLabel,
   sourceLabel,
 } from "../lib/format";
+import { speedDashTitle } from "../lib/speedAbsent";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import { brandToneClass, resolveSourceIconId } from "../lib/sourceIcon";
 import type { HighlightState, ProjectedSegment } from "../lib/workTimeline";
@@ -163,7 +164,15 @@ export function WorkTimelineTooltip({ id, segment, anchor }: TimelinePreview & {
         </div>
         <div>
           <dt>{t("平均速度")}</dt>
-          <dd>{formatTokensPerSecond(segment.tokens_per_second)}</dd>
+          <dd
+            title={speedDashTitle(
+              formatTokensPerSecond(segment.tokens_per_second),
+              segment.tokens_per_second,
+              segment.speed_absent_reason,
+            )}
+          >
+            {formatTokensPerSecond(segment.tokens_per_second)}
+          </dd>
         </div>
       </dl>
     </div>

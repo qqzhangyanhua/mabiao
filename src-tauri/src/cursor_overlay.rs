@@ -152,6 +152,9 @@ pub(crate) fn attach_cursor_application(
             priced_tokens: priced.priced_tokens,
             cost: priced.rollup.cost,
             unpriced: priced.rollup.unpriced,
+            speed_hist: Default::default(),
+            speed_median: None,
+            speed_absent_reason: None,
         },
     });
     dto.by_application.sort_by(|a, b| {

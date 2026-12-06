@@ -16,6 +16,7 @@ pub mod provider;
 pub mod series;
 pub(crate) mod session_timing;
 pub mod sessions;
+pub(crate) mod speed;
 pub mod sql;
 pub mod windows;
 

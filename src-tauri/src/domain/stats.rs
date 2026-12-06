@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::overview::Filter;
+use super::speed_hist::{SpeedAbsentReason, SpeedGroup, SpeedHist};
 use super::usage::{LatencyQuantiles, SessionLatencyMetrics};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10,6 +11,12 @@ pub struct ModelLatencyBenchmark {
     pub model: String,
     pub ttft_ms: LatencyQuantiles,
     pub tokens_per_second: LatencyQuantiles,
+    /// 可合并的出字速度直方图。中位数取它，均值和 P95 仍来自原始样本。
+    #[serde(default, skip_serializing_if = "SpeedHist::is_empty")]
+    pub speed_hist: SpeedHist,
+    /// 没有任何有效出字速度时的主导原因。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_absent_reason: Option<SpeedAbsentReason>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -59,6 +66,8 @@ pub struct UsageCallRow {
     pub unpriced: bool,
     pub ttft_ms: Option<i64>,
     pub tokens_per_second: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_absent_reason: Option<SpeedAbsentReason>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -83,6 +92,21 @@ pub struct EfficiencyMetrics {
     pub cost: Option<f64>,
     #[serde(default)]
     pub unpriced: bool,
+    /// 该来源（或汇总）全部有效出字速度的对数直方图，供折叠桶再池化。
+    #[serde(default, skip_serializing_if = "SpeedHist::is_empty")]
+    pub speed_hist: SpeedHist,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_median: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_absent_reason: Option<SpeedAbsentReason>,
+}
+
+impl EfficiencyMetrics {
+    pub(crate) fn apply_speed(&mut self, group: &SpeedGroup) {
+        self.speed_hist = group.hist.clone();
+        self.speed_median = group.median();
+        self.speed_absent_reason = group.absent_reason();
+    }
 }
 
 /// 缓存命中率：`cache_read / (input + cache_read)`。
@@ -293,6 +317,9 @@ pub struct ProviderRow {
     pub cache_hit_rate: Option<f64>,
     #[serde(flatten)]
     pub timing: SessionLatencyMetrics,
+    /// 展示用出字速度是这份直方图的池化中位数，不是样本均值。
+    #[serde(default, skip_serializing_if = "SpeedHist::is_empty")]
+    pub speed_hist: SpeedHist,
     pub top_models: Vec<NamedAmount>,
     pub sources: Vec<String>,
 }

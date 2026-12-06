@@ -404,6 +404,7 @@ pub fn usage_calls_page_sorted(
                 unpriced: row.get::<_, i64>(13)? > 0,
                 ttft_ms: metrics.ttft_ms,
                 tokens_per_second: metrics.tokens_per_second,
+                speed_absent_reason: metrics.speed_absent_reason,
             })
         })
         .map_err(|e| e.to_string())?

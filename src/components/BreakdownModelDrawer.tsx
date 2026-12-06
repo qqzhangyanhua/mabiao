@@ -19,6 +19,7 @@ import {
   projectLabel,
   sourceLabel,
 } from "../lib/format";
+import { speedDashTitle } from "../lib/speedAbsent";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import type {
   Filter,
@@ -88,6 +89,7 @@ export function BreakdownModelDrawer({
   const pageCount = Math.max(1, Math.ceil(sessions.total / SESSION_PAGE_SIZE));
   const ttftSampleCount = latency?.ttft_ms.sample_count ?? 0;
   const speedSampleCount = latency?.tokens_per_second.sample_count ?? 0;
+  const speedSummary = formatSpeedQuantilesSummary(latency?.tokens_per_second);
 
   return (
     <section className="side-drawer-content" aria-busy={loadingSessions}>
@@ -149,7 +151,19 @@ export function BreakdownModelDrawer({
           </div>
           <div className="provider-drawer-metric">
             <span>{t("出字速度 (P50 / P95 / 均值)")}</span>
-            <strong>{formatSpeedQuantilesSummary(latency?.tokens_per_second)}</strong>
+            <strong
+              title={
+                speedSampleCount > 0
+                  ? undefined
+                  : speedDashTitle(
+                      speedSummary,
+                      latency?.tokens_per_second.median,
+                      latency?.speed_absent_reason,
+                    )
+              }
+            >
+              {speedSummary}
+            </strong>
             <small>
               {speedSampleCount > 0 ? t("有效样本 {v0} 次", { v0: formatTokens(speedSampleCount) }) : t("暂无有效样本")}
             </small>

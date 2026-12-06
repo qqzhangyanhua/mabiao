@@ -16,6 +16,7 @@ import {
   providerChannelLabel,
   RESPONSE_TIMING_HEADER_HINT,
 } from "../lib/format";
+import { speedDashTitle } from "../lib/speedAbsent";
 import type { ProviderChannelFilter, ProviderSortKey } from "../lib/providerAnalytics";
 import type {
   Grain,
@@ -265,6 +266,7 @@ export function ProviderTableRow({
       onSelect();
     }
   };
+  const speed = formatTokensPerSecond(row.tokens_per_second);
   return (
     <tr
       ref={rowRef}
@@ -302,7 +304,12 @@ export function ProviderTableRow({
       <td className={row.cache_hit_rate == null ? "num-col muted" : "num-col"}>
         {formatCacheHitRate(row.cache_hit_rate)}
       </td>
-      <td className="timing-col num-col">{formatTokensPerSecond(row.tokens_per_second)}</td>
+      <td
+        className="timing-col num-col"
+        title={speedDashTitle(speed, row.tokens_per_second, row.speed_absent_reason)}
+      >
+        {speed}
+      </td>
       <td className="timing-col num-col">{formatTtft(row.ttft_ms)}</td>
       <td className="num-col">
         {formatUsd(row.cost, row.unpriced)}

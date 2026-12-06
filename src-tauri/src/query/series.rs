@@ -4,8 +4,8 @@ use rusqlite::{params_from_iter, Connection};
 
 use crate::cursor_account;
 use crate::domain::{
-    call_latency_metrics, CursorUsageEvent, Filter, ModelLatencyAccumulator, ModelLatencyBenchmark,
-    NamedAmount, PriceTable, SeriesPoint, Source,
+    CursorUsageEvent, Filter, ModelLatencyAccumulator, ModelLatencyBenchmark, NamedAmount,
+    PriceTable, SeriesPoint, Source,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -320,38 +320,9 @@ pub fn model_latency_benchmarks(
         return Ok(Vec::new());
     }
 
-    let (mut clauses, params) = filter_clauses(filter);
-    clauses.push("(r.ttft_ms IS NOT NULL OR r.decode_ms IS NOT NULL)".to_string());
-    let sample_sql = format!(
-        "SELECT r.model, r.source, r.ttft_ms, r.decode_ms, r.output_tokens, r.reasoning_tokens
-         FROM usage_records r {}",
-        where_sql(&clauses),
-    );
-    let mut sample_stmt = conn.prepare(&sample_sql).map_err(|e| e.to_string())?;
-    let sample_rows = sample_stmt
-        .query_map(params_from_iter(params.iter()), |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, Option<i64>>(2)?,
-                row.get::<_, Option<i64>>(3)?,
-                row.get::<_, i64>(4)?,
-                row.get::<_, i64>(5)?,
-            ))
-        })
-        .map_err(|e| e.to_string())?;
-    for row in sample_rows {
-        let (raw_model, source, ttft_ms, decode_ms, output_tokens, reasoning_tokens) =
-            row.map_err(|e| e.to_string())?;
-        let key = display_name(&raw_model, "model");
-        let metrics = call_latency_metrics(
-            Source::parse(&source),
-            ttft_ms,
-            decode_ms,
-            output_tokens,
-            reasoning_tokens,
-        );
-        groups.entry(key).or_default().1.add(metrics);
+    for sample in super::speed::load_latency_samples(conn, filter)? {
+        let key = display_name(&sample.model, "model");
+        groups.entry(key).or_default().1.add(sample.metrics);
     }
 
     let mut ranked: Vec<(String, i64, ModelLatencyAccumulator)> = groups
@@ -362,11 +333,13 @@ pub fn model_latency_benchmarks(
     Ok(ranked
         .into_iter()
         .map(|(model, _, acc)| {
-            let (ttft_ms, tokens_per_second) = acc.finish();
+            let finished = acc.finish();
             ModelLatencyBenchmark {
                 model,
-                ttft_ms,
-                tokens_per_second,
+                ttft_ms: finished.ttft_ms,
+                tokens_per_second: finished.tokens_per_second,
+                speed_hist: finished.speed_hist,
+                speed_absent_reason: finished.speed_absent_reason,
             }
         })
         .collect())

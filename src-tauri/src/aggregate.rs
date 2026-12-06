@@ -12,8 +12,8 @@ use crate::domain::{
     ApplicationTrendPoint, BillingWindowsDto, DerivedCost, EfficiencyMetrics, Filter,
     FilterOptions, ModelLatencyAccumulator, ModelLatencyBenchmark, NamedAmount,
     OverviewCostBreakdown, OverviewCostSources, OverviewDto, PriceTable, ProjectApplicationRow,
-    SeriesPoint, SessionLatencyAccumulator, SessionRow, TurnRow, UnpricedGroupDto, UsageRecord,
-    WorkTimelineDto,
+    SeriesPoint, SessionLatencyAccumulator, SessionRow, SpeedGroup, TurnRow, UnpricedGroupDto,
+    UsageRecord, WorkTimelineDto,
 };
 use crate::work_timeline::assign_latest;
 
@@ -372,6 +372,7 @@ struct EfficiencyAcc {
     cost: Option<f64>,
     unpriced: bool,
     sessions: std::collections::BTreeSet<(String, String)>,
+    speed: SpeedGroup,
 }
 
 impl EfficiencyAcc {
@@ -393,11 +394,20 @@ impl EfficiencyAcc {
             self.priced_tokens += record.total_tokens;
         }
         self.sessions.insert(session);
+        let metrics = call_latency_metrics(
+            Some(record.source),
+            record.ttft_ms,
+            record.decode_ms,
+            record.output_tokens,
+            record.reasoning_tokens,
+        );
+        self.speed
+            .observe_speed(metrics.tokens_per_second, metrics.speed_absent_reason);
     }
 
     fn finish(self) -> EfficiencyMetrics {
         let session_count = self.sessions.len() as i64;
-        EfficiencyMetrics {
+        let mut metrics = EfficiencyMetrics {
             total_tokens: self.total_tokens,
             session_count,
             cache_hit_rate: cache_hit_rate(
@@ -415,7 +425,12 @@ impl EfficiencyAcc {
             priced_tokens: self.priced_tokens,
             cost: self.cost,
             unpriced: self.unpriced,
-        }
+            speed_hist: Default::default(),
+            speed_median: None,
+            speed_absent_reason: None,
+        };
+        metrics.apply_speed(&self.speed);
+        metrics
     }
 }
 
@@ -522,11 +537,13 @@ pub(crate) fn model_latency_benchmarks(
     ranked
         .into_iter()
         .map(|(model, _, acc)| {
-            let (ttft_ms, tokens_per_second) = acc.finish();
+            let finished = acc.finish();
             ModelLatencyBenchmark {
                 model,
-                ttft_ms,
-                tokens_per_second,
+                ttft_ms: finished.ttft_ms,
+                tokens_per_second: finished.tokens_per_second,
+                speed_hist: finished.speed_hist,
+                speed_absent_reason: finished.speed_absent_reason,
             }
         })
         .collect()

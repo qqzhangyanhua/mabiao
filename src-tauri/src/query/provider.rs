@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use rusqlite::{params_from_iter, Connection};
 
 use crate::domain::{
-    cache_hit_rate, call_latency_metrics, classify_provider_channel, Filter, NamedAmount,
-    PriceTable, ProviderAnalyticsDto, ProviderChannel, ProviderChannelSummary, ProviderRow,
-    ProviderSummary, ProviderTrendPoint, SessionLatencyAccumulator, Source,
+    cache_hit_rate, classify_provider_channel, Filter, NamedAmount, PriceTable,
+    ProviderAnalyticsDto, ProviderChannel, ProviderChannelSummary, ProviderRow, ProviderSummary,
+    ProviderTrendPoint, SessionLatencyAccumulator, SessionLatencyMetrics, SpeedGroup, SpeedHist,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -56,47 +56,39 @@ fn model_display_name(raw: &str) -> String {
     }
 }
 
+#[derive(Default)]
+struct ProviderTiming {
+    timing: SessionLatencyMetrics,
+    speed_hist: SpeedHist,
+}
+
 fn query_provider_timings(
     conn: &Connection,
     filter: &Filter,
-) -> Result<BTreeMap<String, crate::domain::SessionLatencyMetrics>, String> {
-    let (mut clauses, params) = filter_clauses(filter);
-    clauses.push("(r.ttft_ms IS NOT NULL OR r.decode_ms IS NOT NULL)".to_string());
-    let sql = format!(
-        "SELECT r.provider, r.source, r.ttft_ms, r.decode_ms, r.output_tokens, r.reasoning_tokens
-         FROM usage_records r {}",
-        where_sql(&clauses),
-    );
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-    let rows = stmt
-        .query_map(params_from_iter(params.iter()), |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, Option<i64>>(2)?,
-                row.get::<_, Option<i64>>(3)?,
-                row.get::<_, i64>(4)?,
-                row.get::<_, i64>(5)?,
-            ))
-        })
-        .map_err(|e| e.to_string())?;
-
-    let mut accs: BTreeMap<String, SessionLatencyAccumulator> = BTreeMap::new();
-    for row in rows {
-        let (provider, source, ttft_ms, decode_ms, output_tokens, reasoning_tokens) =
-            row.map_err(|e| e.to_string())?;
-        let metrics = call_latency_metrics(
-            Source::parse(&source),
-            ttft_ms,
-            decode_ms,
-            output_tokens,
-            reasoning_tokens,
+) -> Result<BTreeMap<String, ProviderTiming>, String> {
+    let mut accs: BTreeMap<String, (SessionLatencyAccumulator, SpeedGroup)> = BTreeMap::new();
+    for sample in super::speed::load_latency_samples(conn, filter)? {
+        let entry = accs.entry(sample.provider).or_default();
+        entry.0.add(sample.metrics);
+        entry.1.observe_speed(
+            sample.metrics.tokens_per_second,
+            sample.metrics.speed_absent_reason,
         );
-        accs.entry(provider).or_default().add(metrics);
     }
     Ok(accs
         .into_iter()
-        .map(|(provider, acc)| (provider, acc.finish()))
+        .map(|(provider, (session, speed))| {
+            let mut timing = session.finish();
+            timing.tokens_per_second = speed.median();
+            timing.speed_absent_reason = speed.absent_reason();
+            (
+                provider,
+                ProviderTiming {
+                    timing,
+                    speed_hist: speed.hist,
+                },
+            )
+        })
         .collect())
 }
 
@@ -390,7 +382,7 @@ fn query_provider_analytics_from_temp(
 
             let display_name = provider_display_name(&raw.provider);
             let channel = classify_provider_channel(&raw.provider);
-            let timing = timings.remove(&raw.provider).unwrap_or_default();
+            let provider_timing = timings.remove(&raw.provider).unwrap_or_default();
             let cache_hit = cache_hit_rate(
                 raw.cache_read_tokens,
                 raw.cache_creation_tokens,
@@ -419,7 +411,8 @@ fn query_provider_analytics_from_temp(
                 cache_savings_usd: raw.cache_savings_usd,
                 unpriced: raw.unpriced,
                 cache_hit_rate: cache_hit,
-                timing,
+                timing: provider_timing.timing,
+                speed_hist: provider_timing.speed_hist,
                 top_models,
                 sources,
             }

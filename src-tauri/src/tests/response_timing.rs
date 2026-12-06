@@ -38,6 +38,10 @@ fn dsh_ingest_exposes_response_timing_on_both_usage_tables_and_degrades_non_dsh(
     // newest first: Turn 1 (no preceding request/header or chunk) comes before Turn 0 (3 anchors)
     assert_eq!(dsh_rows[0].ttft_ms, None);
     assert_eq!(dsh_rows[0].tokens_per_second, None);
+    assert_eq!(
+        dsh_rows[0].speed_absent_reason,
+        Some(crate::domain::SpeedAbsentReason::MissingStreamAnchors)
+    );
     assert_eq!(dsh_rows[1].ttft_ms, Some(3258));
     let tps = dsh_rows[1]
         .tokens_per_second
@@ -54,6 +58,10 @@ fn dsh_ingest_exposes_response_timing_on_both_usage_tables_and_degrades_non_dsh(
         .expect("gemini row");
     assert_eq!(gemini_row.ttft_ms, None);
     assert_eq!(gemini_row.tokens_per_second, None);
+    assert_eq!(
+        gemini_row.speed_absent_reason,
+        Some(crate::domain::SpeedAbsentReason::SourceWithoutFirstTokenAnchor)
+    );
 
     // 2. 会话详情「用量明细」分页查询 (oldest first)
     let conv = conversation::usage_records_page(
@@ -75,6 +83,10 @@ fn dsh_ingest_exposes_response_timing_on_both_usage_tables_and_degrades_non_dsh(
     );
     assert_eq!(conv.rows[1].ttft_ms, None);
     assert_eq!(conv.rows[1].tokens_per_second, None);
+    assert_eq!(
+        conv.rows[1].speed_absent_reason,
+        Some(crate::domain::SpeedAbsentReason::MissingStreamAnchors)
+    );
 }
 
 #[test]

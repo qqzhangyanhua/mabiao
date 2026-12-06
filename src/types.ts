@@ -417,10 +417,34 @@ export type LatencyQuantiles = {
   p95: number | null;
 };
 
+/** 出字速度留空的原因。顺序与后端优先级一致。 */
+export type SpeedAbsentReason =
+  | "failed_or_cancelled"
+  | "source_without_first_token_anchor"
+  | "missing_stream_anchors"
+  | "decode_below_min"
+  | "reasoning_only"
+  | "output_below_min"
+  | "above_speed_cap";
+
+/** 2% 对数分箱。`count === 1` 时 `exact` 是原速度。 */
+export type SpeedHistBin = {
+  bin: number;
+  count: number;
+};
+
+export type SpeedHist = {
+  bins?: SpeedHistBin[];
+  exact?: number | null;
+  count?: number;
+};
+
 export type ModelLatencyBenchmark = {
   model: string;
   ttft_ms: LatencyQuantiles;
   tokens_per_second: LatencyQuantiles;
+  speed_hist?: SpeedHist;
+  speed_absent_reason?: SpeedAbsentReason | null;
 };
 
 export type SeriesPoint = {
@@ -463,6 +487,7 @@ export type UsageCallRow = {
   unpriced: boolean;
   ttft_ms: number | null;
   tokens_per_second: number | null;
+  speed_absent_reason?: SpeedAbsentReason | null;
 };
 
 export type UsageCallPage = {
@@ -481,6 +506,9 @@ export type EfficiencyMetrics = {
   priced_tokens: number;
   cost: number | null;
   unpriced: boolean;
+  speed_hist?: SpeedHist;
+  speed_median?: number | null;
+  speed_absent_reason?: SpeedAbsentReason | null;
 };
 
 export type ApplicationEfficiency = {
@@ -553,6 +581,8 @@ export type ProviderRow = {
   cache_hit_rate: number | null;
   ttft_ms: number | null;
   tokens_per_second: number | null;
+  speed_absent_reason?: SpeedAbsentReason | null;
+  speed_hist?: SpeedHist;
   top_models: NamedAmount[];
   sources: string[];
 };
@@ -574,6 +604,7 @@ export type ProviderAnalyticsDto = {
 export type ResponseTiming = {
   ttft_ms?: number | null;
   tokens_per_second?: number | null;
+  speed_absent_reason?: SpeedAbsentReason | null;
 };
 
 export type LowCacheHitSessionRow = ResponseTiming & {
@@ -800,6 +831,7 @@ export type ConversationUsageRecord = {
   native_cost: number | null;
   ttft_ms: number | null;
   tokens_per_second: number | null;
+  speed_absent_reason?: SpeedAbsentReason | null;
   cost: number | null;
   unpriced: boolean;
   cost_source: CostSource;

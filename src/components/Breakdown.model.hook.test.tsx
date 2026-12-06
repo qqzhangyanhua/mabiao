@@ -77,11 +77,13 @@ const LATENCY_BENCHMARKS: ModelLatencyBenchmark[] = [
     model: "deepseek-v4",
     ttft_ms: { sample_count: 2, median: 450, p95: 600, mean: 525 },
     tokens_per_second: { sample_count: 0, median: null, p95: null, mean: null },
+    speed_absent_reason: "output_below_min",
   },
   {
     model: "silent-model",
     ttft_ms: { sample_count: 0, median: null, p95: null, mean: null },
     tokens_per_second: { sample_count: 0, median: null, p95: null, mean: null },
+    speed_absent_reason: "missing_stream_anchors",
   },
 ];
 
@@ -213,6 +215,10 @@ describe("按模型耗时分位数、抽屉下钻与拆分表排序检索", () =
     expect(silentRow.textContent).not.toContain("0ms");
     expect(silentRow.textContent).not.toContain("0 tok/s");
     expect(within(silentRow).getAllByText("—").length).toBeGreaterThanOrEqual(2);
+    const silentSpeed = silentRow.querySelectorAll("td.timing-col")[1];
+    expect(silentSpeed?.getAttribute("title")).toBe(
+      "这次调用没有首字或流式锚点，无法拆出出字速度",
+    );
   });
 
   it("supports keyword instant filter, Token/cost/share header sort, and chart metric switch", async () => {

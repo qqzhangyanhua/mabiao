@@ -1,6 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import { Icon } from "../icons";
 import { formatTokensPerSecond, formatTtft, RESPONSE_TIMING_HEADER_HINT } from "../lib/format";
+import { speedDashTitle } from "../lib/speedAbsent";
 import type { ResponseTiming, SortDir } from "../types";
 import { Button } from "./ui/Button";
 import { t } from "../i18n/index";
@@ -20,9 +21,15 @@ export function ResponseTimingHeaders({ averaged = false }: { averaged?: boolean
 }
 
 export function ResponseTimingCells({ timing }: { timing: ResponseTiming }) {
+  const speed = formatTokensPerSecond(timing.tokens_per_second);
   return (
     <>
-      <td className="timing-col">{formatTokensPerSecond(timing.tokens_per_second)}</td>
+      <td
+        className="timing-col"
+        title={speedDashTitle(speed, timing.tokens_per_second, timing.speed_absent_reason)}
+      >
+        {speed}
+      </td>
       <td className="timing-col">{formatTtft(timing.ttft_ms)}</td>
     </>
   );

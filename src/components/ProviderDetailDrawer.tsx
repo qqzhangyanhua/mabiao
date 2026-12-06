@@ -10,6 +10,7 @@ import {
   formatUsdAmount,
   providerChannelLabel,
 } from "../lib/format";
+import { speedDashTitle } from "../lib/speedAbsent";
 import type { Filter, ProviderRow } from "../types";
 import { BreakdownCallTable } from "./BreakdownCallTable";
 import { SourceLabel } from "./SourceIcon";
@@ -109,8 +110,16 @@ export function ProviderDetailDrawer({
             <small>{t("输入与缓存读差价")}</small>
           </div>
           <div className="provider-drawer-metric">
-            <span>{t("平均速度 / 首字")}</span>
-            <strong>{formatTokensPerSecond(row.tokens_per_second)}</strong>
+            <span>{t("出字速度中位数 / 首字")}</span>
+            <strong
+              title={speedDashTitle(
+                formatTokensPerSecond(row.tokens_per_second),
+                row.tokens_per_second,
+                row.speed_absent_reason,
+              )}
+            >
+              {formatTokensPerSecond(row.tokens_per_second)}
+            </strong>
             <small>{t("首字")} {formatTtft(row.ttft_ms)}</small>
           </div>
         </section>

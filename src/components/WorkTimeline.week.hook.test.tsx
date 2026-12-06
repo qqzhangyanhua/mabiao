@@ -66,8 +66,8 @@ describe("WorkTimeline week and refresh", () => {
       for (const day of weekDaysEnding("2026-08-15")) {
         expect(invokeMock).toHaveBeenCalledWith("get_work_timeline", { day });
       }
+      expect(screen.getByRole("button", { name: /2026-08-15/ })).toBeTruthy();
     });
-    expect(screen.getByRole("button", { name: /2026-08-15/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "今天" }));
     const today = toDateValue(new Date());
