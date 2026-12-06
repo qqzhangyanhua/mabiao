@@ -28,6 +28,7 @@ mod tests;
 struct ChunkAggregate {
     first_line: usize,
     text: String,
+    media: Vec<Value>,
 }
 
 struct FallbackChunkStream {
@@ -129,13 +130,19 @@ fn parse(
             if chunk.first_line != line {
                 continue;
             }
+            let mut details = structural_details(line, raw_kind, &value);
+            if !chunk.media.is_empty() {
+                if let Value::Object(object) = &mut details {
+                    object.insert("attachments".to_string(), Value::Array(chunk.media.clone()));
+                }
+            }
             match raw_kind {
                 "user_message_chunk" => push_projected_message(
                     sequence,
                     &occurred_at,
                     "user",
                     &Value::String(chunk.text.clone()),
-                    structural_details(line, raw_kind, &value),
+                    details,
                     &mut messages,
                     &mut events,
                 ),
@@ -144,7 +151,7 @@ fn parse(
                     &occurred_at,
                     "assistant",
                     &Value::String(chunk.text.clone()),
-                    structural_details(line, raw_kind, &value),
+                    details,
                     &mut messages,
                     &mut events,
                 ),
@@ -155,7 +162,7 @@ fn parse(
                     Some(EventActor::Assistant),
                     Some("agent_thought".to_string()),
                     Some(chunk.text.clone()),
-                    structural_details(line, raw_kind, &value),
+                    details,
                 )),
                 _ => unreachable!(),
             }
@@ -457,14 +464,29 @@ fn aggregate_chunks(
         let aggregate = chunks.entry(key).or_insert_with(|| ChunkAggregate {
             first_line: *line,
             text: String::new(),
+            media: Vec::new(),
         });
-        aggregate.text.push_str(&content_text(
-            value
-                .pointer("/params/update/content")
-                .unwrap_or(&Value::Null),
-        ));
+        let content = value
+            .pointer("/params/update/content")
+            .unwrap_or(&Value::Null);
+        aggregate.text.push_str(&content_text(content));
+        collect_chunk_media(content, &mut aggregate.media);
     }
     (line_keys, chunks)
+}
+
+fn collect_chunk_media(content: &Value, out: &mut Vec<Value>) {
+    match content {
+        Value::Array(items) => {
+            for item in items {
+                collect_chunk_media(item, out);
+            }
+        }
+        Value::Object(_) if super::attachments::payload_has_local_media(content) => {
+            out.push(content.clone());
+        }
+        _ => {}
+    }
 }
 
 fn start_fallback_stream(

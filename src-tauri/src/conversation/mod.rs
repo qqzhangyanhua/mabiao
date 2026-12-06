@@ -82,6 +82,7 @@ mod zed;
 use merge::merge_parsed_conversations;
 use normalize::{FileIndexCursor, ParsedConversation};
 
+pub(crate) use attachments::load_event_images;
 pub use attachments::{load_attachment, load_attachment_thumbnail};
 pub(crate) use attribution::{attribution_sessions, edit_events};
 pub use backfill::{
@@ -129,6 +130,7 @@ pub(crate) use scan_roots::catalog_roots;
 pub(crate) use scan_roots::catalog_roots_with_env;
 pub use session_checkup::run as run_session_checkup;
 pub use session_store::load_session;
+pub(crate) use session_store::load_session_files;
 
 pub use export::build_export;
 #[cfg(test)]
@@ -794,7 +796,7 @@ pub(crate) fn parse_conversation_file(
     (conversation_adapter(source)?.detail)(path, session_id, include_deferred_content)
 }
 
-pub(super) fn parse_conversation_files(
+pub(crate) fn parse_conversation_files(
     source: Source,
     paths: &[PathBuf],
     session_id: &str,

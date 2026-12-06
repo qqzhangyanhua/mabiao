@@ -242,22 +242,36 @@ pub(super) fn parse_from_values(
         let content = message.get("content").unwrap_or(&Value::Null);
         if matches!(role.as_str(), "user" | "assistant") {
             let text = content_text(content);
-            if !text.is_empty() {
-                if let Some(name) = claude_residue_status_name(value, &role, &text) {
-                    events.push(semantic_event(
-                        *index,
-                        EventKind::SystemStatus,
-                        &timestamp,
-                        None,
-                        Some(name.to_string()),
-                        Some(text),
-                        value.clone(),
-                    ));
-                } else {
-                    if role == "user" && first_prompt.is_empty() && !is_claude_slash_command(&text)
-                    {
-                        first_prompt = text;
+            if !text.is_empty() || super::attachments::payload_has_local_media(content) {
+                if !text.is_empty() {
+                    if let Some(name) = claude_residue_status_name(value, &role, &text) {
+                        events.push(semantic_event(
+                            *index,
+                            EventKind::SystemStatus,
+                            &timestamp,
+                            None,
+                            Some(name.to_string()),
+                            Some(text),
+                            value.clone(),
+                        ));
+                    } else {
+                        if role == "user"
+                            && first_prompt.is_empty()
+                            && !is_claude_slash_command(&text)
+                        {
+                            first_prompt = text;
+                        }
+                        push_projected_message(
+                            *index,
+                            &timestamp,
+                            &role,
+                            content,
+                            message.clone(),
+                            &mut messages,
+                            &mut events,
+                        );
                     }
+                } else {
                     push_projected_message(
                         *index,
                         &timestamp,

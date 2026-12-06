@@ -37,6 +37,7 @@ pub mod report;
 pub mod rollup_source;
 pub mod rollup_split;
 pub mod scan_paths;
+pub mod session_carry;
 pub mod session_files;
 pub mod shell;
 pub(crate) mod source_sqlite;
@@ -143,6 +144,7 @@ pub struct AppState {
     pub work_notes: work_notes::WorkNotesJob,
     pub(crate) staged: staged::StagedState,
     pub pending_tray_navigation: tray::PendingTrayNavigation,
+    pub session_carry_cache: session_carry::SessionCarryCache,
 }
 
 impl AppState {
@@ -345,6 +347,7 @@ pub fn run() {
                 work_notes: work_notes::WorkNotesJob::new(),
                 staged: staged::StagedState::default(),
                 pending_tray_navigation: tray::PendingTrayNavigation::default(),
+                session_carry_cache: session_carry::SessionCarryCache::default(),
             });
             shell::apply_startup(app.handle());
             tray::setup(app.handle()).map_err(std::io::Error::other)?;
@@ -417,6 +420,9 @@ pub fn run() {
             commands::get_terminal_prefs,
             commands::save_terminal_prefs,
             commands::open_session_in_terminal,
+            commands::list_session_carry_targets,
+            commands::preview_session_carry,
+            commands::execute_session_carry,
             commands::get_global_instructions,
             commands::write_global_instruction,
             commands::list_global_instruction_backups,
