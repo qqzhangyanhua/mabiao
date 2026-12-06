@@ -10,6 +10,7 @@ pub mod cline_ide;
 pub mod codebuddy;
 pub mod codebuddy_ide;
 pub mod codex;
+mod codex_fork;
 pub mod continue_dev;
 pub mod copilot;
 pub mod copilot_chat;
@@ -94,7 +95,7 @@ const USAGE_ADAPTERS: &[UsageAdapter] = &[
     UsageAdapter {
         source: Source::Codex,
         discover: codex::discover,
-        sidecar_fingerprint: empty_sidecar,
+        sidecar_fingerprint: codex_fork::sidecar_fingerprint,
         parse: codex::parse,
         prepare_dir: None,
         prepare_file: None,
@@ -371,7 +372,7 @@ const USAGE_ADAPTERS: &[UsageAdapter] = &[
     UsageAdapter {
         source: Source::Trae,
         discover: trae::discover,
-        sidecar_fingerprint: empty_sidecar,
+        sidecar_fingerprint: codex_fork::sidecar_fingerprint,
         parse: trae::parse,
         prepare_dir: None,
         prepare_file: None,
