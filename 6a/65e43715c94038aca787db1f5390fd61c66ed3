@@ -1,0 +1,98 @@
+src/App.tsx
+  h_4132837b09b7e7 4,14,17-24,53,56,71,101,106,109-115,173-176,181-187,234,238,254-262,380,388-391,409-416
+src/components/Breakdown.model.hook.test.tsx
+  h_4132837b09b7e7 16,24-30,32,167,407-446
+src/components/Breakdown.tsx
+  h_4132837b09b7e7 2,13-14,16,21,46-47,61-62,208,214-221,265,270-271,289-294,356,391
+src/components/BreakdownCallTable.hook.test.tsx
+  h_4132837b09b7e7 165-209
+src/components/BreakdownCallTable.tsx
+  h_4132837b09b7e7 16,71,79,256,291,296,306,353-375
+src/components/BreakdownModelDrawer.tsx
+  h_4132837b09b7e7 10,61,72,144-155,251
+src/components/BreakdownTableParts.tsx
+  h_4132837b09b7e7 6,27-28,133,144,200-217,261,276,363
+src/components/BreakdownTopRankPanel.tsx
+  h_4132837b09b7e7 1-84
+src/components/CursorOverviewPanel.tsx
+  h_4132837b09b7e7 3,28,33,98-106
+src/components/FilterChipsBar.tsx
+  h_4132837b09b7e7 1-113
+src/components/InlinePriceDialog.hook.test.tsx
+  h_4132837b09b7e7 1-187
+src/components/InlinePriceDialog.tsx
+  h_4132837b09b7e7 1-303
+src/components/Overview.tsx
+  h_4132837b09b7e7 30,106,151,383
+src/components/OverviewPanels.tsx
+  h_4132837b09b7e7 2,54,91,116,166
+src/components/OverviewTrend.tsx
+  h_4132837b09b7e7 6,29,40,45-48,130-159
+src/components/PriceEntryRow.tsx
+  h_4132837b09b7e7 154,208-212
+src/components/ProviderAnalytics.drawer.hook.test.tsx
+  h_4132837b09b7e7 271-290
+src/components/ProviderAnalytics.tsx
+  h_4132837b09b7e7 22,72,84,372
+src/components/ProviderDetailDrawer.tsx
+  h_4132837b09b7e7 14,33,44,175-186,199
+src/components/TimeRangePicker.tsx
+  h_4132837b09b7e7 1-295
+src/components/Topbar.hook.test.tsx
+  h_4132837b09b7e7 5,7-8,100,115,120-122,126-127,311-429
+src/components/Topbar.tsx
+  h_4132837b09b7e7 1-2,26-38,41,46,49,55,66,71,74-80,92,97,100-106,135-137,140-143,147,162-172,199-203,205-215,240-260,278,288,296,304,309-331
+src/components/ui/MultiSelect.tsx
+  h_4132837b09b7e7 1-105
+src/hooks/usage/usageViewController.test.ts
+  h_4132837b09b7e7 1201-1301
+src/hooks/usage/usageViewController.ts
+  h_4132837b09b7e7 2-6,9-21,115-116,166,194,197-199,204-205,229,311-326,339,477,489,509,523,542,595,602,605,625,643,647,655-660,662,671-680,682-774,871,988-993,1047,1137,1142,1150-1160,1169,1255
+src/hooks/usePinnedRanges.ts
+  h_4132837b09b7e7 1-46
+src/hooks/useUsageData.hook.test.tsx
+  h_4132837b09b7e7 369-407
+src/hooks/useUsageData.ts
+  h_4132837b09b7e7 4,6,138-174,260,280-285
+src/i18n/messages/index.ts
+  h_4132837b09b7e7 14,16-17
+src/i18n/messages/statsUx.ts
+  h_4132837b09b7e7 1-66
+src/icons.tsx
+  h_4132837b09b7e7 37-38,246-251
+src/lib/filterPresets.test.ts
+  h_4132837b09b7e7 560-594
+src/lib/filterPresets.ts
+  h_4132837b09b7e7 7,10-11,55-66,123-124,130,136,228-229,234,257,367
+src/lib/format.test.ts
+  h_4132837b09b7e7 34,41,43,935-972
+src/lib/format.ts
+  h_4132837b09b7e7 379,384,386-419,435-438,503-508,629-630,632-633,701-709,711-712
+src/lib/inlinePrice.test.ts
+  h_4132837b09b7e7 1-138
+src/lib/inlinePrice.ts
+  h_4132837b09b7e7 1-162
+src/lib/lentFilters.test.ts
+  h_4132837b09b7e7 1-119
+src/lib/lentFilters.ts
+  h_4132837b09b7e7 1-227
+src/lib/pinnedRanges.test.ts
+  h_4132837b09b7e7 1-162
+src/lib/pinnedRanges.ts
+  h_4132837b09b7e7 1-171
+src/styles.css
+  h_4132837b09b7e7 8
+src/styles/layout/lent-filters.css
+  h_4132837b09b7e7 1-330
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "6a65e43715c94038aca787db1f5390fd61c66ed3",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
