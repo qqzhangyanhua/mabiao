@@ -1,0 +1,21 @@
+src-tauri/src/conversation/attachments.rs
+  s_b0a4f0bc436884::t_44459ab5021bb2 270-274,433-435
+src-tauri/src/tests/conversation_fts.rs
+  s_b0a4f0bc436884::t_45c6026ec909ce 503,511
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "e1271de70d8779c3fa233bedadeb50e4c0f7e05e",
+  "prompts": {},
+  "sessions": {
+    "s_b0a4f0bc436884": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24979-e8fc-7b41-bd30-7308b5bc9214",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
