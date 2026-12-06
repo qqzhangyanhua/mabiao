@@ -59,6 +59,8 @@ mod normalize;
 mod omp;
 mod openclaw;
 mod opencode;
+mod parameter_tuning;
+pub(crate) mod parameter_tuning_replay;
 mod pi;
 mod push_source;
 mod qoder;
@@ -115,6 +117,9 @@ pub(crate) use event_store::{
     prepare_session_search,
 };
 pub use line_direct::{load_event_content, parse_session_events, rebuild_events_from_line};
+pub use parameter_tuning::run as run_parameter_tuning;
+#[cfg(test)]
+pub(crate) use parameter_tuning::snapshot_windows;
 pub use push_source::{
     finish_push_session, list_sessions as list_push_sessions, read_session as read_push_session,
     stage_push_session,

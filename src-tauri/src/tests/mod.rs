@@ -79,6 +79,7 @@ mod openclaw_conversation;
 mod opencode_conversation;
 mod opencode_quota;
 mod overview;
+mod parameter_tuning;
 mod parity;
 mod paths;
 mod plaintext_adapters;

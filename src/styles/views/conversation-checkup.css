@@ -52,3 +52,41 @@
 .conversation-checkup-hit:hover {
   border-color: var(--line-strong);
 }
+
+.tuning-block,
+.tuning-lanes {
+  display: grid;
+  gap: 8px;
+}
+
+.tuning-block h3,
+.tuning-block h4,
+.tuning-block p,
+.tuning-block ul,
+.tuning-lanes h4,
+.tuning-lanes p,
+.tuning-lanes ul {
+  margin: 0;
+}
+
+.tuning-block ul,
+.tuning-lanes ul {
+  padding: 0;
+  list-style: none;
+}
+
+.tuning-run {
+  justify-self: start;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tuning-curve {
+  width: 100%;
+  max-width: 420px;
+  height: 96px;
+}

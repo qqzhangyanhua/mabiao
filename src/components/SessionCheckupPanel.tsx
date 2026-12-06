@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { conversationQueryFromFilter } from "../lib/conversationDisplay";
 import type { Filter, SessionCheckupFinding, SessionCheckupKind, SessionCheckupReport } from "../types";
 import { EmptyState } from "./EmptyState";
+import { ParameterTuningPanel } from "./ParameterTuningPanel";
 import { Spinner } from "./Spinner";
 import { t } from "../i18n/index";
 
@@ -72,6 +73,7 @@ export function SessionCheckupPanel({
         <div role="alert">
           <EmptyState icon="alertTriangle" tone="warn" title={t("无法读取会话体检")} hint={error} />
         </div>
+        <ParameterTuningPanel query={query} />
       </section>
     );
   }
@@ -108,6 +110,7 @@ export function SessionCheckupPanel({
           </section>
         );
       })}
+      <ParameterTuningPanel query={query} />
     </section>
   );
 }
