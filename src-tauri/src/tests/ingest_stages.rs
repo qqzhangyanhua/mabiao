@@ -238,15 +238,29 @@ fn catalog_phase_after_usage_phase_publishes_new_conversation_sessions() {
             total,
             source: Some(progress[done].source.unwrap()),
             finished: false,
+            bytes_done: progress[done].bytes_done,
+            bytes_total: progress[done].bytes_total,
         })
         .chain(std::iter::once(CatalogProgress {
             done: total,
             total,
             source: None,
             finished: true,
+            bytes_done: progress.last().unwrap().bytes_total,
+            bytes_total: progress.last().unwrap().bytes_total,
         }))
         .collect();
     assert_eq!(progress, expected);
+    assert!(
+        progress.last().unwrap().bytes_total > 0,
+        "目录阶段应汇总待解析文件字节数"
+    );
+    assert!(
+        progress
+            .windows(2)
+            .all(|pair| pair[0].bytes_done <= pair[1].bytes_done),
+        "bytes_done 必须单调不减：{progress:?}"
+    );
     let sources: std::collections::BTreeSet<&str> = progress
         .iter()
         .filter_map(|step| step.source.map(Source::as_str))
@@ -381,4 +395,247 @@ fn deferred_catalog_mode_publishes_the_same_catalog_rows_but_leaves_events_unrea
             .collect()
     };
     assert_eq!(strip(full_rows), strip(deferred_rows));
+}
+
+#[test]
+fn concurrency_quotas_follow_background_quarter_and_foreground_half_rules() {
+    use crate::ingest_schedule::IngestPriority;
+
+    assert_eq!(IngestPriority::Background.max_workers_for_cpus(1), 1);
+    assert_eq!(IngestPriority::Background.max_workers_for_cpus(2), 1);
+    assert_eq!(IngestPriority::Background.max_workers_for_cpus(4), 1);
+    assert_eq!(IngestPriority::Background.max_workers_for_cpus(7), 1);
+    assert_eq!(IngestPriority::Background.max_workers_for_cpus(8), 2);
+    assert_eq!(IngestPriority::Background.max_workers_for_cpus(12), 3);
+    assert_eq!(IngestPriority::Background.max_workers_for_cpus(16), 4);
+
+    assert_eq!(IngestPriority::Foreground.max_workers_for_cpus(1), 2);
+    assert_eq!(IngestPriority::Foreground.max_workers_for_cpus(2), 2);
+    assert_eq!(IngestPriority::Foreground.max_workers_for_cpus(4), 2);
+    assert_eq!(IngestPriority::Foreground.max_workers_for_cpus(6), 3);
+    assert_eq!(IngestPriority::Foreground.max_workers_for_cpus(8), 4);
+    assert_eq!(IngestPriority::Foreground.max_workers_for_cpus(16), 8);
+}
+
+#[test]
+fn lff_scheduler_dispatches_largest_first_caps_concurrency_and_commits_deterministically() {
+    use crate::ingest_schedule::{run_parallel_lff, sort_lff};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    #[derive(Clone, Debug)]
+    struct Item {
+        name: &'static str,
+        size: u64,
+    }
+
+    let mut items = vec![
+        Item {
+            name: "small",
+            size: 10,
+        },
+        Item {
+            name: "huge",
+            size: 1000,
+        },
+        Item {
+            name: "medium-b",
+            size: 200,
+        },
+        Item {
+            name: "medium-a",
+            size: 200,
+        },
+        Item {
+            name: "tiny",
+            size: 1,
+        },
+        Item {
+            name: "large",
+            size: 500,
+        },
+    ];
+    sort_lff(&mut items, |item| item.size, |item| item.name);
+    let ordered_names: Vec<&str> = items.iter().map(|item| item.name).collect();
+    assert_eq!(
+        ordered_names,
+        vec!["huge", "large", "medium-a", "medium-b", "small", "tiny"]
+    );
+
+    let caller_thread = std::thread::current().id();
+    let dispatch_order = Mutex::new(Vec::<&'static str>::new());
+    let active = AtomicUsize::new(0);
+    let peak = AtomicUsize::new(0);
+    let mut completed_bytes = Vec::new();
+    let mut committed = Vec::new();
+
+    run_parallel_lff(
+        items,
+        2,
+        |item| {
+            let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+            peak.fetch_max(now, Ordering::SeqCst);
+            dispatch_order.lock().unwrap().push(item.name);
+            // 故意让较大文件耗时略久，验证小文件先完成时仍按确定性顺序落库。
+            std::thread::sleep(Duration::from_millis(if item.size >= 500 { 25 } else { 5 }));
+            active.fetch_sub(1, Ordering::SeqCst);
+            item.size * 2
+        },
+        |item| {
+            assert_eq!(std::thread::current().id(), caller_thread);
+            completed_bytes.push(item.size);
+        },
+        |item, parsed| -> Result<(), String> {
+            assert_eq!(std::thread::current().id(), caller_thread);
+            committed.push((item.name, parsed));
+            Ok(())
+        },
+    )
+    .unwrap();
+
+    assert!(
+        peak.load(Ordering::SeqCst) <= 2,
+        "并发度不能超过配额 2，实际峰值={}",
+        peak.load(Ordering::SeqCst)
+    );
+    let dispatched = dispatch_order.into_inner().unwrap();
+    assert_eq!(dispatched.len(), 6);
+    // 前两个进入工作池的一定是最大的两个文件（huge 与 large）。
+    let first_two: std::collections::BTreeSet<&str> = dispatched.iter().take(2).copied().collect();
+    assert_eq!(
+        first_two,
+        std::collections::BTreeSet::from(["huge", "large"])
+    );
+    assert_eq!(completed_bytes.iter().sum::<u64>(), 1911);
+    assert_eq!(
+        committed,
+        vec![
+            ("huge", 2000),
+            ("large", 1000),
+            ("medium-a", 400),
+            ("medium-b", 400),
+            ("small", 20),
+            ("tiny", 2),
+        ]
+    );
+}
+
+#[test]
+fn multi_file_usage_and_catalog_ingest_report_monotonic_bytes_and_match_across_priorities() {
+    use crate::ingest_schedule::IngestPriority;
+
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let base_usage = fixture("codex.jsonl");
+    let base_conv = fixture("codex-conversation.jsonl");
+    for idx in 0..8 {
+        let padding = "x".repeat(idx * 512);
+        let usage_content = format!(
+            "{base_usage}\n{{\"timestamp\":\"2026-08-01T10:00:0{idx}Z\",\"type\":\"note\",\"payload\":{{\"pad\":\"{padding}\"}}}}\n"
+        )
+        .replace("sess-codex", &format!("sess-codex-{idx}"));
+        seed(
+            home,
+            &format!(".codex/sessions/2026/08/usage-{idx}.jsonl"),
+            &usage_content,
+        );
+        let conv_content = base_conv
+            .replace("\"id\":\"conv-1\"", &format!("\"id\":\"conv-batch-{idx}\""))
+            .replace("发布 Tray", &format!("发布 Tray {padding}"));
+        seed(
+            home,
+            &format!(".codex/sessions/2026/08/rollout-batch-{idx}.jsonl"),
+            &conv_content,
+        );
+    }
+
+    let bg_conn = store::open_memory().unwrap();
+    let mut bg_progress = Vec::new();
+    let bg_report = ingest::ingest_usage_with_priority_and_progress(
+        &bg_conn,
+        home,
+        IngestPriority::Background,
+        |step| {
+            assert!(!bg_conn.is_autocommit(), "用量进度必须在单事务提交前发出");
+            bg_progress.push(step);
+        },
+    )
+    .unwrap();
+    assert!(bg_conn.is_autocommit());
+
+    let fg_conn = store::open_memory().unwrap();
+    let mut fg_progress = Vec::new();
+    let fg_report = ingest::ingest_usage_with_priority_and_progress(
+        &fg_conn,
+        home,
+        IngestPriority::Foreground,
+        |step| {
+            assert!(!fg_conn.is_autocommit(), "用量进度必须在单事务提交前发出");
+            fg_progress.push(step);
+        },
+    )
+    .unwrap();
+    assert!(fg_conn.is_autocommit());
+
+    assert_eq!(bg_report, fg_report);
+    assert_eq!(
+        store::load_all(&bg_conn).unwrap(),
+        store::load_all(&fg_conn).unwrap(),
+        "前后台并发配额落库结果必须完全一致且无数据竞态"
+    );
+    let total_bytes = fg_progress.first().unwrap().bytes_total;
+    assert!(total_bytes > 0);
+    assert_eq!(fg_progress.last().unwrap().bytes_done, total_bytes);
+    assert_eq!(fg_progress.last().unwrap().bytes_total, total_bytes);
+    assert!(fg_progress
+        .windows(2)
+        .all(|pair| pair[0].bytes_done <= pair[1].bytes_done));
+
+    let mut bg_cat_progress = Vec::new();
+    let bg_issues = ingest::refresh_conversation_catalogs_with_priority(
+        || Ok::<_, String>(&bg_conn),
+        home,
+        CatalogMode::Deferred,
+        IngestPriority::Background,
+        |step| {
+            assert!(bg_conn.is_autocommit(), "目录阶段逐来源提交并释放锁");
+            bg_cat_progress.push(step);
+        },
+    )
+    .unwrap();
+    let mut fg_cat_progress = Vec::new();
+    let fg_issues = ingest::refresh_conversation_catalogs_with_priority(
+        || Ok::<_, String>(&fg_conn),
+        home,
+        CatalogMode::Deferred,
+        IngestPriority::Foreground,
+        |step| {
+            assert!(fg_conn.is_autocommit(), "目录阶段逐来源提交并释放锁");
+            fg_cat_progress.push(step);
+        },
+    )
+    .unwrap();
+
+    assert!(bg_issues.is_empty());
+    assert!(fg_issues.is_empty());
+    assert_eq!(catalog(&bg_conn), catalog(&fg_conn));
+    let cat_total_bytes = fg_cat_progress.last().unwrap().bytes_total;
+    assert!(cat_total_bytes > 0);
+    assert_eq!(fg_cat_progress.last().unwrap().bytes_done, cat_total_bytes);
+    assert!(fg_cat_progress
+        .windows(2)
+        .all(|pair| pair[0].bytes_done <= pair[1].bytes_done));
+
+    let before_backfill = crate::conversation::event_index_progress(&fg_conn).unwrap();
+    assert!(before_backfill.total >= 8);
+    assert_eq!(before_backfill.indexed, 0);
+    assert!(before_backfill.bytes_total > 0);
+    assert_eq!(before_backfill.bytes_done, 0);
+
+    assert!(crate::conversation::backfill_event_index_step(&fg_conn, home).unwrap());
+    let after_one = crate::conversation::event_index_progress(&fg_conn).unwrap();
+    assert_eq!(after_one.indexed, 1);
+    assert!(after_one.bytes_done > 0);
+    assert!(after_one.bytes_done < after_one.bytes_total);
 }

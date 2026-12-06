@@ -10,6 +10,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder};
 
 use crate::domain::{Filter, OfficialQuotaDto, OverviewDto, TrayNavigationTarget, TrayQuickAction};
+use crate::ingest_schedule::IngestPriority;
 use crate::{ingest, official_quota, query, staged, tray_popup, AppState};
 
 mod label;
@@ -184,7 +185,10 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
                     let _ = tauri::async_runtime::spawn_blocking(move || {
-                        refresh_usage_with_background_catalog(&app)
+                        refresh_usage_with_background_catalog_priority(
+                            &app,
+                            IngestPriority::Foreground,
+                        )
                     })
                     .await;
                 });
@@ -409,7 +413,14 @@ fn refresh_if_stale_with(
 
 /// 用量阶段同步，对话目录阶段交给后台，不让托盘线程等逐源提交。
 pub fn refresh_usage_with_background_catalog(app: &AppHandle) -> Result<(), String> {
-    staged::run_usage_then_catalog(app, staged::CatalogRun::Background, |_| {})?;
+    refresh_usage_with_background_catalog_priority(app, IngestPriority::Background)
+}
+
+fn refresh_usage_with_background_catalog_priority(
+    app: &AppHandle,
+    priority: IngestPriority,
+) -> Result<(), String> {
+    staged::run_usage_then_catalog(app, staged::CatalogRun::Background, priority, |_| {})?;
     let _ = sync_official_quota(app);
     refresh(app)
 }
@@ -417,7 +428,12 @@ pub fn refresh_usage_with_background_catalog(app: &AppHandle) -> Result<(), Stri
 /// 用量阶段之后在本线程把对话目录阶段也跑完（已有一轮在跑就等它），但目录走待补建，
 /// 不等事件补建。
 fn refresh_usage_and_await_deferred_catalog(app: &AppHandle) -> Result<(), String> {
-    staged::run_usage_then_catalog(app, staged::CatalogRun::Await, |_| {})?;
+    staged::run_usage_then_catalog(
+        app,
+        staged::CatalogRun::Await,
+        IngestPriority::Background,
+        |_| {},
+    )?;
     let _ = sync_official_quota(app);
     refresh(app)
 }

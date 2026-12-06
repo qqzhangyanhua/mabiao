@@ -22,6 +22,8 @@ pub mod cursor_session_detail;
 pub mod cursor_session_query;
 pub mod domain;
 pub mod ingest;
+pub(crate) mod ingest_schedule;
+mod ingest_usage_batch;
 pub mod instructions;
 pub mod litellm;
 pub mod memory;
@@ -119,6 +121,63 @@ impl ReadPool {
             }
         }
     }
+
+    pub(crate) fn try_shrink_memory(&self) {
+        for slot in &self.conns {
+            if let Ok(conn) = slot.try_lock() {
+                let _ = store::shrink_memory(&conn);
+            }
+        }
+    }
+}
+
+/// 惰性可回收的 LiteLLM 价目快照内存缓存。
+/// 窗口隐藏或闲置达到阈值时主动清空堆内存，下次查询按需从磁盘缓存或内置快照重建。
+pub struct PriceSnapshotCache {
+    path: PathBuf,
+    cached: Mutex<Option<PriceSnapshot>>,
+}
+
+impl PriceSnapshotCache {
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            cached: Mutex::new(None),
+        }
+    }
+
+    pub fn with_snapshot<R>(&self, f: impl FnOnce(&PriceSnapshot) -> R) -> R {
+        let mut guard = self
+            .cached
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let snapshot = guard.get_or_insert_with(|| litellm::load_snapshot(&self.path).0);
+        f(snapshot)
+    }
+
+    pub fn replace(&self, snapshot: PriceSnapshot) {
+        let mut guard = self
+            .cached
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = Some(snapshot);
+    }
+
+    /// 尝试回收常驻内存中的快照；若正被查询持有则跳过不阻塞。
+    pub fn evict(&self) -> bool {
+        match self.cached.try_lock() {
+            Ok(mut guard) => guard.take().is_some(),
+            Err(_) => false,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn is_loaded(&self) -> bool {
+        self.cached
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_some()
+    }
 }
 
 pub(crate) fn release_idle_memory(state: &AppState, write: &Connection) {
@@ -138,7 +197,7 @@ pub struct AppState {
     pub quota_paths: official_quota::QuotaPaths,
     pub conn: Mutex<Connection>,
     pub read_pool: ReadPool,
-    pub snapshot: Mutex<PriceSnapshot>,
+    pub snapshot: PriceSnapshotCache,
     pub work_notes: work_notes::WorkNotesJob,
     pub(crate) staged: staged::StagedState,
     pub pending_tray_navigation: tray::PendingTrayNavigation,
@@ -149,10 +208,28 @@ impl AppState {
     /// 所有涉及费用的查询都应经由此方法取价，保证兜底语义在各处一致。
     pub(crate) fn effective_prices(&self) -> PriceTable {
         let user = load_prices(&self.prices_path);
-        match self.snapshot.lock() {
-            Ok(snapshot) => litellm::merge(&user, &snapshot),
-            Err(_) => user,
+        self.snapshot
+            .with_snapshot(|snapshot| litellm::merge(&user, snapshot))
+    }
+
+    pub(crate) fn snapshot_entries(&self) -> Vec<crate::domain::PriceEntry> {
+        self.snapshot
+            .with_snapshot(|snapshot| snapshot.entries.clone())
+    }
+
+    /// 非阻塞回收 SQLite 页缓存与分配器空闲页（用于后台阶段收尾）。
+    pub(crate) fn release_idle_memory_nonblocking(&self) {
+        if let Ok(conn) = self.conn.try_lock() {
+            let _ = store::shrink_memory(&conn);
         }
+        self.read_pool.try_shrink_memory();
+        memory::release_idle();
+    }
+
+    /// 窗口隐藏或闲置时主动回收瞬态派生缓存（价目快照堆缓存 + SQLite 页缓存 + 分配器空闲页）。
+    pub(crate) fn reclaim_idle_caches(&self) {
+        self.snapshot.evict();
+        self.release_idle_memory_nonblocking();
     }
 
     /// 持锁线程 panic 只会毒化锁：事务在 unwind 时会回滚，连接本身仍然可用，
@@ -176,20 +253,12 @@ impl AppState {
 
     fn snapshot_meta(&self) -> PriceSnapshotMeta {
         let bundled = !self.snapshot_path.exists();
-        match self.snapshot.lock() {
-            Ok(snapshot) => PriceSnapshotMeta {
-                as_of: snapshot.as_of.clone(),
-                source: snapshot.source.clone(),
-                count: snapshot.entries.len(),
-                bundled,
-            },
-            Err(_) => PriceSnapshotMeta {
-                as_of: String::new(),
-                source: litellm::SOURCE_NAME.to_string(),
-                count: 0,
-                bundled,
-            },
-        }
+        self.snapshot.with_snapshot(|snapshot| PriceSnapshotMeta {
+            as_of: snapshot.as_of.clone(),
+            source: snapshot.source.clone(),
+            count: snapshot.entries.len(),
+            bundled,
+        })
     }
 }
 
@@ -330,7 +399,7 @@ pub fn run() {
             // open_db 必须先跑：它建表建索引，只读连接开在空库上会查不到表。
             let read_pool =
                 ReadPool::open(&db_path_str, READ_POOL_SIZE).map_err(std::io::Error::other)?;
-            let (snapshot, _bundled) = litellm::load_snapshot(&snapshot_path);
+            let snapshot = PriceSnapshotCache::new(snapshot_path.clone());
             app.manage(AppState {
                 db_path,
                 prices_path,
@@ -340,7 +409,7 @@ pub fn run() {
                 quota_paths,
                 conn: Mutex::new(conn),
                 read_pool,
-                snapshot: Mutex::new(snapshot),
+                snapshot,
                 work_notes: work_notes::WorkNotesJob::new(),
                 staged: staged::StagedState::default(),
                 pending_tray_navigation: tray::PendingTrayNavigation::default(),
@@ -364,11 +433,25 @@ pub fn run() {
                 if window.label() == tray_popup::LABEL {
                     api.prevent_close();
                     let _ = window.hide();
+                    let app = window.app_handle().clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        app.state::<AppState>().release_idle_memory_nonblocking();
+                    });
                     return;
                 }
                 if window.label() == "main" {
                     shell::remember(window);
+                    let app = window.app_handle().clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        app.state::<AppState>().reclaim_idle_caches();
+                    });
                 }
+            }
+            tauri::WindowEvent::Destroyed if window.label() == "main" => {
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    app.state::<AppState>().reclaim_idle_caches();
+                });
             }
             tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
                 if window.label() == "main" =>
@@ -380,6 +463,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::ping,
             commands::ingest,
+            commands::reclaim_idle_memory,
             commands::get_overview_bundle,
             commands::get_overview,
             commands::get_report,

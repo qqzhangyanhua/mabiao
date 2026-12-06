@@ -196,12 +196,7 @@ pub async fn get_conversation_context_series(
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
         let prices = state.effective_prices();
-        let snapshot = state
-            .snapshot
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .entries
-            .clone();
+        let snapshot = state.snapshot_entries();
         conversation::context_series(
             &conn,
             &ingest::default_home(),

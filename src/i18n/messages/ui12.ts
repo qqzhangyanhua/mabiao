@@ -163,6 +163,10 @@ export const ui12Zh = {
   "{v0} · {v1} · {v2} · 已过期": "{v0} · {v1} · {v2} · 已过期",
   "收起多账号汇总": "收起多账号汇总",
   "展开多账号汇总": "展开多账号汇总",
+  "预计剩余 {v0} 秒": "预计剩余 {v0} 秒",
+  "预计剩余 {v0} 分": "预计剩余 {v0} 分",
+  "预计剩余 {v0} 分 {v1} 秒": "预计剩余 {v0} 分 {v1} 秒",
+  "预计剩余 {v0} 小时 {v1} 分": "预计剩余 {v0} 小时 {v1} 分",
 };
 
 export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
@@ -329,4 +333,8 @@ export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
   "{v0} · {v1} · {v2} · 已过期": "{v0} · {v1} · {v2} · stale",
   "收起多账号汇总": "Collapse account summary",
   "展开多账号汇总": "Expand account summary",
+  "预计剩余 {v0} 秒": "Est. {v0}s left",
+  "预计剩余 {v0} 分": "Est. {v0}m left",
+  "预计剩余 {v0} 分 {v1} 秒": "Est. {v0}m {v1}s left",
+  "预计剩余 {v0} 小时 {v1} 分": "Est. {v0}h {v1}m left",
 };

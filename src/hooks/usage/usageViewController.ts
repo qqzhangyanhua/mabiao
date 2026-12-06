@@ -11,6 +11,13 @@ import {
   usageRunningStatus,
   usageStageStatus,
 } from "../../lib/ingestStatus";
+import {
+  createEwmaByteRate,
+  estimateRemainingSeconds,
+  PROGRESS_REVEAL_DELAY_MS,
+  progressPercent,
+  recordByteProgress,
+} from "../../lib/progressEta";
 import { sanitizeHiddenOfficialProviders } from "../../lib/overviewLayout";
 import {
   popRangeHistory,
@@ -43,21 +50,24 @@ import type {
   SessionRow,
   SourceDiagnostic,
   TrayNavigationTarget,
+  UsageIngestProgressDto,
   View,
 } from "../../types";
 import { emptyFilter } from "./constants";
 import { LegacyQuotaVisibilityMigrator } from "./legacyQuotaVisibility";
-import type { UsageBackend } from "./usageBackend";
+import type { IngestRunOptions, UsageBackend } from "./usageBackend";
 import {
   createFreshnessEntry,
   CURSOR_OVERLAY_VIEW_SET,
   DEFAULT_RANGE_PRESET,
   emptyViewScope,
   evictCursorOverlayViews,
+  evictIdleViews,
   filtersEqual,
   initialViewScopes,
   isEntryFresh,
   LOCAL_ONLY_VIEWS,
+  retainedDerivedFieldsForView,
   scopesEqual,
   stampHydratedViews,
   syncSharedFilters,
@@ -133,6 +143,8 @@ export type UsageControllerSnapshot = {
   lastIngestReport: IngestReport | null;
   conversationIssues: IngestIssue[];
   busy: boolean;
+  ingestProgressVisible: boolean;
+  ingestProgressPercent: number | null;
   rebuilding: string | null;
   purging: string | null;
   status: string;
@@ -208,6 +220,7 @@ export class UsageViewController {
   private wideRefreshGeneration: number | null = null;
   private cursorRefreshInflight: Promise<void> | null = null;
   private ingestOperationInFlight = false;
+  private reclaimedActiveView = false;
   private quotaVisibilityGeneration = 0;
 
   private state: InternalState;
@@ -272,6 +285,8 @@ export class UsageViewController {
       lastIngestReport: null,
       conversationIssues: [],
       busy: false,
+      ingestProgressVisible: false,
+      ingestProgressPercent: null,
       rebuilding: null,
       purging: null,
       status: t("正在连接…"),
@@ -618,23 +633,63 @@ export class UsageViewController {
     });
   };
 
-  runIngest = async (label: string): Promise<void> => {
+  runIngest = async (label: string, options?: IngestRunOptions): Promise<void> => {
     if (this.ingestOperationInFlight) {
       return;
     }
     this.onClearSessionDetailCache();
     this.ingestOperationInFlight = true;
     this.requestGeneration += 1;
-    this.showPlain(() => usageRunningStatus(label), { busy: true });
+    this.patch({
+      busy: true,
+      ingestProgressVisible: false,
+      ingestProgressPercent: null,
+    });
     this.onBeginUsageStage();
+
+    let ewma = createEwmaByteRate(Date.now(), 0);
+    let latestProgress: UsageIngestProgressDto | null = null;
+    let revealed = false;
+
+    const publishVisibleProgress = () => {
+      const now = Date.now();
+      const progress = latestProgress;
+      const eta = progress
+        ? estimateRemainingSeconds(ewma, progress.bytes_done ?? 0, progress.bytes_total ?? 0, now)
+        : null;
+      const percent = progress
+        ? progressPercent(progress.bytes_done, progress.bytes_total, progress.done, progress.total)
+        : null;
+      this.showPlain(
+        () => (progress ? usageProgressStatus(label, progress, eta) : usageRunningStatus(label)),
+        {
+          ingestProgressVisible: true,
+          ingestProgressPercent: percent,
+        },
+      );
+    };
+
+    const revealTimer = setTimeout(() => {
+      revealed = true;
+      publishVisibleProgress();
+    }, PROGRESS_REVEAL_DELAY_MS);
+
     try {
       const report = await this.backend.ingest((progress) => {
-        this.showPlain(() => usageProgressStatus(label, progress));
-      });
+        const now = Date.now();
+        ewma = recordByteProgress(ewma, progress.bytes_done ?? 0, now);
+        latestProgress = progress;
+        if (revealed) {
+          publishVisibleProgress();
+        }
+      }, options);
+      clearTimeout(revealTimer);
       this.revisions = { ...this.revisions, data: this.revisions.data + 1 };
       this.patch({
         sessionsRevision: this.state.sessionsRevision + 1,
         lastIngestReport: report,
+        ingestProgressVisible: false,
+        ingestProgressPercent: null,
       });
       this.showUsageDone(label, report);
       await this.refreshActiveView();
@@ -644,11 +699,21 @@ export class UsageViewController {
         // 菜单栏刷新失败不阻断主界面
       }
     } catch (error) {
+      clearTimeout(revealTimer);
       const reason = humanStatus(error);
-      this.showPlain(() => ingestFailureStatus(label, reason), { loading: false });
+      this.showPlain(() => ingestFailureStatus(label, reason), {
+        loading: false,
+        ingestProgressVisible: false,
+        ingestProgressPercent: null,
+      });
     } finally {
+      clearTimeout(revealTimer);
       this.ingestOperationInFlight = false;
-      this.patch({ busy: false });
+      this.patch({
+        busy: false,
+        ingestProgressVisible: false,
+        ingestProgressPercent: null,
+      });
     }
   };
 
@@ -874,6 +939,7 @@ export class UsageViewController {
     this.optionsEpoch = -1;
     this.freshness = {};
     this.hydratedViews = new Set();
+    this.reclaimedActiveView = false;
     const generation = ++this.requestGeneration;
     this.wideRefreshGeneration = null;
     const capturedRevisions: FreshnessRevisions = { ...this.revisions };
@@ -1060,10 +1126,75 @@ export class UsageViewController {
     return run;
   };
 
+  /**
+   * 窗口隐藏或闲置达到阈值后回收瞬态派生内存缓存：
+   * - `includeActiveView = false`（窗口可见但闲置）：仅清空离屏视图缓存与会话详情缓存，不白屏。
+   * - `includeActiveView = true`（窗口隐藏）：回收全部瞬态派生数据（保留用户未保存的 `prices`），
+   *   再次显示窗口时由 [`resumeFromIdleReclaim`] 按需重建。
+   */
+  reclaimIdleCaches = (options?: { includeActiveView?: boolean }): boolean => {
+    if (this.ingestOperationInFlight) {
+      return false;
+    }
+    const includeActiveView = Boolean(options?.includeActiveView);
+    const activeView = this.state.view;
+    this.onClearSessionDetailCache();
+    void this.backend.reclaimIdleMemory?.().catch(() => undefined);
+
+    const evicted = evictIdleViews(this.freshness, this.hydratedViews, activeView, includeActiveView);
+    this.freshness = evicted.freshness;
+    this.hydratedViews = evicted.hydratedViews;
+
+    const keep =
+      includeActiveView && activeView !== "settings"
+        ? new Set<string>()
+        : retainedDerivedFieldsForView(activeView);
+
+    const patch: Partial<InternalState> = {};
+    if (!keep.has("overview")) patch.overview = null;
+    if (!keep.has("previous")) patch.previous = null;
+    if (!keep.has("billingWindows")) patch.billingWindows = null;
+    if (!keep.has("officialQuota")) patch.officialQuota = null;
+    if (!keep.has("cursorAccountUsage")) patch.cursorAccountUsage = null;
+    if (!keep.has("trend")) patch.trend = [];
+    if (!keep.has("heatmap")) patch.heatmap = [];
+    if (!keep.has("applicationAnalytics")) patch.applicationAnalytics = null;
+    if (!keep.has("providerAnalytics")) patch.providerAnalytics = null;
+    if (!keep.has("models")) patch.models = [];
+    if (!keep.has("projects")) patch.projects = [];
+    if (!keep.has("sessions")) patch.sessions = [];
+    if (!keep.has("diagnostics")) patch.diagnostics = [];
+    if (!keep.has("budgetStatus")) patch.budgetStatus = null;
+    if (!keep.has("codeVolume")) patch.codeVolume = null;
+    if (!keep.has("cursorSessionSummary")) patch.cursorSessionSummary = null;
+    if (!keep.has("lastIngestReport")) patch.lastIngestReport = null;
+
+    if (includeActiveView && activeView !== "settings") {
+      this.optionsEpoch = -1;
+      this.reclaimedActiveView = true;
+      this.requestGeneration += 1;
+      this.wideRefreshGeneration = null;
+      patch.loading = false;
+    }
+    this.patch(patch);
+    return true;
+  };
+
+  /** 窗口从隐藏状态恢复可见时按需重建被回收的活动视图数据。 */
+  resumeFromIdleReclaim = async (): Promise<boolean> => {
+    if (!this.reclaimedActiveView || !this.state.connected || this.ingestOperationInFlight) {
+      return false;
+    }
+    this.reclaimedActiveView = false;
+    await this.refreshActiveView();
+    return true;
+  };
+
   refreshActiveView = async (
     overrideFilter?: Filter,
     overridePreset?: string,
   ): Promise<void> => {
+    this.reclaimedActiveView = false;
     const view = this.state.view;
     const grain = this.state.grain;
     const activeScope = this.viewScopes[view];

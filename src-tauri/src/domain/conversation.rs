@@ -658,6 +658,10 @@ pub struct ConversationCatalogProgressDto {
     pub source: Option<String>,
     pub finished: bool,
     pub issue_count: u32,
+    #[serde(default)]
+    pub bytes_done: u64,
+    #[serde(default)]
+    pub bytes_total: u64,
 }
 
 /// 对话事件索引补建进度：已就绪会话数 / 应索引会话数。
@@ -668,4 +672,8 @@ pub struct ConversationIndexProgressDto {
     /// 事件表 + FTS 占用；dbstat 不可用时回落为正文字节数，补建中可能为 0。
     #[serde(default)]
     pub index_bytes: u64,
+    #[serde(default)]
+    pub bytes_done: u64,
+    #[serde(default)]
+    pub bytes_total: u64,
 }

@@ -60,7 +60,11 @@ export function useConversationCatalog({
   const [pageData, setPageData] = useState<ConversationPage>({ rows: [], total: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const indexProgress = useConversationIndexProgress(revision);
+  const {
+    progress: indexProgress,
+    visible: indexProgressVisible,
+    etaSeconds: indexEtaSeconds,
+  } = useConversationIndexProgress(revision);
   const catalogGeneration = useRef(0);
   const toolNamesGeneration = useRef(0);
   const queryKey = catalogQueryKey(
@@ -206,6 +210,8 @@ export function useConversationCatalog({
     loading,
     error,
     indexProgress,
+    indexProgressVisible,
+    indexEtaSeconds,
     reload: () => setReloadTick((tick) => tick + 1),
   };
 }

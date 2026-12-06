@@ -71,6 +71,8 @@ export function Conversations({
     loading: catalogLoading,
     error: catalogError,
     indexProgress,
+    indexProgressVisible,
+    indexEtaSeconds,
     reload: reloadCatalog,
   } = useConversationCatalog({ filter, revision, onError });
   const [navigation, setNavigation] = useState(initialConversationNavigationState);
@@ -349,6 +351,8 @@ export function Conversations({
           loading={catalogLoading}
           error={catalogError}
           indexProgress={indexProgress}
+          indexProgressVisible={indexProgressVisible}
+          indexEtaSeconds={indexEtaSeconds}
           toolNames={toolNames}
           toolNameOptions={toolNameOptions}
           toolFailed={toolFailed}

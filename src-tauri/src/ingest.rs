@@ -7,19 +7,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
-use std::time::{Instant, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use rusqlite::Connection;
 
-use crate::adapters::{usage_adapter, UsageAdapter};
+use crate::adapters::usage_adapter;
 use crate::conversation::ConversationIndexIssue;
 use crate::cursor_session;
-use crate::domain::{
-    IngestIssue, IngestReport, Source, SourceDiagnostic, SourceIngestReport,
-    UsageIngestProgressDto, UsageRecord,
-};
+use crate::domain::{IngestIssue, IngestReport, Source, SourceDiagnostic, UsageIngestProgressDto};
+use crate::ingest_schedule::IngestPriority;
+use crate::ingest_usage_batch::{ingest_all_sources, ingest_source};
 use crate::scan_paths::ScanEnv;
 use crate::store;
+
+const INTRA_SOURCE_CATALOG_PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
+const INTRA_SOURCE_CATALOG_PROGRESS_BYTES: u64 = 2 * 1024 * 1024;
 
 pub use crate::session_files::default_home;
 
@@ -115,13 +117,23 @@ pub fn ingest_usage(conn: &Connection, home: &Path) -> Result<IngestReport, Stri
     ingest_usage_timed(conn, home).map(|(report, _)| report)
 }
 
+#[cfg(test)]
 pub(crate) fn ingest_usage_with_progress(
     conn: &Connection,
     home: &Path,
     on_progress: impl FnMut(UsageIngestProgressDto),
 ) -> Result<IngestReport, String> {
+    ingest_usage_with_priority_and_progress(conn, home, IngestPriority::Foreground, on_progress)
+}
+
+pub(crate) fn ingest_usage_with_priority_and_progress(
+    conn: &Connection,
+    home: &Path,
+    priority: IngestPriority,
+    on_progress: impl FnMut(UsageIngestProgressDto),
+) -> Result<IngestReport, String> {
     let env = ScanEnv::capture_for_home(home);
-    ingest_usage_with_env_timed(conn, &env, on_progress).map(|(report, _)| report)
+    ingest_usage_with_env_timed(conn, &env, priority, on_progress).map(|(report, _)| report)
 }
 
 pub fn ingest_usage_timed(
@@ -129,11 +141,12 @@ pub fn ingest_usage_timed(
     home: &Path,
 ) -> Result<(IngestReport, UsagePhaseTimings), String> {
     let env = ScanEnv::capture_for_home(home);
-    ingest_usage_with_env_timed(conn, &env, |_| {})
+    ingest_usage_with_env_timed(conn, &env, IngestPriority::Foreground, |_| {})
 }
 
 pub fn ingest_usage_with_env(conn: &Connection, env: &ScanEnv) -> Result<IngestReport, String> {
-    ingest_usage_with_env_timed(conn, env, |_| {}).map(|(report, _)| report)
+    ingest_usage_with_env_timed(conn, env, IngestPriority::Foreground, |_| {})
+        .map(|(report, _)| report)
 }
 
 /// 供测试直接注入路径覆盖表。
@@ -144,7 +157,8 @@ pub(crate) fn ingest_usage_with_overrides(
     overrides: &PathOverrides,
 ) -> Result<IngestReport, String> {
     let env = ScanEnv::from_overrides(home, overrides);
-    ingest_usage_with_env_timed(conn, &env, |_| {}).map(|(report, _)| report)
+    ingest_usage_with_env_timed(conn, &env, IngestPriority::Foreground, |_| {})
+        .map(|(report, _)| report)
 }
 
 /// 对话目录阶段怎样对待需要整份解析的会话。
@@ -164,6 +178,8 @@ pub struct CatalogProgress {
     pub total: usize,
     pub source: Option<Source>,
     pub finished: bool,
+    pub bytes_done: u64,
+    pub bytes_total: u64,
 }
 
 /// 对话目录阶段：按 `CONVERSATION_SOURCES` 逐个来源刷新对话记录目录。
@@ -182,8 +198,30 @@ where
     A: FnMut() -> Result<C, String>,
     P: FnMut(CatalogProgress),
 {
+    refresh_conversation_catalogs_with_priority(
+        acquire,
+        home,
+        mode,
+        IngestPriority::Background,
+        on_progress,
+    )
+}
+
+pub(crate) fn refresh_conversation_catalogs_with_priority<C, A, P>(
+    acquire: A,
+    home: &Path,
+    mode: CatalogMode,
+    priority: IngestPriority,
+    on_progress: P,
+) -> Result<Vec<IngestIssue>, String>
+where
+    C: Deref<Target = Connection>,
+    A: FnMut() -> Result<C, String>,
+    P: FnMut(CatalogProgress),
+{
     let env = ScanEnv::capture_for_home(home);
-    refresh_conversation_catalogs_with_env(acquire, &env, mode, on_progress)
+    refresh_conversation_catalogs_timed(acquire, &env, mode, priority, on_progress)
+        .map(|(issues, _)| issues)
 }
 
 pub fn refresh_conversation_catalogs_with_env<C, A, P>(
@@ -197,7 +235,8 @@ where
     A: FnMut() -> Result<C, String>,
     P: FnMut(CatalogProgress),
 {
-    refresh_conversation_catalogs_timed(acquire, env, mode, on_progress).map(|(issues, _)| issues)
+    refresh_conversation_catalogs_timed(acquire, env, mode, IngestPriority::Background, on_progress)
+        .map(|(issues, _)| issues)
 }
 
 /// 供测试直接注入路径覆盖表。
@@ -215,13 +254,21 @@ where
     P: FnMut(CatalogProgress),
 {
     let env = ScanEnv::from_overrides(home, overrides);
-    refresh_conversation_catalogs_timed(acquire, &env, mode, on_progress).map(|(issues, _)| issues)
+    refresh_conversation_catalogs_timed(
+        acquire,
+        &env,
+        mode,
+        IngestPriority::Foreground,
+        on_progress,
+    )
+    .map(|(issues, _)| issues)
 }
 
 fn refresh_conversation_catalogs_timed<C, A, P>(
     mut acquire: A,
     env: &ScanEnv,
     mode: CatalogMode,
+    priority: IngestPriority,
     mut on_progress: P,
 ) -> Result<(Vec<IngestIssue>, CatalogPhaseTimings), String>
 where
@@ -233,6 +280,14 @@ where
     let mut timings = CatalogPhaseTimings::default();
     let sources = crate::conversation::CONVERSATION_SOURCES;
     let total = sources.len();
+    let max_workers = priority.max_workers();
+    let mut bytes_total = {
+        let conn = acquire()?;
+        let snapshot = crate::conversation::load_catalog_fingerprint_snapshot(&conn)?;
+        drop(conn);
+        crate::conversation::estimate_pending_catalog_bytes(&snapshot, env)
+    };
+    let mut bytes_done = 0u64;
     let mut issues = Vec::new();
     for (done, &source) in sources.iter().enumerate() {
         on_progress(CatalogProgress {
@@ -240,10 +295,41 @@ where
             total,
             source: Some(source),
             finished: false,
+            bytes_done,
+            bytes_total,
         });
         let conn = acquire()?;
         let started = Instant::now();
-        refresh_source_catalog_committed(&conn, env, source, mode, &mut issues, &mut timings);
+        let mut last_emit = Instant::now();
+        refresh_source_catalog_committed(
+            &conn,
+            env,
+            source,
+            mode,
+            max_workers,
+            &mut |delta, autocommit| {
+                bytes_done = bytes_done.saturating_add(delta);
+                if bytes_done > bytes_total {
+                    bytes_total = bytes_done;
+                }
+                if autocommit
+                    && (last_emit.elapsed() >= INTRA_SOURCE_CATALOG_PROGRESS_INTERVAL
+                        || delta >= INTRA_SOURCE_CATALOG_PROGRESS_BYTES)
+                {
+                    last_emit = Instant::now();
+                    on_progress(CatalogProgress {
+                        done,
+                        total,
+                        source: Some(source),
+                        finished: false,
+                        bytes_done,
+                        bytes_total,
+                    });
+                }
+            },
+            &mut issues,
+            &mut timings,
+        );
         drop(conn);
         timings
             .per_source_ms
@@ -262,21 +348,45 @@ where
         total,
         source: None,
         finished: true,
+        bytes_done: bytes_total,
+        bytes_total,
     });
     timings.total_ms = total_started.elapsed().as_millis();
     Ok((issues, timings))
 }
 
 /// 一个来源一个事务：刷新出错或提交失败都整体回滚，库里留的是上一次的目录。
+/// 延后目录模式下（非整库快照来源），纯磁盘 LFF 并行解析先于写事务完成，
+/// 解析期间既保持连接无活跃事务，也能按字节实时上报进度。
+#[allow(clippy::too_many_arguments)]
 fn refresh_source_catalog_committed(
     conn: &Connection,
     env: &ScanEnv,
     source: Source,
     mode: CatalogMode,
+    max_workers: usize,
+    on_bytes: &mut dyn FnMut(u64, bool),
     issues: &mut Vec<IngestIssue>,
     timings: &mut CatalogPhaseTimings,
 ) {
     let dirs = crate::conversation::catalog_roots_with_env(env, source);
+    if mode == CatalogMode::Deferred {
+        let outcome = crate::conversation::refresh_catalog_committed_with_workers(
+            conn,
+            source,
+            &dirs,
+            max_workers,
+            on_bytes,
+            &mut timings.refresh_ms,
+            &mut timings.commit_ms,
+        );
+        match outcome {
+            Ok(found) => issues.extend(catalog_issues(source, found)),
+            Err(message) => issues.push(catalog_source_failure(source, &dirs, message)),
+        }
+        return;
+    }
+
     let transaction = match conn.unchecked_transaction() {
         Ok(transaction) => transaction,
         Err(error) => {
@@ -290,7 +400,14 @@ fn refresh_source_catalog_committed(
     };
 
     let started = Instant::now();
-    let refreshed = refresh_catalog_with_mode(&transaction, source, &dirs, mode);
+    let refreshed = refresh_catalog_with_mode(
+        &transaction,
+        source,
+        &dirs,
+        mode,
+        max_workers,
+        &mut |delta| on_bytes(delta, false),
+    );
     timings.refresh_ms += started.elapsed().as_millis();
     let found = match refreshed {
         Ok(found) => found,
@@ -319,10 +436,24 @@ fn refresh_catalog_with_mode(
     source: Source,
     dirs: &[PathBuf],
     mode: CatalogMode,
+    max_workers: usize,
+    on_bytes_done: &mut dyn FnMut(u64),
 ) -> Result<Vec<ConversationIndexIssue>, String> {
     match mode {
-        CatalogMode::Full => crate::conversation::refresh(conn, source, dirs),
-        CatalogMode::Deferred => crate::conversation::refresh_catalog(conn, source, dirs),
+        CatalogMode::Full => crate::conversation::refresh_with_workers(
+            conn,
+            source,
+            dirs,
+            max_workers,
+            on_bytes_done,
+        ),
+        CatalogMode::Deferred => crate::conversation::refresh_catalog_with_workers(
+            conn,
+            source,
+            dirs,
+            max_workers,
+            on_bytes_done,
+        ),
     }
 }
 
@@ -457,7 +588,7 @@ struct WatchedInput {
     extra_fingerprint: String,
 }
 
-fn cache_key(path: &Path, extra_fingerprint: &str) -> String {
+pub(crate) fn cache_key(path: &Path, extra_fingerprint: &str) -> String {
     format!(
         "{}|{extra_fingerprint}",
         crate::session_files::metadata_fingerprint(path)
@@ -498,9 +629,15 @@ fn ingest_all_with_env_timed(
     mode: CatalogMode,
 ) -> Result<(IngestReport, IngestPhaseTimings), String> {
     let total_started = Instant::now();
-    let (mut report, usage) = ingest_usage_with_env_timed(conn, env, |_| {})?;
-    let (conversation_issues, catalog) =
-        refresh_conversation_catalogs_timed(|| Ok::<_, String>(conn), env, mode, |_| {})?;
+    let (mut report, usage) =
+        ingest_usage_with_env_timed(conn, env, IngestPriority::Foreground, |_| {})?;
+    let (conversation_issues, catalog) = refresh_conversation_catalogs_timed(
+        || Ok::<_, String>(conn),
+        env,
+        mode,
+        IngestPriority::Foreground,
+        |_| {},
+    )?;
     report.conversation_issues = conversation_issues;
     report.partial_success = report.partial_success || !report.conversation_issues.is_empty();
     let timings = IngestPhaseTimings {
@@ -514,6 +651,7 @@ fn ingest_all_with_env_timed(
 fn ingest_usage_with_env_timed(
     conn: &Connection,
     env: &ScanEnv,
+    priority: IngestPriority,
     mut on_progress: impl FnMut(UsageIngestProgressDto),
 ) -> Result<(IngestReport, UsagePhaseTimings), String> {
     let total_started = Instant::now();
@@ -527,17 +665,14 @@ fn ingest_usage_with_env_timed(
     let mut report = IngestReport::default();
     let started = Instant::now();
     let total = Source::ALL.len();
-    ingest_all_sources(&transaction, env, &mut report, |done, source| {
-        on_progress(UsageIngestProgressDto {
-            source: Some(source.as_str()),
-            done,
-            total,
-        });
-    })?;
+    let bytes_total =
+        ingest_all_sources(&transaction, env, &mut report, priority, &mut on_progress)?;
     on_progress(UsageIngestProgressDto {
         source: None,
         done: total,
         total,
+        bytes_done: bytes_total,
+        bytes_total,
     });
     timings.records_ms = started.elapsed().as_millis();
 
@@ -670,7 +805,13 @@ pub fn rebuild_cache_with_env(
         ..IngestReport::default()
     };
     if let Some(selected) = source {
-        ingest_source(&transaction, env, selected, &mut report)?;
+        ingest_source(
+            &transaction,
+            env,
+            selected,
+            &mut report,
+            IngestPriority::Foreground,
+        )?;
         cursor_session::ingest_for_usage_source_with_env(
             &transaction,
             env,
@@ -684,7 +825,13 @@ pub fn rebuild_cache_with_env(
             &mut report,
         );
     } else {
-        ingest_all_sources(&transaction, env, &mut report, |_, _| {})?;
+        ingest_all_sources(
+            &transaction,
+            env,
+            &mut report,
+            IngestPriority::Foreground,
+            &mut |_| {},
+        )?;
         cursor_session::ingest_for_usage_source_with_env(&transaction, env, None, &mut report);
         refresh_conversation_catalog(
             &transaction,
@@ -716,12 +863,20 @@ fn refresh_conversation_catalog(
     sources: &[Source],
     report: &mut IngestReport,
 ) {
+    let max_workers = IngestPriority::Foreground.max_workers();
     for &source in sources {
         if !crate::conversation::CONVERSATION_SOURCES.contains(&source) {
             continue;
         }
         let dirs = crate::conversation::catalog_roots_with_env(env, source);
-        match refresh_catalog_with_mode(conn, source, &dirs, CatalogMode::Full) {
+        match refresh_catalog_with_mode(
+            conn,
+            source,
+            &dirs,
+            CatalogMode::Full,
+            max_workers,
+            &mut |_| {},
+        ) {
             Ok(issues) => report
                 .conversation_issues
                 .extend(catalog_issues(source, issues)),
@@ -732,230 +887,7 @@ fn refresh_conversation_catalog(
     }
 }
 
-fn ingest_all_sources(
-    conn: &Connection,
-    env: &ScanEnv,
-    report: &mut IngestReport,
-    mut on_source: impl FnMut(usize, Source),
-) -> Result<(), String> {
-    for (done, source) in Source::ALL.into_iter().enumerate() {
-        on_source(done, source);
-        if let Err(error) = ingest_source(conn, env, source, report) {
-            if error.starts_with("扫描目录") {
-                let dirs = env.usage_scan_dirs(source);
-                let path = dirs
-                    .iter()
-                    .map(|dir| dir.to_string_lossy().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                record_failure(report, source, &path, &error);
-                continue;
-            }
-            return Err(error);
-        }
-    }
-    Ok(())
-}
-
-fn ingest_source(
-    conn: &Connection,
-    env: &ScanEnv,
-    source: Source,
-    report: &mut IngestReport,
-) -> Result<(), String> {
-    let adapter = usage_adapter(source);
-    let dirs = env.usage_scan_dirs(source);
-    ingest_from_adapter(conn, adapter, &dirs, report)
-}
-
-/// 缓存检查、校验、落库。适配器只负责把路径变成消耗记录。
-fn ingest_one_prepared(
-    conn: &Connection,
-    source: Source,
-    path: &Path,
-    fingerprint: &str,
-    report: &mut IngestReport,
-    read_records: impl FnOnce(&str) -> Result<Vec<UsageRecord>, String>,
-) -> Result<(), String> {
-    increment(report, source, |source_report| {
-        source_report.files_seen += 1
-    });
-    report.files_seen += 1;
-    let loc = path.to_string_lossy().to_string();
-    let meta = match fs::metadata(path) {
-        Ok(meta) => meta,
-        Err(error) => {
-            record_failure(report, source, &loc, &error.to_string());
-            return Ok(());
-        }
-    };
-    let size = meta.len() as i64;
-    let mtime_ms = modified_millis(&meta);
-    let cache_fingerprint = cache_key(path, fingerprint);
-    if store::file_unchanged(conn, &loc, mtime_ms, size, source, &cache_fingerprint)? {
-        increment(report, source, |source_report| {
-            source_report.files_skipped += 1
-        });
-        report.files_skipped += 1;
-        return Ok(());
-    }
-    let records = match read_records(&loc) {
-        Ok(records) => records,
-        Err(error) => {
-            if usage_adapter(source).soft_parse_failure {
-                record_soft_failure(report, source, &loc, &error);
-            } else {
-                record_failure(report, source, &loc, &error);
-            }
-            return Ok(());
-        }
-    };
-    let previous_count = store::record_count_for_file(conn, &loc)?;
-    // 追加型日志条数下降通常是截断。只有旧缓存与当前解析规则不兼容时，
-    // 才允许较少的记录覆盖，避免解析规则升级后永远写不进新版缓存。
-    let cached_adapter_version = store::cached_adapter_version(conn, &loc)?;
-    if previous_count > 0
-        && records.len() < previous_count as usize
-        && is_append_log_source(source)
-        && cached_adapter_version
-            .is_some_and(|version| store::usage_adapter_version_is_current(source, version))
-    {
-        record_failure(
-            report,
-            source,
-            &loc,
-            &format!(
-                "解析记录从 {previous_count} 条降为 {} 条，已保留上次正确缓存",
-                records.len()
-            ),
-        );
-        return Ok(());
-    }
-    // 必须在删除之前问：记录一删，就查不出它们原来落在哪几天了。
-    let previous_days = store::days_for_file(conn, &loc)?;
-
-    store::delete_records_for_file(conn, &loc)?;
-    let written = store::insert_records(conn, &records)?;
-    store::mark_file(conn, &loc, mtime_ms, size, source, &cache_fingerprint)?;
-    // 删掉的旧记录和刚写入的新记录各自占了哪些天，这些天的预聚合行都得重算。
-    // 两次查询都走 idx_usage_source_file，比重建整张表便宜得多。
-    report.touched_days.extend(previous_days);
-    report
-        .touched_days
-        .extend(store::days_for_file(conn, &loc)?);
-    report.records_written += written;
-    report.files_parsed += 1;
-    increment(report, source, |source_report| {
-        source_report.records_written += written;
-        source_report.files_parsed += 1;
-    });
-    Ok(())
-}
-
-fn is_append_log_source(source: Source) -> bool {
-    usage_adapter(source).append_log
-}
-
-/// 发现、比指纹、解析、对账。怎么读文件由适配器自己决定。
-fn ingest_from_adapter(
-    conn: &Connection,
-    adapter: &UsageAdapter,
-    dirs: &[PathBuf],
-    report: &mut IngestReport,
-) -> Result<(), String> {
-    set_detected(report, adapter.source, adapter.roots_detected(dirs));
-    let mut seen = BTreeSet::new();
-    for root in dirs {
-        if let Some(prepare_dir) = adapter.prepare_dir {
-            if let Err((path, error)) = prepare_dir(root) {
-                record_failure(report, adapter.source, &path.to_string_lossy(), &error);
-                continue;
-            }
-        }
-        for path in (adapter.discover)(std::slice::from_ref(root))? {
-            // 同一文件可能被多个扫描根命中（例如 Crush 的 registry + data_dir）。
-            if !seen.insert(path.to_string_lossy().to_string()) {
-                continue;
-            }
-            if let Some(prepare_file) = adapter.prepare_file {
-                if let Err((fail_path, error)) = prepare_file(&path) {
-                    record_failure(report, adapter.source, &fail_path.to_string_lossy(), &error);
-                    continue;
-                }
-            }
-            let fingerprint = (adapter.sidecar_fingerprint)(&path, dirs);
-            ingest_one_prepared(conn, adapter.source, &path, &fingerprint, report, |_| {
-                (adapter.parse)(&path, root)
-            })?;
-        }
-    }
-    reconcile_source(conn, adapter.source, &seen, report)
-}
-
-fn reconcile_source(
-    conn: &Connection,
-    source: Source,
-    seen: &BTreeSet<String>,
-    report: &mut IngestReport,
-) -> Result<(), String> {
-    if source_report_mut(report, source).files_failed > 0 {
-        return Ok(());
-    }
-    let archived = store::reconcile_source(conn, source, seen)?;
-    report.records_archived += archived;
-    increment(report, source, |source_report| {
-        source_report.records_archived += archived
-    });
-    Ok(())
-}
-
-fn source_report_mut(report: &mut IngestReport, source: Source) -> &mut SourceIngestReport {
-    report
-        .sources
-        .iter_mut()
-        .find(|entry| entry.source == source.as_str())
-        .expect("all sources are initialized")
-}
-
-fn increment(
-    report: &mut IngestReport,
-    source: Source,
-    update: impl FnOnce(&mut SourceIngestReport),
-) {
-    update(source_report_mut(report, source));
-}
-
-fn set_detected(report: &mut IngestReport, source: Source, detected: bool) {
-    source_report_mut(report, source).detected = detected;
-}
-
-fn record_failure(report: &mut IngestReport, source: Source, path: &str, message: &str) {
-    report.files_failed += 1;
-    report.partial_success = true;
-    increment(report, source, |source_report| {
-        source_report.files_failed += 1
-    });
-    push_issue(report, source, path, message);
-}
-
-/// 记诊断、标部分成功，但不抬 `files_failed`。归档对账仍按 ADR 0003 在
-/// `files_failed == 0` 时继续；agy 单库中途失败走这条缝，避免整源对账停摆。
-fn record_soft_failure(report: &mut IngestReport, source: Source, path: &str, message: &str) {
-    report.partial_success = true;
-    push_issue(report, source, path, message);
-}
-
-fn push_issue(report: &mut IngestReport, source: Source, path: &str, message: &str) {
-    report.issues.push(IngestIssue {
-        source: source.as_str().to_string(),
-        path: path.to_string(),
-        message: message.to_string(),
-        event_type: None,
-        line: None,
-    });
-}
-
-fn modified_millis(meta: &fs::Metadata) -> i64 {
+pub(crate) fn modified_millis(meta: &fs::Metadata) -> i64 {
     meta.modified()
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())

@@ -939,6 +939,8 @@ export type ConversationIndexProgressDto = {
   indexed: number;
   total: number;
   index_bytes?: number;
+  bytes_done?: number;
+  bytes_total?: number;
 };
 
 export type CostSource = "native" | "user" | "snapshot" | "none";
@@ -1267,6 +1269,8 @@ export type UsageIngestProgressDto = {
   source: UsageSource | null;
   done: number;
   total: number;
+  bytes_done?: number;
+  bytes_total?: number;
 };
 
 export type ConversationCatalogProgressDto = {
@@ -1275,6 +1279,8 @@ export type ConversationCatalogProgressDto = {
   source: string | null;
   finished: boolean;
   issue_count: number;
+  bytes_done?: number;
+  bytes_total?: number;
 };
 
 export type IngestReport = {

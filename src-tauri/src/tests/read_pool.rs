@@ -71,3 +71,78 @@ fn pool_size_zero_still_yields_a_usable_connection() {
         0
     );
 }
+
+#[test]
+fn price_snapshot_cache_evicts_and_rebuilds_from_disk_or_bundled_on_demand() {
+    use crate::domain::{PriceEntry, PriceOrigin, PriceSnapshot};
+    use crate::PriceSnapshotCache;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("litellm_prices.json");
+    let cache = PriceSnapshotCache::new(path.clone());
+
+    let bundled_count = cache.with_snapshot(|snapshot| snapshot.entries.len());
+    assert!(bundled_count > 0, "按需加载应命中内置快照");
+    assert!(cache.is_loaded());
+
+    assert!(cache.evict(), "首次回收应释放内存中的价目快照");
+    assert!(!cache.is_loaded());
+    assert!(!cache.evict(), "已回收状态下重复回收应为幂等空操作");
+
+    // 磁盘写入自定义快照后按需重建应读取磁盘版本。
+    let custom = PriceSnapshot {
+        as_of: "2026-12-06".to_string(),
+        source: "litellm".to_string(),
+        entries: vec![PriceEntry {
+            model: "custom-rebuilt-model".to_string(),
+            provider: None,
+            input: 1e-6,
+            output: 2e-6,
+            cache_read: 0.0,
+            cache_creation: 0.0,
+            cache_creation_1h: 0.0,
+            input_above_200k: 0.0,
+            output_above_200k: 0.0,
+            cache_read_above_200k: 0.0,
+            cache_creation_above_200k: 0.0,
+            cache_creation_1h_above_200k: 0.0,
+            max_input_tokens: Some(128_000),
+            alias_of: None,
+            service_tiers: Default::default(),
+            origin: PriceOrigin::Snapshot,
+        }],
+    };
+    crate::litellm::save_snapshot(&path, &custom).unwrap();
+
+    let rebuilt_models: Vec<String> = cache.with_snapshot(|snapshot| {
+        snapshot
+            .entries
+            .iter()
+            .map(|entry| entry.model.clone())
+            .collect()
+    });
+    assert_eq!(rebuilt_models, vec!["custom-rebuilt-model".to_string()]);
+    assert!(cache.is_loaded());
+}
+
+#[test]
+fn read_pool_try_shrink_memory_skips_busy_slot_without_blocking() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("db.sqlite");
+    let path = db.to_string_lossy().to_string();
+    store::open_db(&path).unwrap();
+
+    let pool = ReadPool::open(&path, 2).unwrap();
+    let held = pool.get().unwrap();
+    // 持有一条连接时调用非阻塞回收不得死锁或阻塞。
+    pool.try_shrink_memory();
+    drop(held);
+
+    let conn = pool.get().unwrap();
+    assert_eq!(
+        query::overview(&conn, &Filter::default(), &PriceTable::default())
+            .unwrap()
+            .total_tokens,
+        0
+    );
+}

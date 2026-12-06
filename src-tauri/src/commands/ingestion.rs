@@ -1,3 +1,4 @@
+use crate::ingest_schedule::IngestPriority;
 use crate::{ingest, staged, store};
 use tauri::{ipc::Channel, Manager};
 
@@ -10,14 +11,30 @@ use crate::{release_idle_memory, AppState};
 pub async fn ingest(
     app: tauri::AppHandle,
     progress: Channel<UsageIngestProgressDto>,
+    background: Option<bool>,
 ) -> Result<IngestReport, String> {
+    let priority = if background.unwrap_or(false) {
+        IngestPriority::Background
+    } else {
+        IngestPriority::Foreground
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        staged::run_usage_then_catalog(&app, staged::CatalogRun::Background, |step| {
+        staged::run_usage_then_catalog(&app, staged::CatalogRun::Background, priority, |step| {
             let _ = progress.send(step);
         })
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// 窗口隐藏或闲置达到阈值后由前端主动触发，释放瞬态派生内存缓存与空闲页。
+#[tauri::command]
+pub async fn reclaim_idle_memory(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AppState>().reclaim_idle_caches();
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// 最近一轮对话目录阶段的问题列表；还没跑过时为空。

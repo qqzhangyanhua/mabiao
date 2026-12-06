@@ -62,8 +62,15 @@ export default function App() {
     <div className="app">
       <Sidebar
         view={view}
-        busy={data.busy}
+        busy={data.ingestProgressVisible || data.rebuilding !== null || data.purging !== null}
         catalogSyncing={data.catalogSyncing}
+        progressPercent={
+          data.ingestProgressVisible
+            ? data.ingestProgressPercent
+            : data.catalogSyncing
+              ? data.catalogProgressPercent
+              : null
+        }
         connected={data.connected}
         partial={Boolean(data.lastIngestReport?.partial_success)}
         status={data.status}
