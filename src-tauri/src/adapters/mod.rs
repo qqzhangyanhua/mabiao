@@ -619,7 +619,7 @@ pub(crate) fn parse_streaming_jsonl(
 ) -> Result<Vec<UsageRecord>, String> {
     crate::session_files::validate_jsonl_file(path)?;
     let loc = path.to_string_lossy();
-    let factory: &LineFactory<'_> = &|| crate::session_files::open_jsonl_lines(path);
+    let factory: &LineFactory<'_> = &|| crate::usage_json::open_usage_jsonl_lines(path);
     Ok(parse(factory, loc.as_ref()))
 }
 
@@ -629,13 +629,9 @@ pub(crate) fn parse_streaming_jsonl(
 /// 一次性 collect 成 `Vec` 会让整轮摄取的常驻内存和最大文件成正比。
 /// 需要多趟扫描的适配器请重复调用本函数，重复解析比把整份文件留在内存里便宜。
 pub fn parse_jsonl_values(content: &str) -> impl Iterator<Item = serde_json::Value> + '_ {
-    content.lines().filter_map(|line| {
-        let line = line.trim();
-        if line.is_empty() {
-            return None;
-        }
-        serde_json::from_str(line).ok()
-    })
+    content
+        .lines()
+        .filter_map(crate::usage_json::value_from_usage_line)
 }
 
 /// 按行来源（磁盘流式读取或内存字符串）取一次性的行迭代器，用于产出方
@@ -652,13 +648,7 @@ pub type LineFactory<'a> = dyn Fn() -> Box<dyn Iterator<Item = String> + 'a> + '
 pub fn parse_jsonl_value_lines<'a>(
     lines: Box<dyn Iterator<Item = String> + 'a>,
 ) -> impl Iterator<Item = serde_json::Value> + 'a {
-    lines.filter_map(|line| {
-        let line = line.trim();
-        if line.is_empty() {
-            return None;
-        }
-        serde_json::from_str(line).ok()
-    })
+    lines.filter_map(|line| crate::usage_json::value_from_usage_line(&line))
 }
 
 pub fn i64_field(value: &serde_json::Value, keys: &[&str]) -> i64 {

@@ -411,7 +411,7 @@ pub fn apply_hash_enrichment(
     Ok(())
 }
 
-fn open_readonly(path: &Path) -> Result<rusqlite::Connection, String> {
+fn open_readonly(path: &Path) -> Result<crate::source_sqlite::ReadonlyConnection, String> {
     crate::source_sqlite::open_wal_readonly(path)
 }
 

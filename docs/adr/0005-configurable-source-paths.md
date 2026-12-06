@@ -55,7 +55,7 @@
 
 设置页「扫描路径」可以为每个 Source 填写绝对根目录，语义与环境变量相同（整体替换、逗号分隔、再按原规则拼接叶子路径）。优先级：设置页覆盖 > 环境变量 > 默认路径。从 Dock / Finder 打开时读不到用户 shell 里 export 的值，这是漏数的真实原因；环境变量仍保留给终端启动和脚本，设置页用来给 GUI 一份绝对路径。
 
-Windows 在未覆盖默认路径时，额外只读扫描 `\\wsl.localhost` 与 `\\wsl$` 下各发行版的 `/home/<user>`，把同一套默认相对路径（`.claude/projects`、`.codex/sessions`、`Cursor` 会话 `.cursor/projects` 等）再扫一遍。UNC 枚举失败、超时或未安装 WSL 时静默跳过。设置页/环境变量覆盖某一来源后，该来源不再附加 WSL 家目录（OpenCode 仅设置 `OPENCODE_DB` 时同样抑制 WSL 回退；`CURSOR_AGENT_USAGE_DIR` 只影响包装目录，不影响跨 WSL 的 `~/.cursor/{chats,projects}`）。非 Windows 平台不生效。
+Windows 在未覆盖默认路径时，先用短超时查询当前正在运行的 WSL 发行版（结果缓存 30 秒），只对运行中的发行版只读扫描 `\\wsl.localhost` 与 `\\wsl$` 下的 `/home/<user>`，把同一套默认相对路径（`.claude/projects`、`.codex/sessions`、`Cursor` 会话 `.cursor/projects` 等）再扫一遍。查询失败、超时、未安装 WSL，或 UNC 枚举失败时不扫描、不唤醒已停机发行版。设置页/环境变量覆盖某一来源后，该来源不再附加 WSL 家目录（OpenCode 仅设置 `OPENCODE_DB` 时同样抑制 WSL 回退；`CURSOR_AGENT_USAGE_DIR` 只影响包装目录，不影响跨 WSL 的 `~/.cursor/{chats,projects}`）。非 Windows 平台不生效。
 
 ## Consequences
 

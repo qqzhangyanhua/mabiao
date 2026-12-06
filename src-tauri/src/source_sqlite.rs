@@ -4,36 +4,161 @@
 //! 表/列自省及动态列投影/读取，供 Usage 与 Conversation 适配器共用。
 
 use std::collections::BTreeSet;
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, Row};
 
+const BUSY_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// 只读连接。锁住或缺 `-shm` 时，`snapshot` 持有应用临时目录里的副本，丢弃时一并删掉。
+pub(crate) struct ReadonlyConnection {
+    inner: Connection,
+    /// 持有临时目录直到连接丢弃。非测试代码不读这个字段，清理靠 `TempDir` 的 Drop。
+    #[cfg_attr(not(test), allow(dead_code))]
+    snapshot: Option<tempfile::TempDir>,
+}
+
+impl Deref for ReadonlyConnection {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        &self.inner
+    }
+}
+
+impl DerefMut for ReadonlyConnection {
+    fn deref_mut(&mut self) -> &mut Connection {
+        &mut self.inner
+    }
+}
+
+impl ReadonlyConnection {
+    #[cfg(test)]
+    pub(crate) fn snapshot_dir(&self) -> Option<&Path> {
+        self.snapshot.as_ref().map(|dir| dir.path())
+    }
+}
+
 /// 只读打开并跟随 WAL：`file:…?mode=ro` + `SQLITE_OPEN_URI` + `query_only = true`。
 ///
 /// 不用 `immutable=1`——它会跳过未 checkpoint 的 WAL 页，正在写入的会话会静默读到旧数据。
-pub(crate) fn open_wal_readonly(path: &Path) -> Result<Connection, String> {
-    let connection = Connection::open_with_flags(
-        sqlite_file_uri(path, "mode=ro"),
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
-    )
-    .map_err(|error| error.to_string())?;
-    connection
-        .pragma_update(None, "query_only", true)
-        .map_err(|error| error.to_string())?;
-    Ok(connection)
+/// 直接读遇到锁，或 `-wal` 在而 `-shm` 不在时，改读临时目录里的快照。
+pub(crate) fn open_wal_readonly(path: &Path) -> Result<ReadonlyConnection, String> {
+    open_readonly(path, true)
 }
 
 /// 纯只读 flags 打开：`SQLITE_OPEN_READ_ONLY` + `query_only = true`。
 ///
-/// 保留给 OpenCode 与 Cursor 代码量等原有普通只读语义的来源，不改动其打开方式。
-pub(crate) fn open_plain_readonly(path: &Path) -> Result<Connection, String> {
-    let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+/// 锁和缺 `-shm` 的退回与 WAL 路径相同，不改普通库的打开方式。
+pub(crate) fn open_plain_readonly(path: &Path) -> Result<ReadonlyConnection, String> {
+    open_readonly(path, false)
+}
+
+fn open_readonly(path: &Path, wal: bool) -> Result<ReadonlyConnection, String> {
+    if wal_missing_shm(path) {
+        return open_snapshot(path);
+    }
+    match try_direct(path, wal) {
+        Ok(inner) => Ok(ReadonlyConnection {
+            inner,
+            snapshot: None,
+        }),
+        Err(error) if is_lock_error(&error) => open_snapshot(path),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn try_direct(path: &Path, wal: bool) -> Result<Connection, rusqlite::Error> {
+    let connection = if wal {
+        Connection::open_with_flags(
+            sqlite_file_uri(path, "mode=ro"),
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
+        )?
+    } else {
+        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?
+    };
+    connection.busy_timeout(BUSY_TIMEOUT)?;
+    connection.pragma_update(None, "query_only", true)?;
+    connection.query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| {
+        row.get::<_, i64>(0)
+    })?;
+    Ok(connection)
+}
+
+fn wal_missing_shm(path: &Path) -> bool {
+    sqlite_sidecar_path(path, "-wal").is_file() && !sqlite_sidecar_path(path, "-shm").is_file()
+}
+
+fn is_lock_error(error: &rusqlite::Error) -> bool {
+    matches!(
+        error,
+        rusqlite::Error::SqliteFailure(code, _)
+            if code.code == rusqlite::ErrorCode::DatabaseBusy
+                || code.code == rusqlite::ErrorCode::DatabaseLocked
+    )
+}
+
+fn open_snapshot(path: &Path) -> Result<ReadonlyConnection, String> {
+    let dir = tempfile::Builder::new()
+        .prefix("mabiao-sqlite-ro-")
+        .tempdir()
+        .map_err(|error| format!("创建只读快照目录失败：{error}"))?;
+    let name = path
+        .file_name()
+        .unwrap_or_else(|| std::ffi::OsStr::new("source.db"));
+    let dest = dir.path().join(name);
+    copy_snapshot_file(path, &dest)?;
+    for suffix in ["-wal", "-shm"] {
+        let side = sqlite_sidecar_path(path, suffix);
+        if side.is_file() {
+            let side_name = side
+                .file_name()
+                .unwrap_or_else(|| std::ffi::OsStr::new("source.db-wal"));
+            copy_snapshot_file(&side, &dir.path().join(side_name))?;
+        }
+    }
+    let connection = Connection::open(&dest).map_err(|error| error.to_string())?;
+    connection
+        .busy_timeout(BUSY_TIMEOUT)
         .map_err(|error| error.to_string())?;
     connection
         .pragma_update(None, "query_only", true)
         .map_err(|error| error.to_string())?;
-    Ok(connection)
+    Ok(ReadonlyConnection {
+        inner: connection,
+        snapshot: Some(dir),
+    })
+}
+
+fn copy_snapshot_file(src: &Path, dest: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if clonefile_copy(src, dest) {
+        return Ok(());
+    }
+    std::fs::copy(src, dest)
+        .map(|_| ())
+        .map_err(|error| format!("复制只读快照失败：{error}"))
+}
+
+#[cfg(target_os = "macos")]
+fn clonefile_copy(src: &Path, dest: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+
+    let Ok(src) = std::ffi::CString::new(src.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let Ok(dest) = std::ffi::CString::new(dest.as_os_str().as_bytes()) else {
+        return false;
+    };
+    extern "C" {
+        fn clonefile(src: *const std::ffi::c_char, dst: *const std::ffi::c_char, flags: u32)
+            -> i32;
+    }
+    // SAFETY: flags = 0 的 clonefile 只做拷贝时复制；非 0 返回值表示失败，调用方改走普通复制。
+    unsafe { clonefile(src.as_ptr(), dest.as_ptr(), 0) == 0 }
 }
 
 /// SQLite URI：转义路径里的 `%`、空格、`?`、`#`，统一斜杠后再拼查询串。

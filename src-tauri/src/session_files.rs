@@ -12,16 +12,8 @@ pub fn default_home() -> PathBuf {
 }
 
 pub fn validate_jsonl(content: &str) -> Result<(), String> {
-    for (index, line) in content.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        // 只校验语法，不建 `Value` 树——正文随后由适配器逐行解析，这里没必要留下整份堆表示。
-        serde_json::from_str::<serde::de::IgnoredAny>(line)
-            .map_err(|error| format!("第 {} 行 JSON 无效：{error}", index + 1))?;
-    }
-    Ok(())
+    // 只校验语法，不建 `Value` 树。超长字符串先截断，避免校验本身展开整段。
+    crate::usage_json::validate_reader(std::io::Cursor::new(content.as_bytes()))
 }
 
 /// `validate_jsonl` 的磁盘流式版本：按行读取校验，不把整份文件读进内存。
@@ -29,16 +21,7 @@ pub fn validate_jsonl(content: &str) -> Result<(), String> {
 /// 这时文件通常已经在 OS page cache 里，重复读盘的代价远小于把整份文件留在内存里）。
 pub fn validate_jsonl_file(path: &Path) -> Result<(), String> {
     let file = fs::File::open(path).map_err(|error| error.to_string())?;
-    for (index, line) in BufReader::new(file).lines().enumerate() {
-        let line = line.map_err(|error| format!("第 {} 行读取失败：{error}", index + 1))?;
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        serde_json::from_str::<serde::de::IgnoredAny>(line)
-            .map_err(|error| format!("第 {} 行 JSON 无效：{error}", index + 1))?;
-    }
-    Ok(())
+    crate::usage_json::validate_reader(BufReader::new(file))
 }
 
 /// 打开文件并按行流式产出内容；打开失败时返回空迭代器——调用方已经在
