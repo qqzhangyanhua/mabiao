@@ -1,0 +1,47 @@
+docs/adr/0024-conversation-cache-maintenance.md
+  s_52a08435716b1d::t_b6829fe230d964 5
+CONTEXT.md
+  s_52a08435716b1d::t_10dd7f32e5d49b 171-174
+docs/probe/official-quota.md
+  s_52a08435716b1d::t_2a5c637083999c 69
+docs/adr/0011-conversation-event-index.md
+  s_52a08435716b1d::t_0f416b0ac3a9ef 34-36
+.cursor/rules/project-overview.mdc
+  s_52a08435716b1d::t_8aa7acb424f2fc 62
+docs/adr/0019-weekly-report-poster-styles.md
+  s_52a08435716b1d::t_2d6084186a3bd5 34,42
+docs/adr/0021-work-notes-llm-summary.md
+  s_52a08435716b1d::t_99fb40825972e8 3-4
+docs/platforms.md
+  s_52a08435716b1d::t_ca10ff3b69ba16 85
+docs/adr/0018-shareable-cards.md
+  s_52a08435716b1d::t_8abc52a8d02707 3-4
+docs/adr/0008-official-quota-dimension.md
+  s_52a08435716b1d::t_d840fb1e4499dc 3
+docs/adr/0015-report-and-insights.md
+  s_52a08435716b1d::t_0a5b7bc91e4b7f 3-4
+AGENTS.md
+  s_52a08435716b1d::t_c14198b74fbcc2 96,109
+docs/adr/0027-staged-ingestion.md
+  s_52a08435716b1d::t_6ac89eb3f0e5a4 3
+README.md
+  s_52a08435716b1d::t_97133a9cc3cdb1 71-72
+README.en.md
+  s_52a08435716b1d::t_3cdbd192a8d14b 21,71-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "adca186966a539b32a482adf14ced263cce1cab5",
+  "prompts": {},
+  "sessions": {
+    "s_52a08435716b1d": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a248e5-0733-7652-9a84-470e04b41828",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
