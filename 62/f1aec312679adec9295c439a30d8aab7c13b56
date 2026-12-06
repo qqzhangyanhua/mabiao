@@ -1,0 +1,82 @@
+src-tauri/src/cli/export_cmd.rs
+  h_4132837b09b7e7 70-72,75
+src-tauri/src/conversation/event_store/mod.rs
+  h_4132837b09b7e7 31-34
+src-tauri/src/conversation/event_store/query.rs
+  h_4132837b09b7e7 8-10,586-784
+src-tauri/src/conversation/event_store/read.rs
+  h_4132837b09b7e7 381-382,391,538-544,561-563,565-567
+src-tauri/src/conversation/export.rs
+  h_4132837b09b7e7 8,18-20,24-29,58-75,110-129,192,206,209-228,236,241-254,312-318,320-322,338-340,344-352,354-378,380,383,385-520,522-525,531-591
+src-tauri/src/conversation/mod.rs
+  h_4132837b09b7e7 674
+src-tauri/src/conversation/push_source.rs
+  h_4132837b09b7e7 274
+src-tauri/src/conversation/read.rs
+  h_4132837b09b7e7 15-16,58,73,93,101,159,175,230,263,278,295
+src-tauri/src/domain/conversation.rs
+  h_4132837b09b7e7 335-349,367,505-510,525-527
+src-tauri/src/tests/conversation_export_turns.rs
+  h_4132837b09b7e7 1-644
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 40
+src/components/ConversationAgentBranch.tsx
+  h_4132837b09b7e7 4,11,18-132
+src/components/ConversationCatalog.tsx
+  h_4132837b09b7e7 1,18-23,29-33,58-62,79-81,108-110,122-130,132,152,160-189,205-210,306,315,329-359
+src/components/ConversationCatalogGrouping.hook.test.tsx
+  h_4132837b09b7e7 1-249
+src/components/ConversationCatalogRow.tsx
+  h_4132837b09b7e7 2,14,16,19,204-287
+src/components/ConversationDetailHead.tsx
+  h_4132837b09b7e7 1,40,42-43,48-52,91-137
+src/components/ConversationDetailView.hook.test.tsx
+  h_4132837b09b7e7 1,98,102-142,745-964
+src/components/ConversationDetailView.tsx
+  h_4132837b09b7e7 2,8,10-15,21,25,34,116-118,132-134,145-151,190-233,287,334-338,353,381-382,388-390
+src/components/ConversationEventToolbar.tsx
+  h_4132837b09b7e7 7,10,29,44,83-125
+src/components/ConversationJumpBar.tsx
+  h_4132837b09b7e7 2,13,16,18,22-57
+src/components/ConversationTimeline.tsx
+  h_4132837b09b7e7 20,27,33,44,73-74,103-104,140-141,148,190,196,258,260,262,264,268,271,282-283,287-296,310,315-338,364-366,372-389,411-412,416,418,420,427-428,432-451,517-540
+src/components/Conversations.tsx
+  h_4132837b09b7e7 72-74,407-409
+src/components/type.ts
+  h_4132837b09b7e7 22-32,40
+src/i18n/messages/index.ts
+  h_4132837b09b7e7 15,17-18
+src/i18n/messages/ui14.ts
+  h_4132837b09b7e7 1-44
+src/lib/conversationCatalogGrouping.test.ts
+  h_4132837b09b7e7 1-192
+src/lib/conversationCatalogGrouping.ts
+  h_4132837b09b7e7 1-400
+src/lib/conversationTimelineVirtual.test.ts
+  h_4132837b09b7e7 8,15,258-324
+src/lib/conversationTimelineVirtual.ts
+  h_4132837b09b7e7 245-246,248,250,253,255,258,261,265-274,281-351
+src/lib/conversationTurnNav.test.ts
+  h_4132837b09b7e7 1-90
+src/lib/conversationTurnNav.ts
+  h_4132837b09b7e7 1-142
+src/lib/useConversationCatalog.ts
+  h_4132837b09b7e7 11-14,28,37,64,66,82,108,141,206-208
+src/styles.css
+  h_4132837b09b7e7 34
+src/styles/views/conversation-catalog-grouped.css
+  h_4132837b09b7e7 1-216
+src/types.ts
+  h_4132837b09b7e7 940-944,954-955
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "62f1aec312679adec9295c439a30d8aab7c13b56",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
