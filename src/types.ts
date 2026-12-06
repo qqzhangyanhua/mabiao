@@ -700,6 +700,10 @@ export type ConversationSessionRow = ResponseTiming & {
   match_sequence?: number | null;
   generated_by_work_notes?: boolean;
   work_notes_summaries?: WorkNotesSessionSummary[];
+  /** 从这场会话分叉出去的分支数（纯前缀副本已折叠，不算）。老后端没有该字段。 */
+  branch_count?: number;
+  /** 由这场会话派出、仍在库里的 subagent 数。 */
+  subagent_count?: number;
 };
 
 export type WorkNotesSessionSummary = {
@@ -765,7 +769,15 @@ export type ConversationEvent = {
   attachments: ConversationAttachment[];
   capability_status: ConversationEventCapabilityStatus;
   content_status: ConversationEventContentStatus;
+  /** 用户侧输入不是人敲的时标明来由；人写的提示没有该字段。 */
+  prompt_origin?: ConversationPromptOrigin;
 };
+
+export type ConversationPromptOrigin =
+  | "meta"
+  | "system_reminder"
+  | "task_notification"
+  | "command_output";
 
 export type ConversationEventContentDto = {
   event_id: string;
@@ -831,8 +843,13 @@ export type ConversationAgentLinkStatus =
 
 export type ConversationAgentCapabilityStatus = "complete" | "partial" | "unavailable";
 
+/** subagent：派出的子会话；branch：同一段历史分叉出的另一场会话。 */
+export type ConversationAgentLinkKind = "subagent" | "branch";
+
 export type ConversationAgentLink = {
   relationship_id: string;
+  /** 老后端没有该字段，按 subagent 读。 */
+  kind?: ConversationAgentLinkKind;
   session_id: string | null;
   launch_event_id: string | null;
   status: ConversationAgentLinkStatus;
@@ -843,6 +860,8 @@ export type ConversationAgentRelations = {
   capability_status: ConversationAgentCapabilityStatus;
   parent: ConversationAgentLink | null;
   children: ConversationAgentLink[];
+  /** 当前会话是纯前缀副本时，它折进去的那场会话（目录只列那一条）。老后端没有该字段。 */
+  folded_into?: ConversationSessionRow | null;
 };
 
 export type ConversationEventAnchor =
