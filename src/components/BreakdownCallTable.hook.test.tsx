@@ -162,4 +162,49 @@ describe("BreakdownCallTable", () => {
       );
     });
   });
+
+  it("exposes inline 设置单价… action on unpriced call rows without opening conversation", async () => {
+    const onOpenConversation = vi.fn();
+    const onSetPrice = vi.fn();
+    invokeMock.mockResolvedValue({
+      total: 1,
+      rows: [
+        {
+          occurred_at: "2026-08-13T12:38:00+00:00",
+          source: "gemini",
+          model: "gemini-3-flash-preview",
+          provider: "google",
+          project: "/Users/dev/app",
+          session_id: "s-2",
+          input_tokens: 200,
+          output_tokens: 50,
+          cache_read_tokens: 0,
+          cache_creation_tokens: 0,
+          reasoning_tokens: 0,
+          total_tokens: 250,
+          cost: null,
+          unpriced: true,
+          ttft_ms: null,
+          tokens_per_second: null,
+        },
+      ],
+    } satisfies UsageCallPage);
+
+    render(
+      <BreakdownCallTable
+        filter={BASE_FILTER}
+        revision="r4"
+        onOpenConversation={onOpenConversation}
+        onSetPrice={onSetPrice}
+      />,
+    );
+
+    const priceBtn = await screen.findByRole("button", { name: "设置单价…" });
+    fireEvent.click(priceBtn);
+    expect(onSetPrice).toHaveBeenCalledWith({
+      model: "gemini-3-flash-preview",
+      provider: "google",
+    });
+    expect(onOpenConversation).not.toHaveBeenCalled();
+  });
 });

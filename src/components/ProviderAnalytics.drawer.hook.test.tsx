@@ -268,4 +268,24 @@ describe("接口统计独立视图与右侧抽屉", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(providerRow("openrouter"));
   });
+
+  it("opens inline price settings from model breakdown rows inside the provider drawer", () => {
+    const onSetPrice = vi.fn();
+    render(
+      <ProviderAnalytics
+        analytics={ANALYTICS}
+        grain="day"
+        setGrain={vi.fn()}
+        theme="dark"
+        filter={BASE_FILTER}
+        revision="r1"
+        onSetPrice={onSetPrice}
+      />,
+    );
+
+    fireEvent.click(providerRow("openrouter"));
+    const drawer = screen.getByRole("dialog", { name: "openrouter" });
+    fireEvent.click(within(drawer).getByRole("button", { name: "设置单价…" }));
+    expect(onSetPrice).toHaveBeenCalledWith({ model: "gpt-5", provider: "openrouter" });
+  });
 });

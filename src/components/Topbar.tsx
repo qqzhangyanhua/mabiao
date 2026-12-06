@@ -1,23 +1,18 @@
-import { useState, type ReactNode } from "react";
-import { Icon, type IconName } from "../icons";
-import { useAnchoredPanel } from "../hooks/useAnchoredPanel";
-import { useDismissible } from "../hooks/useDismissible";
+import { useState } from "react";
+import { Icon } from "../icons";
 import {
   conversationSourceLabel,
   conversationSourceOptions,
 } from "../lib/conversationDisplay";
 import {
-  RANGE_PRESET_OPTIONS,
   sourceLabel,
   sourceFilterOptions,
   customRangeFilter,
-  formatRangeLabel,
   projectLabel,
   providerChannel,
 } from "../lib/format";
 import {
   clearDimensionFilters,
-  filterChips,
   removeFilterChip,
   type FilterChip,
 } from "../lib/filterChips";
@@ -28,36 +23,36 @@ import {
   type SaveFilterPresetInput,
   type SaveFilterPresetResult,
 } from "../lib/filterPresets";
+import {
+  annotatedFilterChips,
+  hasActiveLentFilter,
+  lentRangeLabel,
+  type LentDimensionKind,
+  type LentFilterState,
+} from "../lib/lentFilters";
+import {
+  MAX_PINNED_RANGES,
+  createPinnedCustomRange,
+  isRangePinned,
+  type PinnedRangeItem,
+} from "../lib/pinnedRanges";
 import type { Filter, FilterOptions, View } from "../types";
 import type { TokenDisplayBasis } from "../lib/tokenDisplayBasis";
+import { FilterChipsBar } from "./FilterChipsBar";
 import { FilterPresetMenu } from "./FilterPresetMenu";
 import { TokenDisplayBasisSwitch } from "./TokenDisplayBasis";
 import { viewTitle } from "./Sidebar";
 import { RangeBackButton } from "./RangeBackButton";
+import { PinnedRangeBar, TimeRangePicker } from "./TimeRangePicker";
 import { Button } from "./ui/Button";
 import { DatePicker } from "./ui/DatePicker";
-import { Select } from "./ui/Select";
+import { MultiSelect } from "./ui/MultiSelect";
 import { SourceIcon } from "./SourceIcon";
 import { VendorIcon } from "./VendorIcon";
 import { t } from "../i18n/index";
 
-const RANGE_OPTIONS = [...RANGE_PRESET_OPTIONS];
-
-function chipLabel(chip: FilterChip): string {
-  if (chip.kind === "project") {
-    return projectLabel(chip.value);
-  }
-  if (chip.kind === "source") {
-    return sourceLabel(chip.value);
-  }
-  if (chip.kind === "provider") {
-    const name = chip.value || t("（未标注）");
-    return t("{v0}（{v1}）", { v0: name, v1: providerChannel(chip.value) });
-  }
-  return chip.value;
-}
-
 const EMPTY_FILTER_PRESETS: readonly FilterPreset[] = [];
+const EMPTY_PINNED_RANGES: readonly PinnedRangeItem[] = [];
 const NOOP_SAVE_PRESET = (_input: SaveFilterPresetInput): SaveFilterPresetResult => ({
   presets: [],
   saved: null,
@@ -68,12 +63,21 @@ export function Topbar({
   view,
   filter,
   preset,
+  lentFilter = null,
   options,
   disabled,
   refreshDisabled = false,
   filterPresets = EMPTY_FILTER_PRESETS,
+  pinnedRanges = EMPTY_PINNED_RANGES,
   onPreset,
   onChange,
+  onExplicitDimensionChange,
+  onRemoveChip,
+  onClearDimensions,
+  onClearLentFilters,
+  onClearLentRange,
+  onTogglePinRange,
+  onUnpinRange,
   onRangeBack,
   onRefresh,
   onApplyFilterPreset,
@@ -85,12 +89,21 @@ export function Topbar({
   view: View;
   filter: Filter;
   preset: string;
+  lentFilter?: LentFilterState | null;
   options: FilterOptions;
   disabled: boolean;
   refreshDisabled?: boolean;
   filterPresets?: readonly FilterPreset[];
+  pinnedRanges?: readonly PinnedRangeItem[];
   onPreset: (preset: string, range?: { from: string | null; to: string | null }) => void;
   onChange: (filter: Filter) => void;
+  onExplicitDimensionChange?: (kind: LentDimensionKind, values: string[]) => void;
+  onRemoveChip?: (chip: FilterChip, lent: boolean) => void;
+  onClearDimensions?: () => void;
+  onClearLentFilters?: () => void;
+  onClearLentRange?: () => void;
+  onTogglePinRange?: (item: PinnedRangeItem) => void;
+  onUnpinRange?: (id: string) => void;
   onRangeBack?: () => void;
   onRefresh: () => void;
   onApplyFilterPreset?: (item: FilterPreset) => void;
@@ -119,14 +132,19 @@ export function Topbar({
   if (draft.key !== rangeKey) {
     setDraft({ key: rangeKey, from: committedFrom, to: committedTo });
   }
-  const customOpen = preset === "custom";
+  const lentRangeText = lentRangeLabel(lentFilter, view);
+  const hasLent = hasActiveLentFilter(lentFilter, view);
+  const customOpen = preset === "custom" && lentRangeText === null;
   const customFrom = draft.key === rangeKey ? draft.from : committedFrom;
   const customTo = draft.key === rangeKey ? draft.to : committedTo;
-  const chips = filterChips(filter);
+  const customPinItem = createPinnedCustomRange(customFrom, customTo);
+  const customRangePinned = customPinItem != null && isRangePinned(pinnedRanges, customPinItem.id);
+  const atPinLimit = pinnedRanges.length >= MAX_PINNED_RANGES;
+  const chips = annotatedFilterChips(filter, view, lentFilter);
 
   function selectPreset(value: string) {
     if (value === "custom") {
-      if (preset !== "custom") {
+      if (preset !== "custom" || lentRangeText !== null) {
         onPreset("custom", { from: filter.from, to: filter.to });
       }
       return;
@@ -139,6 +157,17 @@ export function Topbar({
       return;
     }
     onPreset("custom", customRangeFilter(customFrom, customTo));
+  }
+
+  function handleDimensionChange(kind: LentDimensionKind, values: string[]) {
+    if (onExplicitDimensionChange) {
+      onExplicitDimensionChange(kind, values);
+      return;
+    }
+    if (kind === "project") onChange({ ...filter, projects: values });
+    else if (kind === "source") onChange({ ...filter, sources: values });
+    else if (kind === "model") onChange({ ...filter, models: values });
+    else onChange({ ...filter, providers: values });
   }
 
   return (
@@ -167,14 +196,23 @@ export function Topbar({
               onSave={onSaveFilterPreset}
               onDelete={(id) => onDeleteFilterPreset?.(id)}
             />
-            <Select
-              icon="calendar"
-              ariaLabel={t("时间范围")}
+            <PinnedRangeBar
+              pinnedRanges={pinnedRanges}
+              preset={preset}
+              filter={filter}
+              lentRangeActive={lentRangeText !== null}
               disabled={disabled}
-              value={customOpen ? "custom" : preset}
-              displayLabel={customOpen ? t("自定义区间") : formatRangeLabel(filter, preset)}
-              options={RANGE_OPTIONS}
-              onChange={selectPreset}
+              onSelectPreset={onPreset}
+              onUnpin={onUnpinRange}
+            />
+            <TimeRangePicker
+              filter={filter}
+              preset={preset}
+              customOpen={customOpen}
+              disabled={disabled}
+              pinnedRanges={pinnedRanges}
+              onSelectPreset={selectPreset}
+              onTogglePin={onTogglePinRange}
             />
             {customOpen ? (
               <div className="custom-range">
@@ -199,6 +237,27 @@ export function Topbar({
                   onClick={applyCustomRange}
                 >
                   {t("应用")}</Button>
+                {onTogglePinRange ? (
+                  <button
+                    type="button"
+                    className={customRangePinned ? "range-pin-btn is-pinned" : "range-pin-btn"}
+                    disabled={disabled || customPinItem == null || (!customRangePinned && atPinLimit)}
+                    aria-pressed={customRangePinned}
+                    aria-label={
+                      customRangePinned
+                        ? t("取消固定当前自定义区间")
+                        : t("固定当前自定义区间到快捷栏")
+                    }
+                    title={customRangePinned ? t("取消固定") : t("固定到顶部快捷栏")}
+                    onClick={() => {
+                      if (customPinItem) {
+                        onTogglePinRange(customPinItem);
+                      }
+                    }}
+                  >
+                    <Icon name="pin" size={12} />
+                  </button>
+                ) : null}
               </div>
             ) : null}
             <Button
@@ -216,7 +275,7 @@ export function Topbar({
               selected={filter.projects}
               renderLabel={projectLabel}
               disabled={disabled}
-              onChange={(projects) => onChange({ ...filter, projects })}
+              onChange={(projects) => handleDimensionChange("project", projects)}
             />
             <MultiSelect
               label={t("全部来源")}
@@ -226,7 +285,7 @@ export function Topbar({
               renderLabel={renderSourceLabel}
               renderIcon={(source) => <SourceIcon source={source} size={14} />}
               disabled={disabled}
-              onChange={(sources) => onChange({ ...filter, sources })}
+              onChange={(sources) => handleDimensionChange("source", sources)}
             />
             <MultiSelect
               label={t("全部模型")}
@@ -234,7 +293,7 @@ export function Topbar({
               selected={filter.models}
               disabled={disabled}
               renderIcon={(model) => <VendorIcon name={model} size={14} />}
-              onChange={(models) => onChange({ ...filter, models })}
+              onChange={(models) => handleDimensionChange("model", models)}
             />
             <MultiSelect
               label={t("全部接口")}
@@ -242,132 +301,35 @@ export function Topbar({
               selected={filter.providers}
               disabled={disabled}
               renderLabel={(name) => t("{v0}（{v1}）", { v0: name, v1: providerChannel(name) })}
-              onChange={(providers) => onChange({ ...filter, providers })}
+              onChange={(providers) => handleDimensionChange("provider", providers)}
             />
           </div>
         ) : null}
       </div>
-      {showSharedDimensionFilters && chips.length > 0 ? (
-        <div className="filter-chips" aria-label={t("已选筛选")}>
-          {chips.map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              className="filter-chip"
-              disabled={disabled}
-              title={t("移除 {v0}", { v0: chipLabel(chip) })}
-              onClick={() => onChange(removeFilterChip(filter, chip))}
-            >
-              {chip.kind === "source" ? <SourceIcon source={chip.value} size={14} /> : null}
-              <span>{chipLabel(chip)}</span>
-              <Icon name="close" size={11} />
-            </button>
-          ))}
-          <Button
-            variant="text"
-            disabled={disabled}
-            onClick={() => onChange(clearDimensionFilters(filter))}
-          >
-            {t("清空筛选")}</Button>
-        </div>
+      {showSharedDimensionFilters ? (
+        <FilterChipsBar
+          chips={chips}
+          hasLent={hasLent}
+          lentRangeText={lentRangeText}
+          disabled={disabled}
+          onRemoveChip={(chip, lent) => {
+            if (onRemoveChip) {
+              onRemoveChip(chip, lent);
+            } else {
+              onChange(removeFilterChip(filter, chip));
+            }
+          }}
+          onClearLentRange={onClearLentRange}
+          onClearLentFilters={onClearLentFilters}
+          onClearDimensions={() => {
+            if (onClearDimensions) {
+              onClearDimensions();
+            } else {
+              onChange(clearDimensionFilters(filter));
+            }
+          }}
+        />
       ) : null}
     </header>
-  );
-}
-
-function MultiSelect({
-  label,
-  icon,
-  options,
-  selected,
-  renderLabel,
-  renderIcon,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  icon?: IconName;
-  options: string[];
-  selected: string[];
-  renderLabel?: (value: string) => string;
-  renderIcon?: (value: string) => ReactNode;
-  disabled?: boolean;
-  onChange: (values: string[]) => void;
-}) {
-  const { open, setOpen, rootRef } = useDismissible();
-  const panelStyle = useAnchoredPanel(open, rootRef);
-  const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const visible = options.filter((option) => {
-    const text = (renderLabel ? renderLabel(option) : option).toLowerCase();
-    return q === "" || text.includes(q) || option.toLowerCase().includes(q);
-  });
-
-  function toggleValue(value: string) {
-    if (selected.includes(value)) {
-      onChange(selected.filter((item) => item !== value));
-    } else {
-      onChange([...selected, value]);
-    }
-  }
-
-  const summary =
-    selected.length === 0
-      ? label
-      : selected.length === 1
-        ? renderLabel
-          ? renderLabel(selected[0] ?? "")
-          : (selected[0] ?? label)
-        : t("已选 {v0} 项", { v0: selected.length });
-
-  return (
-    <div className="multi-select" ref={rootRef}>
-      <button
-        type="button"
-        className="chip-field multi-select-trigger"
-        disabled={disabled}
-        onClick={() => setOpen((value) => !value)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={`${label}：${summary}`}
-      >
-        {selected.length === 1 && selected[0] && renderIcon ? renderIcon(selected[0]) : null}
-        {icon ? <Icon name={icon} size={14} /> : null}
-        <span className="chip-range">{summary}</span>
-        <Icon name="chevron" size={12} className={open ? "select-caret open" : "select-caret"} />
-      </button>
-      {open ? (
-        <div className="multi-select-panel" role="listbox" aria-label={label} style={panelStyle}>
-          <input
-            className="multi-select-search"
-            type="search"
-            placeholder={t("搜索…")}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            aria-label={t("{v0}搜索", { v0: label })}
-          />
-          <div className="multi-select-actions">
-            <Button variant="text" onClick={() => onChange([])}>
-              {t("清空")}</Button>
-            <Button variant="text" onClick={() => onChange(options)}>
-              {t("全选")}</Button>
-          </div>
-          <div className="multi-select-list">
-            {visible.map((option) => (
-              <label className="multi-select-item" key={option}>
-                <input
-                  type="checkbox"
-                  checked={selected.includes(option)}
-                  onChange={() => toggleValue(option)}
-                />
-                {renderIcon ? renderIcon(option) : null}
-                <span>{renderLabel ? renderLabel(option) : option}</span>
-              </label>
-            ))}
-            {visible.length === 0 ? <div className="multi-select-empty">{t("无匹配项")}</div> : null}
-          </div>
-        </div>
-      ) : null}
-    </div>
   );
 }

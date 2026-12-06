@@ -13,6 +13,7 @@ import { Breakdown } from "./Breakdown";
 const invokeMock = vi.fn<(cmd: string, args?: unknown) => Promise<unknown>>();
 const chartSink = vi.hoisted(() => ({
   lastOption: undefined as EChartsOption | undefined,
+  lastClick: undefined as ((params: unknown) => void) | undefined,
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -20,8 +21,15 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 vi.mock("../lib/echarts", () => ({
-  ReactECharts: ({ option }: { option: EChartsOption }) => {
+  ReactECharts: ({
+    option,
+    onEvents,
+  }: {
+    option: EChartsOption;
+    onEvents?: Record<string, (params: unknown) => void>;
+  }) => {
     chartSink.lastOption = option;
+    chartSink.lastClick = onEvents?.click;
     const series = Array.isArray(option.series) ? option.series[0] : option.series;
     const data = series && "data" in series ? series.data : null;
     return <div data-testid="breakdown-chart">{JSON.stringify(data)}</div>;
@@ -156,6 +164,7 @@ describe("按模型耗时分位数、抽屉下钻与拆分表排序检索", () =
   beforeEach(() => {
     invokeMock.mockReset();
     chartSink.lastOption = undefined;
+    chartSink.lastClick = undefined;
     invokeMock.mockImplementation((cmd, args) => {
       if (cmd === "get_model_latency_benchmarks") {
         return Promise.resolve(LATENCY_BENCHMARKS);
@@ -394,5 +403,45 @@ describe("按模型耗时分位数、抽屉下钻与拆分表排序检索", () =
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "搜索项目" }).value).toBe("");
     expect(screen.getAllByText("mabiao").length).toBeGreaterThan(0);
+  });
+
+  it("triggers lent filter from Top rank items and opens inline pricing without opening the row drawer", async () => {
+    const onFilterItem = vi.fn();
+    const onSetPrice = vi.fn();
+    render(
+      <Breakdown
+        title="按模型"
+        icon="model"
+        dimension="model"
+        rows={MODEL_ROWS}
+        showVendorIcon
+        filter={BASE_FILTER}
+        revision="r1"
+        theme="dark"
+        onFilterItem={onFilterItem}
+        onSetPrice={onSetPrice}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("get_model_latency_benchmarks", {
+        filter: BASE_FILTER,
+      });
+    });
+
+    // Clicking Top rank model name triggers lent filter with origin="rank"
+    const rankList = document.querySelector(".rank-list") as HTMLElement;
+    fireEvent.click(within(rankList).getByRole("button", { name: "claude-sonnet-4" }));
+    expect(onFilterItem).toHaveBeenCalledWith("claude-sonnet-4", "rank");
+
+    // Clicking a bar on the breakdown chart triggers lent filter with origin="chart" (reversed order: index 0 = silent-model)
+    chartSink.lastClick?.({ dataIndex: 0 });
+    expect(onFilterItem).toHaveBeenCalledWith("silent-model", "chart");
+
+    // Clicking inline "设置单价…" on unpriced model row triggers onSetPrice without opening drawer
+    const silentRow = modelTableRow("silent-model");
+    fireEvent.click(within(silentRow).getByRole("button", { name: "设置单价…" }));
+    expect(onSetPrice).toHaveBeenCalledWith({ model: "silent-model" });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

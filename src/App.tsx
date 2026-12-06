@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useState } from "react";
 import { CommandPalette } from "./components/CommandPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { InlinePriceDialog } from "./components/InlinePriceDialog";
 import { LoadingOverlay } from "./components/LoadingOverlay";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
@@ -10,10 +11,17 @@ import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useOfficialQuotaUpdates } from "./hooks/useOfficialQuotaUpdates";
 import { useOnboardingChecklist } from "./hooks/useOnboardingChecklist";
 import { useOverviewLayout } from "./hooks/useOverviewLayout";
+import { usePinnedRanges } from "./hooks/usePinnedRanges";
 import { useTheme } from "./hooks/useTheme";
 import { useUsageData } from "./hooks/useUsageData";
-import { loadTokenDisplayBasis, saveTokenDisplayBasis, type TokenDisplayBasis } from "./lib/tokenDisplayBasis";
-import { clearDimensionFilters, withModelFilter, withProviderFilter } from "./lib/filterChips";
+import {
+  loadTokenDisplayBasis,
+  saveTokenDisplayBasis,
+  type TokenDisplayBasis,
+} from "./lib/tokenDisplayBasis";
+import { rawModelName, rawProjectName } from "./lib/filterChips";
+import type { InlinePriceTarget } from "./lib/inlinePrice";
+import { diffDimensionPatch } from "./lib/lentFilters";
 import { parseWorktimeDay } from "./lib/viewHash";
 import {
   LazyApplicationAnalytics,
@@ -42,8 +50,10 @@ export default function App() {
   const { layout: overviewLayout, setLayout: setOverviewLayout } = useOverviewLayout();
   const onboarding = useOnboardingChecklist();
   const filterPresets = useFilterPresets();
+  const pinnedRanges = usePinnedRanges();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [reportShareOpen, setReportShareOpen] = useState(false);
+  const [inlinePriceTarget, setInlinePriceTarget] = useState<InlinePriceTarget | null>(null);
   const { view } = data;
   const detectedSources = data.diagnostics.filter((row) => row.detected).map((row) => row.source);
   useOfficialQuotaUpdates(data.setOfficialQuota);
@@ -58,7 +68,7 @@ export default function App() {
     onRefresh: () => {
       void data.runIngest("刷新");
     },
-    onClearFilters: () => data.applyFilter(clearDimensionFilters(data.filter)),
+    onClearFilters: data.clearDimensionFilters,
   });
 
   const changeTokenBasis = useCallback(
@@ -88,12 +98,21 @@ export default function App() {
           view={view}
           filter={data.filter}
           preset={data.preset}
+          lentFilter={data.lentFilter}
           options={data.options}
           disabled={data.loading}
           refreshDisabled={data.busy}
           filterPresets={filterPresets.presets}
+          pinnedRanges={pinnedRanges.pinnedRanges}
           onPreset={data.applyPreset}
           onChange={data.applyFilter}
+          onExplicitDimensionChange={data.applyExplicitDimension}
+          onRemoveChip={data.removeFilterChip}
+          onClearDimensions={data.clearDimensionFilters}
+          onClearLentFilters={data.clearLentFilters}
+          onClearLentRange={data.clearLentRange}
+          onTogglePinRange={pinnedRanges.togglePin}
+          onUnpinRange={pinnedRanges.unpin}
           onRangeBack={data.canGoBack ? data.popRange : undefined}
           onRefresh={() => data.runIngest("刷新")}
           onApplyFilterPreset={data.applyFilterPreset}
@@ -151,12 +170,21 @@ export default function App() {
                     diagnostics={data.diagnostics}
                     presenceRevision={data.sessionsRevision + data.restoreRevision}
                     onProjectClick={(project) =>
-                      data.applyFilter({ ...data.filter, projects: [project] })
+                      data.applyLentFilter(
+                        { projects: [rawProjectName(project)] },
+                        { origin: "rank" },
+                      )
                     }
                     onOpenWorktime={data.openWorktime}
                     onRangeSelect={data.drillRange}
                     onRangeBack={data.canGoBack ? data.popRange : undefined}
-                    onModelClick={(model) => data.applyFilter(withModelFilter(data.filter, model))}
+                    onModelClick={(model) =>
+                      data.applyLentFilter(
+                        { models: [rawModelName(model)] },
+                        { origin: "chart" },
+                      )
+                    }
+                    onSetPrice={setInlinePriceTarget}
                     onSessionClick={(session) => data.openConversations(session)}
                     layout={overviewLayout}
                     onLayoutChange={setOverviewLayout}
@@ -203,10 +231,11 @@ export default function App() {
                     filter={data.filter}
                     revision={`${data.sessionsRevision}-${data.pricingRevision}`}
                     onApplyGlobalProvider={(provider) =>
-                      data.applyFilter(withProviderFilter(data.filter, provider))
+                      data.applyExplicitDimension("provider", [provider])
                     }
                     onOpenConversation={(session) => data.openConversations(session)}
                     onOpenUnpricedDiagnosis={data.openUnpricedDiagnosis}
+                    onSetPrice={setInlinePriceTarget}
                     onError={data.reportError}
                   />
                 ) : null}
@@ -222,6 +251,15 @@ export default function App() {
                     theme={theme}
                     onOpenConversation={(session) => data.openConversations(session)}
                     onOpenUnpricedDiagnosis={data.openUnpricedDiagnosis}
+                    onFilterItem={(name, origin) =>
+                      data.applyLentFilter(
+                        view === "model"
+                          ? { models: [rawModelName(name)] }
+                          : { projects: [rawProjectName(name)] },
+                        { origin },
+                      )
+                    }
+                    onSetPrice={setInlinePriceTarget}
                     onError={data.reportError}
                   />
                 ) : null}
@@ -339,7 +377,7 @@ export default function App() {
         onRefresh={() => {
           void data.runIngest("刷新");
         }}
-        onClearFilters={() => data.applyFilter(clearDimensionFilters(data.filter))}
+        onClearFilters={data.clearDimensionFilters}
         onRestoreOnboarding={() => {
           onboarding.restore();
           data.navigate("overview");
@@ -347,7 +385,10 @@ export default function App() {
         onApplyFilterPreset={data.applyFilterPreset}
         onApplyDimensionFilter={(nextFilter, targetView) => {
           if (targetView !== view) {
-            data.applyFilterScope(data.preset, nextFilter, targetView);
+            data.applyLentFilter(diffDimensionPatch(data.filter, nextFilter), {
+              targetView,
+              origin: "deeplink",
+            });
           } else {
             data.applyFilter(nextFilter);
           }
@@ -364,6 +405,14 @@ export default function App() {
         <Suspense fallback={null}>
           <LazyReportDialog onClose={() => setReportShareOpen(false)} />
         </Suspense>
+      ) : null}
+      {inlinePriceTarget ? (
+        <InlinePriceDialog
+          target={inlinePriceTarget}
+          loadPrices={data.loadPrices}
+          onSavePrices={data.savePrices}
+          onClose={() => setInlinePriceTarget(null)}
+        />
       ) : null}
     </div>
     </TokenDisplayBasisProvider>

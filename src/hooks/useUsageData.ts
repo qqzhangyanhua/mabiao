@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../i18n";
 import { clearCursorSessionDetailCache } from "../lib/cursorSessionDetailCache";
+import type { FilterChip } from "../lib/filterChips";
 import { resolveFilterPreset, viewHasSharedFilters, type FilterPreset } from "../lib/filterPresets";
+import type { LentDimensionKind, LentFilterOrigin, LentFilterPatch } from "../lib/lentFilters";
 import { conversationFocusFromSession } from "../lib/sessionEntryCopy";
 import {
   REMOTE_SERVER_ANCHOR,
@@ -133,6 +135,43 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     [controller],
   );
 
+  const applyExplicitDimension = useCallback(
+    (kind: LentDimensionKind, values: string[]) => {
+      void controller.applyExplicitDimension(kind, values).catch(controller.reportError);
+    },
+    [controller],
+  );
+
+  const removeFilterChip = useCallback(
+    (chip: FilterChip, lent: boolean) => {
+      void controller.removeFilterChip(chip, lent).catch(controller.reportError);
+    },
+    [controller],
+  );
+
+  const clearDimensionFilters = useCallback(() => {
+    void controller.clearDimensionFilters().catch(controller.reportError);
+  }, [controller]);
+
+  const applyLentFilter = useCallback(
+    (patch: LentFilterPatch, options?: { targetView?: View; origin?: LentFilterOrigin }) => {
+      const targetView = options?.targetView;
+      if (targetView && !hashBelongsToView(window.location.hash, targetView)) {
+        replaceLocationHash(targetView);
+      }
+      void controller.applyLentFilter(patch, options).catch(controller.reportError);
+    },
+    [controller],
+  );
+
+  const clearLentFilters = useCallback(() => {
+    void controller.clearLentFilters().catch(controller.reportError);
+  }, [controller]);
+
+  const clearLentRange = useCallback(() => {
+    void controller.clearLentRange().catch(controller.reportError);
+  }, [controller]);
+
   const applyFilterScope = useCallback(
     (nextPreset: string, nextFilter: Filter, targetView?: View) => {
       const resolvedTarget =
@@ -218,6 +257,7 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     setTokenBasis: controller.setTokenBasis,
     setHiddenOfficialProviders: controller.setHiddenOfficialProviders,
     setPrices: controller.setPrices,
+    loadPrices: controller.loadPrices,
     setStatus: controller.setStatus,
     savePrices: controller.savePrices,
     invalidatePricing: controller.invalidatePricing,
@@ -237,6 +277,12 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     drillRange,
     popRange,
     applyFilter,
+    applyExplicitDimension,
+    removeFilterChip,
+    clearDimensionFilters,
+    applyLentFilter,
+    clearLentFilters,
+    clearLentRange,
     applyFilterScope,
     applyFilterPreset,
     openConversations,

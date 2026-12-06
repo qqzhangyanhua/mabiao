@@ -7,6 +7,7 @@ import {
 } from "react";
 import { usePagedIpcQuery } from "../hooks/usePagedIpcQuery";
 import { modelScopeFilter } from "../lib/filterChips";
+import { canInlinePriceModel, type InlinePriceTarget } from "../lib/inlinePrice";
 import {
   formatClock,
   formatCompact,
@@ -57,6 +58,7 @@ export function BreakdownModelDrawer({
   filter,
   revision,
   onOpenConversation,
+  onSetPrice,
   onError,
 }: {
   row: NamedAmount;
@@ -67,6 +69,7 @@ export function BreakdownModelDrawer({
   filter: Filter;
   revision: string;
   onOpenConversation?: (session: { id: string; source: string }) => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
   onError?: (error: unknown) => void;
 }) {
   const basis = useTokenDisplayBasis();
@@ -138,7 +141,18 @@ export function BreakdownModelDrawer({
           <div className="provider-drawer-metric">
             <span>{t("费用")}</span>
             <strong>{formatUsd(row.cost, row.unpriced)}</strong>
-            <small>{row.unpriced ? t("含未配置单价") : t("已全部计价")}</small>
+            <small className="inline-price-metric-foot">
+              <span>{row.unpriced ? t("含未配置单价") : t("已全部计价")}</span>
+              {onSetPrice && canInlinePriceModel(row.name) ? (
+                <button
+                  type="button"
+                  className={row.unpriced ? "inline-price-btn is-unpriced" : "inline-price-btn"}
+                  onClick={() => onSetPrice({ model: row.name })}
+                >
+                  {t("设置单价…")}
+                </button>
+              ) : null}
+            </small>
           </div>
           <div className="provider-drawer-metric">
             <span>{t("缓存省钱估算")}</span>
@@ -234,6 +248,7 @@ export function BreakdownModelDrawer({
           filter={scopedFilter}
           revision={revision}
           onOpenConversation={onOpenConversation}
+          onSetPrice={onSetPrice}
           onError={onError}
         />
       </div>

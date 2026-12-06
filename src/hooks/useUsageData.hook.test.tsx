@@ -366,4 +366,43 @@ describe("useUsageData hook seam", () => {
     expect(result.current.filter.projects).toEqual([]);
     expect(backend.count("getOverviewBundle")).toBe(1);
   });
+
+  it("handles rolling last:Nh presets and view-scoped lent filters that reset when leaving the view", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const { result } = renderHook(() => useUsageData({ backend, initialPreset: "all" }));
+    await flushAsync();
+    backend.resetCounts();
+
+    // Rolling last:24h computes exact 24-hour ISO bounds
+    act(() => {
+      result.current.applyPreset("last:24h");
+    });
+    await flushAsync();
+    expect(result.current.preset).toBe("last:24h");
+    expect(
+      Date.parse(result.current.filter.to!) - Date.parse(result.current.filter.from!),
+    ).toBe(24 * 3600 * 1000);
+
+    // Explicit source filter persists across views while lent model filter auto-resets on navigate
+    act(() => {
+      result.current.applyExplicitDimension("source", ["claude"]);
+    });
+    await flushAsync();
+    act(() => {
+      result.current.applyLentFilter({ models: ["claude-opus-4"] }, { origin: "chart" });
+    });
+    await flushAsync();
+    expect(result.current.lentFilter?.patch.models).toEqual(["claude-opus-4"]);
+    expect(result.current.filter.models).toEqual(["claude-opus-4"]);
+    expect(result.current.filter.sources).toEqual(["claude"]);
+
+    act(() => {
+      result.current.navigate("model");
+    });
+    await flushAsync();
+    expect(result.current.lentFilter).toBeNull();
+    expect(result.current.filter.models).toEqual([]);
+    expect(result.current.filter.sources).toEqual(["claude"]);
+    expect(result.current.preset).toBe("last:24h");
+  });
 });

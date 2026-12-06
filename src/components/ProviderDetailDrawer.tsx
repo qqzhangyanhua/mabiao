@@ -11,6 +11,7 @@ import {
   providerChannelLabel,
 } from "../lib/format";
 import { speedDashTitle } from "../lib/speedAbsent";
+import { canInlinePriceModel, type InlinePriceTarget } from "../lib/inlinePrice";
 import type { Filter, ProviderRow } from "../types";
 import { BreakdownCallTable } from "./BreakdownCallTable";
 import { useTokenDisplayBasis } from "./TokenDisplayBasis";
@@ -29,6 +30,7 @@ export function ProviderDetailDrawer({
   revision,
   onApplyGlobalProvider,
   onOpenConversation,
+  onSetPrice,
   onError,
 }: {
   row: ProviderRow;
@@ -39,6 +41,7 @@ export function ProviderDetailDrawer({
   revision: string;
   onApplyGlobalProvider?: (provider: string) => void;
   onOpenConversation?: (session: { id: string; source: string }) => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
   onError?: (error: unknown) => void;
 }) {
   const basis = useTokenDisplayBasis();
@@ -169,7 +172,18 @@ export function ProviderDetailDrawer({
                     {formatCompact(displayedTokens(model, basis))}
                   </span>
                   <span className="provider-model-cost">
-                    {formatUsd(model.cost, model.unpriced)}
+                    <span>{formatUsd(model.cost, model.unpriced)}</span>
+                    {onSetPrice && canInlinePriceModel(model.name) ? (
+                      <button
+                        type="button"
+                        className={model.unpriced ? "inline-price-btn is-unpriced" : "inline-price-btn"}
+                        onClick={() =>
+                          onSetPrice({ model: model.name, provider: row.provider || null })
+                        }
+                      >
+                        {t("设置单价…")}
+                      </button>
+                    ) : null}
                   </span>
                 </li>
               ))}
@@ -182,6 +196,7 @@ export function ProviderDetailDrawer({
           filter={scopedFilter}
           revision={revision}
           onOpenConversation={onOpenConversation}
+          onSetPrice={onSetPrice}
           onError={onError}
         />
       </div>

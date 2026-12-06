@@ -1,4 +1,5 @@
 import type { ResolvedTheme } from "../hooks/useTheme";
+import type { InlinePriceTarget } from "../lib/inlinePrice";
 import type {
   BillingWindowsDto,
   CursorAccountUsageDto,
@@ -50,6 +51,7 @@ export function OverviewPanels({
   onOpenQuotaSettings,
   onOpenCursor,
   onModelClick,
+  onSetPrice,
   onGrain,
   onRangeSelect,
   onRangeBack,
@@ -86,6 +88,7 @@ export function OverviewPanels({
   onOpenQuotaSettings?: (anchor: string) => void;
   onOpenCursor: () => void;
   onModelClick?: (model: string) => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
   onGrain: (grain: Grain) => void;
   onRangeSelect?: (from: string, to: string) => void;
   onRangeBack?: () => void;
@@ -110,6 +113,7 @@ export function OverviewPanels({
           data={cursorAccountUsage}
           onOpenCursor={onOpenCursor}
           onModelClick={onModelClick}
+          onSetPrice={onSetPrice}
         />
       ) : null}
       {showBilling ? (
@@ -159,6 +163,7 @@ export function OverviewPanels({
             onRangeSelect={onRangeSelect}
             onRangeBack={onRangeBack}
             onModelClick={onModelClick}
+            onSetPrice={onSetPrice}
           />
         </CollapsibleSection>
       ) : null}
