@@ -38,6 +38,7 @@ pub mod rollup_source;
 pub mod rollup_split;
 pub mod scan_paths;
 pub mod session_files;
+pub mod session_trash;
 pub mod shell;
 pub(crate) mod source_sqlite;
 pub(crate) mod staged;
@@ -507,6 +508,13 @@ pub fn run() {
             commands::get_conversation_attachment,
             commands::get_conversation_attachment_thumbnail,
             commands::export_conversation,
+            commands::list_session_trash,
+            commands::inspect_sessions_trash_eligibility,
+            commands::select_low_token_sessions_for_trash,
+            commands::preview_move_sessions_to_trash,
+            commands::move_sessions_to_trash,
+            commands::restore_session_from_trash,
+            commands::open_session_trash_dir,
             commands::get_session_commit_attribution,
             commands::get_commit_attribution_summary,
             commands::refresh_cursor_account_usage,

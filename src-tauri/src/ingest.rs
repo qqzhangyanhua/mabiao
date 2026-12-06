@@ -136,6 +136,39 @@ pub fn ingest_usage_with_env(conn: &Connection, env: &ScanEnv) -> Result<IngestR
     ingest_usage_with_env_timed(conn, env, |_| {}).map(|(report, _)| report)
 }
 
+/// 单个纯文件来源从回收站恢复后的定向对账：先在单事务内重扫该来源消耗记录并同步预聚合
+/// （ADR 0004 归档记录被原路径重新解析的结果直接替换，零双计），再在独立事务内刷新该来源对话目录。
+pub(crate) fn reconcile_restored_source_with_env(
+    conn: &Connection,
+    env: &ScanEnv,
+    source: Source,
+) -> Result<IngestReport, String> {
+    let mut report = IngestReport::default();
+    {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        ingest_source(&tx, env, source, &mut report)?;
+        report.partial_success = report.files_failed > 0 || !report.issues.is_empty();
+        sync_rollup(&tx, &report)?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    if crate::conversation::CONVERSATION_SOURCES.contains(&source) {
+        let mut issues = Vec::new();
+        let mut timings = CatalogPhaseTimings::default();
+        refresh_source_catalog_committed(
+            conn,
+            env,
+            source,
+            CatalogMode::Full,
+            &mut issues,
+            &mut timings,
+        );
+        merge_conversation_fts_after_commit(conn);
+        report.conversation_issues = issues;
+        report.partial_success = report.partial_success || !report.conversation_issues.is_empty();
+    }
+    Ok(report)
+}
+
 /// 供测试直接注入路径覆盖表。
 #[cfg(test)]
 pub(crate) fn ingest_usage_with_overrides(

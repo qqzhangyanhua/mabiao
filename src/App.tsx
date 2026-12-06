@@ -244,6 +244,7 @@ export default function App() {
                     focus={data.conversationFocus}
                     onFocusConsumed={data.clearConversationFocus}
                     onOpenRemoteServerSettings={data.openRemoteServerSettings}
+                    onSessionsMutated={data.bumpSessionsRevision}
                     onError={data.reportError}
                   />
                 ) : null}

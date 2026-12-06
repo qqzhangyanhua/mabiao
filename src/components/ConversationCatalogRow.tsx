@@ -23,6 +23,11 @@ export function ConversationCatalogRow({
   maxTotal,
   searching = false,
   highlightQuery = "",
+  selectionMode = false,
+  selected = false,
+  trashEligible = true,
+  trashDisabledReason = null,
+  onToggleSelect,
   onOpen,
   onSummarize,
   onViewSummary,
@@ -30,23 +35,68 @@ export function ConversationCatalogRow({
   const rangeTitle = conversationRangeTitle(row);
   const workNotesSnippet = conversationWorkNotesSnippet(row);
   const hasSummary = conversationWorkNotesSummaries(row).length > 0;
+  const rowClasses = [
+    !selectionMode || trashEligible ? "clickable" : "",
+    selectionMode && selected ? "conversation-trash-row-selected" : "",
+    selectionMode && !trashEligible ? "conversation-trash-row-disabled" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  function handleActivate() {
+    if (selectionMode) {
+      if (trashEligible) {
+        onToggleSelect?.(row);
+      }
+      return;
+    }
+    onOpen(row);
+  }
+
   return (
     <tr
-      className="clickable"
-      tabIndex={0}
-      aria-label={t("打开对话：{v0}", { v0: row.title })}
-      onClick={() => onOpen(row)}
+      className={rowClasses || undefined}
+      tabIndex={selectionMode ? undefined : 0}
+      aria-label={selectionMode ? undefined : t("打开对话：{v0}", { v0: row.title })}
+      onClick={handleActivate}
       onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
+        if (!selectionMode && (event.key === "Enter" || event.key === " ")) {
           event.preventDefault();
-          onOpen(row);
+          handleActivate();
         }
       }}
     >
+      {selectionMode ? (
+        <td
+          className="conversation-trash-check-col"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <input
+            type="checkbox"
+            checked={selected && trashEligible}
+            disabled={!trashEligible}
+            aria-label={t("选择会话：{v0}", { v0: row.title || row.session_id })}
+            title={trashDisabledReason ?? undefined}
+            onChange={() => {
+              if (trashEligible) {
+                onToggleSelect?.(row);
+              }
+            }}
+          />
+        </td>
+      ) : null}
       <td title={row.title}>
         <div className="conversation-title-cell">
           <strong>{row.title}</strong>
           <span className="mono">{row.session_id}</span>
+          {selectionMode && !trashEligible && trashDisabledReason ? (
+            <span
+              className="conversation-trash-disabled-reason"
+              title={t("不可移入：{v0}", { v0: trashDisabledReason })}
+            >
+              {trashDisabledReason}
+            </span>
+          ) : null}
           {workNotesSnippet ? (
             <span className="conversation-work-notes-snippet" title={workNotesSnippet}>
               {workNotesSnippet}

@@ -3,8 +3,11 @@ import type {
   ConversationIndexProgressDto,
   ConversationPage,
   ConversationSessionRow,
+  SessionTrashEligibility,
+  SessionTrashTargetRef,
   SortDir,
 } from "../types";
+import type { ConversationCatalogTrashProps } from "./type";
 import {
   CATALOG_PAGE_SIZE,
   conversationCatalogEmptyCopy,
@@ -14,7 +17,10 @@ import {
 import { CATALOG_EXPORT_HEADERS } from "../lib/conversationCatalogExport";
 import { isDefaultCatalogSort } from "../lib/conversationCatalogSort";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
+import { rowTrashEligibility, sessionTrashKey } from "../lib/sessionTrash";
+import { Icon } from "../icons";
 import { ConversationCatalogRow } from "./ConversationCatalogRow";
+import { ConversationTrashToolbar } from "./ConversationTrashToolbar";
 import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { LoadingOverlay } from "./LoadingOverlay";
@@ -97,6 +103,7 @@ export function ConversationCatalog({
   onSummarize,
   onViewSummary,
   sources,
+  trash,
 }: {
   searchInput: string;
   onSearchInput: (value: string) => void;
@@ -122,12 +129,24 @@ export function ConversationCatalog({
   onSummarize: (row: ConversationSessionRow) => void;
   onViewSummary: (row: ConversationSessionRow) => void;
   sources: string[];
+  trash?: ConversationCatalogTrashProps;
 }) {
   const { rows, total } = pageData;
   const pageCount = Math.max(1, Math.ceil(total / CATALOG_PAGE_SIZE));
   const maxTotal = Math.max(1, ...rows.map((row) => row.total_tokens));
   const searching = search.length > 0;
   const indexIncomplete = conversationIndexIncomplete(indexProgress);
+  const selectionMode = trash?.selectionMode ?? false;
+  const disabledReasons = trash?.disabledSourceReasons ?? {};
+  const inspectedMap = trash?.inspectedByKey ?? new Map<string, SessionTrashEligibility>();
+  const activeSelection = trash?.selectedMap ?? new Map<string, SessionTrashTargetRef>();
+  const columnCount = selectionMode ? 12 : 11;
+  const pageEligibleRows = rows.filter(
+    (row) => rowTrashEligibility(row, disabledReasons, inspectedMap).eligible,
+  );
+  const allPageSelected =
+    pageEligibleRows.length > 0 &&
+    pageEligibleRows.every((row) => activeSelection.has(sessionTrashKey(row)));
   const catalogItems = conversationCatalogItems(
     rows,
     searching,
@@ -163,6 +182,24 @@ export function ConversationCatalog({
           />
         </div>
         <div className="conversation-catalog-actions">
+          {trash ? (
+            <>
+              <Button
+                size="sm"
+                variant={selectionMode ? "accent" : "ghost"}
+                onClick={trash.onToggleSelectionMode}
+              >
+                {selectionMode ? t("退出多选") : t("批量清理")}
+              </Button>
+              <Button size="sm" className="conversation-trash-entry" onClick={trash.onOpenTrash}>
+                <Icon name="trash" size={14} />
+                <span>{t("回收站")}</span>
+                {trash.trashCount > 0 ? (
+                  <span className="conversation-trash-badge">{trash.trashCount}</span>
+                ) : null}
+              </Button>
+            </>
+          ) : null}
           <ExportButton
             label={t("导出目录")}
             filename={t("对话目录")}
@@ -180,6 +217,23 @@ export function ConversationCatalog({
           </span>
         </div>
       </div>
+      {trash && selectionMode ? (
+        <ConversationTrashToolbar
+          selectedCount={activeSelection.size}
+          quickSelectBusy={trash.quickSelectBusy}
+          quickSelectNotice={trash.quickSelectNotice}
+          onQuickSelect={trash.onQuickSelectLowToken}
+          onTogglePage={trash.onToggleSelectPage}
+          onClear={trash.onClearSelection}
+          onPreviewMove={trash.onPreviewMoveToTrash}
+          onExit={trash.onToggleSelectionMode}
+        />
+      ) : null}
+      {trash?.catalogNotice ? (
+        <p className="session-trash-banner is-success" role="status">
+          {trash.catalogNotice}
+        </p>
+      ) : null}
       {indexProgress && indexIncomplete ? (
         <p className="conversation-index-progress" role="status">
           {t("正文索引补建中")} {indexProgress.indexed} / {indexProgress.total}
@@ -199,6 +253,17 @@ export function ConversationCatalog({
           <table className="conversation-table">
             <thead>
               <tr>
+                {selectionMode ? (
+                  <th className="conversation-trash-check-col">
+                    <input
+                      type="checkbox"
+                      checked={allPageSelected}
+                      disabled={pageEligibleRows.length === 0}
+                      aria-label={t("全选本页可清理会话")}
+                      onChange={() => trash?.onToggleSelectPage()}
+                    />
+                  </th>
+                ) : null}
                 <th>{t("标题")}</th>
                 <th>{t("来源")}</th>
                 <th>{t("项目")}</th>
@@ -230,24 +295,34 @@ export function ConversationCatalog({
               {catalogItems.map((item) =>
                 item.type === "heading" ? (
                   <tr key={`heading-${item.field}`} className="conversation-catalog-group-row">
-                    <td colSpan={11}>{item.field === "title" ? t("标题命中") : t("正文命中")}</td>
+                    <td colSpan={columnCount}>
+                      {item.field === "title" ? t("标题命中") : t("正文命中")}
+                    </td>
                   </tr>
-                ) : (
-                  <ConversationCatalogRow
-                    key={`${item.row.source}-${item.row.session_id}`}
-                    row={item.row}
-                    maxTotal={maxTotal}
-                    searching={searching}
-                    highlightQuery={search}
-                    onOpen={onOpen}
-                    onSummarize={onSummarize}
-                    onViewSummary={onViewSummary}
-                  />
-                ),
+                ) : (() => {
+                  const eligibility = rowTrashEligibility(item.row, disabledReasons, inspectedMap);
+                  return (
+                    <ConversationCatalogRow
+                      key={`${item.row.source}-${item.row.session_id}`}
+                      row={item.row}
+                      maxTotal={maxTotal}
+                      searching={searching}
+                      highlightQuery={search}
+                      selectionMode={selectionMode}
+                      selected={activeSelection.has(sessionTrashKey(item.row))}
+                      trashEligible={eligibility.eligible}
+                      trashDisabledReason={eligibility.reason}
+                      onToggleSelect={trash?.onToggleSelectRow}
+                      onOpen={onOpen}
+                      onSummarize={onSummarize}
+                      onViewSummary={onViewSummary}
+                    />
+                  );
+                })(),
               )}
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="analytics-empty">
+                  <td colSpan={columnCount} className="analytics-empty">
                     {loading ? (
                       <EmptyState icon="chat" title={t("正在加载对话目录…")} />
                     ) : (

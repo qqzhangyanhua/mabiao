@@ -244,6 +244,7 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     openBudgetSettings,
     openOfficialQuotaSettings,
     clearConversationFocus: controller.clearConversationFocus,
+    bumpSessionsRevision: controller.bumpSessionsRevision,
     runIngest: controller.runIngest,
     runRebuild: controller.runRebuild,
     runPurgeArchived: controller.runPurgeArchived,

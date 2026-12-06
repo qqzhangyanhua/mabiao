@@ -6,6 +6,8 @@ import type {
   CursorSessionDetailDto,
   CursorSessionListRow,
   OfficialQuotaRow,
+  SessionTrashEligibility,
+  SessionTrashTargetRef,
 } from "../types";
 
 export type ThemeOption = {
@@ -43,9 +45,32 @@ export type ConversationCatalogRowProps = {
   maxTotal: number;
   searching?: boolean;
   highlightQuery?: string;
+  selectionMode?: boolean;
+  selected?: boolean;
+  trashEligible?: boolean;
+  trashDisabledReason?: string | null;
+  onToggleSelect?: (row: ConversationSessionRow) => void;
   onOpen: (row: ConversationSessionRow) => void;
   onSummarize: (row: ConversationSessionRow) => void;
   onViewSummary: (row: ConversationSessionRow) => void;
+};
+
+export type ConversationCatalogTrashProps = {
+  trashCount: number;
+  selectionMode: boolean;
+  selectedMap: ReadonlyMap<string, SessionTrashTargetRef>;
+  disabledSourceReasons: Readonly<Record<string, string>>;
+  inspectedByKey: ReadonlyMap<string, SessionTrashEligibility>;
+  quickSelectBusy: boolean;
+  quickSelectNotice: string | null;
+  catalogNotice: string | null;
+  onToggleSelectionMode: () => void;
+  onToggleSelectRow: (row: ConversationSessionRow) => void;
+  onToggleSelectPage: () => void;
+  onClearSelection: () => void;
+  onQuickSelectLowToken: (maxTokens: number, label: string) => void;
+  onPreviewMoveToTrash: () => void;
+  onOpenTrash: () => void;
 };
 
 export type CursorSessionDetailProps = {

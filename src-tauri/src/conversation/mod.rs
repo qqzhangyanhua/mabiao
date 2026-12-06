@@ -129,6 +129,7 @@ pub(crate) use scan_roots::catalog_roots;
 pub(crate) use scan_roots::catalog_roots_with_env;
 pub use session_checkup::run as run_session_checkup;
 pub use session_store::load_session;
+pub(crate) use session_store::remove_trashed_session_from_catalog;
 
 pub use export::build_export;
 #[cfg(test)]

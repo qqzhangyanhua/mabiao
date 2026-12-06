@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
 import {
   conversationFocusToRestore,
@@ -17,10 +17,12 @@ import { consumeEscape, consumeRefreshShortcut } from "../lib/escapeShortcut";
 import { useConversationCatalog } from "../lib/useConversationCatalog";
 import { useConversationDetailLoader } from "../lib/useConversationDetailLoader";
 import { useConversationTimelineFollow } from "../lib/useConversationTimelineFollow";
+import { useSessionTrash } from "../lib/useSessionTrash";
 import type {
   ConversationAgentLink,
   ConversationDetailDto,
   ConversationFocus,
+  ConversationQuery,
   ConversationSessionRow,
   Filter,
   SessionCheckupFinding,
@@ -32,6 +34,8 @@ import { ConversationPushDialog } from "./ConversationPushDialog";
 import { ConversationSummaryDialog } from "./ConversationSummaryDialog";
 import { ConversationSummaryViewDialog } from "./ConversationSummaryViewDialog";
 import { SessionCheckupPanel } from "./SessionCheckupPanel";
+import { SessionTrashPanel } from "./SessionTrashPanel";
+import { SessionTrashPreviewDialog } from "./SessionTrashPreviewDialog";
 import { Segmented } from "./ui/Segmented";
 import { t } from "../i18n/index";
 
@@ -41,6 +45,7 @@ export function Conversations({
   focus,
   onFocusConsumed,
   onOpenRemoteServerSettings,
+  onSessionsMutated,
   onError,
 }: {
   filter: Filter;
@@ -48,6 +53,7 @@ export function Conversations({
   focus?: ConversationFocus | null;
   onFocusConsumed?: () => void;
   onOpenRemoteServerSettings?: () => void;
+  onSessionsMutated?: () => void;
   onError?: (error: unknown) => void;
 }) {
   const {
@@ -74,7 +80,32 @@ export function Conversations({
     reload: reloadCatalog,
   } = useConversationCatalog({ filter, revision, onError });
   const [navigation, setNavigation] = useState(initialConversationNavigationState);
-  const [recordsView, setRecordsView] = useState<"catalog" | "checkup">("catalog");
+  const [recordsView, setRecordsView] = useState<"catalog" | "checkup" | "trash">("catalog");
+  const catalogQuery = useMemo<ConversationQuery>(
+    () => ({
+      search: search || null,
+      sources: filter.sources,
+      projects: filter.projects,
+      models: filter.models,
+      providers: filter.providers,
+      from: filter.from,
+      to: filter.to,
+      tool_names: toolNames,
+      tool_failed: toolFailed,
+    }),
+    [filter, search, toolNames, toolFailed],
+  );
+  const handleTrashMutated = useCallback(() => {
+    reloadCatalog();
+    onSessionsMutated?.();
+  }, [reloadCatalog, onSessionsMutated]);
+  const trash = useSessionTrash({
+    revision,
+    rows: pageData.rows,
+    catalogQuery,
+    onMutated: handleTrashMutated,
+    onError,
+  });
   const [checkupContextKey, setCheckupContextKey] = useState<string | null>(null);
   const [matchFocus, setMatchFocus] = useState<{
     eventId: string;
@@ -330,7 +361,7 @@ export function Conversations({
       <div className="conversation-records-switch">
         <Segmented
           ariaLabel={t("对话记录视图")}
-          value={recordsView}
+          value={recordsView === "trash" ? "catalog" : recordsView}
           options={[
             { value: "catalog", label: t("目录") },
             { value: "checkup", label: t("会话体检") },
@@ -338,7 +369,20 @@ export function Conversations({
           onChange={setRecordsView}
         />
       </div>
-      {recordsView === "catalog" ? (
+      {recordsView === "trash" ? (
+        <SessionTrashPanel
+          entries={trash.entries}
+          trashRoot={trash.trashRoot}
+          loading={trash.trashLoading}
+          error={trash.trashError}
+          restoringKey={trash.restoringKey}
+          restoreNotice={trash.restoreNotice}
+          restoreError={trash.restoreError}
+          onRestore={(entry) => void trash.restoreEntry(entry)}
+          onOpenTrashDir={() => void trash.openTrashDir()}
+          onBack={() => setRecordsView("catalog")}
+        />
+      ) : recordsView === "catalog" ? (
         <ConversationCatalog
           searchInput={searchInput}
           onSearchInput={setSearchInput}
@@ -370,6 +414,27 @@ export function Conversations({
             setViewTarget(row);
           }}
           sources={conversationSourcesFromUsageFilter(filter.sources)}
+          trash={{
+            trashCount: trash.trashCount,
+            selectionMode: trash.selectionMode,
+            selectedMap: trash.selectedMap,
+            disabledSourceReasons: trash.disabledSourceReasons,
+            inspectedByKey: trash.inspectedByKey,
+            quickSelectBusy: trash.quickSelectBusy,
+            quickSelectNotice: trash.quickSelectNotice,
+            catalogNotice: trash.catalogNotice,
+            onToggleSelectionMode: trash.toggleSelectionMode,
+            onToggleSelectRow: trash.toggleRow,
+            onToggleSelectPage: trash.togglePage,
+            onClearSelection: trash.clearSelection,
+            onQuickSelectLowToken: (maxTokens, label) =>
+              void trash.quickSelectLowToken(maxTokens, label),
+            onPreviewMoveToTrash: trash.openPreview,
+            onOpenTrash: () => {
+              void trash.reloadTrashList();
+              setRecordsView("trash");
+            },
+          }}
         />
       ) : (
         <SessionCheckupPanel
@@ -424,6 +489,13 @@ export function Conversations({
         <ConversationSummaryViewDialog
           session={viewTarget}
           onClose={() => setViewTarget(null)}
+        />
+      ) : null}
+      {trash.previewOpen ? (
+        <SessionTrashPreviewDialog
+          targets={trash.selectedTargets}
+          onClose={trash.closePreview}
+          onMoved={trash.handleMoveCompleted}
         />
       ) : null}
     </>

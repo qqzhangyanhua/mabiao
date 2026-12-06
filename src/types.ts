@@ -1621,3 +1621,125 @@ export interface AttributionSummary {
   by_project: AttributionGroup[];
   by_source: AttributionGroup[];
 }
+
+export type SessionTrashTargetRef = {
+  source: string;
+  session_id: string;
+};
+
+export type SessionTrashSkipReason =
+  | "readonly_database"
+  | "no_standalone_files"
+  | "unsupported_source"
+  | "file_unavailable"
+  | "active_write"
+  | "locked"
+  | "shared_file"
+  | "untrusted_path"
+  | "other";
+
+export type SessionTrashEligibility = {
+  source: string;
+  session_id: string;
+  eligible: boolean;
+  skip_reason?: SessionTrashSkipReason | null;
+  reason_text?: string | null;
+};
+
+export type SessionTrashSkippedSummary = {
+  readonly_database: number;
+  no_standalone_files: number;
+  active_write: number;
+  locked: number;
+  file_unavailable: number;
+  shared_file: number;
+  other: number;
+};
+
+export type SessionTrashCandidate = {
+  source: string;
+  session_id: string;
+  title: string;
+  project: string;
+  total_tokens: number;
+  file_count: number;
+  total_bytes: number;
+  target_paths: string[];
+};
+
+export type SessionTrashSkippedItem = {
+  source: string;
+  session_id: string;
+  title: string;
+  reason: SessionTrashSkipReason;
+  reason_text: string;
+};
+
+export type SessionTrashSourceCount = {
+  source: string;
+  count: number;
+  total_bytes: number;
+};
+
+export type SessionTrashQuickSelectResult = {
+  max_tokens: number;
+  eligible: SessionTrashCandidate[];
+  skipped: SessionTrashSkippedSummary;
+  truncated: boolean;
+};
+
+export type SessionTrashPreviewDto = {
+  eligible: SessionTrashCandidate[];
+  skipped: SessionTrashSkippedItem[];
+  by_source: SessionTrashSourceCount[];
+  total_files: number;
+  total_bytes: number;
+  total_tokens: number;
+};
+
+export type SessionTrashStatus = "moving" | "ready" | "restoring" | "partial_rollback";
+
+export type TrashedItemKind = "file" | "directory";
+
+export type TrashedSessionItemDto = {
+  original_path: string;
+  kind: TrashedItemKind;
+  byte_size: number;
+  original_mtime?: string | null;
+};
+
+export type TrashedSessionDto = {
+  entry_id: string;
+  source: string;
+  session_id: string;
+  trashed_at: string;
+  status: SessionTrashStatus;
+  planned_count: number;
+  total_bytes: number;
+  total_tokens: number;
+  project: string;
+  original_paths: string[];
+  items: TrashedSessionItemDto[];
+};
+
+export type SessionTrashListDto = {
+  entries: TrashedSessionDto[];
+  trash_root: string;
+  pure_file_sources: string[];
+  disabled_source_reasons: Record<string, string>;
+};
+
+export type MoveSessionsToTrashResult = {
+  moved_count: number;
+  moved_files: number;
+  moved_bytes: number;
+  archived_usage_records: number;
+  entries: TrashedSessionDto[];
+};
+
+export type RestoreTrashedSessionResult = {
+  source: string;
+  session_id: string;
+  restored_paths: string[];
+  records_written: number;
+};
