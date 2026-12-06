@@ -68,10 +68,7 @@ pub async fn get_parameter_tuning_replay(
         let prices = state.effective_prices();
         let snapshot = state
             .snapshot
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .entries
-            .clone();
+            .with_snapshot(|snapshot| snapshot.entries.clone());
         conversation::run_parameter_tuning(&conn, &prices, &snapshot, &query)
     })
     .await

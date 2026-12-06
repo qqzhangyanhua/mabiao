@@ -20,7 +20,7 @@ pub fn run(
     snapshot: &[PriceEntry],
     query: &ConversationQuery,
 ) -> Result<ParameterTuningReport, String> {
-    let (predicate, params) = filtered_predicate(query);
+    let (predicate, params) = filtered_predicate(conn, query)?;
     let calls = load_calls(conn, &predicate, &params)?;
     let compactions = load_compactions(conn, &predicate, &params)?;
     Ok(replay(
@@ -35,13 +35,17 @@ pub(crate) fn snapshot_windows(prices: &PriceTable, snapshot: &[PriceEntry]) -> 
     window_table(prices, snapshot)
 }
 
-fn filtered_predicate(query: &ConversationQuery) -> (String, Vec<Value>) {
+fn filtered_predicate(
+    conn: &Connection,
+    query: &ConversationQuery,
+) -> Result<(String, Vec<Value>), String> {
     let (predicate, mut params) = catalog_filter_sql(query);
-    let Some((clause, search_params)) = session_search_clause(query.search.as_deref()) else {
-        return (predicate, params);
+    let Some((clause, search_params)) = session_search_clause(conn, query.search.as_deref())?
+    else {
+        return Ok((predicate, params));
     };
     params.extend(search_params);
-    (format!("{predicate} AND {clause}"), params)
+    Ok((format!("{predicate} AND {clause}"), params))
 }
 
 fn cohort_sql(predicate: &str) -> String {

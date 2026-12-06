@@ -132,10 +132,7 @@ pub async fn get_behavior_portrait(
         let prices = state.effective_prices();
         let snapshot = state
             .snapshot
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .entries
-            .clone();
+            .with_snapshot(|snapshot| snapshot.entries.clone());
         query::behavior_portrait_with_windows(&conn, &filter, &prices, &snapshot)
     })
     .await

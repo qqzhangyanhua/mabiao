@@ -223,6 +223,37 @@ fn conversation_catalog_token_sort_uses_the_basis_before_paging() {
     assert_eq!(with_cache.rows[0].non_cache_tokens, 100);
 }
 
+#[test]
+fn catalog_sorts_folded_usage_on_the_keeper_before_pagination() {
+    let conn = store::open_memory().unwrap();
+    insert_catalog(&conn, "claude", "kept", 100, 20, 0);
+    insert_catalog(&conn, "claude", "copy", 300, 100, 0);
+    insert_catalog(&conn, "claude", "other", 250, 0, 0);
+    conn.execute(
+        "UPDATE conversation_sessions SET folded_into = 'kept'
+         WHERE source = 'claude' AND session_id = 'copy'",
+        [],
+    )
+    .unwrap();
+
+    for basis in [None, Some("without_cache".to_string())] {
+        let page = crate::conversation::sessions_page(
+            &conn,
+            &ConversationQuery {
+                sort_by: Some("tokens".to_string()),
+                page_size: Some(1),
+                token_basis: basis,
+                ..ConversationQuery::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(page.total, 2);
+        assert_eq!(page.rows[0].session_id, "kept");
+        assert_eq!(page.rows[0].total_tokens, 400);
+        assert_eq!(page.rows[0].non_cache_tokens, 280);
+    }
+}
+
 fn insert_catalog(
     conn: &rusqlite::Connection,
     source: &str,

@@ -182,13 +182,23 @@ pub(super) fn metric_joins_on(alias: &str) -> String {
     format!(
         r#"
         LEFT JOIN (
-            SELECT r.source, r.session_id,
-                   SUM(r.total_tokens) AS total_tokens,
-                   SUM({cost}) AS cost,
-                   {non_cache} AS non_cache_tokens
-            FROM usage_records r
-            {PRICE_JOINS}
-            GROUP BY r.source, r.session_id
+            SELECT usage.source,
+                   COALESCE(NULLIF(copies.folded_into, ''), usage.session_id) AS session_id,
+                   SUM(usage.total_tokens) AS total_tokens,
+                   SUM(usage.cost) AS cost,
+                   SUM(usage.non_cache_tokens) AS non_cache_tokens
+            FROM (
+                SELECT r.source, r.session_id,
+                       SUM(r.total_tokens) AS total_tokens,
+                       SUM({cost}) AS cost,
+                       {non_cache} AS non_cache_tokens
+                FROM usage_records r
+                {PRICE_JOINS}
+                GROUP BY r.source, r.session_id
+            ) AS usage
+            LEFT JOIN conversation_sessions AS copies
+              ON copies.source = usage.source AND copies.session_id = usage.session_id
+            GROUP BY usage.source, COALESCE(NULLIF(copies.folded_into, ''), usage.session_id)
         ) AS usage_metrics
           ON usage_metrics.source = {alias}.source
          AND usage_metrics.session_id = {alias}.session_id

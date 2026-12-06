@@ -2065,6 +2065,8 @@ export type ClaudeRelocateResultDto = {
   rewritten_jsonl_files: number;
   rewritten_index_file: boolean;
   table_counts: ClaudeRelocateTableCounts;
+};
+
 export type TerminalPlatform = "macos" | "windows" | "linux";
 
 export type TerminalOptionDto = {
