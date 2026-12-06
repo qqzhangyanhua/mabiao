@@ -307,6 +307,11 @@ pub fn load_resolved(paths: &QuotaAccountPaths) -> Vec<ResolvedQuotaAccount> {
         .collect()
 }
 
+/// 只读加载非敏感的额度账号配置（不打开 `quota_account_secrets.json`，供只读 CLI/MCP 使用）。
+pub(crate) fn load_configs(path: &Path) -> Vec<QuotaAccountConfig> {
+    load_config(path).accounts
+}
+
 pub fn list(paths: &QuotaAccountPaths) -> QuotaAccountPanelDto {
     QuotaAccountPanelDto {
         accounts: load_config(&paths.config)

@@ -133,6 +133,20 @@ export type QuotaExhaustDto = {
   at: string | null;
 };
 
+export type QuotaLocalEstimatePeriod = "current" | "previous";
+
+export type QuotaLocalEstimateDto = {
+  period: QuotaLocalEstimatePeriod;
+  estimated_window_tokens: number;
+  estimated_api_usd?: number | null;
+  partial_pricing?: boolean;
+  window_start: string;
+  window_end: string;
+  local_tokens: number;
+  local_api_usd?: number | null;
+  used_percent: number;
+};
+
 export type OfficialQuotaWindow = {
   kind: string;
   label: string;
@@ -149,6 +163,8 @@ export type OfficialQuotaWindow = {
   remaining_amount?: number | null;
   /** 按最近两次官方快照估计的撞线。不是官方给出的时间。 */
   exhaust: QuotaExhaustDto | null;
+  /** 基于本机同品牌消耗反推的固定窗口整窗吞吐与等效 API 标价参考。 */
+  local_estimate?: QuotaLocalEstimateDto | null;
 };
 
 export type OfficialQuotaRow = {

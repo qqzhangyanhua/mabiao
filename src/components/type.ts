@@ -67,6 +67,8 @@ export type OfficialQuotaListProps = {
   arrangeable?: boolean;
   /** 首页按内置提供方加汇总条。托盘窄弹窗不传。 */
   summarize?: boolean;
+  /** 是否在固定窗口下展示本机整窗吞吐与等效 API 估值行。托盘弹窗显式关闭。 */
+  showLocalEstimate?: boolean;
   busyProvider?: string | null;
   busyProviders?: ReadonlySet<string>;
   onRefresh?: (provider: string) => void;

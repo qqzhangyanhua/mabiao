@@ -1,7 +1,7 @@
 /// 一个 AI 产品。来源和官方额度提供方可以属于同一个品牌。
 ///
 /// 字符串 ID 与前端图标 ID 相同。SVG 和配色 class 不在这里。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Brand {
     Claude,
     Codex,

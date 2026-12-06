@@ -267,6 +267,7 @@ export default function TrayQuotaApp() {
                   staleAfterMinutes={quota?.stale_after_minutes}
                   compactReset
                   arrangeable
+                  showLocalEstimate={false}
                   busyProvider={busyProvider}
                   onRefresh={(provider) => void refreshProvider(provider)}
                   onArrange={() => setArrangeTick((tick) => tick + 1)}

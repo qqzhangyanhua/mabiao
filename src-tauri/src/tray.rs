@@ -427,7 +427,8 @@ fn refresh_usage_and_await_deferred_catalog(app: &AppHandle) -> Result<(), Strin
 /// 取数与通知都在数据库锁外完成。
 fn sync_official_quota(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let env = official_quota::QuotaEnv::live(state.quota_paths.clone());
+    let env = official_quota::QuotaEnv::live(state.quota_paths.clone())
+        .with_prices(state.effective_prices());
     let on_alert = |_alert: &official_quota::notify::QuotaAlert, title: &str, body: &str| {
         official_quota::notify::send_notification(app, title, body);
     };
@@ -469,7 +470,8 @@ fn apply_labels(app: &AppHandle, overview: &OverviewDto) -> Result<(), String> {
 /// 设置页/主窗口的官方额度请求都不走这里，所以隐藏账号仍能在那边看到状态。
 pub fn load_quota_dto(app: &AppHandle) -> Result<OfficialQuotaDto, String> {
     let state = app.state::<AppState>();
-    let env = official_quota::QuotaEnv::live(state.quota_paths.clone());
+    let env = official_quota::QuotaEnv::live(state.quota_paths.clone())
+        .with_prices(state.effective_prices());
     let conn = state.lock_read()?;
     Ok(official_quota::snapshot_visible(&conn, &env))
 }
