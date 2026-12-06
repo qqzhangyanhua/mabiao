@@ -1,0 +1,171 @@
+src-tauri/src/store/schema.rs
+  s_20fa6ba8785c09::t_91b2d46882512a 702-703,709,711,752-753
+  s_20fa6ba8785c09::t_29e9a9b2aedcf1 352-358
+  s_20fa6ba8785c09::t_762623e2430f73 359-366
+  s_20fa6ba8785c09::t_eae0d94e976ee7 192-196
+  s_20fa6ba8785c09::t_40a43eb6d55457 346-351
+src-tauri/src/conversation/claude_test.rs
+  s_20fa6ba8785c09::t_b017950106ba5d 373-390,396-397,401-402,407-422,428-429,431-455,461-522,527-534,539
+  s_20fa6ba8785c09::t_2acfba21c72cec 398-400,403-406
+  s_20fa6ba8785c09::t_5ba7863dbb0ebe 430
+  s_20fa6ba8785c09::t_40a43eb6d55457 391-395,423-427,456-460,523-526,535-538
+src-tauri/src/conversation/revisions.rs
+  s_20fa6ba8785c09::t_ab9c87666ecc91 10,12
+src-tauri/src/tests/mod.rs
+  s_20fa6ba8785c09::t_a6458c45016056 48
+src/components/ConversationAgentBranch.tsx
+  s_20fa6ba8785c09::t_f176faca10d160 4,184
+src/components/ConversationEventItem.tsx
+  s_20fa6ba8785c09::t_f24852272c4ecd 17,192,242,245,247
+  s_20fa6ba8785c09::t_9892c948f82678 243-244,246,248-249
+src-tauri/src/conversation/normalize/mod.rs
+  s_20fa6ba8785c09::t_346733ed155de1 52-53,373
+  s_20fa6ba8785c09::t_c9281641bc6c67 24
+CONTEXT.md
+  s_20fa6ba8785c09::t_cf1c0f9f53e88d 56
+docs/agent-layers.md
+  s_20fa6ba8785c09::t_f737b5102f260d 93
+src/styles/views/conversation-lineage.css
+  s_20fa6ba8785c09::t_be48a77708950f 1-73
+src-tauri/src/conversation/event_store/query.rs
+  s_20fa6ba8785c09::t_0635d13d963ee1 26
+  s_20fa6ba8785c09::t_64c96fb52565bd 72
+  s_20fa6ba8785c09::t_628aca76e0f86a 19,409,429,461
+src/components/ConversationChatTurn.tsx
+  s_20fa6ba8785c09::t_9892c948f82678 4-8,231-235,270-277
+src-tauri/src/conversation/hydrate.rs
+  s_20fa6ba8785c09::t_40a43eb6d55457 175-178
+  s_20fa6ba8785c09::t_8aa90f382cb3ea 99-100
+  s_20fa6ba8785c09::t_c63fd472d9d948 1,8,44,69-74,77-78,86,89-98,101-103,105-112,116-122,124-126,128,138-141,147-148,165-174,179-184,187,189,221-223
+  s_20fa6ba8785c09::t_972b1ad16e3b03 6,14,48-68,75-76,79-85,87-88,104,123,127,129-137,142-146,149-164,196,200-204,207-218
+  s_20fa6ba8785c09::t_ab7a403fa46cd9 113-115
+  s_20fa6ba8785c09::t_0a2b92548564aa 7,185-186,188,195,220,224-226
+src-tauri/src/conversation/event_store/write.rs
+  s_20fa6ba8785c09::t_607f8318e16e6f 18,137
+  s_20fa6ba8785c09::t_91b2d46882512a 241,272
+src-tauri/src/conversation/refresh.rs
+  s_20fa6ba8785c09::t_c816047293cdb0 16
+  s_20fa6ba8785c09::t_f1ae2df28277ab 389-396
+  s_20fa6ba8785c09::t_ec43f49333e2f9 381
+src-tauri/src/conversation/merge.rs
+  s_20fa6ba8785c09::t_607f8318e16e6f 27,35,189,246
+  s_20fa6ba8785c09::t_ef62597998aafb 38,40
+  s_20fa6ba8785c09::t_f50f899055bcaa 126
+  s_20fa6ba8785c09::t_25871edac13bd4 421
+  s_20fa6ba8785c09::t_346733ed155de1 13,162
+  s_20fa6ba8785c09::t_b740fff3876bef 204
+src/lib/conversationAgentLinks.ts
+  s_20fa6ba8785c09::t_aae24c5ce780bd 1-15
+src-tauri/src/conversation/mod.rs
+  s_20fa6ba8785c09::t_25871edac13bd4 57
+src-tauri/src/conversation/event_store/read.rs
+  s_20fa6ba8785c09::t_4df36a89ba23ad 376
+  s_20fa6ba8785c09::t_9518ce8db40ed7 313
+src/components/ConversationLineage.hook.test.tsx
+  s_20fa6ba8785c09::t_7d1e6216ac89a0 1-50,56-57,64-90,92-157,179-210
+  s_20fa6ba8785c09::t_d116bc57b479ab 91
+  s_20fa6ba8785c09::t_b2626d431a68c7 158-178
+  s_20fa6ba8785c09::t_c908b9759a4ae9 51-55,58-63
+src-tauri/src/conversation/agent_graph.rs
+  s_20fa6ba8785c09::t_47a1b6aaa986d9 144
+  s_20fa6ba8785c09::t_73ea5e8a66125d 8,85,102,112-115,167-173,176-177,179-181,183-199,204-205,208-216,221-224,257,278
+  s_20fa6ba8785c09::t_50564f6d861ef5 16
+  s_20fa6ba8785c09::t_bc35e161b4577c 174-175,178,182
+  s_20fa6ba8785c09::t_8aa90f382cb3ea 206-207
+  s_20fa6ba8785c09::t_045f94c3c6208d 217-220
+  s_20fa6ba8785c09::t_40a43eb6d55457 12-13
+  s_20fa6ba8785c09::t_dfc9f73383a2d2 200-203
+  s_20fa6ba8785c09::t_41149ff8fef64b 118-124
+  s_20fa6ba8785c09::t_35b1ac156d0abe 33-35,42,49,58-62,64
+src/i18n/messages/ui10.ts
+  s_20fa6ba8785c09::t_b8afe94d6b124e 255-257
+  s_20fa6ba8785c09::t_e2c6d7a849eeb3 119-122,126-131,251-254,258-263
+  s_20fa6ba8785c09::t_70bfa908233130 123-125
+src-tauri/src/conversation/lineage.rs
+  s_20fa6ba8785c09::t_676c20f3b29a7d 342,344-387,428,453,456-463,466-470
+  s_20fa6ba8785c09::t_e80a9eedf1c437 58
+  s_20fa6ba8785c09::t_db3bd470b81ef8 102,108,222
+  s_20fa6ba8785c09::t_ddc8d0d121e65c 302-303
+  s_20fa6ba8785c09::t_16681678c29faf 1-33,38-52,54-57,59,61,67-82,85-86,89-98,116-170,173-184,186-220,223-227,229-256,273-274,298-301,304-341,343,388-427,429-452,454-455,471-482,487-488,491-514,518-523,545-563,565
+  s_20fa6ba8785c09::t_6e939c44050df3 99-101,103-107,109-115
+  s_20fa6ba8785c09::t_266936af9d6a39 185
+  s_20fa6ba8785c09::t_40a43eb6d55457 515-517,534-539
+  s_20fa6ba8785c09::t_a241d29ddbb76c 276
+  s_20fa6ba8785c09::t_9a0c7c0c973e24 259-272,275,277-297
+  s_20fa6ba8785c09::t_607f8318e16e6f 524-533,540-544,564
+  s_20fa6ba8785c09::t_eca35105c14201 465
+  s_20fa6ba8785c09::t_3a88192512d0cd 464
+  s_20fa6ba8785c09::t_2acfba21c72cec 34-37,53,60,62-66,83-84,87-88,221,228,257-258
+  s_20fa6ba8785c09::t_b5b7547ebd94e1 171-172
+  s_20fa6ba8785c09::t_d623b5498ded0d 483-486,489-490
+src/styles.css
+  s_20fa6ba8785c09::t_8601beed1f9df3 41
+src-tauri/src/conversation/claude.rs
+  s_20fa6ba8785c09::t_2acfba21c72cec 441
+  s_20fa6ba8785c09::t_40d0b3b1e93074 449-456
+  s_20fa6ba8785c09::t_5ba7863dbb0ebe 7,206,224,250,258-260,262-268,272,282-286,416,429-440,442-448,457-475,477-483
+  s_20fa6ba8785c09::t_711f4b8447e82e 476
+src-tauri/src/conversation/event_store/incremental.rs
+  s_20fa6ba8785c09::t_961e916dec8ad7 12,104
+src/lib/conversationEventDisplay.ts
+  s_20fa6ba8785c09::t_5aeaa2142e226e 7
+  s_20fa6ba8785c09::t_7fd03c4c42ece8 35-42,47-52
+  s_20fa6ba8785c09::t_6f661ecaf1e33a 53-54
+src/components/Conversations.tsx
+  s_20fa6ba8785c09::t_964c8df9b36d3e 184-185
+  s_20fa6ba8785c09::t_4a59428b40c9e7 327
+src-tauri/src/domain/conversation.rs
+  s_20fa6ba8785c09::t_9e0ef3899aef0b 90-95,379-387,391-393
+  s_20fa6ba8785c09::t_17574029faaad0 329-332
+  s_20fa6ba8785c09::t_990c1a9dec7dc3 405-407
+src-tauri/src/conversation/lineage_test.rs
+  s_20fa6ba8785c09::t_bab1cc673c03b5 1
+  s_20fa6ba8785c09::t_dc2d678ef69d7b 111-141,144-148,150-179
+  s_20fa6ba8785c09::t_72c3db3878f453 2-10,12-19,26-51,58-60,65-71,84-103,108-110,180-197,206-210,213,216-226,287
+  s_20fa6ba8785c09::t_70b610622f96ef 142-143,149
+  s_20fa6ba8785c09::t_40a43eb6d55457 20-25,52-57,61-64,72-83,104-107,198-205
+  s_20fa6ba8785c09::t_2acfba21c72cec 11,211-212,214-215,227-286
+  s_20fa6ba8785c09::t_e05ab82832acfb 288-293
+src/components/ConversationDetailView.tsx
+  s_20fa6ba8785c09::t_f5edb956e79da0 105
+  s_20fa6ba8785c09::t_f176faca10d160 8,174,330-359,382
+  s_20fa6ba8785c09::t_77de70fac9cf85 175
+  s_20fa6ba8785c09::t_1901a815a46d8c 72
+  s_20fa6ba8785c09::t_4e16ab64a3b023 303-329
+src/components/ConversationCatalogRow.tsx
+  s_20fa6ba8785c09::t_f176faca10d160 50-63
+src-tauri/src/conversation/context_manifest.rs
+  s_20fa6ba8785c09::t_c2cfb103d7c3ba 840
+src-tauri/src/tests/conversation_context_series.rs
+  s_20fa6ba8785c09::t_ab9c87666ecc91 228
+src-tauri/src/tests/conversation_lineage.rs
+  s_20fa6ba8785c09::t_40a43eb6d55457 231-237
+  s_20fa6ba8785c09::t_2151a874b2ae84 1-230,238-253,397-504,538
+  s_20fa6ba8785c09::t_faba72ddd92010 254-396
+  s_20fa6ba8785c09::t_a6458c45016056 505-537
+  s_20fa6ba8785c09::t_c64475d9716316 539-541
+src/types.ts
+  s_20fa6ba8785c09::t_f61769d9a846ef 703-706,772-773,776-782,847-849,852-853
+  s_20fa6ba8785c09::t_ca5917bc36d924 864-865
+src-tauri/src/conversation/catalog.rs
+  s_20fa6ba8785c09::t_25a8a75c027f2c 415
+  s_20fa6ba8785c09::t_073c06af52af67 68-72
+src-tauri/src/conversation/normalize/events.rs
+  s_20fa6ba8785c09::t_e357c17a161e53 109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "8a560aeb37ac02c21794d988a1646cd336a56ef4",
+  "prompts": {},
+  "sessions": {
+    "s_20fa6ba8785c09": {
+      "agent_id": {
+        "tool": "droid",
+        "id": "c176cbab-6245-41d6-bf17-4dee0b615de7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
