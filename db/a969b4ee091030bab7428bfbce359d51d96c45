@@ -1,0 +1,86 @@
+docs/platforms.md
+  h_4132837b09b7e7 97-106
+src-tauri/src/commands/mod.rs
+  h_4132837b09b7e7 12,27
+src-tauri/src/commands/terminal.rs
+  h_4132837b09b7e7 1-81
+src-tauri/src/conversation/read.rs
+  h_4132837b09b7e7 286,295-299
+src-tauri/src/domain.rs
+  h_4132837b09b7e7 16,37
+src-tauri/src/domain/conversation.rs
+  h_4132837b09b7e7 478-480
+src-tauri/src/domain/terminal.rs
+  h_4132837b09b7e7 1-92
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 45,417-419
+src-tauri/src/terminal/codex_provider.rs
+  h_4132837b09b7e7 1-222
+src-tauri/src/terminal/command.rs
+  h_4132837b09b7e7 1-678
+src-tauri/src/terminal/detect.rs
+  h_4132837b09b7e7 1-408
+src-tauri/src/terminal/executor.rs
+  h_4132837b09b7e7 1-49
+src-tauri/src/terminal/mod.rs
+  h_4132837b09b7e7 1-151
+src-tauri/src/terminal/prefs.rs
+  h_4132837b09b7e7 1-52
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 126
+src-tauri/src/tests/terminal.rs
+  h_4132837b09b7e7 1-1034
+src/components/CommandPalette.hook.test.tsx
+  h_4132837b09b7e7 111,168,171-172
+src/components/ConversationDetailHead.tsx
+  h_4132837b09b7e7 33,187
+src/components/ConversationDetailView.hook.test.tsx
+  h_4132837b09b7e7 94,117-153
+src/components/ConversationDetailView.tsx
+  h_4132837b09b7e7 196
+src/components/SessionResumeCommand.hook.test.tsx
+  h_4132837b09b7e7 1-142
+src/components/SessionResumeCommand.tsx
+  h_4132837b09b7e7 1,4-10,14-43,48,53,55-56,58-76,80,84,92-128,133-135,137-184,186
+src/components/Settings.tsx
+  h_4132837b09b7e7 33,214
+src/components/TerminalSettingsPanel.hook.test.tsx
+  h_4132837b09b7e7 1-138
+src/components/TerminalSettingsPanel.tsx
+  h_4132837b09b7e7 1-176
+src/components/type.ts
+  h_4132837b09b7e7 9,88
+src/i18n/messages/ui12.ts
+  h_4132837b09b7e7 166-188,355-377
+src/icons.tsx
+  h_4132837b09b7e7 37-38,246-251
+src/lib/commandPalette.test.ts
+  h_4132837b09b7e7 59,111-112
+src/lib/commandPalette.ts
+  h_4132837b09b7e7 88-92
+src/lib/sessionResume.test.ts
+  h_4132837b09b7e7 121-150
+src/lib/sessionResume.ts
+  h_4132837b09b7e7 3-4,11,17,19-26,37,40,43-47,76-77,89-98,103-110,113
+src/lib/settingsTabs.test.ts
+  h_4132837b09b7e7 2-8,17-19
+src/lib/settingsTabs.ts
+  h_4132837b09b7e7 4,11-15
+src/styles/views/sessions.css
+  h_4132837b09b7e7 222-255
+src/styles/views/settings-extra.css
+  h_4132837b09b7e7 250-282
+src/types.ts
+  h_4132837b09b7e7 930,1625-1664
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "dba969b4ee091030bab7428bfbce359d51d96c45",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
