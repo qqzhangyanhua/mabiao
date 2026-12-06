@@ -9,9 +9,28 @@ pub fn filter_options(conn: &Connection) -> Result<FilterOptions, String> {
         // source 不过滤空串：它是枚举落库，不该有空值，真出现了也要能在筛选里看见。
         sources: distinct_values(conn, "source", false)?,
         models: distinct_values(conn, "model", true)?,
-        projects: distinct_values(conn, &crate::canonical_project::sql_expr(""), true)?,
+        projects: distinct_projects(conn)?,
         providers: distinct_values(conn, "provider", true)?,
     })
+}
+
+fn distinct_projects(conn: &Connection) -> Result<Vec<String>, String> {
+    // 规范项目是无索引的表达式，一次扫描去重，只排序去重后的路径。
+    let project = crate::canonical_project::sql_expr("");
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT project_path FROM (
+                 SELECT DISTINCT {project} AS project_path FROM usage_records
+                 WHERE {project} != ''
+             )
+             ORDER BY project_path"
+        ))
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())
 }
 
 pub fn recent_projects(conn: &Connection) -> Result<Vec<String>, String> {

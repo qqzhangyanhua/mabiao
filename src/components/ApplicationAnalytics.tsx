@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { Icon } from "../icons";
+import { KpiCard } from "./Kpi";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import { applicationStackedTrendOption, modelPalette } from "../lib/chartTheme";
 import { effectiveRate } from "../lib/effectiveRate";
@@ -123,35 +124,39 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
   return (
     <div className="stack application-analytics">
       <CommitAttributionSummary key={JSON.stringify([filter, revision])} filter={filter} />
-      <section className="efficiency-cards">
-        <article className="efficiency-card tone-purple">
-          <span className="efficiency-label">
-            <Icon name="tokens" size={14} /> {t("缓存命中率")}</span>
-          <strong>{formatCacheHitRate(data.summary.cache_hit_rate)}</strong>
-          <small>{t("缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算")}</small>
-        </article>
-        <article className="efficiency-card tone-cyan">
-          <span className="efficiency-label">
-            <Icon name="share" size={14} /> {t("缓存省钱估算")}</span>
-          <strong>
-            {data.summary.cache_savings_usd != null
+      <section className="kpi-row kpi-row-4">
+        <KpiCard
+          icon="tokens"
+          tone="purple"
+          label={t("缓存命中率")}
+          value={formatCacheHitRate(data.summary.cache_hit_rate)}
+          hint={t("缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算")}
+        />
+        <KpiCard
+          icon="share"
+          tone="cyan"
+          label={t("缓存省钱估算")}
+          value={
+            data.summary.cache_savings_usd != null
               ? formatUsdCompact(data.summary.cache_savings_usd, false)
-              : "—"}
-          </strong>
-          <small>{t("按已定价记录的输入与缓存读单价差估算")}</small>
-        </article>
-        <article className="efficiency-card tone-cyan">
-          <span className="efficiency-label">
-            <Icon name="sessions" size={14} /> {t("平均会话 Token")}</span>
-          <strong>{formatAverage(data.summary.average_session_tokens)}</strong>
-          <small>{formatTokens(data.summary.session_count)} {t("个去重会话")}</small>
-        </article>
-        <article className="efficiency-card tone-orange">
-          <span className="efficiency-label">
-            <Icon name="trend" size={14} /> {t("推理占比")}</span>
-          <strong>{formatPercent(data.summary.reasoning_share)}</strong>
-          <small>{t("推理 Token ÷ 总 Token")}</small>
-        </article>
+              : "—"
+          }
+          hint={t("按已定价记录的输入与缓存读单价差估算")}
+        />
+        <KpiCard
+          icon="sessions"
+          tone="cyan"
+          label={t("平均会话 Token")}
+          value={formatAverage(data.summary.average_session_tokens)}
+          hint={`${formatTokens(data.summary.session_count)} ${t("个去重会话")}`}
+        />
+        <KpiCard
+          icon="trend"
+          tone="orange"
+          label={t("推理占比")}
+          value={formatPercent(data.summary.reasoning_share)}
+          hint={t("推理 Token ÷ 总 Token")}
+        />
       </section>
 
       <section className="panel">

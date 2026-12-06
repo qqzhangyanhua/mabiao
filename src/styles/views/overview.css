@@ -33,8 +33,10 @@
   flex-direction: column;
   align-items: stretch;
   min-width: 0;
-  padding: 8px 12px 6px;
+  padding: 8px 12px;
   border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: 0 4px 14px var(--shadow-soft);
 }
 
 button.kpi {
@@ -96,13 +98,18 @@ button.kpi {
 }
 
 .kpi-ico {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--tone-codex-bg);
   color: var(--purple-fg);
+}
+
+.kpi-ico svg {
+  width: 14px;
+  height: 14px;
 }
 
 .tone-cyan .kpi-ico {
@@ -120,9 +127,14 @@ button.kpi {
   color: var(--blue-fg);
 }
 
+.tone-green .kpi-ico {
+  background: var(--tone-kimi-bg);
+  color: var(--tone-kimi-fg);
+}
+
 .kpi-value {
-  margin-top: 4px;
-  font-size: 20px;
+  margin-top: 2px;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.03em;
@@ -161,10 +173,12 @@ button.kpi {
 
 .kpi .spark {
   position: absolute;
-  right: 8px;
-  bottom: 6px;
-  width: 72px;
-  height: 18px;
+  top: 50%;
+  right: 10px;
+  bottom: auto;
+  width: 84px;
+  height: 28px;
+  transform: translateY(-28%);
   pointer-events: none;
 }
 
@@ -176,19 +190,10 @@ button.kpi {
 .kpi:has(.spark) .kpi-hint,
 .kpi:has(.spark) .kpi-detail,
 .kpi:has(.spark) .kpi-foot {
-  padding-right: 76px;
+  padding-right: 92px;
 }
 
-/* 概览 KPI 再收一档：费用附加信息单行截断，四张卡仍 stretch 对齐。 */
-.dash .kpi {
-  padding: 6px 10px 5px;
-}
-
-.dash .kpi-value {
-  margin-top: 2px;
-  font-size: 18px;
-}
-
+/* 概览费用附加信息单行截断，几张卡仍 stretch 对齐。 */
 .dash .kpi-hint,
 .dash .kpi-detail {
   margin-top: 1px;

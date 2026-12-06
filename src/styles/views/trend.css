@@ -11,15 +11,6 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
-.usage-trend .kpi {
-  padding: 6px 10px 5px;
-}
-
-.usage-trend .kpi-value {
-  margin-top: 2px;
-  font-size: 18px;
-}
-
 .usage-trend > .panel {
   min-width: 0;
   padding: 8px 12px;

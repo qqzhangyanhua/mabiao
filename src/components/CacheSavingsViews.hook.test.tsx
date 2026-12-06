@@ -147,7 +147,7 @@ describe("Cache savings USD display across Overview, Application, and Provider v
     );
 
     const savingsCard = screen.getByText("缓存省钱估算").closest("article");
-    expect(savingsCard?.querySelector("strong")?.textContent).toBe("$2.75");
+    expect(savingsCard?.querySelector(".kpi-value")?.textContent).toBe("$2.75");
     expect(screen.getByRole("columnheader", { name: "缓存省钱" })).toBeTruthy();
 
     const efficiencyBody = screen

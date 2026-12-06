@@ -24,6 +24,44 @@ export function timelineDayCost(segments: readonly WorkSegment[]): number | null
   return costs.reduce((sum, cost) => sum + cost, 0);
 }
 
+/** 按片段开始时刻的本地小时汇总，供当日 Token / 费用走势。不足两个点时不画。 */
+export function timelineDaySparks(segments: readonly WorkSegment[]): {
+  tokens: number[];
+  cost: number[];
+} {
+  const tokens = Array.from({ length: 24 }, () => 0);
+  const cost = Array.from({ length: 24 }, () => 0);
+  let priced = false;
+  for (const segment of segments) {
+    const hour = new Date(segment.start).getHours();
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+      continue;
+    }
+    tokens[hour] += segment.total_tokens;
+    if (segment.cost != null) {
+      priced = true;
+      cost[hour] += segment.cost;
+    }
+  }
+  return {
+    tokens: sparkWindow(tokens),
+    cost: priced ? sparkWindow(cost) : [],
+  };
+}
+
+function sparkWindow(values: number[]): number[] {
+  const start = values.findIndex((value) => value !== 0);
+  if (start < 0) {
+    return [];
+  }
+  let end = values.length - 1;
+  while (end > start && values[end] === 0) {
+    end -= 1;
+  }
+  const window = values.slice(start, end + 1);
+  return window.length >= 2 ? window : [0, window[0] ?? 0];
+}
+
 export const TIMELINE_EXPORT_HEADERS = [
   "日期",
   "来源",

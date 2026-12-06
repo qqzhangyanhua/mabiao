@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { WorkSegment } from "../types";
 import {
   timelineDayCost,
+  timelineDaySparks,
   timelineExportRows,
   weekDaysEnding,
 } from "./workTimelineWeek";
@@ -41,6 +42,22 @@ describe("timelineDayCost", () => {
     expect(timelineDayCost([segment(1.5), segment(0.5), segment(null)])).toBe(2);
     expect(timelineDayCost([segment(null)])).toBeNull();
     expect(timelineDayCost([])).toBeNull();
+  });
+});
+
+describe("timelineDaySparks", () => {
+  it("buckets tokens and cost by the local start hour", () => {
+    const early = "2026-08-15T01:00:00.000Z";
+    const later = "2026-08-15T04:00:00.000Z";
+    const series = timelineDaySparks([
+      { ...segment(1.5), start: early, total_tokens: 10 },
+      { ...segment(2), start: later, total_tokens: 30 },
+    ]);
+    expect(series.tokens.reduce((sum, value) => sum + value, 0)).toBe(40);
+    expect(series.cost.reduce((sum, value) => sum + value, 0)).toBeCloseTo(3.5);
+    expect(series.tokens.length).toBeGreaterThanOrEqual(2);
+    expect(timelineDaySparks([segment(null)]).cost).toEqual([]);
+    expect(timelineDaySparks([]).tokens).toEqual([]);
   });
 });
 

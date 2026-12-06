@@ -191,78 +191,10 @@
   border-radius: 2px;
 }
 
-.efficiency-cards {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.efficiency-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px 8px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: linear-gradient(145deg, var(--panel-grad-1), var(--panel-grad-2));
-  box-shadow: 0 10px 30px var(--shadow-soft);
-}
-
-.efficiency-card::after {
-  content: "";
-  position: absolute;
-  right: -28px;
-  bottom: -40px;
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  background: rgba(139, 108, 255, 0.16);
-  filter: blur(1px);
-}
-
-.efficiency-card.tone-cyan::after {
-  background: rgba(34, 211, 238, 0.13);
-}
-
-.efficiency-card.tone-orange::after {
-  background: rgba(245, 158, 11, 0.13);
-}
-
-.efficiency-card span,
-.efficiency-card strong,
-.efficiency-card small {
-  position: relative;
-  z-index: 1;
-}
-
-.efficiency-card span {
-  color: var(--text-soft);
-  font-size: 12px;
-}
-
-.efficiency-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.efficiency-card strong {
-  font-size: 22px;
-  line-height: 1.15;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-}
-
-.efficiency-card small,
-.panel-note {
-  color: var(--muted);
-  font-size: 11px;
-}
-
 .panel-note {
   margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .table-scroll {

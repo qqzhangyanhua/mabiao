@@ -178,7 +178,6 @@
   .kpi-row,
   .dash-bottom,
   .status-bar,
-  .efficiency-cards,
   .cursor-overview-metrics {
     grid-template-columns: 1fr 1fr;
   }
@@ -241,7 +240,6 @@
     align-items: stretch;
   }
 
-  .efficiency-cards,
   .cursor-overview-metrics,
   .split-2 {
     grid-template-columns: 1fr;

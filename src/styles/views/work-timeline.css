@@ -9,28 +9,6 @@
   gap: 6px;
 }
 
-.worktime-kpis {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.worktime-kpis .kpi {
-  background: var(--overlay-1);
-  border-radius: 9px;
-  padding: 6px 10px;
-  box-shadow: none;
-}
-
-.worktime-kpis .kpi-value {
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
-}
-
-@container workspace (min-width: 960px) {
-  .worktime-kpis {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-
 .worktime-timeline {
   min-height: 200px;
 }

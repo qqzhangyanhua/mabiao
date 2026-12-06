@@ -3,7 +3,6 @@
   .kpi-row.kpi-row-4,
   .dash-bottom,
   .status-bar,
-  .efficiency-cards,
   .cursor-overview-metrics {
     grid-template-columns: 1fr 1fr;
   }
@@ -176,7 +175,6 @@
     align-items: stretch;
   }
 
-  .efficiency-cards,
   .cursor-overview-metrics {
     grid-template-columns: 1fr;
   }

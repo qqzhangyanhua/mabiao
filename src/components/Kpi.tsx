@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "../icons";
 import { t } from "../i18n/index";
 
-export type KpiTone = "purple" | "cyan" | "orange" | "blue";
+export type KpiTone = "purple" | "cyan" | "orange" | "blue" | "green";
 
 export function toneColor(tone: KpiTone): string {
   if (tone === "cyan") return "var(--cyan-fg)";
   if (tone === "orange") return "var(--orange-fg)";
   if (tone === "blue") return "var(--blue-fg)";
+  if (tone === "green") return "var(--green-fg)";
   return "var(--purple-fg)";
 }
 
@@ -23,6 +24,7 @@ export function KpiCard({
   hint,
   detail,
   title,
+  info,
   actionLabel,
   onClick,
 }: {
@@ -37,6 +39,7 @@ export function KpiCard({
   hint?: string;
   detail?: ReactNode;
   title?: string;
+  info?: string;
   actionLabel?: string;
   onClick?: () => void;
 }) {
@@ -52,6 +55,7 @@ export function KpiCard({
           <Icon name={icon} size={14} />
         </span>
         <span className="kpi-label">{label}</span>
+        {info ? <span className="kpi-info" title={info} aria-label={info} /> : null}
         {live ? (
           <span className="live-tag">
             <i /> {t("实时")}</span>
