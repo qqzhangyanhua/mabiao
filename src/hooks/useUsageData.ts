@@ -27,6 +27,7 @@ import type { TokenDisplayBasis } from "../lib/tokenDisplayBasis";
 import { useAutoRefresh } from "./usage/useAutoRefresh";
 import { useCatalogProgress } from "./usage/useCatalogProgress";
 import { useCursorAccountAutoRefresh } from "./usage/useCursorAccountAutoRefresh";
+import { useIdleCacheReclaim } from "./usage/useIdleCacheReclaim";
 import { useTrayNavigation } from "./usage/useTrayNavigation";
 import { tauriUsageBackend, type UsageBackend } from "./usage/usageBackend";
 import { UsageViewController } from "./usage/usageViewController";
@@ -61,7 +62,13 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
   const loadCatalogIssues = useCallback(() => backend.getConversationCatalogIssues(), [backend]);
 
   const { locale } = useI18n();
-  const { catalogSyncing, beginUsageStage, publishUsageStatus, relocalizeUsage } = useCatalogProgress({
+  const {
+    catalogSyncing,
+    catalogProgressPercent,
+    beginUsageStage,
+    publishUsageStatus,
+    relocalizeUsage,
+  } = useCatalogProgress({
     bumpSessionsRevision: controller.bumpSessionsRevision,
     setStatus: controller.setStatus,
     setConversationIssues: controller.setConversationIssues,
@@ -92,6 +99,15 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
   }, [controller]);
 
   useTrayNavigation(handleTrayNavigate);
+
+  const handleResumeFromIdleReclaim = useCallback(() => {
+    void controller.resumeFromIdleReclaim().catch(controller.reportError);
+  }, [controller]);
+
+  useIdleCacheReclaim({
+    onReclaim: controller.reclaimIdleCaches,
+    onResume: handleResumeFromIdleReclaim,
+  });
 
   const navigate = useCallback(
     (next: View) => {
@@ -270,6 +286,7 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     setCursorAccountAutoRefresh,
     setGrain,
     catalogSyncing,
+    catalogProgressPercent,
     autoRefresh,
     setAutoRefresh,
     navigate,

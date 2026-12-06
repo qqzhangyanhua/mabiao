@@ -757,11 +757,15 @@ pub(crate) fn finish_prepared_events(
 pub(crate) use incremental::{
     plan_conversation_file_index, ConversationFileFingerprint, ConversationFileIndexPlan,
 };
-pub(crate) use refresh::refresh;
-pub(crate) use refresh::refresh_catalog;
 pub use refresh::refresh_claude;
 pub use refresh::refresh_codex;
 pub use refresh::refresh_dsh;
+pub(crate) use refresh::{
+    estimate_pending_catalog_bytes, load_catalog_fingerprint_snapshot,
+    refresh_catalog_committed_with_workers, refresh_catalog_with_workers, refresh_with_workers,
+};
+#[cfg(test)]
+pub(crate) use refresh::{refresh, refresh_catalog};
 
 /// 本机 bench 用：只跑 Codex 对话整文件 index，返回事件数。
 pub fn codex_index_for_bench(path: &Path) -> Result<usize, String> {

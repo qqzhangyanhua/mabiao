@@ -16,6 +16,7 @@ use crate::domain::{
     ConversationCatalogProgressDto, IngestIssue, IngestReport, UsageIngestProgressDto,
 };
 use crate::ingest::{self, CatalogMode, CatalogProgress};
+use crate::ingest_schedule::IngestPriority;
 use crate::{conversation, store, AppState};
 
 pub(crate) const CATALOG_PROGRESS_EVENT: &str = "conversation-catalog-progress";
@@ -34,17 +35,26 @@ const WAITER_YIELD_MAX: Duration = Duration::from_millis(500);
 const WAITER_POLL: Duration = Duration::from_millis(5);
 
 /// 全局单飞加一次补跑：运行中再请求只记一个「补跑」标记，不管请求多少次。
+/// 补跑优先级只升不降：只要期间有一次前台请求，下一轮补跑就按前台并发配额执行。
 #[derive(Debug, Default)]
 pub(crate) struct SingleFlight {
     running: bool,
-    rerun: bool,
+    rerun: Option<IngestPriority>,
 }
 
 impl SingleFlight {
     /// 返回 `true` 表示调用方应当启动一轮；`false` 表示已有一轮在跑，本次请求折成补跑标记。
+    #[cfg(test)]
     pub(crate) fn request(&mut self) -> bool {
+        self.request_with_priority(IngestPriority::Background)
+    }
+
+    pub(crate) fn request_with_priority(&mut self, priority: IngestPriority) -> bool {
         if self.running {
-            self.rerun = true;
+            self.rerun = Some(match self.rerun {
+                Some(existing) => existing.merge(priority),
+                None => priority,
+            });
             false
         } else {
             self.running = true;
@@ -53,20 +63,24 @@ impl SingleFlight {
     }
 
     /// 一轮结束时调用。返回 `true` 表示要立即再跑一轮（仍视为在跑）；`false` 表示已空闲。
+    #[cfg(test)]
     pub(crate) fn finish(&mut self) -> bool {
-        if self.rerun {
-            self.rerun = false;
-            true
+        self.finish_with_priority().is_some()
+    }
+
+    pub(crate) fn finish_with_priority(&mut self) -> Option<IngestPriority> {
+        if let Some(next_priority) = self.rerun.take() {
+            Some(next_priority)
         } else {
             self.running = false;
-            false
+            None
         }
     }
 
     /// 执行线程异常退出：直接回到空闲，否则 `running` 永远为真，之后再也启动不了。
     fn abort(&mut self) {
         self.running = false;
-        self.rerun = false;
+        self.rerun = None;
     }
 }
 
@@ -94,29 +108,47 @@ impl Drop for AbortOnDrop<'_> {
 
 impl Flight {
     /// 见 [`SingleFlight::request`]。
+    #[cfg(test)]
     pub(crate) fn request(&self) -> bool {
-        lock_ignoring_poison(&self.state).request()
+        self.request_with_priority(IngestPriority::Background)
     }
 
-    fn finish(&self) -> bool {
-        let again = lock_ignoring_poison(&self.state).finish();
-        if !again {
+    pub(crate) fn request_with_priority(&self, priority: IngestPriority) -> bool {
+        lock_ignoring_poison(&self.state).request_with_priority(priority)
+    }
+
+    fn finish_with_priority(&self) -> Option<IngestPriority> {
+        let next = lock_ignoring_poison(&self.state).finish_with_priority();
+        if next.is_none() {
             self.idle.notify_all();
         }
-        again
+        next
     }
 
     /// 调用方刚拿到 `request() == true`：在当前线程反复跑 `round`，直到没有补跑为止。
+    #[cfg(test)]
     pub(crate) fn run_rounds(&self, mut round: impl FnMut()) {
+        self.run_rounds_with_priority(IngestPriority::Background, |_| round());
+    }
+
+    pub(crate) fn run_rounds_with_priority(
+        &self,
+        initial: IngestPriority,
+        mut round: impl FnMut(IngestPriority),
+    ) {
         let mut release = AbortOnDrop {
             flight: self,
             armed: true,
         };
+        let mut current = initial;
         loop {
-            round();
-            if !self.finish() {
-                release.armed = false;
-                return;
+            round(current);
+            match self.finish_with_priority() {
+                Some(next_priority) => current = next_priority,
+                None => {
+                    release.armed = false;
+                    return;
+                }
             }
         }
     }
@@ -242,6 +274,8 @@ pub(crate) fn catalog_progress_dto(
         source: step.source.map(|source| source.as_str().to_string()),
         finished: step.finished,
         issue_count: issue_count as u32,
+        bytes_done: step.bytes_done,
+        bytes_total: step.bytes_total,
     }
 }
 
@@ -287,29 +321,38 @@ pub(crate) enum CatalogRun {
 pub(crate) fn run_usage_then_catalog(
     app: &AppHandle,
     catalog: CatalogRun,
+    priority: IngestPriority,
     on_progress: impl FnMut(UsageIngestProgressDto),
 ) -> Result<IngestReport, String> {
     let state = app.state::<AppState>();
     let report = {
         let conn = state.lock_write_priority()?;
-        let report =
-            ingest::ingest_usage_with_progress(&conn, &ingest::default_home(), on_progress)?;
+        let report = ingest::ingest_usage_with_priority_and_progress(
+            &conn,
+            &ingest::default_home(),
+            priority,
+            on_progress,
+        )?;
         after_usage_stage(app, &state, &conn);
         report
     };
     trigger_deferred_startup(app);
     match catalog {
-        CatalogRun::Background => start_catalog_stage(app),
-        CatalogRun::Await => run_catalog_stage_blocking(app),
+        CatalogRun::Background => start_catalog_stage_with_priority(app, priority),
+        CatalogRun::Await => run_catalog_stage_blocking_with_priority(app, priority),
     }
     Ok(report)
 }
 
 /// 后台启动对话目录阶段。已有一轮在跑时只记「补跑」，本轮结束后再跑一轮。
 pub(crate) fn start_catalog_stage(app: &AppHandle) {
+    start_catalog_stage_with_priority(app, IngestPriority::Background);
+}
+
+pub(crate) fn start_catalog_stage_with_priority(app: &AppHandle, priority: IngestPriority) {
     let staged = &app.state::<AppState>().staged;
     staged.catalog_requested.store(true, Ordering::SeqCst);
-    if !staged.catalog_flight.request() {
+    if !staged.catalog_flight.request_with_priority(priority) {
         return;
     }
     let app = app.clone();
@@ -318,31 +361,36 @@ pub(crate) fn start_catalog_stage(app: &AppHandle) {
         state
             .staged
             .catalog_flight
-            .run_rounds(|| run_catalog_stage(&app));
+            .run_rounds_with_priority(priority, |round_priority| {
+                run_catalog_stage(&app, round_priority)
+            });
     });
 }
 
 /// 同步版本：没有在跑的就在当前线程跑；已有一轮在跑时，请求已折成它的补跑，等它空闲即可，
 /// 不并行再跑一份。返回时目录至少反映了调用时刻的源文件。
-fn run_catalog_stage_blocking(app: &AppHandle) {
+fn run_catalog_stage_blocking_with_priority(app: &AppHandle, priority: IngestPriority) {
     let state = app.state::<AppState>();
     state.staged.catalog_requested.store(true, Ordering::SeqCst);
-    if state.staged.catalog_flight.request() {
+    if state.staged.catalog_flight.request_with_priority(priority) {
         state
             .staged
             .catalog_flight
-            .run_rounds(|| run_catalog_stage(app));
+            .run_rounds_with_priority(priority, |round_priority| {
+                run_catalog_stage(app, round_priority)
+            });
     } else {
         state.staged.catalog_flight.wait_idle();
     }
 }
 
-fn run_catalog_stage(app: &AppHandle) {
+fn run_catalog_stage(app: &AppHandle, priority: IngestPriority) {
     let state = app.state::<AppState>();
     let state: &AppState = &state;
     let home = ingest::default_home();
+    let mut final_bytes_total = 0u64;
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        ingest::refresh_conversation_catalogs(
+        ingest::refresh_conversation_catalogs_with_priority(
             || {
                 state
                     .staged
@@ -352,7 +400,9 @@ fn run_catalog_stage(app: &AppHandle) {
             },
             &home,
             CatalogMode::Deferred,
+            priority,
             |step| {
+                final_bytes_total = final_bytes_total.max(step.bytes_total);
                 // 结束事件要带问题数，等返回后由下面统一发。
                 if !step.finished {
                     emit_progress(app, &catalog_progress_dto(&step, 0));
@@ -371,10 +421,13 @@ fn run_catalog_stage(app: &AppHandle) {
         total,
         source: None,
         finished: true,
+        bytes_done: final_bytes_total,
+        bytes_total: final_bytes_total,
     };
     let dto = catalog_progress_dto(&finished, issues.len());
     state.staged.store_catalog_issues(issues);
     emit_progress(app, &dto);
+    state.release_idle_memory_nonblocking();
 
     resume_conversation_maintenance(app);
 }
@@ -472,6 +525,7 @@ fn run_event_backfill(app: &AppHandle) {
             }
             let bytes = store::measure_conversation_index_bytes(&conn);
             let _ = store::store_conversation_index_bytes(&conn, bytes);
+            crate::release_idle_memory(&state, &conn);
         }
         crate::spawn_conversation_fts_maintenance(app);
     }

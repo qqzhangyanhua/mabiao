@@ -190,6 +190,10 @@ export const ui12Zh = {
   "含缓存": "含缓存",
   "不含缓存": "不含缓存",
   "总量不含缓存读和缓存写，推理仍计在内。无用量时段不出现，环比相对": "总量不含缓存读和缓存写，推理仍计在内。无用量时段不出现，环比相对",
+  "预计剩余 {v0} 秒": "预计剩余 {v0} 秒",
+  "预计剩余 {v0} 分": "预计剩余 {v0} 分",
+  "预计剩余 {v0} 分 {v1} 秒": "预计剩余 {v0} 分 {v1} 秒",
+  "预计剩余 {v0} 小时 {v1} 分": "预计剩余 {v0} 小时 {v1} 分",
 };
 
 export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
@@ -383,4 +387,8 @@ export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
   "含缓存": "With cache",
   "不含缓存": "Without cache",
   "总量不含缓存读和缓存写，推理仍计在内。无用量时段不出现，环比相对": "Total excludes cache read and cache write. Reasoning stays included. Empty periods are omitted, and the change is versus the previous ",
+  "预计剩余 {v0} 秒": "Est. {v0}s left",
+  "预计剩余 {v0} 分": "Est. {v0}m left",
+  "预计剩余 {v0} 分 {v1} 秒": "Est. {v0}m {v1}s left",
+  "预计剩余 {v0} 小时 {v1} 分": "Est. {v0}h {v1}m left",
 };

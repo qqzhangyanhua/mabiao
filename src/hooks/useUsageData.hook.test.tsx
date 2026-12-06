@@ -1,10 +1,15 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  getCachedCursorSessionDetail,
+  setCachedCursorSessionDetail,
+} from "../lib/cursorSessionDetailCache";
+import {
   AUTO_REFRESH_STORAGE_KEY,
   CURSOR_ACCOUNT_AUTO_REFRESH_MINUTES,
   CURSOR_ACCOUNT_AUTO_REFRESH_STORAGE_KEY,
 } from "./usage/constants";
+import { HIDDEN_RECLAIM_DELAY_MS, IDLE_RECLAIM_DELAY_MS } from "./usage/useIdleCacheReclaim";
 import { StatefulUsageBackendFake } from "./usage/usageBackendFake";
 import { useUsageData } from "./useUsageData";
 
@@ -404,5 +409,163 @@ describe("useUsageData hook seam", () => {
     expect(result.current.filter.models).toEqual([]);
     expect(result.current.filter.sources).toEqual(["claude"]);
     expect(result.current.preset).toBe("last:24h");
+  });
+
+  it("delays catalog sync progress card by 700ms and displays EWMA byte-rate ETA when remaining > 3s", async () => {
+    vi.useFakeTimers();
+    const backend = new StatefulUsageBackendFake();
+    const { result } = renderHook(() => useUsageData({ backend, initialPreset: "all" }));
+    await flushAsync();
+    const settledStatus = result.current.status;
+
+    // 1. 快于 700ms 的目录同步不闪烁进度卡片
+    act(() => {
+      emitTauriEvent("conversation-catalog-progress", {
+        done: 0,
+        total: 39,
+        source: "codex",
+        finished: false,
+        issue_count: 0,
+        bytes_done: 0,
+        bytes_total: 10_000,
+      });
+    });
+    expect(result.current.catalogSyncing).toBe(false);
+    expect(result.current.status).toBe(settledStatus);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    act(() => {
+      emitTauriEvent("conversation-catalog-progress", {
+        done: 39,
+        total: 39,
+        source: null,
+        finished: true,
+        issue_count: 0,
+        bytes_done: 10_000,
+        bytes_total: 10_000,
+      });
+    });
+    expect(result.current.catalogSyncing).toBe(false);
+    expect(result.current.status).toBe(settledStatus);
+
+    // 2. 超过 700ms 的批量目录同步展示进度与 EWMA ETA（剩余 > 3s）
+    act(() => {
+      emitTauriEvent("conversation-catalog-progress", {
+        done: 0,
+        total: 39,
+        source: "codex",
+        finished: false,
+        issue_count: 0,
+        bytes_done: 0,
+        bytes_total: 100_000,
+      });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(700);
+    });
+    expect(result.current.catalogSyncing).toBe(true);
+    expect(result.current.status).toBe("对话目录同步中 0/39");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    act(() => {
+      emitTauriEvent("conversation-catalog-progress", {
+        done: 5,
+        total: 39,
+        source: "claude",
+        finished: false,
+        issue_count: 0,
+        bytes_done: 10_000,
+        bytes_total: 100_000,
+      });
+    });
+    expect(result.current.catalogSyncing).toBe(true);
+    expect(result.current.status).toContain("对话目录同步中 5/39");
+    expect(result.current.status).toContain("预计剩余");
+
+    act(() => {
+      emitTauriEvent("conversation-catalog-progress", {
+        done: 39,
+        total: 39,
+        source: null,
+        finished: true,
+        issue_count: 0,
+        bytes_done: 100_000,
+        bytes_total: 100_000,
+      });
+    });
+    expect(result.current.catalogSyncing).toBe(false);
+    expect(result.current.status).toBe(settledStatus);
+  });
+
+  it("reclaims transient derived caches when hidden or idle and rebuilds transparently when reopened", async () => {
+    vi.useFakeTimers();
+    const backend = new StatefulUsageBackendFake();
+    const { result } = renderHook(() => useUsageData({ backend, initialPreset: "all" }));
+    await flushAsync();
+
+    // 预热离屏视图与 Cursor 会话详情缓存
+    act(() => {
+      result.current.navigate("application");
+    });
+    await flushAsync();
+    act(() => {
+      result.current.navigate("overview");
+    });
+    await flushAsync();
+    setCachedCursorSessionDetail("/tmp/cursor-session.jsonl", {
+      session_id: "s-1",
+      source_file: "/tmp/cursor-session.jsonl",
+      project: "/app",
+      turns: [],
+      touched_files: [],
+      tool_breakdown: [],
+      models: [],
+    } as unknown as Parameters<typeof setCachedCursorSessionDetail>[1]);
+    expect(result.current.overview?.total_tokens).toBe(1_500_000);
+    expect(result.current.applicationAnalytics).not.toBeNull();
+    backend.resetCounts();
+
+    // 1. 窗口可见但长期闲置：释放离屏派生缓存 + 详情缓存 + 通知 Rust 回收，但不清空当前视图
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(IDLE_RECLAIM_DELAY_MS);
+    });
+    expect(getCachedCursorSessionDetail("/tmp/cursor-session.jsonl")).toBeUndefined();
+    expect(result.current.applicationAnalytics).toBeNull();
+    expect(result.current.overview?.total_tokens).toBe(1_500_000);
+    expect(backend.count("reclaimIdleMemory")).toBe(1);
+
+    // 2. 窗口隐藏超过阈值：释放包含当前视图在内的瞬态派生缓存
+    let hidden = true;
+    const visibilitySpy = vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    try {
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(HIDDEN_RECLAIM_DELAY_MS - 100);
+      });
+      expect(result.current.overview?.total_tokens).toBe(1_500_000);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(result.current.overview).toBeNull();
+      expect(backend.count("reclaimIdleMemory")).toBe(2);
+
+      // 3. 重新显示窗口：自动按需重建当前视图，功能与数据完全正常
+      hidden = false;
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await flushAsync();
+      expect(backend.count("getOverviewBundle")).toBe(1);
+      expect(result.current.overview?.total_tokens).toBe(1_500_000);
+    } finally {
+      visibilitySpy.mockRestore();
+    }
   });
 });

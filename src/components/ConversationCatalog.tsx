@@ -21,6 +21,7 @@ import {
 import { claudeRelocateCandidatesFromRows } from "../lib/claudeRelocate";
 import { CATALOG_EXPORT_HEADERS } from "../lib/conversationCatalogExport";
 import { isDefaultCatalogSort } from "../lib/conversationCatalogSort";
+import { formatEtaRemaining } from "../lib/progressEta";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import { rowTrashEligibility, sessionTrashKey } from "../lib/sessionTrash";
 import { Icon } from "../icons";
@@ -70,6 +71,8 @@ export function ConversationCatalog({
   loading,
   error,
   indexProgress,
+  indexProgressVisible = true,
+  indexEtaSeconds = null,
   toolNames,
   toolNameOptions,
   toolFailed,
@@ -253,9 +256,10 @@ export function ConversationCatalog({
           {relocateNotice}
         </p>
       ) : null}
-      {indexProgress && indexIncomplete ? (
+      {indexProgressVisible && indexProgress && indexIncomplete ? (
         <p className="conversation-index-progress" role="status">
           {t("正文索引补建中")} {indexProgress.indexed} / {indexProgress.total}
+          {indexEtaSeconds !== null ? ` · ${formatEtaRemaining(indexEtaSeconds)}` : null}
           {searching ? t("。未就绪会话只搜标题，结果可能不全。") : t("。未就绪会话目前只搜标题。")}
         </p>
       ) : null}

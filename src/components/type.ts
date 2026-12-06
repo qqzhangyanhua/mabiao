@@ -101,6 +101,8 @@ export type ConversationCatalogProps = {
   loading: boolean;
   error: string | null;
   indexProgress: ConversationIndexProgressDto | null;
+  indexProgressVisible?: boolean;
+  indexEtaSeconds?: number | null;
   toolNames: string[];
   toolNameOptions: string[];
   toolFailed: boolean;

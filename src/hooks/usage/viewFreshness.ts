@@ -256,3 +256,87 @@ export function evictCursorOverlayViews(
   }
   return { freshness: nextFreshness, hydratedViews: nextHydrated };
 }
+
+export type TransientDerivedField =
+  | "overview"
+  | "previous"
+  | "billingWindows"
+  | "officialQuota"
+  | "cursorAccountUsage"
+  | "trend"
+  | "heatmap"
+  | "applicationAnalytics"
+  | "providerAnalytics"
+  | "models"
+  | "projects"
+  | "sessions"
+  | "diagnostics"
+  | "budgetStatus"
+  | "codeVolume"
+  | "cursorSessionSummary"
+  | "lastIngestReport";
+
+const ACTIVE_VIEW_DERIVED_FIELDS: Record<View, ReadonlySet<TransientDerivedField>> = {
+  overview: new Set<TransientDerivedField>([
+    "overview",
+    "previous",
+    "billingWindows",
+    "officialQuota",
+    "cursorAccountUsage",
+    "trend",
+    "heatmap",
+    "models",
+    "projects",
+    "sessions",
+    "diagnostics",
+    "budgetStatus",
+    "lastIngestReport",
+  ]),
+  trend: new Set<TransientDerivedField>(["trend"]),
+  application: new Set<TransientDerivedField>(["applicationAnalytics"]),
+  provider: new Set<TransientDerivedField>(["providerAnalytics"]),
+  model: new Set<TransientDerivedField>(["models"]),
+  project: new Set<TransientDerivedField>(["projects"]),
+  cursor: new Set<TransientDerivedField>(["codeVolume", "cursorAccountUsage"]),
+  "cursor-sessions": new Set<TransientDerivedField>(["cursorSessionSummary"]),
+  settings: new Set<TransientDerivedField>([
+    "diagnostics",
+    "budgetStatus",
+    "officialQuota",
+    "lastIngestReport",
+  ]),
+  conversations: new Set<TransientDerivedField>(),
+  "work-notes": new Set<TransientDerivedField>(),
+  worktime: new Set<TransientDerivedField>(),
+  instructions: new Set<TransientDerivedField>(),
+};
+
+export function retainedDerivedFieldsForView(view: View): ReadonlySet<TransientDerivedField> {
+  return ACTIVE_VIEW_DERIVED_FIELDS[view];
+}
+
+export function evictIdleViews(
+  freshness: ViewFreshnessMap,
+  hydratedViews: ReadonlySet<View>,
+  activeView: View,
+  includeActiveView: boolean,
+): { freshness: ViewFreshnessMap; hydratedViews: Set<View> } {
+  if (includeActiveView) {
+    if (activeView === "settings" && freshness.settings) {
+      return {
+        freshness: { settings: freshness.settings },
+        hydratedViews: hydratedViews.has("settings") ? new Set<View>(["settings"]) : new Set(),
+      };
+    }
+    return { freshness: {}, hydratedViews: new Set() };
+  }
+  const nextFreshness: ViewFreshnessMap = {};
+  const nextHydrated = new Set<View>();
+  if (freshness[activeView]) {
+    nextFreshness[activeView] = freshness[activeView];
+  }
+  if (hydratedViews.has(activeView)) {
+    nextHydrated.add(activeView);
+  }
+  return { freshness: nextFreshness, hydratedViews: nextHydrated };
+}

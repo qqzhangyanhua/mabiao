@@ -141,10 +141,7 @@ pub async fn refresh_price_snapshot(
         }
         litellm::save_snapshot(&state.snapshot_path, &snapshot)?;
         let count = snapshot.entries.len();
-        {
-            let mut guard = state.snapshot.lock().map_err(|e| e.to_string())?;
-            *guard = snapshot;
-        }
+        state.snapshot.replace(snapshot);
         Ok(PriceSnapshotMeta {
             as_of,
             source: litellm::SOURCE_NAME.to_string(),
@@ -171,10 +168,7 @@ pub async fn reset_price_snapshot(app: tauri::AppHandle) -> Result<PriceSnapshot
             count: bundled.entries.len(),
             bundled: true,
         };
-        {
-            let mut guard = state.snapshot.lock().map_err(|e| e.to_string())?;
-            *guard = bundled;
-        }
+        state.snapshot.replace(bundled);
         Ok(meta)
     })
     .await

@@ -27,6 +27,10 @@ import type {
 
 export type BreakdownDimension = "model" | "provider" | "project";
 
+export type IngestRunOptions = {
+  background?: boolean;
+};
+
 export interface UsageBackend {
   ping(): Promise<string>;
   getFilterOptions(): Promise<FilterOptions>;
@@ -61,7 +65,11 @@ export interface UsageBackend {
   refreshCursorAccountUsage(): Promise<CursorAccountUsageDto>;
   clearCursorAccountUsage(): Promise<CursorAccountUsageDto>;
   getConversationCatalogIssues(): Promise<IngestIssue[]>;
-  ingest(onProgress: (progress: UsageIngestProgressDto) => void): Promise<IngestReport>;
+  ingest(
+    onProgress: (progress: UsageIngestProgressDto) => void,
+    options?: IngestRunOptions,
+  ): Promise<IngestReport>;
+  reclaimIdleMemory?(): Promise<void>;
   rebuildCache(source: string | null): Promise<IngestReport>;
   purgeArchivedRecords(source: string | null): Promise<number>;
   refreshTray(): Promise<void>;
@@ -97,14 +105,18 @@ export const tauriUsageBackend: UsageBackend = {
   refreshCursorAccountUsage: () => invoke<CursorAccountUsageDto>("refresh_cursor_account_usage"),
   clearCursorAccountUsage: () => invoke<CursorAccountUsageDto>("clear_cursor_account_usage"),
   getConversationCatalogIssues: () => invoke<IngestIssue[]>("get_conversation_catalog_issues"),
-  ingest: async (onProgress) => {
+  ingest: async (onProgress, options) => {
     const progress = new Channel<UsageIngestProgressDto>(onProgress);
     try {
-      return await invoke<IngestReport>("ingest", { progress });
+      return await invoke<IngestReport>("ingest", {
+        progress,
+        background: options?.background ?? false,
+      });
     } finally {
       progress.onmessage = () => undefined;
     }
   },
+  reclaimIdleMemory: () => invoke<void>("reclaim_idle_memory"),
   rebuildCache: (source) => invoke<IngestReport>("rebuild_cache", { source }),
   purgeArchivedRecords: (source) => invoke<number>("purge_archived_records", { source }),
   refreshTray: () => invoke<void>("refresh_tray"),
