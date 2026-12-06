@@ -1,0 +1,61 @@
+src-tauri/src/conversation/catalog_search.rs
+  s_2c0c0e8c7a01e9::t_07c6dcf4d139ca 3,9-12,16-17,26,29-93,106-107,109,120,167,176,205,210,212-215,225,229,279-283,288-290,298,300,302,305,307,318-321,328-332,335,341,344,346-349,354-355,366-367,372-373,375,388-390,396-401,403,444-445,461-469,471-474,476
+src-tauri/src/conversation/session_checkup.rs
+  s_2ca26112e793a4::t_4b27351bf89fb2 38,259-262,264-266,269
+src-tauri/src/store/conversation_fts.rs
+  s_20fa6ba8785c09::t_2c4b32263a7fdf 1,3,5,8-10,16,30-31,36-105,131-170,221-232,234,237,242-243,245-252,255-274,279-304,309,360-361,365-385,416-417
+src-tauri/src/store/schema.rs
+  s_2ca26112e793a4::t_fbecee42504c11 5,769-813,818
+src-tauri/src/tests/conversation_event_search.rs
+  s_20fa6ba8785c09::t_3dd833e5b1d84d 243-334
+src-tauri/src/conversation/event_store/mod.rs
+  s_20fa6ba8785c09::t_e5b57265712b32 28
+src-tauri/src/conversation/event_store/search.rs
+  s_20fa6ba8785c09::t_fc0fe135632291 1,25-82,144,146,156-157,162-163,178-253,279
+src-tauri/src/conversation/event_store/write.rs
+  s_20fa6ba8785c09::t_32da657687830a 231-233,245,276-280
+src-tauri/src/lib.rs
+  s_20fa6ba8785c09::t_95229775ef9798 297-299,303-305,308-310
+src-tauri/src/store.rs
+  s_20fa6ba8785c09::t_f219ed38ff29a0 27,37-41,45-48
+src-tauri/src/store/fts_tokenizer.rs
+  s_20fa6ba8785c09::t_b64c7d159e9aa4 1-544
+src-tauri/src/tests/conversation_fts.rs
+  s_20fa6ba8785c09::t_d4d1c78fdd8d75 275-606,670-854,867,869-905,908,914-925,934-1003
+src/lib/highlightMatch.test.ts
+  s_20fa6ba8785c09::t_257b01b6b6d202 18-88
+src/lib/highlightMatch.tsx
+  s_20fa6ba8785c09::t_05dd7f52ed5311 9-106,108-114,125-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "657c790a74549cf8d679e5bf290c59fd88472818",
+  "prompts": {},
+  "sessions": {
+    "s_20fa6ba8785c09": {
+      "agent_id": {
+        "tool": "droid",
+        "id": "c176cbab-6245-41d6-bf17-4dee0b615de7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_2c0c0e8c7a01e9": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a2497a-f004-74d2-9ecc-1c9beba0e8ed",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_2ca26112e793a4": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "01a2497a-f004-7062-8f1f-cee91daf4984",
+        "model": "grok-4.7"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
