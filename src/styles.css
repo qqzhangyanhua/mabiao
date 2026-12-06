@@ -39,6 +39,7 @@
 @import "./styles/views/conversation-events.css";
 @import "./styles/views/conversation-chat.css";
 @import "./styles/views/conversation-context.css";
+@import "./styles/views/conversation-context-visual.css";
 @import "./styles/shared/feedback.css";
 @import "./styles/views/instruction.css";
 @import "./styles/views/instruction-checkup.css";
