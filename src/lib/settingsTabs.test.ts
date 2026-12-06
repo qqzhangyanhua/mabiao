@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { hashForTab, SETTINGS_TABS, SETTINGS_UNPRICED_ANCHOR, tabFromHash } from "./settingsTabs";
+import {
+  hashForTab,
+  SETTINGS_TABS,
+  SETTINGS_TERMINAL_ANCHOR,
+  SETTINGS_UNPRICED_ANCHOR,
+  tabFromHash,
+} from "./settingsTabs";
 
 describe("tabFromHash", () => {
   it("maps the settings root and general aliases to the general tab", () => {
@@ -8,6 +14,9 @@ describe("tabFromHash", () => {
     expect(tabFromHash("#settings-refresh")).toBe("general");
     expect(tabFromHash("#settings-display")).toBe("general");
     expect(tabFromHash("settings-overview")).toBe("general");
+    expect(tabFromHash(`#${SETTINGS_TERMINAL_ANCHOR}`)).toBe("general");
+    const general = SETTINGS_TABS.find((tab) => tab.id === "general");
+    expect(general?.anchors).toContain(SETTINGS_TERMINAL_ANCHOR);
   });
 
   it("keeps existing panel anchors on their grouped tab", () => {

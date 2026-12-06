@@ -475,6 +475,9 @@ pub struct ConversationDetailDto {
     /// 会话上下文清单。Cursor、Grok、Claude Code、Codex、OpenCode 共用同一形状。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_manifest: Option<ConversationContextManifest>,
+    /// 统一解析后的恢复命令与 Codex 供应商状态，保持复制与一键终端打开参数一致。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<super::terminal::SessionResumeDto>,
 }
 
 /// 证据层级。`injected` 层可表述为已注入；`on_disk_possible` 不得。

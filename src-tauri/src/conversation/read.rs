@@ -283,6 +283,7 @@ fn assemble_detail(home: &Path, source: Source, parts: DetailParts<'_>) -> Conve
         agent_relations: parts.agent_relations,
         cursor_behavior: parts.cursor_behavior,
         context_manifest: None,
+        resume: None,
     };
     dto.context_manifest =
         context_manifest::for_session(home, source, &dto.session, parts.observed, parts.cached)
@@ -291,6 +292,11 @@ fn assemble_detail(home: &Path, source: Source, parts: DetailParts<'_>) -> Conve
                     context_first_use::collect(parts.first_use_events, &manifest.items);
                 manifest
             });
+    dto.resume = Some(crate::terminal::resolve_session_resume(
+        home,
+        source,
+        &dto.session,
+    ));
     dto
 }
 

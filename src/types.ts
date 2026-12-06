@@ -927,6 +927,7 @@ export interface ConversationDetailDto {
   agent_relations: ConversationAgentRelations;
   cursor_behavior?: CursorSessionDetailDto | null;
   context_manifest?: ConversationContextManifest | null;
+  resume?: SessionResumeDto | null;
 }
 
 export type ConversationDetailStateDto = {
@@ -1621,3 +1622,43 @@ export interface AttributionSummary {
   by_project: AttributionGroup[];
   by_source: AttributionGroup[];
 }
+
+export type TerminalPlatform = "macos" | "windows" | "linux";
+
+export type TerminalOptionDto = {
+  id: string;
+  label: string;
+  available: boolean;
+  detected_path?: string | null;
+  manual_paste_required?: boolean;
+};
+
+export type TerminalPrefsView = {
+  platform: TerminalPlatform;
+  preferred_terminal: string | null;
+  effective_terminal: string | null;
+  terminals: TerminalOptionDto[];
+};
+
+export type CodexProviderResolutionStatus = "matched" | "overridden" | "unavailable";
+
+export type CodexProviderResolutionDto = {
+  status: CodexProviderResolutionStatus;
+  rollout_provider: string;
+  current_provider: string;
+};
+
+export type SessionResumeDto = {
+  command: string | null;
+  unavailable_reason?: string | null;
+  codex_provider?: CodexProviderResolutionDto | null;
+  wsl_distro?: string | null;
+};
+
+export type OpenTerminalResultDto = {
+  terminal_id: string;
+  terminal_name: string;
+  command: string;
+  manual_paste_required?: boolean;
+  codex_provider?: CodexProviderResolutionDto | null;
+};

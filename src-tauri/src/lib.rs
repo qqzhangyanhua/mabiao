@@ -42,6 +42,7 @@ pub mod shell;
 pub(crate) mod source_sqlite;
 pub(crate) mod staged;
 pub mod store;
+pub mod terminal;
 pub mod tray;
 pub mod tray_popup;
 pub mod user_files;
@@ -413,6 +414,9 @@ pub fn run() {
             commands::save_budget,
             commands::get_tray_label_prefs,
             commands::save_tray_label_prefs,
+            commands::get_terminal_prefs,
+            commands::save_terminal_prefs,
+            commands::open_session_in_terminal,
             commands::get_global_instructions,
             commands::write_global_instruction,
             commands::list_global_instruction_backups,

@@ -30,6 +30,7 @@ export function ConversationDetailHead({
   exportError,
   exportDisabled,
   rawExportUnavailable,
+  resume,
   onBack,
   onExport,
   onSummarize,
@@ -183,6 +184,7 @@ export function ConversationDetailHead({
           source={session.source}
           sessionId={session.session_id}
           cwd={session.project}
+          resume={resume}
         />
       </CollapsibleSection>
     </section>
