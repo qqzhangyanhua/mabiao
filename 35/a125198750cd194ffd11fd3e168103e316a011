@@ -1,0 +1,131 @@
+CONTEXT.md
+  s_b0a4f0bc436884::t_46959534f3c5c6 143
+docs/adr/0003-trusted-ingestion-cache.md
+  s_b0a4f0bc436884::t_b5c9669c17b11f 15,27
+docs/platforms.md
+  s_b0a4f0bc436884::t_9256130d0d22ca 97-106
+docs/probe/token-fields.md
+  s_b0a4f0bc436884::t_71bd4847ed93df 70,78
+src-tauri/src/adapters/codex.rs
+  s_b0a4f0bc436884::t_d366d7627cfbb6 6,8-9,43-44,47-50,57,134-142,156-162,175-186,280-293
+src-tauri/src/adapters/codex_fork.rs
+  s_b0a4f0bc436884::t_8898e8575a3892 1-240
+src-tauri/src/adapters/grok.rs
+  s_b0a4f0bc436884::t_c648b03576e20f 9,96,104-105,120,125,143,167-193,196,200,204-210,235,237-243,270
+src-tauri/src/adapters/mod.rs
+  s_b0a4f0bc436884::t_fb6c02c4acd0da 13,98,375
+src-tauri/src/commands/session_carry.rs
+  s_b0a4f0bc436884::t_80ba36261bc2ab 1-81
+src-tauri/src/commands/terminal.rs
+  s_b0a4f0bc436884::t_c9fe8ccff5aaf7 1-81
+src-tauri/src/conversation/attachments.rs
+  s_b0a4f0bc436884::t_d0eec9b41ceaf4 27-98,219,255-260,313-326,336-339,354,356,508-516,540-549
+src-tauri/src/conversation/grok.rs
+  s_b0a4f0bc436884::t_bdfd5952eb52a4 31,133-138,145,154,165,467,469-473,478-491
+src-tauri/src/conversation/opencode.rs
+  s_b0a4f0bc436884::t_14cd56464cfec6 87-99
+src-tauri/src/conversation/opencode_json.rs
+  s_b0a4f0bc436884::t_42e0c999063a3a 35,40,49-59
+src-tauri/src/conversation/opencode_project.rs
+  s_b0a4f0bc436884::t_9fbd8b678735a3 131-137,143-149,391-512
+src-tauri/src/domain/session_carry.rs
+  s_b0a4f0bc436884::t_6de1258f0ecc71 1-71
+src-tauri/src/domain/terminal.rs
+  s_b0a4f0bc436884::t_98cb5a78f2d436 1-92
+src-tauri/src/lib.rs
+  s_b0a4f0bc436884::t_5c7544b02ee554 43,50,151,366,437-442
+src-tauri/src/session_carry/cache.rs
+  s_b0a4f0bc436884::t_30767fbf39a197 1-170
+src-tauri/src/session_carry/ir.rs
+  s_b0a4f0bc436884::t_89886969f79aa2 1-609
+src-tauri/src/session_carry/mod.rs
+  s_b0a4f0bc436884::t_7cae1bf0f918fd 1-610
+src-tauri/src/session_carry/opencode.rs
+  s_b0a4f0bc436884::t_bc2d2010ac3b8e 1-191
+src-tauri/src/session_carry/writers.rs
+  s_b0a4f0bc436884::t_bc1d10cae18274 1-1129
+src-tauri/src/store.rs
+  s_b0a4f0bc436884::t_f6d040d4e8e1b1 3,5-6,8-20
+src-tauri/src/terminal/codex_provider.rs
+  s_b0a4f0bc436884::t_13479e8c534e4b 1-222
+src-tauri/src/terminal/command.rs
+  s_b0a4f0bc436884::t_316179dbce917f 1-678
+src-tauri/src/terminal/detect.rs
+  s_b0a4f0bc436884::t_6e603942075635 1-408
+src-tauri/src/terminal/executor.rs
+  s_b0a4f0bc436884::t_fcf3ae0f2fa14d 1-49
+src-tauri/src/terminal/mod.rs
+  s_b0a4f0bc436884::t_355cc603220418 1-151
+src-tauri/src/terminal/prefs.rs
+  s_b0a4f0bc436884::t_3e12c7b6f0bf09 1-52
+src-tauri/src/tests/fork_usage.rs
+  s_b0a4f0bc436884::t_341def472b8401 1-352
+src-tauri/src/tests/plaintext_adapters.rs
+  s_b0a4f0bc436884::t_020a44d6bd5453 58
+src-tauri/src/tests/session_carry.rs
+  s_b0a4f0bc436884::t_1d6a36ec44c2f0 1-2096
+src-tauri/src/tests/terminal.rs
+  s_b0a4f0bc436884::t_0bcca313a1a0a3 1-1034
+src/components/CommandPalette.hook.test.tsx
+  s_b0a4f0bc436884::t_33f7e65fb3bdbc 111,168,171-172
+src/components/ConversationDetailHead.tsx
+  s_b0a4f0bc436884::t_fdf2fc9dfa69e8 15,35,91-95,245
+src/components/ConversationDetailView.hook.test.tsx
+  s_b0a4f0bc436884::t_a0d16a74f2b652 94,146-182
+src/components/ConversationDetailView.tsx
+  s_b0a4f0bc436884::t_b23b9d6cb4b425 259
+src/components/SessionCarryControl.tsx
+  s_b0a4f0bc436884::t_126ede72589c96 1-56
+src/components/SessionCarryDialog.hook.test.tsx
+  s_b0a4f0bc436884::t_e608e5a3b81db8 1-326
+src/components/SessionCarryDialog.tsx
+  s_b0a4f0bc436884::t_ddbd5ed4f2a27c 1-328
+src/components/SessionCarryPanels.tsx
+  s_b0a4f0bc436884::t_f969d19751672b 1-194
+src/components/SessionResumeCommand.hook.test.tsx
+  s_b0a4f0bc436884::t_1fa755678b8707 1-142
+src/components/SessionResumeCommand.tsx
+  s_b0a4f0bc436884::t_fa9f643f1cf840 1,4-10,14-43,48,53,55-56,58-76,80,84,92-128,133-135,137-184,186
+src/components/Settings.tsx
+  s_b0a4f0bc436884::t_cf22cc4a1ea0f3 33,214
+src/components/TerminalSettingsPanel.hook.test.tsx
+  s_b0a4f0bc436884::t_ae07826ec648a0 1-138
+src/components/TerminalSettingsPanel.tsx
+  s_b0a4f0bc436884::t_ce8e94a62c93c4 1-176
+src/i18n/messages/carry.ts
+  s_b0a4f0bc436884::t_66e9828d9afb17 1-89
+src/lib/commandPalette.test.ts
+  s_b0a4f0bc436884::t_6a224be5a86512 59,111-112
+src/lib/commandPalette.ts
+  s_b0a4f0bc436884::t_19097cd07ada6e 88-92
+src/lib/sessionResume.test.ts
+  s_b0a4f0bc436884::t_1e0e8b9d248ae6 121-150
+src/lib/sessionResume.ts
+  s_b0a4f0bc436884::t_2e9af1807d377b 3-4,11,17,19-26,37,40,43-47,76-77,89-98,103-110,113
+src/lib/settingsTabs.test.ts
+  s_b0a4f0bc436884::t_43584aea32cd52 2-8,17-19
+src/lib/settingsTabs.ts
+  s_b0a4f0bc436884::t_e525fc9073aea3 4,11-15
+src/styles/views/conversation-carry.css
+  s_b0a4f0bc436884::t_2eb63dce309f06 1-246
+src/styles/views/sessions.css
+  s_b0a4f0bc436884::t_b24b6e6c1a0818 222-255
+src/styles/views/settings-extra.css
+  s_b0a4f0bc436884::t_6f17cdccdea8fa 250-282
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "35a125198750cd194ffd11fd3e168103e316a011",
+  "prompts": {},
+  "sessions": {
+    "s_b0a4f0bc436884": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24979-e8fc-7b41-bd30-7308b5bc9214",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
