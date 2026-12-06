@@ -90,6 +90,7 @@
 6. 本机不存对话正文的来源（如 Aider / Warp / Windsurf）在 `CONVERSATION_ADAPTERS` 声明 `has_conversation_body: false`，由展示身份生成器输出 `BODYLESS_CONVERSATION_SOURCES` 驱动桌面端目录空态文案，不在前端手写名单。
 7. `cargo test conversation` 与 `cargo test backup` 绿（含增量、回填、待补建、正文搜索）。
 8. 用量明细分页经有效价目表补 `cost` / `unpriced` / `cost_source` / `service_tier`；去重键含 `cache_creation_1h_tokens` 与 `service_tier`。`get_conversation_context_series` 返回整场轮次（活跃上下文 = 输入 + 缓存读 + 缓存写，不把 1h 再加一次）和压缩边界。输入上限只读快照 `max_input_tokens`（别名跟着目标），不用 `max_tokens`，也不用用户改过的那条单价上的上限。Claude `compact_boundary`、DSH `compaction/*`、Responses `compact` 只改这三家的 `source_revision`，不改 `CONVERSATION_ADAPTER_VERSION`。索引未就绪时走现成的源文件解析。
+9. Claude 会话族谱在 `conversation/lineage.rs`：解析时记 uuid 链（跳过 `isSidechain`，`logicalParentUuid` 记为链接），写入 `conversation_sessions.lineage_json`；刷新末尾在本轮有会话重写或消失时，`refresh_family_links` 在一个保存点里按来源重算 `folded_into`（纯前缀副本，目录与最近会话都排除）与 `branch_parent`；压缩后指回对方链尾、对方没再往下写的是延续，不算分支；同一会话的多个文件按时间接链。折叠副本上的子会话与用量归到它并入的会话，副本详情经 `agent_relations.folded_into` 指回那一场。代理图里 `ConversationAgentLink.kind` 区分 `subagent` / `branch`，缺省为 `subagent` 以兼容旧元数据；分支 / 子代理计数只在 `hydrate.rs` 注水。非人类提示写 `conversation_events.prompt_origin`，人类提问留空。改族谱或提示判定只改 Claude 的 `source_revision`。
 
 ## 全局指令
 

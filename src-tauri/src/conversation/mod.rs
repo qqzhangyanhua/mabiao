@@ -54,6 +54,7 @@ mod kilo;
 mod kimi;
 mod kiro;
 mod line_direct;
+mod lineage;
 mod merge;
 mod normalize;
 mod omp;

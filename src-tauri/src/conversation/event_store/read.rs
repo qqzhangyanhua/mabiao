@@ -310,7 +310,7 @@ pub(in crate::conversation) fn read_event_by_id(
     if is_session_ready(conn, home, parsed_source, &session)? {
         if !opts.include_deferred {
             match lookup_indexed_event(conn, parsed_source.as_str(), session_id, event_id)? {
-                IndexedEventLookup::Found(event) => return Ok(Some(event)),
+                IndexedEventLookup::Found(event) => return Ok(Some(*event)),
                 IndexedEventLookup::NotFound => return Ok(None),
                 IndexedEventLookup::ReferenceMismatch => match opts.fallback {
                     FallbackPolicy::SkipOnReferenceMismatch => {
@@ -373,7 +373,7 @@ pub(in crate::conversation) fn read_indexed_event_if_ready(
         return Ok(None);
     }
     match lookup_indexed_event(conn, prepared.source.as_str(), session_id, event_id)? {
-        IndexedEventLookup::Found(event) => Ok(Some((prepared, event))),
+        IndexedEventLookup::Found(event) => Ok(Some((prepared, *event))),
         IndexedEventLookup::NotFound | IndexedEventLookup::ReferenceMismatch => Ok(None),
     }
 }

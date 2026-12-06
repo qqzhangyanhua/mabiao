@@ -87,6 +87,12 @@ pub struct ConversationSessionRow {
     /// 工作纪要 map 阶段为该会话写下的一句话摘要。只挂当前指纹仍匹配的缓存。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub work_notes_summaries: Vec<WorkNotesSessionSummary>,
+    /// 从这场会话分叉出去、仍单列在目录里的分支数（纯前缀副本已折叠，不算）。
+    #[serde(default)]
+    pub branch_count: u32,
+    /// 由这场会话派出、仍在库里的 subagent 数。
+    #[serde(default)]
+    pub subagent_count: u32,
 }
 
 /// 某次纪要引擎给单会话写出的摘要。同一会话可有多引擎/多模型各一条。
@@ -320,6 +326,10 @@ pub struct ConversationEvent {
     pub attachments: Vec<ConversationAttachment>,
     pub capability_status: ConversationEventCapabilityStatus,
     pub content_status: ConversationEventContentStatus,
+    /// 用户侧输入不是人敲的时标明来由（`meta`、`system_reminder`、`task_notification`、
+    /// `command_output`、`automation`）；人写的提示为空。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_origin: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -366,9 +376,21 @@ pub enum ConversationAgentCapabilityStatus {
     Unavailable,
 }
 
+/// 两场会话为什么连在一起：派出的 subagent，或同一段历史分叉出的分支（branch）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationAgentLinkKind {
+    #[default]
+    Subagent,
+    Branch,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConversationAgentLink {
     pub relationship_id: String,
+    /// 老版本序列化的关系没有这个字段，一律按 subagent 读。
+    #[serde(default)]
+    pub kind: ConversationAgentLinkKind,
     pub session_id: Option<String>,
     pub launch_event_id: Option<String>,
     pub status: ConversationAgentLinkStatus,
@@ -380,6 +402,9 @@ pub struct ConversationAgentRelations {
     pub capability_status: ConversationAgentCapabilityStatus,
     pub parent: Option<ConversationAgentLink>,
     pub children: Vec<ConversationAgentLink>,
+    /// 当前会话是纯前缀副本时，它折进去的那场会话（目录只列那一条）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folded_into: Option<ConversationSessionRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

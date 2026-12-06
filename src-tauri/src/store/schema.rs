@@ -189,6 +189,11 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             event_index_dirty INTEGER NOT NULL DEFAULT 0,
             -- 会话去重后的事件总数，供工作纪要预览不读正文判定零星会话。老库未刷新行为 NULL。
             event_count INTEGER,
+            -- 会话族谱（Claude Code）：消息链 UUID 指纹、链首，以及按全来源重算的折叠/分支指向。
+            lineage_root TEXT NOT NULL DEFAULT '',
+            lineage_json TEXT NOT NULL DEFAULT '',
+            folded_into TEXT NOT NULL DEFAULT '',
+            branch_parent TEXT NOT NULL DEFAULT '',
             PRIMARY KEY(source, session_id)
         );
         CREATE INDEX IF NOT EXISTS idx_conversation_sessions_ended
@@ -338,6 +343,27 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
         "canonical_project",
         "TEXT NOT NULL DEFAULT ''",
     )?;
+    for column in [
+        "lineage_root",
+        "lineage_json",
+        "folded_into",
+        "branch_parent",
+    ] {
+        ensure_column(
+            conn,
+            "conversation_sessions",
+            column,
+            "TEXT NOT NULL DEFAULT ''",
+        )?;
+    }
+    // 族谱重算按链首分组、目录按父会话数分支；绝大多数行两列都为空，只给非空行建索引。
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_conversation_sessions_lineage_root
+             ON conversation_sessions(source, lineage_root) WHERE lineage_root != '';
+         CREATE INDEX IF NOT EXISTS idx_conversation_sessions_branch_parent
+             ON conversation_sessions(source, branch_parent) WHERE branch_parent != '';",
+    )
+    .map_err(|error| error.to_string())?;
     ensure_column(
         conn,
         "conversation_session_files",
@@ -673,15 +699,16 @@ const CONVERSATION_EVENTS_COLUMNS: &str = r#"
     identity_occurrence INTEGER NOT NULL,
     index_generation INTEGER NOT NULL,
     line_offset INTEGER,
-    text_hash INTEGER
+    text_hash INTEGER,
+    prompt_origin TEXT
 "#;
 
 pub(crate) const CONVERSATION_EVENT_COLUMN_LIST: &str = "source, session_id, event_id, sequence, \
     file_id, source_sequence, kind, actor, name, occurred_at, occurred_at_sort, text, \
     attachments_json, capability_status, content_status, identity_hash, identity_occurrence, \
-    index_generation, line_offset, text_hash";
+    index_generation, line_offset, text_hash, prompt_origin";
 
-/// 形态迁移从老表复制过来的列；`line_offset` / `text_hash` 是之后才有的，老行一律为空。
+/// 形态迁移从老表复制过来的列；`line_offset` / `text_hash` / `prompt_origin` 是之后才有的，老行一律为空。
 const CONVERSATION_EVENT_LEGACY_COLUMN_LIST: &str = "source, session_id, event_id, sequence, \
     file_id, source_sequence, kind, actor, name, occurred_at, occurred_at_sort, text, \
     attachments_json, capability_status, content_status, identity_hash, identity_occurrence, \
@@ -722,7 +749,8 @@ fn ensure_conversation_event_tables(conn: &Connection) -> Result<(), String> {
         return Ok(());
     }
     ensure_column(conn, "conversation_events", "line_offset", "INTEGER")?;
-    ensure_column(conn, "conversation_events", "text_hash", "INTEGER")
+    ensure_column(conn, "conversation_events", "text_hash", "INTEGER")?;
+    ensure_column(conn, "conversation_events", "prompt_origin", "TEXT")
 }
 
 /// 工具汇总表的唯一定义：迁移、整份重建、增量追加都走这段 SQL，语义不会各写一份然后漂掉。

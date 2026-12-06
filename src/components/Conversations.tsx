@@ -181,7 +181,8 @@ export function Conversations({
       sessionId,
     })
       .then((detail) => {
-        loadDetail(detail.session);
+        // 纯前缀副本不单列：从外部链接进来时直接落到它并入的那场会话，与目录、搜索一致。
+        loadDetail(detail.agent_relations.folded_into ?? detail.session);
       })
       .catch((error) => {
         setSearchInput(sessionId);
@@ -323,6 +324,7 @@ export function Conversations({
       onRetry={() => fetchDetail(selected)}
       onToggleChild={toggleChild}
       onOpenChild={openChild}
+      onOpenSession={(session) => loadDetail(session)}
       onError={onError}
     />
   ) : (

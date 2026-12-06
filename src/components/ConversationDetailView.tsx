@@ -5,6 +5,7 @@ import {
   formatEventCountLabel,
   isFindInPageShortcut,
 } from "../lib/conversationEventSearch";
+import { branchLinks, subagentLinks } from "../lib/conversationAgentLinks";
 import type { ConversationDetailTab } from "../lib/conversationNavigation";
 import { useConversationEventSearch } from "../lib/useConversationEventSearch";
 import type { ConversationTimelineFollow } from "../lib/useConversationTimelineFollow";
@@ -68,6 +69,7 @@ export function ConversationDetailView({
   onRetry,
   onToggleChild,
   onOpenChild,
+  onOpenSession,
   onError,
 }: {
   session: ConversationSessionRow;
@@ -100,6 +102,7 @@ export function ConversationDetailView({
   onRetry: () => void;
   onToggleChild: (link: ConversationAgentLink) => void;
   onOpenChild: (link: ConversationAgentLink) => void;
+  onOpenSession?: (session: ConversationSessionRow) => void;
   onError?: (error: unknown) => void;
 }) {
   const [usageIdentitySeen, setUsageIdentitySeen] = useState("");
@@ -168,6 +171,8 @@ export function ConversationDetailView({
     return pinTimelineLayout();
   }, [category, detail, detailTab, pinTimelineLayout]);
 
+  const branches = detail ? branchLinks(detail.agent_relations.children) : [];
+  const foldedInto = detail?.agent_relations.folded_into ?? null;
   const activeCatalogFocus = category === "all" && !eventSearch.hasQuery ? matchFocus : null;
   const highlightEventId = eventSearch.hasQuery
     ? (eventSearch.activeHit?.event_id ?? null)
@@ -295,6 +300,63 @@ export function ConversationDetailView({
                   </span>
                 </div>
               ) : null}
+              {foldedInto ? (
+                <section className="conversation-branches" aria-label={t("已并入完整会话")}>
+                  <header>
+                    <strong>{t("已并入完整会话")}</strong>
+                    <span className="muted">
+                      {t("这场会话的内容全部包含在一场更长的会话里，目录只列那一场。")}
+                    </span>
+                  </header>
+                  <ul>
+                    <li>
+                      <span className="conversation-branch-title">
+                        {foldedInto.title || foldedInto.session_id}
+                      </span>
+                      <code>{foldedInto.session_id}</code>
+                      {onOpenSession ? (
+                        <Button
+                          variant="text"
+                          size="sm"
+                          onClick={() => onOpenSession(foldedInto)}
+                        >
+                          {t("打开完整会话")}
+                        </Button>
+                      ) : null}
+                    </li>
+                  </ul>
+                </section>
+              ) : null}
+              {branches.length > 0 ? (
+                <section className="conversation-branches" aria-label={t("分支会话")}>
+                  <header>
+                    <strong>{t("分支会话")}</strong>
+                    <span className="muted">
+                      {t("从这段历史分叉出去的会话，各自单列在目录里。")}
+                    </span>
+                  </header>
+                  <ul>
+                    {branches.map((link) => (
+                      <li key={link.relationship_id}>
+                        <span className="conversation-branch-title">
+                          {link.session?.title || link.session_id}
+                        </span>
+                        {link.session_id ? <code>{link.session_id}</code> : null}
+                        {link.session ? (
+                          <Button
+                            variant="text"
+                            size="sm"
+                            onClick={() => onOpenChild(link)}
+                            data-relationship-id={link.relationship_id}
+                          >
+                            {t("打开详情")}
+                          </Button>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
               <ConversationEventToolbar
                 category={category}
                 onCategoryChange={handleCategoryChange}
@@ -317,7 +379,7 @@ export function ConversationDetailView({
                 revision={detail.revision}
                 eventCount={detail.event_count}
                 category={category}
-                agentLinks={detail.agent_relations.children}
+                agentLinks={subagentLinks(detail.agent_relations.children)}
                 expandedRelationshipIds={expandedRelationshipIds}
                 followLatest={category === "all" && !eventSearch.hasQuery && follow.atBottom}
                 initialSequence={category === "all" ? (matchFocus?.sequence ?? null) : null}

@@ -13,6 +13,7 @@ use super::event_store::{
     commit_incremental_append, commit_session, has_live_generation, prepare_incremental,
     IncrementalPrepare, PendingIncremental, SessionCommit, SessionEventStager,
 };
+use super::lineage::{family_member_count, refresh_family_links};
 use super::normalize::FileIndexCursor;
 use super::session_store::{
     failed_session_paths, load_cached_fingerprints, load_session_files, mark_session_unavailable,
@@ -377,12 +378,21 @@ fn refresh_with_mode(
         &refreshed_session_ids,
         &persist_skip,
     )?;
+    let family_members_before = family_member_count(conn, source)?;
     if blocking_issues.is_empty() {
         tombstone_missing_sessions(conn, source, &seen_session_ids)?;
     }
     if source == Source::CursorAgent {
         sync_cursor_usage_only_sessions(conn)?;
         sync_cursor_hash_models(conn)?;
+    }
+    // 折叠与分支要看同来源的全部会话（未变化的文件也算在内），按库里的链整份重算；
+    // 本轮既没重写会话行、也没有会话消失时输入没变，跳过。
+    if !refreshed_session_ids.is_empty()
+        || !incomplete_session_ids.is_empty()
+        || family_member_count(conn, source)? != family_members_before
+    {
+        refresh_family_links(conn, source)?;
     }
     Ok(issues)
 }

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { Icon } from "../icons";
+import { subagentLinks } from "../lib/conversationAgentLinks";
 import { conversationKey } from "../lib/conversationCache";
 import { humanStatus } from "../lib/format";
 import type {
@@ -180,7 +181,7 @@ function NestedConversationTimeline({
       sessionId={childDetail.session.session_id}
       revision={childDetail.revision}
       eventCount={childDetail.event_count}
-      agentLinks={childDetail.agent_relations.children}
+      agentLinks={subagentLinks(childDetail.agent_relations.children)}
       expandedRelationshipIds={expandedRelationshipIds}
       depth={depth + 1}
       followLatest

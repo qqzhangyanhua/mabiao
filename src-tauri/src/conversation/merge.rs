@@ -10,6 +10,7 @@ use crate::domain::{
     ConversationEvent, ConversationEventKind as EventKind, ConversationSessionRow,
 };
 
+use super::lineage::SessionLineage;
 use super::normalize::{
     compare_event_timestamps, compare_optional_timestamps, compare_timestamps, ParsedConversation,
     CAPABILITY_EVENTS, CAPABILITY_MESSAGES, CAPABILITY_USAGE,
@@ -23,6 +24,7 @@ pub(crate) struct IndexedFile {
     /// 仅存 128 位事件身份指纹（每条 16 字节），用于目录阶段跨文件去重计算精确 `event_count`
     /// 而不保留任何事件正文。
     event_identities: Vec<(u64, u64)>,
+    lineage: SessionLineage,
 }
 
 pub(crate) struct MergedIndexedSession {
@@ -30,9 +32,12 @@ pub(crate) struct MergedIndexedSession {
     pub(crate) is_top_level: bool,
     pub(crate) agent_metadata: IndexedAgentMetadata,
     pub(crate) event_count: u32,
+    pub(crate) lineage: SessionLineage,
 }
 
+/// 老版本写下的 `agent_metadata_json` 可能缺字段或是空对象，缺的按空读，不整份丢弃。
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct IndexedAgentMetadata {
     pub(crate) parent_session_ids: Vec<String>,
     pub(crate) spawn_attempts: Vec<IndexedSpawnAttempt>,
@@ -118,6 +123,7 @@ pub(crate) fn merge_parsed_conversations(
     });
 
     let is_top_level = parsed_files.iter().all(|parsed| parsed.is_top_level);
+    let lineage = SessionLineage::merge_parts(parsed_files.iter().map(|parsed| &parsed.lineage));
     let mut sourced_events = Vec::new();
     for parsed in parsed_files {
         let source_file = parsed.session.source_file;
@@ -153,6 +159,7 @@ pub(crate) fn merge_parsed_conversations(
         events,
         is_top_level,
         index_cursor: None,
+        lineage,
     }
 }
 
@@ -179,6 +186,7 @@ pub(crate) fn summarize_for_index(parsed: ParsedConversation) -> IndexedFile {
         agent_events,
         event_identities,
         session: parsed.session,
+        lineage: parsed.lineage,
     }
 }
 
@@ -193,6 +201,7 @@ pub(crate) fn merge_indexed_files(mut files: Vec<IndexedFile>) -> MergedIndexedS
             .collect::<Vec<_>>(),
     );
     let is_top_level = files.iter().all(|file| file.is_top_level);
+    let lineage = SessionLineage::merge_parts(files.iter().map(|file| &file.lineage));
     let event_count = if files.len() == 1 {
         files[0].event_identities.len() as u32
     } else {
@@ -234,6 +243,7 @@ pub(crate) fn merge_indexed_files(mut files: Vec<IndexedFile>) -> MergedIndexedS
         is_top_level,
         agent_metadata,
         event_count,
+        lineage,
     }
 }
 
@@ -408,7 +418,7 @@ pub(crate) fn format_identity_hash(hash: (u64, u64)) -> String {
     format!("{:016x}{:016x}", hash.0, hash.1)
 }
 
-fn fnv1a64(bytes: &[u8]) -> u64 {
+pub(crate) fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut hash = 0xcbf29ce484222325;
     for byte in bytes {
         hash ^= u64::from(*byte);
