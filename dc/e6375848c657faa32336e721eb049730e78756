@@ -1,0 +1,138 @@
+src-tauri/src/adapters/cursor_account.rs
+  h_4132837b09b7e7 106-112,114-117,119-128,131-151,194-198
+src-tauri/src/aggregate.rs
+  h_4132837b09b7e7 11-16,83,98-102,193-197,295-304,310,312,332-333,337-340,355-356,359-383,397-404,409-416,488-492,506-524,536-537,549-564,578-579,594-603,606-622,626-633,685-694,713-714,729-730,776-780,784-794,809-810
+src-tauri/src/cli/stats.rs
+  h_4132837b09b7e7 41-46,60,63-72,124
+src-tauri/src/commands/usage.rs
+  h_4132837b09b7e7 111,117-118,143,149-150,181-182,194-195,209,215-216,224,236,242-243,264
+src-tauri/src/conversation/catalog_search.rs
+  h_4132837b09b7e7 124-125,136-137
+src-tauri/src/conversation/catalog_sort.rs
+  h_4132837b09b7e7 48,110,114-124,187-188,206-210,251,275-276,287-288
+src-tauri/src/conversation/hydrate.rs
+  h_4132837b09b7e7 59
+src-tauri/src/cursor_overlay.rs
+  h_4132837b09b7e7 13-15,52,68-72,82,92-93,104-105,108,110-111,114-121,132,166-170,181-188,208-209,216-222,240-241,247-255,258-265
+src-tauri/src/domain/conversation.rs
+  h_4132837b09b7e7 38-40,71-72
+src-tauri/src/domain/overview.rs
+  h_4132837b09b7e7 58-60,73-75
+src-tauri/src/domain/stats.rs
+  h_4132837b09b7e7 1,10-75,101-103,118-122,140-141,164-165,219-222,230-233,282-283,306-308,316-317,373-376,387-388,413-416,438-441
+src-tauri/src/query/analytics.rs
+  h_4132837b09b7e7 8-10,31-40,64,78,134,210,224-231,235-238,250-251,258-259,266-267,270-282,285-287,298-299,306-307,319-320,323-335,339-346,365,369-387
+src-tauri/src/query/bundle.rs
+  h_4132837b09b7e7 6-8,14,71-73,78
+src-tauri/src/query/overview.rs
+  h_4132837b09b7e7 7-8,63-65,68,71-72,74-78
+src-tauri/src/query/provider.rs
+  h_4132837b09b7e7 6-9,38-39,115-116,122-124,140-149,169,178,238-240,256-257,264-274,282-283,319-321,335-336,343,352-353,357-362,391-400,404-408,411-418,423-439,471-473,487-494,506
+src-tauri/src/query/series.rs
+  h_4132837b09b7e7 7-8,62-64,67,70-71,75-79,200-215,225-232,241,259-261,277-278,285-289,293-304,308,313-314,319,323,330-342
+src-tauri/src/query/sessions.rs
+  h_4132837b09b7e7 4-6,19-28,34,41,55,73,106-111,133,141-144,166-167,172,179-180,201-202,211,229-230,235,253,261,324-328,336-344,389-411,429,448-449,451,468-469,471-476
+src-tauri/src/query/sql.rs
+  h_4132837b09b7e7 281,308-310,326-327,333-334,339-343,627-639,656-659,661,663,665-669,675,684-685
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 126
+src-tauri/src/tests/parity.rs
+  h_4132837b09b7e7 1975,1990
+src-tauri/src/tests/query.rs
+  h_4132837b09b7e7 1999,2056,2120
+src-tauri/src/tests/token_display_basis.rs
+  h_4132837b09b7e7 1-260
+src/App.tsx
+  h_4132837b09b7e7 1,7,15,39-40,64-72,74,102-103,369
+src/components/ActivityHeatmap.tsx
+  h_4132837b09b7e7 19,22,42,47-51,91,122-123
+src/components/ApplicationAnalytics.tsx
+  h_4132837b09b7e7 15-16,80,121-122,153-160,252-258,263-268,350,366,410
+src/components/ApplicationAnalyticsParts.tsx
+  h_4132837b09b7e7 8-9,19-23,27,69,83
+src/components/Breakdown.tsx
+  h_4132837b09b7e7 24-25,73,136-137,143,146,149,156,164
+src/components/BreakdownCallTable.hook.test.tsx
+  h_4132837b09b7e7 103,141
+src/components/BreakdownCallTable.tsx
+  h_4132837b09b7e7 21-22,84,89,134,154,292,343-344
+src/components/BreakdownModelDrawer.tsx
+  h_4132837b09b7e7 40-41,72-74,135-136,251,290
+src/components/BreakdownProjectSessions.tsx
+  h_4132837b09b7e7 27-28,162,208
+src/components/BreakdownTableParts.tsx
+  h_4132837b09b7e7 23-24,141-143,189,191,193,238,256,258
+src/components/ConversationCatalog.tsx
+  h_4132837b09b7e7 18-19,128,131
+src/components/ConversationCatalogRow.tsx
+  h_4132837b09b7e7 19-20,32-33,75,77
+src/components/Conversations.tsx
+  h_4132837b09b7e7 18,54,77
+src/components/Overview.tsx
+  h_4132837b09b7e7 31,169,173,189,322
+src/components/OverviewDetail.tsx
+  h_4132837b09b7e7 15-16,41,71-74,129,131,167
+src/components/OverviewPanels.tsx
+  h_4132837b09b7e7 20-21,97,155,172
+src/components/OverviewTrend.tsx
+  h_4132837b09b7e7 15-16,39,41,43-46,92-94
+src/components/ProviderAnalytics.tsx
+  h_4132837b09b7e7 20-21,84,123,125,201-202
+src/components/ProviderAnalyticsParts.tsx
+  h_4132837b09b7e7 35-36,61,68-69,143,155-161,180,183-184,272-274,309,311,313
+src/components/ProviderDetailDrawer.tsx
+  h_4132837b09b7e7 16-17,44-46,92-93,165,167-169
+src/components/TokenDisplayBasis.hook.test.tsx
+  h_4132837b09b7e7 1-82
+src/components/TokenDisplayBasis.tsx
+  h_4132837b09b7e7 1-53
+src/components/Topbar.tsx
+  h_4132837b09b7e7 32,34,82-83,99-100,153-159
+src/components/Trend.tsx
+  h_4132837b09b7e7 26,84,187,189,193-201
+src/components/TrendBucketSessions.tsx
+  h_4132837b09b7e7 31-32,87,174,279,328
+src/components/TrendDetailTable.tsx
+  h_4132837b09b7e7 21-22,75,117,161,168-172,244
+src/hooks/usage/usageBackend.ts
+  h_4132837b09b7e7 35-49,76-81
+src/hooks/usage/usageViewController.ts
+  h_4132837b09b7e7 72,155,214,221,755-759,764-768,1071-1078,1121,1178-1182,1187,1194-1198,1203
+src/hooks/useUsageData.ts
+  h_4132837b09b7e7 24,37,49,218
+src/i18n/messages/ui12.ts
+  h_4132837b09b7e7 166-169,336-339
+src/lib/breakdownTable.ts
+  h_4132837b09b7e7 8,84,97,100,109,116,125,129-131,135
+src/lib/chartTheme.ts
+  h_4132837b09b7e7 15,104,114,127-131,138,364-368,393,418,457-460,515,517-522,540,562-569,572,613,763-766,771,774
+src/lib/overviewMetrics.ts
+  h_4132837b09b7e7 14,32,39,43-45,55-57,62,80
+src/lib/providerAnalytics.ts
+  h_4132837b09b7e7 2,33,52-56,66,90,95
+src/lib/tokenDisplayBasis.test.ts
+  h_4132837b09b7e7 1-72
+src/lib/tokenDisplayBasis.ts
+  h_4132837b09b7e7 1-88
+src/lib/trendComparison.ts
+  h_4132837b09b7e7 4,122,139
+src/lib/trendMetric.ts
+  h_4132837b09b7e7 6,20-25,28,41-45,49,66,70,88-92,95,102,116,118,133,144,173,186,227
+src/lib/trendStats.ts
+  h_4132837b09b7e7 4,12-15,38,44-46,57,73
+src/lib/useConversationCatalog.ts
+  h_4132837b09b7e7 15,25,34,48,53,79,114,145
+src/types.ts
+  h_4132837b09b7e7 41,51,462,474-475,491,510,531-532,539-540,558-559,569,592-593,612-613,654,666,686,746
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "dce6375848c657faa32336e721eb049730e78756",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
