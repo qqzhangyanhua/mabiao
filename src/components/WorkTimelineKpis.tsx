@@ -38,14 +38,34 @@ export function WorkTimelineKpis({ data }: { data: WorkTimelineDto | null }) {
         label={t("工作片段数")}
         value={formatTokens(data?.segment_count ?? 0)}
       />
-      <KpiCard icon="chat" tone="green" label={t("对话轮次")} value={formatTokens(data?.turn_count ?? 0)} />
+      <KpiCard
+        icon="chat"
+        tone="green"
+        label={t("对话轮次")}
+        value={formatTokens(data?.turn_count ?? 0)}
+      />
+      <KpiCard
+        icon="clock"
+        tone="green"
+        label={t("5 分钟活跃时长")}
+        info={t(
+          "相邻两次调用间隔不超过 5 分钟才计入。重叠时段只计一次，子代理会话已排除。会话总跨度里的空闲不算。",
+        )}
+        value={formatHoursMinutes(data?.active_minutes ?? 0)}
+      />
       <KpiCard
         icon="bolt"
         tone="purple"
         label={t("累计 AI 执行时长")}
+        info={t("各会话裁到当天后的区间长度之和，包含空闲间隔。多段同时进行会相加。")}
         value={formatHoursMinutes(data?.ai_exec_minutes ?? 0)}
       />
-      <KpiCard icon="daily" tone="purple" label={t("峰值并行")} value={formatTokens(data?.peak_parallel ?? 0)} />
+      <KpiCard
+        icon="daily"
+        tone="purple"
+        label={t("峰值并行")}
+        value={formatTokens(data?.peak_parallel ?? 0)}
+      />
       <KpiCard
         icon="source"
         tone="blue"

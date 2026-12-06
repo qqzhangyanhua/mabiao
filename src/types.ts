@@ -38,6 +38,7 @@ export type OverviewDto = {
   cost_sources: OverviewCostSources;
   speed_premium_usd: number;
   speed_tier_unmet: boolean;
+  non_cache_tokens?: number;
 };
 
 export type OverviewBundleRequest = {
@@ -47,6 +48,7 @@ export type OverviewBundleRequest = {
   grain: Grain;
   top_sessions_limit?: number | null;
   include_options: boolean;
+  token_basis?: string | null;
 };
 
 export type OverviewBundleDto = {
@@ -133,6 +135,20 @@ export type QuotaExhaustDto = {
   at: string | null;
 };
 
+export type QuotaLocalEstimatePeriod = "current" | "previous";
+
+export type QuotaLocalEstimateDto = {
+  period: QuotaLocalEstimatePeriod;
+  estimated_window_tokens: number;
+  estimated_api_usd?: number | null;
+  partial_pricing?: boolean;
+  window_start: string;
+  window_end: string;
+  local_tokens: number;
+  local_api_usd?: number | null;
+  used_percent: number;
+};
+
 export type OfficialQuotaWindow = {
   kind: string;
   label: string;
@@ -149,6 +165,8 @@ export type OfficialQuotaWindow = {
   remaining_amount?: number | null;
   /** 按最近两次官方快照估计的撞线。不是官方给出的时间。 */
   exhaust: QuotaExhaustDto | null;
+  /** 基于本机同品牌消耗反推的固定窗口整窗吞吐与等效 API 标价参考。 */
+  local_estimate?: QuotaLocalEstimateDto | null;
 };
 
 export type OfficialQuotaRow = {
@@ -417,10 +435,34 @@ export type LatencyQuantiles = {
   p95: number | null;
 };
 
+/** 出字速度留空的原因。顺序与后端优先级一致。 */
+export type SpeedAbsentReason =
+  | "failed_or_cancelled"
+  | "source_without_first_token_anchor"
+  | "missing_stream_anchors"
+  | "decode_below_min"
+  | "reasoning_only"
+  | "output_below_min"
+  | "above_speed_cap";
+
+/** 2% 对数分箱。`count === 1` 时 `exact` 是原速度。 */
+export type SpeedHistBin = {
+  bin: number;
+  count: number;
+};
+
+export type SpeedHist = {
+  bins?: SpeedHistBin[];
+  exact?: number | null;
+  count?: number;
+};
+
 export type ModelLatencyBenchmark = {
   model: string;
   ttft_ms: LatencyQuantiles;
   tokens_per_second: LatencyQuantiles;
+  speed_hist?: SpeedHist;
+  speed_absent_reason?: SpeedAbsentReason | null;
 };
 
 export type SeriesPoint = {
@@ -433,6 +475,7 @@ export type SeriesPoint = {
   reasoning_tokens: number;
   cost: number | null;
   cache_savings_usd: number | null;
+  non_cache_tokens?: number;
 };
 
 export type NamedAmount = {
@@ -444,6 +487,8 @@ export type NamedAmount = {
   unpriced: boolean;
   /** 已定价记录的 Token。未定价行不计入，综合百万均价用它做分母。 */
   priced_tokens: number;
+  non_cache_tokens?: number;
+  non_cache_share?: number;
 };
 
 export type UsageCallRow = {
@@ -459,10 +504,12 @@ export type UsageCallRow = {
   cache_creation_tokens: number;
   reasoning_tokens: number;
   total_tokens: number;
+  non_cache_tokens?: number;
   cost: number | null;
   unpriced: boolean;
   ttft_ms: number | null;
   tokens_per_second: number | null;
+  speed_absent_reason?: SpeedAbsentReason | null;
 };
 
 export type UsageCallPage = {
@@ -476,11 +523,15 @@ export type EfficiencyMetrics = {
   cache_hit_rate: number | null;
   average_session_tokens: number | null;
   reasoning_share: number | null;
+  non_cache_tokens?: number;
   cache_savings_usd: number | null;
   /** 已定价记录的 Token。来源页顶摘要只含本机消耗，不含 Cursor 账号用量。 */
   priced_tokens: number;
   cost: number | null;
   unpriced: boolean;
+  speed_hist?: SpeedHist;
+  speed_median?: number | null;
+  speed_absent_reason?: SpeedAbsentReason | null;
 };
 
 export type ApplicationEfficiency = {
@@ -493,12 +544,16 @@ export type ApplicationTrendPoint = {
   bucket: string;
   total_tokens: number;
   values: Record<string, number>;
+  non_cache_tokens?: number;
+  non_cache_values?: Record<string, number>;
 };
 
 export type ProjectApplicationRow = {
   project: string;
   total_tokens: number;
   values: Record<string, number>;
+  non_cache_tokens?: number;
+  non_cache_values?: Record<string, number>;
 };
 
 export type ApplicationAnalyticsDto = {
@@ -506,6 +561,123 @@ export type ApplicationAnalyticsDto = {
   by_application: ApplicationEfficiency[];
   trend: ApplicationTrendPoint[];
   projects: ProjectApplicationRow[];
+};
+
+export type BehaviorIndexCoverageDto = {
+  indexed_sessions: number;
+  total_sessions: number;
+  bodyless_sessions: number;
+  pending_sessions: number;
+};
+
+export type BehaviorHistogramBinDto = {
+  key: string;
+  label: string;
+  count: number;
+  is_mode: boolean;
+};
+
+export type BehaviorHistogramDto = {
+  bins: BehaviorHistogramBinDto[];
+  sample_count: number;
+  median: number | null;
+};
+
+export type BehaviorToolCategory =
+  | "read"
+  | "write"
+  | "search"
+  | "shell"
+  | "web"
+  | "agent"
+  | "plan"
+  | "mcp"
+  | "other";
+
+export type BehaviorTopToolDto = {
+  name: string;
+  category: BehaviorToolCategory;
+  call_count: number;
+  failure_count: number;
+  session_count: number;
+  share: number;
+};
+
+export type BehaviorToolCategoryTotalDto = {
+  category: BehaviorToolCategory;
+  call_count: number;
+};
+
+export type BehaviorToolWeekDto = {
+  week: string;
+  total_calls: number;
+  categories: Record<string, number>;
+};
+
+export type BehaviorTopSkillDto = {
+  name: string;
+  call_count: number;
+  session_count: number;
+  sources: string[];
+};
+
+export type LeanStartMethod = "injected_snapshot" | "first_turn_prompt_estimate";
+
+export type ContextHealthTag =
+  | "cache_friendly"
+  | "cache_misses"
+  | "heavy_start"
+  | "mcp_heavy"
+  | "fills_fast"
+  | "runs_near_full"
+  | "compacts"
+  | "steady"
+  | "flaky";
+
+export type SourceContextHealthDto = {
+  source: string;
+  application: string;
+  session_count: number;
+  indexed_session_count: number;
+  overall_score: number | null;
+  available_dimensions: number;
+  total_dimensions: number;
+  cache_score: number | null;
+  cache_hit_rate: number | null;
+  lean_start_score: number | null;
+  lean_start_ratio: number | null;
+  lean_start_method: LeanStartMethod | null;
+  pace_score: number | null;
+  median_growth_per_turn_ratio: number | null;
+  p90_peak_fill_ratio: number | null;
+  compaction_session_rate: number | null;
+  reliability_score: number | null;
+  tool_failure_rate: number | null;
+  mcp_share: number | null;
+  tags: ContextHealthTag[];
+};
+
+/** 来源统计「行为画像与健康」。活跃分钟已按 5 分钟间隙合并重叠，不含 Cursor 账号用量。 */
+export type BehaviorPortraitDto = {
+  active_minutes: number;
+  heatmap_minutes: number[];
+  busiest_weekday: number | null;
+  busiest_hour: number | null;
+  busiest_minutes: number;
+  streak_days: number;
+  session_count: number;
+  session_token_median: number | null;
+  session_token_p90: number | null;
+  index_coverage: BehaviorIndexCoverageDto;
+  message_histogram: BehaviorHistogramDto;
+  active_duration_histogram: BehaviorHistogramDto;
+  autonomy_histogram: BehaviorHistogramDto;
+  total_tool_calls: number;
+  top_tools: BehaviorTopToolDto[];
+  tool_categories: BehaviorToolCategoryTotalDto[];
+  tool_trend_weeks: BehaviorToolWeekDto[];
+  top_skills: BehaviorTopSkillDto[];
+  context_health: SourceContextHealthDto[];
 };
 
 export type ProviderChannel = "official" | "relay" | "unlabeled";
@@ -516,6 +688,8 @@ export type ProviderChannelSummary = {
   call_count: number;
   total_tokens: number;
   share: number;
+  non_cache_tokens?: number;
+  non_cache_share?: number;
   cost: number | null;
   unpriced: boolean;
 };
@@ -525,6 +699,7 @@ export type ProviderSummary = {
   call_count: number;
   session_count: number;
   total_tokens: number;
+  non_cache_tokens?: number;
   cost: number | null;
   cache_savings_usd: number | null;
   unpriced_count: number;
@@ -547,12 +722,16 @@ export type ProviderRow = {
   reasoning_tokens: number;
   total_tokens: number;
   share: number;
+  non_cache_tokens?: number;
+  non_cache_share?: number;
   cost: number | null;
   cache_savings_usd: number | null;
   unpriced: boolean;
   cache_hit_rate: number | null;
   ttft_ms: number | null;
   tokens_per_second: number | null;
+  speed_absent_reason?: SpeedAbsentReason | null;
+  speed_hist?: SpeedHist;
   top_models: NamedAmount[];
   sources: string[];
 };
@@ -563,6 +742,8 @@ export type ProviderTrendPoint = {
   total_cost: number | null;
   token_values: Record<string, number>;
   cost_values: Record<string, number>;
+  non_cache_tokens?: number;
+  non_cache_token_values?: Record<string, number>;
 };
 
 export type ProviderAnalyticsDto = {
@@ -574,6 +755,7 @@ export type ProviderAnalyticsDto = {
 export type ResponseTiming = {
   ttft_ms?: number | null;
   tokens_per_second?: number | null;
+  speed_absent_reason?: SpeedAbsentReason | null;
 };
 
 export type LowCacheHitSessionRow = ResponseTiming & {
@@ -602,6 +784,7 @@ export type SessionRow = ResponseTiming & {
   project: string;
   model: string;
   total_tokens: number;
+  non_cache_tokens?: number;
   started_at: string;
   ended_at: string;
   source_file: string;
@@ -613,6 +796,7 @@ export type SessionPage = {
   rows: SessionRow[];
   total: number;
   total_tokens: number;
+  non_cache_tokens?: number;
   last_ended: string | null;
 };
 
@@ -632,6 +816,7 @@ export type ConversationQuery = {
   tool_failed?: boolean;
   sort_by?: CatalogSortKey | null;
   sort_dir?: SortDir | null;
+  token_basis?: string | null;
 };
 
 export type CatalogSortKey = "ended_at" | "tokens" | "cost" | "speed" | "ttft";
@@ -652,11 +837,7 @@ export type ConversationCatalogExportRow = {
 };
 
 export type SessionCheckupKind =
-  | "tool_loop"
-  | "cache_drop"
-  | "high_reasoning_zero_edit"
-  | "context_noise"
-  | "unused_install";
+  "tool_loop" | "cache_drop" | "high_reasoning_zero_edit" | "context_noise" | "unused_install";
 
 export type SessionCheckupFinding = {
   kind: SessionCheckupKind;
@@ -672,6 +853,59 @@ export type SessionCheckupFinding = {
 
 export type SessionCheckupReport = {
   findings: SessionCheckupFinding[];
+};
+
+export type CacheTtlRole = "main" | "subagent";
+
+export type CacheTtlRecommendation = "insufficient" | "keep" | "use_5m" | "use_1h";
+
+export type CacheTtlLane = {
+  role: CacheTtlRole;
+  call_count: number;
+  pauses_within_5m: number;
+  pauses_5m_to_1h: number;
+  pauses_over_1h: number;
+  fallback_5m: boolean;
+  fallback_1h: boolean;
+  weighted_5m: number;
+  weighted_1h: number;
+  savings_ratio: number;
+  recommendation: CacheTtlRecommendation;
+};
+
+export type CacheTtlReplay = {
+  lanes: CacheTtlLane[];
+};
+
+export type AutoCompactRecommendation = "insufficient" | "window_unknown" | "keep" | "threshold";
+
+export type AutoCompactPoint = {
+  threshold_tokens: number;
+  weighted_cost: number;
+  compaction_count: number;
+};
+
+export type AutoCompactGroup = {
+  source: string;
+  model: string;
+  call_count: number;
+  base_context_tokens: number;
+  median_growth_tokens: number;
+  compaction_peak_tokens: number | null;
+  post_baseline_tokens: number | null;
+  rework_tokens: number;
+  observed_compactions: number;
+  priced: boolean;
+  window_tokens: number | null;
+  points: AutoCompactPoint[];
+  savings_ratio: number;
+  recommended_threshold: number | null;
+  recommendation: AutoCompactRecommendation;
+};
+
+export type ParameterTuningReport = {
+  cache_ttl: CacheTtlReplay;
+  auto_compact: AutoCompactGroup[];
 };
 
 export type ConversationMatchField = "title" | "body";
@@ -691,6 +925,7 @@ export type ConversationSessionRow = ResponseTiming & {
   support_status: string;
   file_available: boolean;
   total_tokens: number;
+  non_cache_tokens?: number;
   cost: number | null;
   unpriced: boolean;
   event_index_ready?: boolean;
@@ -700,6 +935,10 @@ export type ConversationSessionRow = ResponseTiming & {
   match_sequence?: number | null;
   generated_by_work_notes?: boolean;
   work_notes_summaries?: WorkNotesSessionSummary[];
+  /** 从这场会话分叉出去的分支数（纯前缀副本已折叠，不算）。老后端没有该字段。 */
+  branch_count?: number;
+  /** 由这场会话派出、仍在库里的 subagent 数。 */
+  subagent_count?: number;
 };
 
 export type WorkNotesSessionSummary = {
@@ -765,7 +1004,15 @@ export type ConversationEvent = {
   attachments: ConversationAttachment[];
   capability_status: ConversationEventCapabilityStatus;
   content_status: ConversationEventContentStatus;
+  /** 用户侧输入不是人敲的时标明来由；人写的提示没有该字段。 */
+  prompt_origin?: ConversationPromptOrigin;
 };
+
+export type ConversationPromptOrigin =
+  | "meta"
+  | "system_reminder"
+  | "task_notification"
+  | "command_output";
 
 export type ConversationEventContentDto = {
   event_id: string;
@@ -800,6 +1047,7 @@ export type ConversationUsageRecord = {
   native_cost: number | null;
   ttft_ms: number | null;
   tokens_per_second: number | null;
+  speed_absent_reason?: SpeedAbsentReason | null;
   cost: number | null;
   unpriced: boolean;
   cost_source: CostSource;
@@ -831,8 +1079,13 @@ export type ConversationAgentLinkStatus =
 
 export type ConversationAgentCapabilityStatus = "complete" | "partial" | "unavailable";
 
+/** subagent：派出的子会话；branch：同一段历史分叉出的另一场会话。 */
+export type ConversationAgentLinkKind = "subagent" | "branch";
+
 export type ConversationAgentLink = {
   relationship_id: string;
+  /** 老后端没有该字段，按 subagent 读。 */
+  kind?: ConversationAgentLinkKind;
   session_id: string | null;
   launch_event_id: string | null;
   status: ConversationAgentLinkStatus;
@@ -843,6 +1096,8 @@ export type ConversationAgentRelations = {
   capability_status: ConversationAgentCapabilityStatus;
   parent: ConversationAgentLink | null;
   children: ConversationAgentLink[];
+  /** 当前会话是纯前缀副本时，它折进去的那场会话（目录只列那一条）。老后端没有该字段。 */
+  folded_into?: ConversationSessionRow | null;
 };
 
 export type ConversationEventAnchor =
@@ -918,6 +1173,11 @@ export type ConversationContextItemContentDto = {
   item_id: string;
   content: string;
 };
+export type ConversationTurnAnchor = {
+  event_id: string;
+  sequence: number;
+};
+
 export interface ConversationDetailDto {
   raw_export_unavailable?: string | null;
   revision: string;
@@ -927,6 +1187,9 @@ export interface ConversationDetailDto {
   agent_relations: ConversationAgentRelations;
   cursor_behavior?: CursorSessionDetailDto | null;
   context_manifest?: ConversationContextManifest | null;
+  /** 整场会话的人类提问轮次锚点（按 sequence 升序，排除非人类提示与工具结果影子消息）。 */
+  turn_anchors?: ConversationTurnAnchor[];
+  resume?: SessionResumeDto | null;
 }
 
 export type ConversationDetailStateDto = {
@@ -939,6 +1202,8 @@ export type ConversationIndexProgressDto = {
   indexed: number;
   total: number;
   index_bytes?: number;
+  bytes_done?: number;
+  bytes_total?: number;
 };
 
 export type CostSource = "native" | "user" | "snapshot" | "none";
@@ -1228,6 +1493,7 @@ export type WorkTimelineDto = {
   segment_count: number;
   turn_count: number;
   ai_exec_minutes: number;
+  active_minutes: number;
   peak_parallel: number;
   parallel_intensity: number | null;
   segments: WorkSegment[];
@@ -1267,6 +1533,8 @@ export type UsageIngestProgressDto = {
   source: UsageSource | null;
   done: number;
   total: number;
+  bytes_done?: number;
+  bytes_total?: number;
 };
 
 export type ConversationCatalogProgressDto = {
@@ -1275,6 +1543,8 @@ export type ConversationCatalogProgressDto = {
   source: string | null;
   finished: boolean;
   issue_count: number;
+  bytes_done?: number;
+  bytes_total?: number;
 };
 
 export type IngestReport = {
@@ -1621,3 +1891,265 @@ export interface AttributionSummary {
   by_project: AttributionGroup[];
   by_source: AttributionGroup[];
 }
+
+export type SessionTrashTargetRef = {
+  source: string;
+  session_id: string;
+};
+
+export type SessionTrashSkipReason =
+  | "readonly_database"
+  | "no_standalone_files"
+  | "unsupported_source"
+  | "file_unavailable"
+  | "active_write"
+  | "locked"
+  | "shared_file"
+  | "untrusted_path"
+  | "other";
+
+export type SessionTrashEligibility = {
+  source: string;
+  session_id: string;
+  eligible: boolean;
+  skip_reason?: SessionTrashSkipReason | null;
+  reason_text?: string | null;
+};
+
+export type SessionTrashSkippedSummary = {
+  readonly_database: number;
+  no_standalone_files: number;
+  active_write: number;
+  locked: number;
+  file_unavailable: number;
+  shared_file: number;
+  other: number;
+};
+
+export type SessionTrashCandidate = {
+  source: string;
+  session_id: string;
+  title: string;
+  project: string;
+  total_tokens: number;
+  file_count: number;
+  total_bytes: number;
+  target_paths: string[];
+};
+
+export type SessionTrashSkippedItem = {
+  source: string;
+  session_id: string;
+  title: string;
+  reason: SessionTrashSkipReason;
+  reason_text: string;
+};
+
+export type SessionTrashSourceCount = {
+  source: string;
+  count: number;
+  total_bytes: number;
+};
+
+export type SessionTrashQuickSelectResult = {
+  max_tokens: number;
+  eligible: SessionTrashCandidate[];
+  skipped: SessionTrashSkippedSummary;
+  truncated: boolean;
+};
+
+export type SessionTrashPreviewDto = {
+  eligible: SessionTrashCandidate[];
+  skipped: SessionTrashSkippedItem[];
+  by_source: SessionTrashSourceCount[];
+  total_files: number;
+  total_bytes: number;
+  total_tokens: number;
+};
+
+export type SessionTrashStatus = "moving" | "ready" | "restoring" | "partial_rollback";
+
+export type TrashedItemKind = "file" | "directory";
+
+export type TrashedSessionItemDto = {
+  original_path: string;
+  kind: TrashedItemKind;
+  byte_size: number;
+  original_mtime?: string | null;
+};
+
+export type TrashedSessionDto = {
+  entry_id: string;
+  source: string;
+  session_id: string;
+  trashed_at: string;
+  status: SessionTrashStatus;
+  planned_count: number;
+  total_bytes: number;
+  total_tokens: number;
+  project: string;
+  original_paths: string[];
+  items: TrashedSessionItemDto[];
+};
+
+export type SessionTrashListDto = {
+  entries: TrashedSessionDto[];
+  trash_root: string;
+  pure_file_sources: string[];
+  disabled_source_reasons: Record<string, string>;
+};
+
+export type MoveSessionsToTrashResult = {
+  moved_count: number;
+  moved_files: number;
+  moved_bytes: number;
+  archived_usage_records: number;
+  entries: TrashedSessionDto[];
+};
+
+export type RestoreTrashedSessionResult = {
+  source: string;
+  session_id: string;
+  restored_paths: string[];
+  records_written: number;
+};
+
+export type ClaudeRelocatePreviewRequest = {
+  source_project_path: string;
+  target_project_path: string;
+  source_storage_dir?: string | null;
+};
+
+export type ClaudeRelocatePreviewDto = {
+  source_project_path: string;
+  target_project_path: string;
+  source_storage_dir: string;
+  target_storage_dir: string;
+  affected_sessions: number;
+  file_count: number;
+  jsonl_file_count: number;
+  total_bytes: number;
+  usage_record_count: number;
+  archived_usage_record_count: number;
+  confirm_token: string;
+  remote_server_configured: boolean;
+  remote_fingerprint_warning?: string | null;
+};
+
+export type ClaudeRelocateConfirmRequest = {
+  source_project_path: string;
+  target_project_path: string;
+  source_storage_dir?: string | null;
+  confirm_token: string;
+};
+
+export type ClaudeRelocateTableCounts = {
+  ingested_files: number;
+  usage_records: number;
+  archived_usage_records: number;
+  conversation_sessions: number;
+  conversation_session_files: number;
+  conversation_files: number;
+  usage_rollup_rows: number;
+};
+
+export type ClaudeRelocateResultDto = {
+  source_project_path: string;
+  target_project_path: string;
+  source_storage_dir: string;
+  target_storage_dir: string;
+  backup_dir: string;
+  affected_sessions: number;
+  file_count: number;
+  total_bytes: number;
+  rewritten_jsonl_files: number;
+  rewritten_index_file: boolean;
+  table_counts: ClaudeRelocateTableCounts;
+};
+
+export type TerminalPlatform = "macos" | "windows" | "linux";
+
+export type TerminalOptionDto = {
+  id: string;
+  label: string;
+  available: boolean;
+  detected_path?: string | null;
+  manual_paste_required?: boolean;
+};
+
+export type TerminalPrefsView = {
+  platform: TerminalPlatform;
+  preferred_terminal: string | null;
+  effective_terminal: string | null;
+  terminals: TerminalOptionDto[];
+};
+
+export type CodexProviderResolutionStatus = "matched" | "overridden" | "unavailable";
+
+export type CodexProviderResolutionDto = {
+  status: CodexProviderResolutionStatus;
+  rollout_provider: string;
+  current_provider: string;
+};
+
+export type SessionResumeDto = {
+  command: string | null;
+  unavailable_reason?: string | null;
+  codex_provider?: CodexProviderResolutionDto | null;
+  wsl_distro?: string | null;
+};
+
+export type OpenTerminalResultDto = {
+  terminal_id: string;
+  terminal_name: string;
+  command: string;
+  manual_paste_required?: boolean;
+  codex_provider?: CodexProviderResolutionDto | null;
+};
+
+export type SessionCarryMode = "pure_file" | "opencode_cli";
+
+export type SessionCarryTargetOptionDto = {
+  target: string;
+  available: boolean;
+  mode: SessionCarryMode;
+  unavailable_reason?: string | null;
+};
+
+export type SessionCarryStatsDto = {
+  message_count: number;
+  user_message_count: number;
+  assistant_message_count: number;
+  shell_call_count: number;
+  tool_note_count: number;
+  image_count: number;
+  truncated_tool_results: number;
+  dropped_thinking_count: number;
+};
+
+export type SessionCarryPreviewDto = {
+  source: string;
+  source_session_id: string;
+  target: string;
+  target_mode: SessionCarryMode;
+  title: string;
+  cwd: string;
+  target_root?: string | null;
+  stats: SessionCarryStatsDto;
+  already_carried_session_id?: string | null;
+  source_fingerprint: string;
+  warnings: string[];
+};
+
+export type SessionCarryResultDto = {
+  source: string;
+  source_session_id: string;
+  target: string;
+  target_mode: SessionCarryMode;
+  target_session_id: string;
+  target_path?: string | null;
+  cwd: string;
+  cached: boolean;
+  resume: SessionResumeDto;
+  stats: SessionCarryStatsDto;
+};

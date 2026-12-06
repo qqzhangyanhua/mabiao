@@ -54,11 +54,14 @@ mod kilo;
 mod kimi;
 mod kiro;
 mod line_direct;
+mod lineage;
 mod merge;
 mod normalize;
 mod omp;
 mod openclaw;
 mod opencode;
+mod parameter_tuning;
+pub(crate) mod parameter_tuning_replay;
 mod pi;
 mod push_source;
 mod qoder;
@@ -82,22 +85,23 @@ mod zed;
 use merge::merge_parsed_conversations;
 use normalize::{FileIndexCursor, ParsedConversation};
 
+pub(crate) use attachments::load_event_images;
 pub use attachments::{load_attachment, load_attachment_thumbnail};
 pub(crate) use attribution::{attribution_sessions, edit_events};
 pub use backfill::{
     backfill_event_index, backfill_event_index_step, backfill_event_index_step_prioritized,
     event_index_progress, session_needs_event_backfill,
 };
-pub(crate) use catalog::catalog_filter_sql;
 pub use catalog::{
     catalog_export_rows, catalog_tool_names, latest_openable_session, sessions_page,
     sessions_page_with_prices, usage_records_page, usage_records_page_with_prices,
     OpenableConversationRef,
 };
+pub(crate) use catalog::{catalog_filter_sql, source_has_conversation_body};
 pub use context_content::load_context_item_content;
 #[cfg(test)]
 pub(crate) use context_manifest::{assemble, for_session};
-pub(crate) use context_series::context_series;
+pub(crate) use context_series::{context_series, input_window, window_table};
 pub(crate) use cursor_bridge::cursor_hash_models_by_session;
 pub(crate) use discover::{
     detail_claude, detail_gemini, detail_omp, detail_pi, diagnostic_detail, diagnostic_index,
@@ -111,10 +115,13 @@ pub use event_store::{
     adopt_text_references, indexed_events, load_events_with_category, search_session_events,
 };
 pub(crate) use event_store::{
-    catalog_event_count, finish_prepared_session_search, load_session_events,
-    prepare_session_search,
+    catalog_event_count, find_first_session_event_match, find_match_span,
+    finish_prepared_session_search, load_session_events, prepare_session_search,
 };
 pub use line_direct::{load_event_content, parse_session_events, rebuild_events_from_line};
+pub use parameter_tuning::run as run_parameter_tuning;
+#[cfg(test)]
+pub(crate) use parameter_tuning::snapshot_windows;
 pub use push_source::{
     finish_push_session, list_sessions as list_push_sessions, read_session as read_push_session,
     stage_push_session,
@@ -124,11 +131,14 @@ pub use read::{detail_state, load_detail, load_parsed_detail};
 pub(crate) use read::{finish_prepared_detail, prepare_detail, prepare_detail_read};
 #[cfg(test)]
 pub(crate) use read::{load_prepared_parsed, read_consistent_snapshot};
+pub(crate) use revisions::source_revision_for;
 #[cfg(test)]
 pub(crate) use scan_roots::catalog_roots;
 pub(crate) use scan_roots::catalog_roots_with_env;
 pub use session_checkup::run as run_session_checkup;
 pub use session_store::load_session;
+pub(crate) use session_store::load_session_files;
+pub(crate) use session_store::remove_trashed_session_from_catalog;
 
 pub use export::build_export;
 #[cfg(test)]
@@ -650,9 +660,6 @@ pub(crate) fn conversation_adapter(source: Source) -> Result<&'static Conversati
         .ok_or_else(|| "该来源尚未支持对话详情".to_string())
 }
 
-#[cfg(test)]
-pub(crate) use revisions::source_revision_for;
-
 pub(super) fn raw_export_extension(source: Source) -> Result<Option<&'static str>, String> {
     Ok(conversation_adapter(source)?.raw_extension)
 }
@@ -669,6 +676,7 @@ pub(crate) enum PreparedDetailRead {
     Indexed {
         prepared: PreparedConversationDetail,
         event_count: u32,
+        turn_anchors: Vec<crate::domain::ConversationTurnAnchor>,
         observed_context: Vec<crate::domain::ConversationContextItem>,
         context_metrics: Option<context_cache::CachedContextMetrics>,
         first_use_events: Vec<context_first_use::Candidate>,
@@ -754,11 +762,15 @@ pub(crate) fn finish_prepared_events(
 pub(crate) use incremental::{
     plan_conversation_file_index, ConversationFileFingerprint, ConversationFileIndexPlan,
 };
-pub(crate) use refresh::refresh;
-pub(crate) use refresh::refresh_catalog;
 pub use refresh::refresh_claude;
 pub use refresh::refresh_codex;
 pub use refresh::refresh_dsh;
+pub(crate) use refresh::{
+    estimate_pending_catalog_bytes, load_catalog_fingerprint_snapshot,
+    refresh_catalog_committed_with_workers, refresh_catalog_with_workers, refresh_with_workers,
+};
+#[cfg(test)]
+pub(crate) use refresh::{refresh, refresh_catalog};
 
 /// 本机 bench 用：只跑 Codex 对话整文件 index，返回事件数。
 pub fn codex_index_for_bench(path: &Path) -> Result<usize, String> {
@@ -794,7 +806,7 @@ pub(crate) fn parse_conversation_file(
     (conversation_adapter(source)?.detail)(path, session_id, include_deferred_content)
 }
 
-pub(super) fn parse_conversation_files(
+pub(crate) fn parse_conversation_files(
     source: Source,
     paths: &[PathBuf],
     session_id: &str,

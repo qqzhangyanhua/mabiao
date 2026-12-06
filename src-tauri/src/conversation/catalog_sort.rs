@@ -45,6 +45,7 @@ pub(super) struct CatalogSortRow {
     pub match_rank: i64,
     pub ended_at: String,
     pub total_tokens: Option<i64>,
+    pub non_cache_tokens: Option<i64>,
     pub cost: Option<f64>,
     pub ttft_ms: Option<f64>,
     pub tokens_per_second: Option<f64>,
@@ -106,10 +107,21 @@ pub(super) fn cmp_catalog_rows(
     left: &CatalogSortRow,
     right: &CatalogSortRow,
     order: CatalogOrder,
+    basis: crate::domain::TokenDisplayBasis,
 ) -> Ordering {
     let primary = match order.key {
         CatalogSortKey::EndedAt => cmp_text(&left.ended_at, &right.ended_at, order.dir),
-        CatalogSortKey::Tokens => cmp_optional(left.total_tokens, right.total_tokens, order.dir),
+        CatalogSortKey::Tokens => {
+            let (left_tokens, right_tokens) = match basis {
+                crate::domain::TokenDisplayBasis::WithoutCache => {
+                    (left.non_cache_tokens, right.non_cache_tokens)
+                }
+                crate::domain::TokenDisplayBasis::WithCache => {
+                    (left.total_tokens, right.total_tokens)
+                }
+            };
+            cmp_optional(left_tokens, right_tokens, order.dir)
+        }
         CatalogSortKey::Cost => cmp_optional_f64(left.cost, right.cost, order.dir),
         CatalogSortKey::Ttft => cmp_optional_f64(left.ttft_ms, right.ttft_ms, order.dir),
         CatalogSortKey::Speed => {
@@ -170,12 +182,23 @@ pub(super) fn metric_joins_on(alias: &str) -> String {
     format!(
         r#"
         LEFT JOIN (
-            SELECT r.source, r.session_id,
-                   SUM(r.total_tokens) AS total_tokens,
-                   SUM({cost}) AS cost
-            FROM usage_records r
-            {PRICE_JOINS}
-            GROUP BY r.source, r.session_id
+            SELECT usage.source,
+                   COALESCE(NULLIF(copies.folded_into, ''), usage.session_id) AS session_id,
+                   SUM(usage.total_tokens) AS total_tokens,
+                   SUM(usage.cost) AS cost,
+                   SUM(usage.non_cache_tokens) AS non_cache_tokens
+            FROM (
+                SELECT r.source, r.session_id,
+                       SUM(r.total_tokens) AS total_tokens,
+                       SUM({cost}) AS cost,
+                       {non_cache} AS non_cache_tokens
+                FROM usage_records r
+                {PRICE_JOINS}
+                GROUP BY r.source, r.session_id
+            ) AS usage
+            LEFT JOIN conversation_sessions AS copies
+              ON copies.source = usage.source AND copies.session_id = usage.session_id
+            GROUP BY usage.source, COALESCE(NULLIF(copies.folded_into, ''), usage.session_id)
         ) AS usage_metrics
           ON usage_metrics.source = {alias}.source
          AND usage_metrics.session_id = {alias}.session_id
@@ -190,6 +213,11 @@ pub(super) fn metric_joins_on(alias: &str) -> String {
          AND timing_metrics.session_id = {alias}.session_id
         "#,
         cost = COST_EXPR,
+        non_cache = crate::query::sql::non_cache_sum_sql(
+            "SUM(r.total_tokens)",
+            "SUM(r.cache_read_tokens)",
+            "SUM(r.cache_creation_tokens)",
+        ),
         speed = speed_sql(),
         max_ttft = MAX_VALID_TTFT_MS,
     )
@@ -230,6 +258,7 @@ pub(super) fn query_sort_rows(
                 cost: row.get(5)?,
                 ttft_ms: row.get(6)?,
                 tokens_per_second: row.get(7)?,
+                non_cache_tokens: row.get(8)?,
             })
         })
         .map_err(|error| error.to_string())?
@@ -253,7 +282,8 @@ pub(super) fn metric_sorted_page(
         SELECT sessions.source, sessions.session_id, -1 AS match_rank,
                {ended} AS ended_at,
                usage_metrics.total_tokens, usage_metrics.cost,
-               timing_metrics.ttft_ms, timing_metrics.tokens_per_second
+               timing_metrics.ttft_ms, timing_metrics.tokens_per_second,
+               usage_metrics.non_cache_tokens
         FROM conversation_sessions AS sessions
         LEFT JOIN cursor_sessions AS cursor_times
           ON sessions.source = 'cursor_agent' AND sessions.session_id = cursor_times.session_id
@@ -264,7 +294,8 @@ pub(super) fn metric_sorted_page(
     );
     let mut keys = query_sort_rows(conn, &sql, &params)?;
     let order = catalog_order(query);
-    keys.sort_by(|left, right| cmp_catalog_rows(left, right, order));
+    let basis = crate::domain::TokenDisplayBasis::parse(query.token_basis.as_deref());
+    keys.sort_by(|left, right| cmp_catalog_rows(left, right, order, basis));
     let (mut rows, total) = rows_for_sorted_keys(conn, keys, query, cap)?;
     hydrate::sessions(conn, Some(prices), &mut rows)?;
     Ok(ConversationPage { rows, total })

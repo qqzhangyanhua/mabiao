@@ -9,6 +9,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::domain::{ConversationEvent, Source};
 
 use super::super::incremental::new_events_precede_existing;
+use super::super::lineage::append_session_lineage;
 use super::super::normalize::{FileIndexCursor, ParsedConversation};
 use super::super::session_store::SessionFileMetadata;
 use super::super::trusted_path::modified_nanos;
@@ -100,6 +101,7 @@ pub(in crate::conversation) fn commit_incremental_append(
                 source_revision: &source_revision,
             },
         )?;
+        append_session_lineage(tx, source, &session_id, &parsed.lineage)?;
         touch_session_after_append(
             tx,
             source,

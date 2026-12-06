@@ -1,4 +1,7 @@
+use std::collections::BTreeMap;
+
 use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
 
 use crate::domain::{finalize_windows, OfficialQuotaWindow};
 
@@ -66,9 +69,42 @@ fn snapshot_windows(windows: &[OfficialQuotaWindow]) -> Vec<OfficialQuotaWindow>
         .cloned()
         .map(|mut window| {
             window.exhaust = None;
+            window.local_estimate = None;
             window
         })
         .collect()
+}
+
+/// 联网刷新写库路径持久化留存的单窗口有效整窗估值（按 `window.kind` 索引），
+/// 供刚重置但新周期尚不满足门槛时只读对照展示；不建历史表（ADR 0008）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StoredQuotaLocalEstimate {
+    pub estimated_window_tokens: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimated_api_usd: Option<f64>,
+    #[serde(default)]
+    pub partial_pricing: bool,
+    pub window_start: String,
+    pub window_end: String,
+    pub local_tokens: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_api_usd: Option<f64>,
+    pub used_percent: f64,
+}
+
+/// 仅在联网刷新写库路径中持久化某个提供方/账号行各固定窗口的最新有效估值。
+pub fn save_official_quota_local_estimates(
+    conn: &Connection,
+    provider: &str,
+    estimates: &BTreeMap<String, StoredQuotaLocalEstimate>,
+) -> Result<(), String> {
+    let json = serde_json::to_string(estimates).map_err(|e| e.to_string())?;
+    conn.execute(
+        "UPDATE official_quota SET local_estimates_json = ?2 WHERE provider = ?1",
+        params![provider, json],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 pub fn set_official_quota_error(
@@ -100,11 +136,13 @@ pub struct StoredOfficialQuota {
     pub plan: Option<String>,
     pub prev_windows: Vec<OfficialQuotaWindow>,
     pub prev_captured_at: Option<String>,
+    pub local_estimates: BTreeMap<String, StoredQuotaLocalEstimate>,
 }
 
 #[derive(Clone, Copy)]
 enum QuotaRowCols {
-    Full,
+    FullWithEstimates,
+    WithPrev,
     WithPlan,
     Minimal,
 }
@@ -113,19 +151,19 @@ pub fn load_official_quota_row(
     conn: &Connection,
     provider: &str,
 ) -> Result<Option<StoredOfficialQuota>, String> {
-    match query_official_quota_row(conn, provider, QuotaRowCols::Full) {
-        Ok(row) => Ok(row),
-        Err(error) if error.contains("no such column") => {
-            match query_official_quota_row(conn, provider, QuotaRowCols::WithPlan) {
-                Ok(row) => Ok(row),
-                Err(error) if error.contains("no such column") => {
-                    query_official_quota_row(conn, provider, QuotaRowCols::Minimal)
-                }
-                Err(error) => Err(error),
-            }
+    for cols in [
+        QuotaRowCols::FullWithEstimates,
+        QuotaRowCols::WithPrev,
+        QuotaRowCols::WithPlan,
+        QuotaRowCols::Minimal,
+    ] {
+        match query_official_quota_row(conn, provider, cols) {
+            Ok(row) => return Ok(row),
+            Err(error) if error.contains("no such column") => continue,
+            Err(error) => return Err(error),
         }
-        Err(error) => Err(error),
     }
+    query_official_quota_row(conn, provider, QuotaRowCols::Minimal)
 }
 
 fn query_official_quota_row(
@@ -134,7 +172,11 @@ fn query_official_quota_row(
     cols: QuotaRowCols,
 ) -> Result<Option<StoredOfficialQuota>, String> {
     let sql = match cols {
-        QuotaRowCols::Full => {
+        QuotaRowCols::FullWithEstimates => {
+            "SELECT windows_json, captured_at, error, plan, prev_windows_json, prev_captured_at, local_estimates_json
+             FROM official_quota WHERE provider = ?1"
+        }
+        QuotaRowCols::WithPrev => {
             "SELECT windows_json, captured_at, error, plan, prev_windows_json, prev_captured_at
              FROM official_quota WHERE provider = ?1"
         }
@@ -156,18 +198,34 @@ fn query_official_quota_row(
                     _ => row.get::<_, Option<String>>(3)?,
                 },
                 match cols {
-                    QuotaRowCols::Full => row.get::<_, Option<String>>(4)?,
+                    QuotaRowCols::FullWithEstimates | QuotaRowCols::WithPrev => {
+                        row.get::<_, Option<String>>(4)?
+                    }
                     _ => None,
                 },
                 match cols {
-                    QuotaRowCols::Full => row.get::<_, Option<String>>(5)?,
+                    QuotaRowCols::FullWithEstimates | QuotaRowCols::WithPrev => {
+                        row.get::<_, Option<String>>(5)?
+                    }
+                    _ => None,
+                },
+                match cols {
+                    QuotaRowCols::FullWithEstimates => row.get::<_, Option<String>>(6)?,
                     _ => None,
                 },
             ))
         })
         .optional()
         .map_err(|e| e.to_string())?;
-    let Some((windows_json, captured_at, error, plan, prev_windows_json, prev_captured_at)) = row
+    let Some((
+        windows_json,
+        captured_at,
+        error,
+        plan,
+        prev_windows_json,
+        prev_captured_at,
+        local_estimates_json,
+    )) = row
     else {
         return Ok(None);
     };
@@ -175,6 +233,7 @@ fn query_official_quota_row(
     finalize_windows(provider, &mut windows);
     let mut prev_windows = parse_optional_windows_json(prev_windows_json.as_deref())?;
     finalize_windows(provider, &mut prev_windows);
+    let local_estimates = parse_local_estimates_json(local_estimates_json.as_deref());
     Ok(Some(StoredOfficialQuota {
         windows,
         captured_at,
@@ -182,7 +241,15 @@ fn query_official_quota_row(
         plan,
         prev_windows,
         prev_captured_at: prev_captured_at.filter(|value| !value.is_empty()),
+        local_estimates,
     }))
+}
+
+fn parse_local_estimates_json(json: Option<&str>) -> BTreeMap<String, StoredQuotaLocalEstimate> {
+    let Some(text) = json.map(str::trim).filter(|value| !value.is_empty()) else {
+        return BTreeMap::new();
+    };
+    serde_json::from_str(text).unwrap_or_default()
 }
 
 fn parse_windows_json(json: &str) -> Result<Vec<OfficialQuotaWindow>, String> {

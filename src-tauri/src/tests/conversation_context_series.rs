@@ -225,7 +225,7 @@ fn compact_revision_suffix_does_not_bump_the_adapter_version() {
     let base = crate::conversation::regular_source_revision(&path).unwrap();
     assert_eq!(
         revision(Source::Claude, &path),
-        format!("{base}:compact-v1")
+        format!("{base}:compact-v1:lineage-v1")
     );
     assert_eq!(revision(Source::Codex, &path), format!("{base}:compact-v1"));
     assert!(!revision(Source::Pi, &path).ends_with(":compact-v1"));

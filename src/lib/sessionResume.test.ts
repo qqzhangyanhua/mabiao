@@ -118,4 +118,34 @@ describe("sessionResumeHint", () => {
       hint: "缺少会话 ID，无法生成恢复命令",
     });
   });
+
+  it("safely quotes malicious cwd and session id on Unix and Windows", () => {
+    const evilCwd = "/tmp/a b; $(touch /tmp/pwn) `id` 'q'";
+    const evilId = "s; $(whoami) `uname` 'x'";
+    expect(sessionResumeHint("codex", evilId, { cwd: evilCwd, windows: false }).command).toBe(
+      "cd '/tmp/a b; $(touch /tmp/pwn) `id` '\\''q'\\''' && codex resume 's; $(whoami) `uname` '\\''x'\\'''",
+    );
+    expect(
+      sessionResumeHint("claude", "s-1", { cwd: "-weird", windows: false }).command,
+    ).toBe("cd -- -weird && claude --resume s-1");
+    expect(
+      sessionResumeHint("codex", "it's; $(calc)", { cwd: "C:\\work\\a'b", windows: true }).command,
+    ).toBe("Set-Location -LiteralPath 'C:\\work\\a''b'; codex resume 'it''s; $(calc)'");
+  });
+
+  it("injects -c model_provider=<provider> for Codex when provided", () => {
+    expect(
+      sessionResumeHint("codex", "abc-123", {
+        cwd: "/work/app",
+        windows: false,
+        codexModelProvider: "legacy-relay",
+      }).command,
+    ).toBe("cd /work/app && codex -c model_provider=legacy-relay resume abc-123");
+    expect(
+      sessionResumeHint("claude", "abc-123", {
+        codexModelProvider: "legacy-relay",
+        windows: false,
+      }).command,
+    ).toBe("claude --resume abc-123");
+  });
 });

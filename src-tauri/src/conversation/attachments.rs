@@ -24,6 +24,78 @@ use super::{parse_conversation_file, parse_conversation_files};
 const THUMBNAIL_MAX_WIDTH: u32 = 320;
 const THUMBNAIL_MAX_HEIGHT: u32 = 240;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LoadedEventImage {
+    pub(crate) media_type: String,
+    pub(crate) base64_data: String,
+    pub(crate) name: Option<String>,
+}
+
+/// 仅供跨工具会话流转（只读）从已解析事件提取可读取图片的 base64 数据与 MIME 类型。
+/// 复用与附件预览完全一致的路径白名单与项目边界校验。
+pub(crate) fn load_event_images(
+    source: Source,
+    session_id: &str,
+    project: &str,
+    event: &ConversationEvent,
+) -> Vec<LoadedEventImage> {
+    if !event
+        .attachments
+        .iter()
+        .any(|att| att.kind == AttachmentKind::Image)
+    {
+        return Vec::new();
+    }
+    let source_path = PathBuf::from(&event.source_file);
+    let Ok(payload) = read_source_payload(source, &source_path, session_id, event.source_sequence)
+    else {
+        return Vec::new();
+    };
+    let candidates = attachment_candidates(event.source_sequence, &payload, project);
+    let mut out = Vec::new();
+    for (index, att) in event.attachments.iter().enumerate() {
+        if att.kind != AttachmentKind::Image {
+            continue;
+        }
+        let Some(mut candidate) = candidates.get(index).cloned() else {
+            continue;
+        };
+        candidate.attachment = att.clone();
+        if ensure_attachment_path_allowed(&candidate, project).is_err() {
+            continue;
+        }
+        let Ok(data_url) = attachment_data_url(&candidate) else {
+            continue;
+        };
+        let Some((header, encoded)) = data_url.split_once(',') else {
+            continue;
+        };
+        let media_type = header
+            .strip_prefix("data:")
+            .and_then(|rest| rest.strip_suffix(";base64"))
+            .filter(|mime| mime.starts_with("image/"))
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                if att.media_type.starts_with("image/") && att.media_type != "image/*" {
+                    att.media_type.clone()
+                } else {
+                    "image/png".to_string()
+                }
+            });
+        if encoded.is_empty() {
+            continue;
+        }
+        let name = (!att.name.trim().is_empty()).then(|| att.name.clone());
+        out.push(LoadedEventImage {
+            media_type,
+            base64_data: encoded.to_string(),
+            name,
+        });
+    }
+    out
+}
+
+#[derive(Clone)]
 struct AttachmentCandidate {
     attachment: ConversationAttachment,
     source: String,
@@ -144,7 +216,7 @@ fn resolve_attachment(
     }
     let source_path = PathBuf::from(&event.source_file);
     let source_fragment = parse_conversation_file(source, &source_path, session_id, true)?;
-    let payload = read_source_payload(source, &source_path, event.source_sequence)?;
+    let payload = read_source_payload(source, &source_path, session_id, event.source_sequence)?;
     let mut candidate = attachment_candidates(
         event.source_sequence,
         &payload,
@@ -180,8 +252,12 @@ fn try_resolve_attachment(
         return Err("该附件不是可预览的图片".to_string());
     }
     let source_path = PathBuf::from(&indexed.source_file);
-    let Ok(payload) = read_source_payload(prepared.source, &source_path, indexed.source_sequence)
-    else {
+    let Ok(payload) = read_source_payload(
+        prepared.source,
+        &source_path,
+        session_id,
+        indexed.source_sequence,
+    ) else {
         return Ok(None);
     };
     let Some(mut candidate) =
@@ -191,7 +267,11 @@ fn try_resolve_attachment(
     else {
         return Ok(None);
     };
-    candidate.attachment = attachment;
+    if candidate.attachment.status == AttachmentStatus::Embedded {
+        candidate.attachment.id = attachment.id;
+    } else {
+        candidate.attachment = attachment;
+    }
     ensure_attachment_path_allowed(&candidate, &prepared.session.project)?;
     Ok(Some(candidate))
 }
@@ -234,6 +314,20 @@ fn attachment_candidate(value: &Value, project: &str) -> Option<AttachmentCandid
         return embedded_inline_candidate(value, inline);
     }
     let raw_type = object.get("type").and_then(Value::as_str).unwrap_or("");
+    // Anthropic / Claude Code 内嵌图片块：{"type":"image","source":{"type":"base64","media_type":...,"data":...}}
+    if raw_type == "image" {
+        if let Some(source) = object.get("source").filter(|item| item.is_object()) {
+            if source.get("type").and_then(Value::as_str) == Some("base64")
+                && source.get("data").and_then(Value::as_str).is_some()
+            {
+                return embedded_inline_candidate(value, source);
+            }
+        }
+        // Pi / OMP / Grok 内嵌图片块：{"type":"image","mimeType":...,"data":...}
+        if object.get("data").and_then(Value::as_str).is_some() {
+            return embedded_inline_candidate(value, value);
+        }
+    }
     let kind = if raw_type.contains("image")
         || object
             .get("mimeType")
@@ -241,6 +335,10 @@ fn attachment_candidate(value: &Value, project: &str) -> Option<AttachmentCandid
             .is_some_and(|mime| mime.starts_with("image/"))
         || object
             .get("mime_type")
+            .and_then(Value::as_str)
+            .is_some_and(|mime| mime.starts_with("image/"))
+        || object
+            .get("mime")
             .and_then(Value::as_str)
             .is_some_and(|mime| mime.starts_with("image/"))
     {
@@ -257,9 +355,9 @@ fn attachment_candidate(value: &Value, project: &str) -> Option<AttachmentCandid
 }
 
 fn embedded_inline_candidate(value: &Value, inline: &Value) -> Option<AttachmentCandidate> {
-    let mime = first_text(inline, &["mimeType", "mime_type", "mime"]);
+    let mime = first_text(inline, &["mimeType", "mime_type", "media_type", "mime"]);
     let mime = if mime.is_empty() {
-        first_text(value, &["mimeType", "mime_type", "mime"])
+        first_text(value, &["mimeType", "mime_type", "media_type", "mime"])
     } else {
         mime
     };
@@ -332,7 +430,9 @@ fn finish_attachment_candidate(
         AttachmentStatus::Missing
     };
     let original_path = if embedded {
-        "内嵌图片数据".to_string()
+        optional_text(value, &["file_path", "path"])
+            .filter(|path| !path.starts_with("data:"))
+            .unwrap_or_else(|| "内嵌图片数据".to_string())
     } else {
         source.clone()
     };
@@ -411,7 +511,15 @@ fn infer_media_type(name: &str, kind: AttachmentKind) -> String {
     .to_string()
 }
 
-fn read_source_payload(source: Source, path: &Path, sequence: u32) -> Result<Value, String> {
+fn read_source_payload(
+    source: Source,
+    path: &Path,
+    session_id: &str,
+    sequence: u32,
+) -> Result<Value, String> {
+    if source == Source::Opencode {
+        return super::opencode::read_attachment_payload(path, session_id, sequence);
+    }
     if source == Source::Gemini {
         let root = if path
             .extension()
@@ -435,7 +543,16 @@ fn read_source_payload(source: Source, path: &Path, sequence: u32) -> Result<Val
     let raw = read_source_line(path, sequence)?;
     let value: Value =
         serde_json::from_str(&raw).map_err(|error| format!("附件所在事件 JSON 无效：{error}"))?;
-    Ok(value.get("payload").cloned().unwrap_or(value))
+    if let Some(payload) = value.get("payload") {
+        return Ok(payload.clone());
+    }
+    if let Some(message) = value.get("message") {
+        return Ok(message.clone());
+    }
+    if let Some(update) = value.pointer("/params/update") {
+        return Ok(update.clone());
+    }
+    Ok(value)
 }
 
 fn ensure_attachment_path_allowed(

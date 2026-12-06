@@ -255,6 +255,10 @@
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
+
+  .conversation-context-grid {
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+  }
 }
 
 @container workspace (max-width: 960px) {

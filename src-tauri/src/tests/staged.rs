@@ -114,6 +114,8 @@ fn progress_dto_matches_the_event_contract() {
         total: 21,
         source: Some(Source::Codex),
         finished: false,
+        bytes_done: 1200,
+        bytes_total: 4800,
     };
     assert_eq!(
         catalog_progress_dto(&step, 0),
@@ -123,6 +125,8 @@ fn progress_dto_matches_the_event_contract() {
             source: Some("codex".to_string()),
             finished: false,
             issue_count: 0,
+            bytes_done: 1200,
+            bytes_total: 4800,
         }
     );
     let json = serde_json::to_value(catalog_progress_dto(
@@ -131,6 +135,8 @@ fn progress_dto_matches_the_event_contract() {
             total: 21,
             source: None,
             finished: true,
+            bytes_done: 4800,
+            bytes_total: 4800,
         },
         2,
     ))
@@ -143,6 +149,8 @@ fn progress_dto_matches_the_event_contract() {
             "source": null,
             "finished": true,
             "issue_count": 2,
+            "bytes_done": 4800,
+            "bytes_total": 4800,
         })
     );
 }
@@ -231,4 +239,26 @@ fn yielding_to_a_stuck_waiter_is_bounded_and_free_without_waiters() {
     let elapsed = started.elapsed();
     assert!(elapsed >= Duration::from_millis(40));
     assert!(elapsed < Duration::from_secs(2));
+}
+
+#[test]
+fn flight_upgrades_queued_rerun_priority_to_foreground_and_never_downgrades() {
+    use crate::ingest_schedule::IngestPriority;
+
+    let flight = Flight::default();
+    assert!(flight.request_with_priority(IngestPriority::Background));
+    let mut observed = Vec::new();
+    flight.run_rounds_with_priority(IngestPriority::Background, |priority| {
+        observed.push(priority);
+        if observed.len() == 1 {
+            // 运行中先来后台请求、再来前台请求、再来后台请求，补跑必须保持前台配额。
+            assert!(!flight.request_with_priority(IngestPriority::Background));
+            assert!(!flight.request_with_priority(IngestPriority::Foreground));
+            assert!(!flight.request_with_priority(IngestPriority::Background));
+        }
+    });
+    assert_eq!(
+        observed,
+        vec![IngestPriority::Background, IngestPriority::Foreground]
+    );
 }

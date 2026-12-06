@@ -8,12 +8,12 @@ use chrono::{DateTime, Datelike, Local, Timelike, Utc};
 use crate::billing_window;
 use crate::cost::{derive_cost, finish_unpriced_groups, overview_costs, UnpricedGroupAcc};
 use crate::domain::{
-    cache_hit_rate, call_latency_metrics, ApplicationAnalyticsDto, ApplicationEfficiency,
-    ApplicationTrendPoint, BillingWindowsDto, DerivedCost, EfficiencyMetrics, Filter,
-    FilterOptions, ModelLatencyAccumulator, ModelLatencyBenchmark, NamedAmount,
-    OverviewCostBreakdown, OverviewCostSources, OverviewDto, PriceTable, ProjectApplicationRow,
-    SeriesPoint, SessionLatencyAccumulator, SessionRow, TurnRow, UnpricedGroupDto, UsageRecord,
-    WorkTimelineDto,
+    cache_hit_rate, call_latency_metrics, cmp_token_rank_desc, non_cache_tokens, token_share,
+    ApplicationAnalyticsDto, ApplicationEfficiency, ApplicationTrendPoint, BillingWindowsDto,
+    DerivedCost, EfficiencyMetrics, Filter, FilterOptions, ModelLatencyAccumulator,
+    ModelLatencyBenchmark, NamedAmount, OverviewCostBreakdown, OverviewCostSources, OverviewDto,
+    PriceTable, ProjectApplicationRow, SeriesPoint, SessionLatencyAccumulator, SessionRow,
+    SpeedGroup, TokenDisplayBasis, TurnRow, UnpricedGroupDto, UsageRecord, WorkTimelineDto,
 };
 use crate::work_timeline::assign_latest;
 
@@ -80,6 +80,7 @@ pub(crate) fn overview(
         cost_sources: OverviewCostSources::default(),
         speed_premium_usd: 0.0,
         speed_tier_unmet: false,
+        non_cache_tokens: 0,
     };
     for record in &filtered {
         dto.total_tokens += record.total_tokens;
@@ -94,6 +95,11 @@ pub(crate) fn overview(
         ));
     }
     dto.session_count = sessions.len() as i64;
+    dto.non_cache_tokens = non_cache_tokens(
+        dto.total_tokens,
+        dto.cache_read_tokens,
+        dto.cache_creation_tokens,
+    );
     let rolled = overview_costs(&filtered, prices);
     dto.cost = rolled.cost;
     dto.cache_savings_usd = rolled.cache_savings_usd;
@@ -184,6 +190,11 @@ pub(crate) fn trend(
             reasoning_tokens: acc.reasoning_tokens,
             cost: acc.cost,
             cache_savings_usd: acc.cache_savings_usd,
+            non_cache_tokens: non_cache_tokens(
+                acc.total_tokens,
+                acc.cache_read_tokens,
+                acc.cache_creation_tokens,
+            ),
         })
         .collect()
 }
@@ -282,11 +293,23 @@ pub(crate) fn application_analytics_with_prices(
     prices: &PriceTable,
     grain: &str,
 ) -> ApplicationAnalyticsDto {
+    application_analytics_for_basis(records, filter, prices, grain, TokenDisplayBasis::WithCache)
+}
+
+pub(crate) fn application_analytics_for_basis(
+    records: &[UsageRecord],
+    filter: &Filter,
+    prices: &PriceTable,
+    grain: &str,
+    basis: TokenDisplayBasis,
+) -> ApplicationAnalyticsDto {
     let filtered = apply_filter(records, filter);
     let mut summary = EfficiencyAcc::default();
     let mut applications: BTreeMap<String, EfficiencyAcc> = BTreeMap::new();
     let mut trend: BTreeMap<String, ApplicationTrendPoint> = BTreeMap::new();
+    let mut trend_cache: BTreeMap<String, BTreeMap<String, (i64, i64)>> = BTreeMap::new();
     let mut projects: BTreeMap<String, ProjectApplicationRow> = BTreeMap::new();
+    let mut project_cache: BTreeMap<String, BTreeMap<String, (i64, i64)>> = BTreeMap::new();
 
     for record in filtered {
         let source = record.source.as_str().to_string();
@@ -306,9 +329,15 @@ pub(crate) fn application_analytics_with_prices(
                 bucket,
                 total_tokens: 0,
                 values: BTreeMap::new(),
+                non_cache_tokens: 0,
+                non_cache_values: BTreeMap::new(),
             });
         trend_point.total_tokens += record.total_tokens;
         *trend_point.values.entry(source.clone()).or_default() += record.total_tokens;
+        let trend_caches = trend_cache.entry(trend_point.bucket.clone()).or_default();
+        let source_cache = trend_caches.entry(source.clone()).or_default();
+        source_cache.0 += record.cache_read_tokens;
+        source_cache.1 += record.cache_creation_tokens;
 
         let canonical = crate::canonical_project::canonical_project(&record.project);
         let project = if canonical.is_empty() {
@@ -323,9 +352,35 @@ pub(crate) fn application_analytics_with_prices(
                     project,
                     total_tokens: 0,
                     values: BTreeMap::new(),
+                    non_cache_tokens: 0,
+                    non_cache_values: BTreeMap::new(),
                 });
         project_row.total_tokens += record.total_tokens;
-        *project_row.values.entry(source).or_default() += record.total_tokens;
+        *project_row.values.entry(source.clone()).or_default() += record.total_tokens;
+        let project_caches = project_cache
+            .entry(project_row.project.clone())
+            .or_default();
+        let source_cache = project_caches.entry(source).or_default();
+        source_cache.0 += record.cache_read_tokens;
+        source_cache.1 += record.cache_creation_tokens;
+    }
+    for point in trend.values_mut() {
+        let caches = trend_cache.get(&point.bucket);
+        fill_grouped_non_cache(
+            &mut point.non_cache_tokens,
+            &mut point.non_cache_values,
+            &point.values,
+            caches,
+        );
+    }
+    for row in projects.values_mut() {
+        let caches = project_cache.get(&row.project);
+        fill_grouped_non_cache(
+            &mut row.non_cache_tokens,
+            &mut row.non_cache_values,
+            &row.values,
+            caches,
+        );
     }
 
     let mut by_application: Vec<ApplicationEfficiency> = applications
@@ -339,17 +394,26 @@ pub(crate) fn application_analytics_with_prices(
         })
         .collect();
     by_application.sort_by(|a, b| {
-        b.metrics
-            .total_tokens
-            .cmp(&a.metrics.total_tokens)
-            .then_with(|| a.application.cmp(&b.application))
+        cmp_token_rank_desc(
+            basis,
+            a.metrics.total_tokens,
+            a.metrics.non_cache_tokens,
+            b.metrics.total_tokens,
+            b.metrics.non_cache_tokens,
+        )
+        .then_with(|| a.application.cmp(&b.application))
     });
 
     let mut project_rows: Vec<ProjectApplicationRow> = projects.into_values().collect();
     project_rows.sort_by(|a, b| {
-        b.total_tokens
-            .cmp(&a.total_tokens)
-            .then_with(|| a.project.cmp(&b.project))
+        cmp_token_rank_desc(
+            basis,
+            a.total_tokens,
+            a.non_cache_tokens,
+            b.total_tokens,
+            b.non_cache_tokens,
+        )
+        .then_with(|| a.project.cmp(&b.project))
     });
 
     ApplicationAnalyticsDto {
@@ -372,6 +436,7 @@ struct EfficiencyAcc {
     cost: Option<f64>,
     unpriced: bool,
     sessions: std::collections::BTreeSet<(String, String)>,
+    speed: SpeedGroup,
 }
 
 impl EfficiencyAcc {
@@ -393,11 +458,20 @@ impl EfficiencyAcc {
             self.priced_tokens += record.total_tokens;
         }
         self.sessions.insert(session);
+        let metrics = call_latency_metrics(
+            Some(record.source),
+            record.ttft_ms,
+            record.decode_ms,
+            record.output_tokens,
+            record.reasoning_tokens,
+        );
+        self.speed
+            .observe_speed(metrics.tokens_per_second, metrics.speed_absent_reason);
     }
 
     fn finish(self) -> EfficiencyMetrics {
         let session_count = self.sessions.len() as i64;
-        EfficiencyMetrics {
+        let mut metrics = EfficiencyMetrics {
             total_tokens: self.total_tokens,
             session_count,
             cache_hit_rate: cache_hit_rate(
@@ -411,11 +485,40 @@ impl EfficiencyAcc {
                 Some(self.total_tokens as f64 / session_count as f64)
             },
             reasoning_share: ratio(self.reasoning_tokens, self.total_tokens),
+            non_cache_tokens: non_cache_tokens(
+                self.total_tokens,
+                self.cache_read_tokens,
+                self.cache_creation_tokens,
+            ),
             cache_savings_usd: self.cache_savings_usd,
             priced_tokens: self.priced_tokens,
             cost: self.cost,
             unpriced: self.unpriced,
-        }
+            speed_hist: Default::default(),
+            speed_median: None,
+            speed_absent_reason: None,
+        };
+        metrics.apply_speed(&self.speed);
+        metrics
+    }
+}
+
+fn fill_grouped_non_cache(
+    total: &mut i64,
+    values: &mut BTreeMap<String, i64>,
+    totals: &BTreeMap<String, i64>,
+    caches: Option<&BTreeMap<String, (i64, i64)>>,
+) {
+    values.clear();
+    *total = 0;
+    for (key, tokens) in totals {
+        let (read, creation) = caches
+            .and_then(|map| map.get(key))
+            .copied()
+            .unwrap_or((0, 0));
+        let non_cache = non_cache_tokens(*tokens, read, creation);
+        *total += non_cache;
+        values.insert(key.clone(), non_cache);
     }
 }
 
@@ -430,6 +533,8 @@ fn ratio(numerator: i64, denominator: i64) -> Option<f64> {
 #[derive(Default)]
 struct NamedAmountAcc {
     total_tokens: i64,
+    cache_read_tokens: i64,
+    cache_creation_tokens: i64,
     cost: Option<f64>,
     cache_savings_usd: Option<f64>,
     unpriced: bool,
@@ -440,6 +545,22 @@ pub(crate) fn by_name(
     records: &[UsageRecord],
     filter: &Filter,
     prices: &PriceTable,
+    selector: impl Fn(&UsageRecord) -> String,
+) -> Vec<NamedAmount> {
+    by_name_for_basis(
+        records,
+        filter,
+        prices,
+        TokenDisplayBasis::WithCache,
+        selector,
+    )
+}
+
+pub(crate) fn by_name_for_basis(
+    records: &[UsageRecord],
+    filter: &Filter,
+    prices: &PriceTable,
+    basis: TokenDisplayBasis,
     selector: impl Fn(&UsageRecord) -> String,
 ) -> Vec<NamedAmount> {
     let filtered = apply_filter(records, filter);
@@ -454,6 +575,8 @@ pub(crate) fn by_name(
         };
         let entry = map.entry(key).or_default();
         entry.total_tokens += record.total_tokens;
+        entry.cache_read_tokens += record.cache_read_tokens;
+        entry.cache_creation_tokens += record.cache_creation_tokens;
         grand += record.total_tokens;
         let derived = derive_cost(record, prices);
         if let Some(amount) = derived.amount {
@@ -468,26 +591,46 @@ pub(crate) fn by_name(
             entry.priced_tokens += record.total_tokens;
         }
     }
+    let grand_non_cache: i64 = map
+        .values()
+        .map(|acc| {
+            non_cache_tokens(
+                acc.total_tokens,
+                acc.cache_read_tokens,
+                acc.cache_creation_tokens,
+            )
+        })
+        .sum();
     let mut rows: Vec<NamedAmount> = map
         .into_iter()
-        .map(|(name, acc)| NamedAmount {
-            name,
-            total_tokens: acc.total_tokens,
-            share: if grand == 0 {
-                0.0
-            } else {
-                acc.total_tokens as f64 / grand as f64
-            },
-            cost: acc.cost,
-            cache_savings_usd: acc.cache_savings_usd,
-            unpriced: acc.unpriced,
-            priced_tokens: acc.priced_tokens,
+        .map(|(name, acc)| {
+            let non_cache = non_cache_tokens(
+                acc.total_tokens,
+                acc.cache_read_tokens,
+                acc.cache_creation_tokens,
+            );
+            NamedAmount {
+                name,
+                total_tokens: acc.total_tokens,
+                share: token_share(acc.total_tokens, grand),
+                cost: acc.cost,
+                cache_savings_usd: acc.cache_savings_usd,
+                unpriced: acc.unpriced,
+                priced_tokens: acc.priced_tokens,
+                non_cache_tokens: non_cache,
+                non_cache_share: token_share(non_cache, grand_non_cache),
+            }
         })
         .collect();
     rows.sort_by(|a, b| {
-        b.total_tokens
-            .cmp(&a.total_tokens)
-            .then_with(|| a.name.cmp(&b.name))
+        cmp_token_rank_desc(
+            basis,
+            a.total_tokens,
+            a.non_cache_tokens,
+            b.total_tokens,
+            b.non_cache_tokens,
+        )
+        .then_with(|| a.name.cmp(&b.name))
     });
     rows
 }
@@ -522,11 +665,13 @@ pub(crate) fn model_latency_benchmarks(
     ranked
         .into_iter()
         .map(|(model, _, acc)| {
-            let (ttft_ms, tokens_per_second) = acc.finish();
+            let finished = acc.finish();
             ModelLatencyBenchmark {
                 model,
-                ttft_ms,
-                tokens_per_second,
+                ttft_ms: finished.ttft_ms,
+                tokens_per_second: finished.tokens_per_second,
+                speed_hist: finished.speed_hist,
+                speed_absent_reason: finished.speed_absent_reason,
             }
         })
         .collect()
@@ -537,6 +682,16 @@ pub(crate) fn top_sessions(
     filter: &Filter,
     prices: &PriceTable,
     limit: usize,
+) -> Vec<SessionRow> {
+    top_sessions_for_basis(records, filter, prices, limit, TokenDisplayBasis::WithCache)
+}
+
+pub(crate) fn top_sessions_for_basis(
+    records: &[UsageRecord],
+    filter: &Filter,
+    prices: &PriceTable,
+    limit: usize,
+    basis: TokenDisplayBasis,
 ) -> Vec<SessionRow> {
     let filtered = apply_filter(records, filter);
     let mut map: BTreeMap<(String, String), SessionAcc> = BTreeMap::new();
@@ -555,6 +710,8 @@ pub(crate) fn top_sessions(
             model_at: None,
             source_file_at: None,
             total_tokens: 0,
+            cache_read_tokens: 0,
+            cache_creation_tokens: 0,
             started_at: record.occurred_at.clone(),
             ended_at: record.occurred_at.clone(),
             cost: None,
@@ -569,6 +726,8 @@ pub(crate) fn top_sessions(
             record.reasoning_tokens,
         ));
         entry.total_tokens += record.total_tokens;
+        entry.cache_read_tokens += record.cache_read_tokens;
+        entry.cache_creation_tokens += record.cache_creation_tokens;
         if record.occurred_at < entry.started_at || entry.started_at.is_empty() {
             entry.started_at = record.occurred_at.clone();
         }
@@ -614,10 +773,25 @@ pub(crate) fn top_sessions(
             source_file: acc.source_file,
             cost: acc.cost,
             unpriced: acc.unpriced,
+            non_cache_tokens: non_cache_tokens(
+                acc.total_tokens,
+                acc.cache_read_tokens,
+                acc.cache_creation_tokens,
+            ),
             timing: acc.timing.finish(),
         })
         .collect();
-    rows.sort_by_key(|r| std::cmp::Reverse(r.total_tokens));
+    rows.sort_by(|left, right| {
+        cmp_token_rank_desc(
+            basis,
+            left.total_tokens,
+            left.non_cache_tokens,
+            right.total_tokens,
+            right.non_cache_tokens,
+        )
+        .then_with(|| left.source.cmp(&right.source))
+        .then_with(|| left.session_id.cmp(&right.session_id))
+    });
     rows.truncate(limit);
     rows
 }
@@ -632,6 +806,8 @@ struct SessionAcc {
     model_at: Option<String>,
     source_file_at: Option<String>,
     total_tokens: i64,
+    cache_read_tokens: i64,
+    cache_creation_tokens: i64,
     started_at: String,
     ended_at: String,
     cost: Option<f64>,

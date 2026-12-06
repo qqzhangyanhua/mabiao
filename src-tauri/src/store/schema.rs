@@ -2,7 +2,10 @@ use rusqlite::Connection;
 
 use super::conversation_fts::{
     ensure_conversation_events_fts, migrate_fts_maintenance_to_rebuild,
-    CONVERSATION_FTS_DEFINITION, CONVERSATION_FTS_POPULATE, CONVERSATION_FTS_TRIGGERS,
+    populate_conversation_fts_batched, CONVERSATION_FTS_DEFINITION, CONVERSATION_FTS_TRIGGERS,
+};
+use super::conversation_summaries::{
+    backfill_conversation_session_summaries, conversation_session_tools_sql,
 };
 use super::LOWERCASE_MODEL_VERSION;
 
@@ -189,6 +192,11 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             event_index_dirty INTEGER NOT NULL DEFAULT 0,
             -- 会话去重后的事件总数，供工作纪要预览不读正文判定零星会话。老库未刷新行为 NULL。
             event_count INTEGER,
+            -- 会话族谱（Claude Code）：消息链 UUID 指纹、链首，以及按全来源重算的折叠/分支指向。
+            lineage_root TEXT NOT NULL DEFAULT '',
+            lineage_json TEXT NOT NULL DEFAULT '',
+            folded_into TEXT NOT NULL DEFAULT '',
+            branch_parent TEXT NOT NULL DEFAULT '',
             PRIMARY KEY(source, session_id)
         );
         CREATE INDEX IF NOT EXISTS idx_conversation_sessions_ended
@@ -219,7 +227,8 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             error TEXT,
             plan TEXT,
             prev_windows_json TEXT,
-            prev_captured_at TEXT
+            prev_captured_at TEXT,
+            local_estimates_json TEXT
         );
 
         CREATE TABLE IF NOT EXISTS work_notes_generated_sessions (
@@ -235,6 +244,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
     ensure_column(conn, "official_quota", "plan", "TEXT")?;
     ensure_column(conn, "official_quota", "prev_windows_json", "TEXT")?;
     ensure_column(conn, "official_quota", "prev_captured_at", "TEXT")?;
+    ensure_column(conn, "official_quota", "local_estimates_json", "TEXT")?;
     ensure_column(conn, "ingested_files", "source", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(
         conn,
@@ -338,6 +348,27 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
         "canonical_project",
         "TEXT NOT NULL DEFAULT ''",
     )?;
+    for column in [
+        "lineage_root",
+        "lineage_json",
+        "folded_into",
+        "branch_parent",
+    ] {
+        ensure_column(
+            conn,
+            "conversation_sessions",
+            column,
+            "TEXT NOT NULL DEFAULT ''",
+        )?;
+    }
+    // 族谱重算按链首分组、目录按父会话数分支；绝大多数行两列都为空，只给非空行建索引。
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_conversation_sessions_lineage_root
+             ON conversation_sessions(source, lineage_root) WHERE lineage_root != '';
+         CREATE INDEX IF NOT EXISTS idx_conversation_sessions_branch_parent
+             ON conversation_sessions(source, branch_parent) WHERE branch_parent != '';",
+    )
+    .map_err(|error| error.to_string())?;
     ensure_column(
         conn,
         "conversation_session_files",
@@ -673,15 +704,16 @@ const CONVERSATION_EVENTS_COLUMNS: &str = r#"
     identity_occurrence INTEGER NOT NULL,
     index_generation INTEGER NOT NULL,
     line_offset INTEGER,
-    text_hash INTEGER
+    text_hash INTEGER,
+    prompt_origin TEXT
 "#;
 
 pub(crate) const CONVERSATION_EVENT_COLUMN_LIST: &str = "source, session_id, event_id, sequence, \
     file_id, source_sequence, kind, actor, name, occurred_at, occurred_at_sort, text, \
     attachments_json, capability_status, content_status, identity_hash, identity_occurrence, \
-    index_generation, line_offset, text_hash";
+    index_generation, line_offset, text_hash, prompt_origin";
 
-/// 形态迁移从老表复制过来的列；`line_offset` / `text_hash` 是之后才有的，老行一律为空。
+/// 形态迁移从老表复制过来的列；`line_offset` / `text_hash` / `prompt_origin` 是之后才有的，老行一律为空。
 const CONVERSATION_EVENT_LEGACY_COLUMN_LIST: &str = "source, session_id, event_id, sequence, \
     file_id, source_sequence, kind, actor, name, occurred_at, occurred_at_sort, text, \
     attachments_json, capability_status, content_status, identity_hash, identity_occurrence, \
@@ -704,6 +736,7 @@ fn ensure_conversation_event_tables(conn: &Connection) -> Result<(), String> {
         -- 目录按工具名筛选问的是「这个会话用过哪个工具」，本质是每会话每工具一行的事实。
         -- 原先靠事件表上一条 (source, session_id, generation, kind, actor, name) 的宽索引
         -- 回答，等于为几万条事实在百万行上养了 83MB 索引。
+        -- 顺带维护每会话每工具的调用次数与失败次数，行为画像聚合直接读小表而不扫百万事件行。
         CREATE TABLE IF NOT EXISTS conversation_session_tools (
             source TEXT NOT NULL,
             session_id TEXT NOT NULL,
@@ -713,40 +746,56 @@ fn ensure_conversation_event_tables(conn: &Connection) -> Result<(), String> {
             is_tool_event INTEGER NOT NULL,
             is_call INTEGER NOT NULL,
             is_failure INTEGER NOT NULL,
+            call_count INTEGER NOT NULL DEFAULT 0,
+            failure_count INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(source, session_id, index_generation, name)
+        ) WITHOUT ROWID;
+
+        -- 每场已发布事件代次的会话级行为汇总（消息数、人类提问数、压缩次数、工具调用/失败数）。
+        -- 与事件表同生命周期，不进备份；即使会话零工具也留一行，区分「已就绪空数据」与「未索引」。
+        CREATE TABLE IF NOT EXISTS conversation_session_stats (
+            source TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            index_generation INTEGER NOT NULL,
+            message_count INTEGER NOT NULL DEFAULT 0,
+            human_prompt_count INTEGER NOT NULL DEFAULT 0,
+            compaction_count INTEGER NOT NULL DEFAULT 0,
+            tool_call_count INTEGER NOT NULL DEFAULT 0,
+            tool_failure_count INTEGER NOT NULL DEFAULT 0,
+            error_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(source, session_id, index_generation)
+        ) WITHOUT ROWID;
+
+        -- 每场已发布事件代次观测到的 Skill 调用计次。不存正文、不进备份。
+        CREATE TABLE IF NOT EXISTS conversation_session_skills (
+            source TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            index_generation INTEGER NOT NULL,
+            skill TEXT NOT NULL,
+            call_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(source, session_id, index_generation, skill)
         ) WITHOUT ROWID;
         "#
     ))
     .map_err(|e| e.to_string())?;
+    ensure_column(
+        conn,
+        "conversation_session_tools",
+        "call_count",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    ensure_column(
+        conn,
+        "conversation_session_tools",
+        "failure_count",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
     if conversation_events_needs_layout_migration(conn)? {
         return Ok(());
     }
     ensure_column(conn, "conversation_events", "line_offset", "INTEGER")?;
-    ensure_column(conn, "conversation_events", "text_hash", "INTEGER")
-}
-
-/// 工具汇总表的唯一定义：迁移、整份重建、增量追加都走这段 SQL，语义不会各写一份然后漂掉。
-/// `predicate` 限定重建范围，聚合始终覆盖该范围内的全部事件，所以重跑是幂等的。
-///
-/// 三个标志位与 `conversation::catalog` 的筛选一一对应：`is_tool_event` = tool_call/tool_result，
-/// `is_call` = 仅 tool_call（工具名下拉用），`is_failure` = kind=error 且 actor=tool
-/// （失败的 tool_result 在摄取时就是记成这个形状的）。
-pub(crate) fn conversation_session_tools_sql(predicate: &str) -> String {
-    format!(
-        r#"
-        INSERT OR REPLACE INTO conversation_session_tools(
-            source, session_id, index_generation, name, is_tool_event, is_call, is_failure
-        )
-        SELECT source, session_id, index_generation, COALESCE(name, ''),
-               MAX(kind IN ('tool_call', 'tool_result')),
-               MAX(kind = 'tool_call'),
-               MAX(kind = 'error' AND actor = 'tool')
-        FROM conversation_events
-        WHERE ({predicate})
-          AND (kind IN ('tool_call', 'tool_result') OR (kind = 'error' AND actor = 'tool'))
-        GROUP BY source, session_id, index_generation, COALESCE(name, '')
-        "#
-    )
+    ensure_column(conn, "conversation_events", "text_hash", "INTEGER")?;
+    ensure_column(conn, "conversation_events", "prompt_origin", "TEXT")
 }
 
 /// 老库的事件表是每行存整条 `source_file`、并且没有工具汇总表。判据就看那一列还在不在。
@@ -766,47 +815,60 @@ pub(crate) fn migrate_conversation_events_layout(conn: &Connection) -> Result<()
     if !conversation_events_needs_layout_migration(conn)? {
         return Ok(());
     }
-    let migration = conn.execute_batch(&format!(
-        r#"
-        SAVEPOINT migrate_conversation_events_layout;
-        DROP TABLE IF EXISTS conversation_events_fts;
-        DROP TRIGGER IF EXISTS conversation_events_ai;
-        DROP TRIGGER IF EXISTS conversation_events_ad;
-        DROP TRIGGER IF EXISTS conversation_events_au;
-        DROP TABLE IF EXISTS conversation_events_v2;
-        INSERT OR IGNORE INTO conversation_files(path)
-            SELECT DISTINCT source_file FROM conversation_events;
-        CREATE TABLE conversation_events_v2 ({CONVERSATION_EVENTS_COLUMNS});
-        INSERT INTO conversation_events_v2({CONVERSATION_EVENT_LEGACY_COLUMN_LIST})
-        SELECT e.source, e.session_id, e.event_id, e.sequence, f.file_id, e.source_sequence,
-               e.kind, e.actor, e.name, e.occurred_at, e.occurred_at_sort, e.text,
-               e.attachments_json, e.capability_status, e.content_status, e.identity_hash,
-               e.identity_occurrence, e.index_generation
-        FROM conversation_events e
-        JOIN conversation_files f ON f.path = e.source_file;
-        DROP TABLE conversation_events;
-        ALTER TABLE conversation_events_v2 RENAME TO conversation_events;
-        DROP INDEX IF EXISTS idx_conversation_events_session_kind_name;
-        CREATE INDEX IF NOT EXISTS idx_conversation_events_session_gen
-            ON conversation_events(source, session_id, index_generation, sequence);
-        DELETE FROM conversation_session_tools;
-        {tools};
-        CREATE VIRTUAL TABLE conversation_events_fts USING fts5({CONVERSATION_FTS_DEFINITION});
-        {triggers}
-        {populate}
-        RELEASE migrate_conversation_events_layout;
-        "#,
-        tools = conversation_session_tools_sql("1 = 1"),
-        triggers = CONVERSATION_FTS_TRIGGERS,
-        populate = CONVERSATION_FTS_POPULATE,
-    ));
+    let migration = (|| -> Result<(), String> {
+        conn.execute_batch(&format!(
+            r#"
+            SAVEPOINT migrate_conversation_events_layout;
+            DROP TABLE IF EXISTS conversation_events_fts;
+            DROP TRIGGER IF EXISTS conversation_events_ai;
+            DROP TRIGGER IF EXISTS conversation_events_ad;
+            DROP TRIGGER IF EXISTS conversation_events_au;
+            DROP TABLE IF EXISTS conversation_events_v2;
+            INSERT OR IGNORE INTO conversation_files(path)
+                SELECT DISTINCT source_file FROM conversation_events;
+            CREATE TABLE conversation_events_v2 ({CONVERSATION_EVENTS_COLUMNS});
+            INSERT INTO conversation_events_v2({CONVERSATION_EVENT_LEGACY_COLUMN_LIST})
+            SELECT e.source, e.session_id, e.event_id, e.sequence, f.file_id, e.source_sequence,
+                   e.kind, e.actor, e.name, e.occurred_at, e.occurred_at_sort, e.text,
+                   e.attachments_json, e.capability_status, e.content_status, e.identity_hash,
+                   e.identity_occurrence, e.index_generation
+            FROM conversation_events e
+            JOIN conversation_files f ON f.path = e.source_file;
+            DROP TABLE conversation_events;
+            ALTER TABLE conversation_events_v2 RENAME TO conversation_events;
+            DROP INDEX IF EXISTS idx_conversation_events_session_kind_name;
+            CREATE INDEX IF NOT EXISTS idx_conversation_events_session_gen
+                ON conversation_events(source, session_id, index_generation, sequence);
+            DELETE FROM conversation_session_tools;
+            DELETE FROM conversation_session_stats;
+            DELETE FROM conversation_session_skills;
+            {tools};
+            CREATE VIRTUAL TABLE conversation_events_fts USING fts5({CONVERSATION_FTS_DEFINITION});
+            {triggers}
+            "#,
+            tools = conversation_session_tools_sql("1 = 1"),
+            triggers = CONVERSATION_FTS_TRIGGERS,
+        ))
+        .map_err(|e| e.to_string())?;
+        populate_conversation_fts_batched(conn)?;
+        conn.execute_batch(
+            r#"
+            UPDATE conversation_fts_maintenance
+            SET deleted_since_optimize = 0,
+                rows_at_optimize = (SELECT COUNT(*) FROM conversation_events)
+            WHERE id = 1;
+            RELEASE migrate_conversation_events_layout;
+            "#,
+        )
+        .map_err(|e| e.to_string())
+    })();
     if let Err(error) = migration {
         let _ = conn.execute_batch(
             "ROLLBACK TO migrate_conversation_events_layout; RELEASE migrate_conversation_events_layout;",
         );
-        return Err(error.to_string());
+        return Err(error);
     }
-    Ok(())
+    backfill_conversation_session_summaries(conn)
 }
 
 /// `insert_records` 从此保证写入的 `model` 是小写，价格 JOIN 才能直接比较列值。

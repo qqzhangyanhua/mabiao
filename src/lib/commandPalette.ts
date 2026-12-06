@@ -85,6 +85,11 @@ const SETTINGS_ANCHOR_META: Record<string, SettingsAnchorMeta> = {
     icon: "monitor",
     keywords: ["通用", "主题", "深色", "浅色", "自动刷新", "appearance", "theme"],
   },
+  "settings-terminal": {
+    label: "会话终端",
+    icon: "terminal",
+    keywords: ["通用", "终端", "恢复", "WSL", "iTerm2", "Ghostty", "Warp", "terminal"],
+  },
   "settings-overview": {
     label: "概览显示",
     icon: "overview",

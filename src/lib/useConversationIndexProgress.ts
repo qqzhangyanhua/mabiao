@@ -1,17 +1,40 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import type { ConversationIndexProgressDto } from "../types";
+import { humanStatus } from "./format";
+import {
+  createEwmaByteRate,
+  estimateRemainingSeconds,
+  PROGRESS_REVEAL_DELAY_MS,
+  recordByteProgress,
+  type EwmaByteRateState,
+} from "./progressEta";
 
 const POLL_MS = 2000;
 
+export type ConversationIndexProgressState = {
+  progress: ConversationIndexProgressDto | null;
+  visible: boolean;
+  etaSeconds: number | null;
+  error: string | null;
+};
+
+const INITIAL_STATE: ConversationIndexProgressState = {
+  progress: null,
+  visible: false,
+  etaSeconds: null,
+  error: null,
+};
+
 export function useConversationIndexProgress(
   revision: number,
-): ConversationIndexProgressDto | null {
-  const [progress, setProgress] = useState<ConversationIndexProgressDto | null>(null);
+): ConversationIndexProgressState {
+  const [state, setState] = useState<ConversationIndexProgressState>(INITIAL_STATE);
 
   useEffect(() => {
     let cancelled = false;
-    let timer: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let ewma: EwmaByteRateState | null = null;
 
     async function loadProgress() {
       try {
@@ -19,15 +42,51 @@ export function useConversationIndexProgress(
         if (cancelled) {
           return;
         }
-        setProgress(next);
-        if (next.total > 0 && next.indexed < next.total) {
-          timer = window.setTimeout(() => {
-            void loadProgress();
-          }, POLL_MS);
+        const incomplete = next.total > 0 && next.indexed < next.total;
+        if (!incomplete) {
+          ewma = null;
+          setState({
+            progress: next,
+            visible: false,
+            etaSeconds: null,
+            error: null,
+          });
+          return;
         }
-      } catch {
+
+        const now = Date.now();
+        const bytesDone = next.bytes_done ?? 0;
+        const bytesTotal = next.bytes_total ?? 0;
+        if (ewma === null) {
+          ewma = createEwmaByteRate(now, bytesDone);
+        } else {
+          ewma = recordByteProgress(ewma, bytesDone, now);
+        }
+
+        const elapsed = now - ewma.startedAtMs;
+        const visible = elapsed >= PROGRESS_REVEAL_DELAY_MS;
+        const etaSeconds = visible
+          ? estimateRemainingSeconds(ewma, bytesDone, bytesTotal, now)
+          : null;
+        setState({
+          progress: next,
+          visible,
+          etaSeconds,
+          error: null,
+        });
+
+        const nextDelay = visible ? POLL_MS : Math.max(1, PROGRESS_REVEAL_DELAY_MS - elapsed);
+        timer = setTimeout(() => {
+          void loadProgress();
+        }, nextDelay);
+      } catch (caught: unknown) {
         if (!cancelled) {
-          setProgress(null);
+          setState({
+            progress: null,
+            visible: false,
+            etaSeconds: null,
+            error: humanStatus(caught),
+          });
         }
       }
     }
@@ -36,10 +95,10 @@ export function useConversationIndexProgress(
     return () => {
       cancelled = true;
       if (timer !== undefined) {
-        window.clearTimeout(timer);
+        clearTimeout(timer);
       }
     };
   }, [revision]);
 
-  return progress;
+  return state;
 }

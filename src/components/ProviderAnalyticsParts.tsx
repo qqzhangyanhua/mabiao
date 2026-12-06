@@ -1,6 +1,7 @@
-import { useMemo, type KeyboardEvent } from "react";
+import { useMemo, useState, type KeyboardEvent } from "react";
 import { Icon } from "../icons";
 import type { ResolvedTheme } from "../hooks/useTheme";
+import { openDimensionColor } from "../lib/chartColors";
 import {
   providerStackedTrendOption,
   providerTrendSeries,
@@ -16,6 +17,7 @@ import {
   providerChannelLabel,
   RESPONSE_TIMING_HEADER_HINT,
 } from "../lib/format";
+import { speedDashTitle } from "../lib/speedAbsent";
 import type { ProviderChannelFilter, ProviderSortKey } from "../lib/providerAnalytics";
 import type {
   Grain,
@@ -31,6 +33,8 @@ import { GrainSwitch } from "./ui/GrainSwitch";
 import { Segmented } from "./ui/Segmented";
 import { ModelLabel, VendorIcon } from "./VendorIcon";
 import { useI18n, t } from "../i18n/index";
+import { displayedShare, displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 
 const TREND_METRIC_OPTIONS = [
   { value: "tokens", label: "Token" },
@@ -55,14 +59,18 @@ export function ProviderTrendPanel({
   theme: ResolvedTheme;
 }) {
   const { locale } = useI18n();
-  const seriesItems = useMemo(() => providerTrendSeries(providers), [providers, locale]);
+  const basis = useTokenDisplayBasis();
+  const [otherLegendOpen, setOtherLegendOpen] = useState(false);
+  const seriesItems = useMemo(() => providerTrendSeries(providers, basis), [providers, basis, locale]);
+  const otherItem = seriesItems.find((item) => item.isOther);
+  const otherProviders = otherItem?.otherProviders ?? [];
   const hasTrendCost = useMemo(
     () => trend.some((point) => (point.total_cost ?? 0) > 0),
     [trend],
   );
   const option = useMemo(
-    () => providerStackedTrendOption(trend, providers, metric, theme),
-    [trend, providers, metric, theme, locale],
+    () => providerStackedTrendOption(trend, providers, metric, theme, basis),
+    [trend, providers, metric, theme, basis, locale],
   );
 
   return (
@@ -86,25 +94,70 @@ export function ProviderTrendPanel({
       {trend.length > 0 && (metric === "tokens" || hasTrendCost) ? (
         <>
           <div className="application-trend-legend" role="list">
-            {seriesItems.map((item) => (
-              <span key={item.key} className="application-trend-legend-item" role="listitem">
-                <span
-                  className="application-trend-swatch"
-                  style={{ background: item.color }}
-                  aria-hidden
-                />
-                {!item.isOther ? (
-                  <VendorIcon name={item.provider || t(item.label)} size={14} />
-                ) : null}
-                <span>{t(item.label)}</span>
-                {item.channel ? (
-                  <span className={`channel-badge ${item.channel} is-compact`}>
-                    {providerChannelLabel(item.channel)}
-                  </span>
-                ) : null}
-              </span>
-            ))}
+            {seriesItems.map((item) =>
+              item.isOther && otherProviders.length > 0 ? (
+                <button
+                  key={item.key}
+                  type="button"
+                  className="application-trend-legend-item legend-other-toggle"
+                  aria-expanded={otherLegendOpen}
+                  aria-label={
+                    otherLegendOpen
+                      ? t("收起其他 {v0} 个接口", { v0: otherProviders.length })
+                      : t("展开其他 {v0} 个接口", { v0: otherProviders.length })
+                  }
+                  onClick={() => setOtherLegendOpen((open) => !open)}
+                >
+                  <span
+                    className="application-trend-swatch"
+                    style={{ background: item.color }}
+                    aria-hidden
+                  />
+                  <span>{item.label}</span>
+                  <Icon
+                    name="chevron"
+                    size={11}
+                    className={otherLegendOpen ? "tail-caret is-open" : "tail-caret"}
+                  />
+                </button>
+              ) : (
+                <span key={item.key} className="application-trend-legend-item" role="listitem">
+                  <span
+                    className="application-trend-swatch"
+                    style={{ background: item.color }}
+                    aria-hidden
+                  />
+                  {!item.isOther ? (
+                    <VendorIcon name={item.provider || t(item.label)} size={14} />
+                  ) : null}
+                  <span>{item.isOther ? item.label : t(item.label)}</span>
+                  {item.channel ? (
+                    <span className={`channel-badge ${item.channel} is-compact`}>
+                      {providerChannelLabel(item.channel)}
+                    </span>
+                  ) : null}
+                </span>
+              ),
+            )}
           </div>
+          {otherLegendOpen && otherProviders.length > 0 ? (
+            <div className="legend-other-list" role="list">
+              {otherProviders.map((row) => (
+                <span key={row.provider} className="application-trend-legend-item" role="listitem">
+                  <span
+                    className="application-trend-swatch"
+                    style={{
+                      background: openDimensionColor("provider", row.provider || row.display_name),
+                    }}
+                    aria-hidden
+                  />
+                  <VendorIcon name={row.provider || row.display_name} size={13} />
+                  <span>{row.display_name}</span>
+                  <em className="muted">{(displayedShare(row, basis) * 100).toFixed(1)}%</em>
+                </span>
+              ))}
+            </div>
+          ) : null}
           <ExportableChart
             option={option}
             style={{ height: 260 }}
@@ -136,6 +189,7 @@ export function ProviderChannelStrip({
   activeChannel: ProviderChannelFilter;
   onToggle: (channel: ProviderChannelSummary["channel"]) => void;
 }) {
+  const basis = useTokenDisplayBasis();
   return (
     <section className="panel provider-channel-panel" aria-label={t("官方与中转渠道占比")}>
       <div className="provider-channel-head">
@@ -147,8 +201,13 @@ export function ProviderChannelStrip({
           <i
             key={item.channel}
             className={`provider-channel-seg ${item.channel}`}
-            style={{ width: `${Math.max(item.share * 100, item.total_tokens > 0 ? 1.5 : 0)}%` }}
-            title={`${providerChannelLabel(item.channel)} ${(item.share * 100).toFixed(1)}%`}
+            style={{
+              width: `${Math.max(
+                displayedShare(item, basis) * 100,
+                displayedTokens(item, basis) > 0 ? 1.5 : 0,
+              )}%`,
+            }}
+            title={`${providerChannelLabel(item.channel)} ${(displayedShare(item, basis) * 100).toFixed(1)}%`}
           />
         ))}
       </div>
@@ -167,11 +226,11 @@ export function ProviderChannelStrip({
                 <span className={`channel-badge ${item.channel}`}>
                   {providerChannelLabel(item.channel)}
                 </span>
-                <strong>{(item.share * 100).toFixed(1)}%</strong>
+                <strong>{(displayedShare(item, basis) * 100).toFixed(1)}%</strong>
               </div>
               <div className="provider-channel-card-meta">
-                <span title={formatTokens(item.total_tokens)}>
-                  {formatCompact(item.total_tokens)} Token
+                <span title={formatTokens(displayedTokens(item, basis))}>
+                  {formatCompact(displayedTokens(item, basis))} Token
                 </span>
                 <span>{formatUsd(item.cost, item.unpriced)}</span>
                 <span>
@@ -251,24 +310,34 @@ export function ProviderTableHead({
 export function ProviderTableRow({
   row,
   selected,
+  nested = false,
   rowRef,
   onSelect,
 }: {
   row: ProviderRow;
   selected: boolean;
+  nested?: boolean;
   rowRef?: (node: HTMLTableRowElement | null) => void;
   onSelect: () => void;
 }) {
+  const basis = useTokenDisplayBasis();
+  const tokens = displayedTokens(row, basis);
+  const share = displayedShare(row, basis);
+  const color = openDimensionColor("provider", row.provider || row.display_name);
   const onKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       onSelect();
     }
   };
+  const speed = formatTokensPerSecond(row.tokens_per_second);
+  const classes = ["clickable"];
+  if (selected) classes.push("selected");
+  if (nested) classes.push("tail-child-row");
   return (
     <tr
       ref={rowRef}
-      className={selected ? "clickable selected" : "clickable"}
+      className={classes.join(" ")}
       tabIndex={0}
       aria-selected={selected}
       aria-expanded={selected}
@@ -280,6 +349,7 @@ export function ProviderTableRow({
         <div className="provider-name-cell">
           <span className="breakdown-expand-toggle">
             <Icon name="chevron" size={12} className="breakdown-expand-caret" />
+            <span className="color-swatch-dot" style={{ background: color }} aria-hidden />
             <ModelLabel name={row.provider || row.display_name} fallback={row.display_name} />
           </span>
           <small className="provider-row-sub">
@@ -292,17 +362,22 @@ export function ProviderTableRow({
       <td className="num-col">{formatTokens(row.call_count)}</td>
       <td>
         <div className="provider-token-cell">
-          <strong title={formatTokens(row.total_tokens)}>{formatCompact(row.total_tokens)}</strong>
+          <strong title={formatTokens(tokens)}>{formatCompact(tokens)}</strong>
           <span className="cell-bar">
-            <i style={{ width: `${row.share * 100}%` }} />
+            <i style={{ width: `${share * 100}%`, background: color }} />
           </span>
-          <span className="cell-bar-label">{(row.share * 100).toFixed(1)}%</span>
+          <span className="cell-bar-label">{(share * 100).toFixed(1)}%</span>
         </div>
       </td>
       <td className={row.cache_hit_rate == null ? "num-col muted" : "num-col"}>
         {formatCacheHitRate(row.cache_hit_rate)}
       </td>
-      <td className="timing-col num-col">{formatTokensPerSecond(row.tokens_per_second)}</td>
+      <td
+        className="timing-col num-col"
+        title={speedDashTitle(speed, row.tokens_per_second, row.speed_absent_reason)}
+      >
+        {speed}
+      </td>
       <td className="timing-col num-col">{formatTtft(row.ttft_ms)}</td>
       <td className="num-col">
         {formatUsd(row.cost, row.unpriced)}

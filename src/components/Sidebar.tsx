@@ -49,6 +49,7 @@ export function Sidebar({
   view,
   busy,
   catalogSyncing = false,
+  progressPercent = null,
   connected,
   partial,
   status,
@@ -57,14 +58,17 @@ export function Sidebar({
   view: View;
   busy: boolean;
   catalogSyncing?: boolean;
+  progressPercent?: number | null;
   connected: boolean;
   partial: boolean;
   status: string;
   onNavigate: (view: View) => void;
 }) {
   const [collapsed, setCollapsed] = useState(loadCollapsed);
-  const tone = connTone(connected, busy || catalogSyncing, partial);
+  const syncing = busy || catalogSyncing;
+  const tone = connTone(connected, syncing, partial);
   const toneTitle = t(CONN_TITLE[tone]);
+  const showProgressBar = syncing && progressPercent !== null;
 
   useEffect(() => {
     try {
@@ -126,6 +130,20 @@ export function Sidebar({
             <div className="conn-copy">
               <div className={`conn-title ${tone}`}>{toneTitle}</div>
               <div className="conn-sub">{status}</div>
+              {showProgressBar ? (
+                <div
+                  className="conn-progress"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(progressPercent)}
+                >
+                  <span
+                    className="conn-progress-fill"
+                    style={{ width: `${progressPercent.toFixed(1)}%` }}
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
           <div

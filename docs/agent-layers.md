@@ -82,7 +82,7 @@
 
 ## 对话记录
 
-1. 事件 `text`/`name` 进 `conversation_events`（ADR 0011）；目录搜索走 FTS 派生表（ADR 0014）。Codex / Trae / pi / omp 能按行重建的消息、工具结果、计划只存 `line_offset` + `text_hash`，读时回源文件取，对不上就整份解析；库内 `event_id` 存推导形态，直接读列要过 `restore_event_id`；倒排不存原文，写入方显式插入（ADR 0025）。`details` 按需读原文件。正文留在本机索引，备份与上传不含正文。上下文清单度量写入 `conversation_context_metrics`（条目名与数字，不含正文），备份时剔除，与 FTS 同等待遇；只对本轮重新解析过或还没有缓存行的会话重算（ADR 0022）。Claude Code、Codex、OpenCode 没有首轮注入快照，清单不把磁盘文件写成已注入。会话体检 `get_session_checkup` 跟随目录筛选，只返回条目名、次数和定位。
+1. 事件 `text`/`name` 进 `conversation_events`（ADR 0011）；目录搜索走 FTS 派生表（ADR 0014）。Codex / Trae / pi / omp 能按行重建的消息、工具结果、计划只存 `line_offset` + `text_hash`，读时回源文件取，对不上就整份解析；库内 `event_id` 存推导形态，直接读列要过 `restore_event_id`；倒排不存原文，写入方显式插入（ADR 0025）。`details` 按需读原文件。正文留在本机索引，备份与上传不含正文。上下文清单度量写入 `conversation_context_metrics`（条目名与数字，不含正文），备份时剔除，与 FTS 同等待遇；只对本轮重新解析过或还没有缓存行的会话重算（ADR 0022）。Claude Code、Codex、OpenCode 没有首轮注入快照，清单不把磁盘文件写成已注入。会话体检 `get_session_checkup` 跟随目录筛选，只返回条目名、次数和定位。参数调优回放是独立命令 `get_parameter_tuning_replay`，按需现算，不进这四条规则，不写 `usage_rollup`。
 2. Cursor Agent transcript 走 `conversation/cursor.rs`，`source=cursor_agent`，与 `cursor_sessions`（ADR 0007）分区。
 3. 会话行注水只有 `conversation/hydrate.rs` 一条：源文件清单、消耗记录汇总、Cursor 会话补模型、工作纪要打标。目录页、正文搜索、单条详情共用它，别在某一条路上单独补一项。没有价目表时传 `None` 跳过消耗记录汇总。
 4. 目录刷新有两种：`refresh` 整份写事件（重建缓存、`ingest_all`）；`refresh_catalog` 只写会话行与文件清单，需整份解析的会话置 `event_index_dirty = 1`，不写事件、不动 `event_index_generation`，事件游标不推进、目录已见指纹照常推进（ADR 0027）。所有来源都是「源文件修订号不变就跳过」。`catalog_writes_events = true` 的来源（OpenCode 整库快照）库一变就整份解析全部会话，`refresh_catalog` 对它仍整份写事件、永不置脏，否则补建要为每个会话各读一遍整库；它的归一化输出变了改 `conversation/opencode.rs` 的 `INDEX_REVISION`。两者共用一套实现，别复制。
@@ -90,6 +90,7 @@
 6. 本机不存对话正文的来源（如 Aider / Warp / Windsurf）在 `CONVERSATION_ADAPTERS` 声明 `has_conversation_body: false`，由展示身份生成器输出 `BODYLESS_CONVERSATION_SOURCES` 驱动桌面端目录空态文案，不在前端手写名单。
 7. `cargo test conversation` 与 `cargo test backup` 绿（含增量、回填、待补建、正文搜索）。
 8. 用量明细分页经有效价目表补 `cost` / `unpriced` / `cost_source` / `service_tier`；去重键含 `cache_creation_1h_tokens` 与 `service_tier`。`get_conversation_context_series` 返回整场轮次（活跃上下文 = 输入 + 缓存读 + 缓存写，不把 1h 再加一次）和压缩边界。输入上限只读快照 `max_input_tokens`（别名跟着目标），不用 `max_tokens`，也不用用户改过的那条单价上的上限。Claude `compact_boundary`、DSH `compaction/*`、Responses `compact` 只改这三家的 `source_revision`，不改 `CONVERSATION_ADAPTER_VERSION`。索引未就绪时走现成的源文件解析。
+9. Claude 会话族谱在 `conversation/lineage.rs`：解析时记 uuid 链（跳过 `isSidechain`，`logicalParentUuid` 记为链接），写入 `conversation_sessions.lineage_json`；刷新末尾在本轮有会话重写或消失时，`refresh_family_links` 在一个保存点里按来源重算 `folded_into`（纯前缀副本，目录与最近会话都排除）与 `branch_parent`；压缩后指回对方链尾、对方没再往下写的是延续，不算分支；同一会话的多个文件按时间接链。折叠副本上的子会话与用量归到它并入的会话，副本详情经 `agent_relations.folded_into` 指回那一场。代理图里 `ConversationAgentLink.kind` 区分 `subagent` / `branch`，缺省为 `subagent` 以兼容旧元数据；分支 / 子代理计数只在 `hydrate.rs` 注水。非人类提示写 `conversation_events.prompt_origin`，人类提问留空。改族谱或提示判定只改 Claude 的 `source_revision`。
 
 ## 全局指令
 

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { AUTO_REFRESH_STORAGE_KEY, loadAutoRefresh } from "./constants";
+import type { IngestRunOptions } from "./usageBackend";
 import { t } from "../../i18n/index";
 
 export function useAutoRefresh(
-  runIngest: (label: string) => Promise<void>,
+  runIngest: (label: string, options?: IngestRunOptions) => Promise<void>,
   reportError: (error: unknown) => void,
 ) {
   const [autoRefresh, setAutoRefresh] = useState<string>(loadAutoRefresh);
@@ -24,7 +25,7 @@ export function useAutoRefresh(
       return;
     }
     const id = window.setInterval(() => {
-      runIngestRef.current(t("定时刷新")).catch(reportError);
+      runIngestRef.current(t("定时刷新"), { background: true }).catch(reportError);
     }, minutes * 60_000);
     return () => window.clearInterval(id);
   }, [autoRefresh, reportError]);

@@ -4,8 +4,10 @@ import {
   CONVERSATION_EVENT_CATEGORY_OPTIONS,
   formatSearchHitPosition,
 } from "../lib/conversationEventSearch";
+import { formatTurnPosition } from "../lib/conversationTurnNav";
 import { consumeEscape } from "../lib/escapeShortcut";
 import type { ConversationEventCategory } from "../types";
+import type { ConversationTurnNavProps } from "./type";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
 import { t } from "../i18n/index";
@@ -24,6 +26,7 @@ export function ConversationEventToolbar({
   onPrev,
   onNext,
   onClear,
+  turnNav,
 }: {
   category: ConversationEventCategory;
   onCategoryChange: (category: ConversationEventCategory) => void;
@@ -38,6 +41,7 @@ export function ConversationEventToolbar({
   onPrev: () => void;
   onNext: () => void;
   onClear: () => void;
+  turnNav?: ConversationTurnNavProps;
 }) {
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -76,6 +80,49 @@ export function ConversationEventToolbar({
         ariaLabel={t("事件类别")}
         onChange={onCategoryChange}
       />
+      {turnNav && turnNav.totalTurns > 0 ? (
+        <div
+          className={`conversation-turn-nav${turnNav.enabled ? "" : " is-disabled"}`}
+          role="group"
+          aria-label={t("按轮次导航")}
+        >
+          <Button
+            variant="icon"
+            size="sm"
+            aria-label={t("上一轮")}
+            title={turnNav.enabled ? t("上一轮") : t("仅在「全部」或「提问」视图可用")}
+            disabled={!turnNav.enabled || !turnNav.canPrev}
+            onClick={turnNav.onPrev}
+          >
+            <Icon name="chevron" size={12} className="conversation-turn-prev-icon" />
+          </Button>
+          <span
+            className="conversation-turn-count"
+            aria-live="polite"
+            title={
+              turnNav.enabled
+                ? t("第 {v0} 轮（人类提问）", {
+                    v0: formatTurnPosition(turnNav.activeTurnIndex, turnNav.totalTurns),
+                  })
+                : t("仅在「全部」或「提问」视图可用")
+            }
+          >
+            {t("轮次 {v0}", {
+              v0: formatTurnPosition(turnNav.activeTurnIndex, turnNav.totalTurns),
+            })}
+          </span>
+          <Button
+            variant="icon"
+            size="sm"
+            aria-label={t("下一轮")}
+            title={turnNav.enabled ? t("下一轮") : t("仅在「全部」或「提问」视图可用")}
+            disabled={!turnNav.enabled || !turnNav.canNext}
+            onClick={turnNav.onNext}
+          >
+            <Icon name="chevron" size={12} className="conversation-turn-next-icon" />
+          </Button>
+        </div>
+      ) : null}
       <div className="conversation-events-search">
         <Icon name="search" size={13} className="conversation-events-search-icon" />
         <input

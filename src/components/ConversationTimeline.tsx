@@ -17,17 +17,20 @@ import {
   pruneTimelineMeasurements,
   TIMELINE_ROW_ESTIMATE,
   timelineAnchorAtOffset,
+  timelineEventRowIndex,
   timelineHighlightIndex,
   timelineOffsetAt,
   timelineScrollCorrection,
   timelineScrollTopForAnchor,
   timelineViewKind,
   timelineVisibleRange,
+  timelineVisibleSequence,
   type TimelineHeightAnchor,
 } from "../lib/conversationTimelineVirtual";
 import type {
   ConversationAgentLink,
   ConversationContextFirstUse,
+  ConversationEvent,
   ConversationEventCategory,
 } from "../types";
 import { TimelineRowView, TimelineVirtualRow } from "./ConversationTimelineRow";
@@ -38,6 +41,7 @@ import { t } from "../i18n/index";
 export type ConversationTimelineHandle = {
   jumpToStart: () => Promise<void>;
   jumpToEnd: () => Promise<void>;
+  jumpToEvent: (eventId: string, sequence: number) => Promise<void>;
 };
 
 export type ConversationTimelineProps = {
@@ -66,6 +70,8 @@ export type ConversationTimelineProps = {
   onScroll?: (event: UIEvent<HTMLDivElement>) => void;
   onWindowChange?: (edges: { hasMoreBefore: boolean; hasMoreAfter: boolean }) => void;
   onCaptureScrollAnchor?: () => void;
+  onLoadedEventsChange?: (events: readonly ConversationEvent[]) => void;
+  onVisibleSequenceChange?: (sequence: number | null) => void;
 };
 
 export function ConversationTimeline({
@@ -94,6 +100,8 @@ export function ConversationTimeline({
   onScroll,
   onWindowChange,
   onCaptureScrollAnchor,
+  onLoadedEventsChange,
+  onVisibleSequenceChange,
 }: ConversationTimelineProps) {
   const {
     eventWindow,
@@ -129,12 +137,15 @@ export function ConversationTimeline({
   const nodeRef = useRef<HTMLDivElement | null>(null);
   const visibleAnchorRef = useRef<TimelineHeightAnchor | null>(null);
   const pendingJumpRef = useRef<"top" | "bottom" | null>(null);
+  const pendingTargetRef = useRef<{ eventId: string; sequence: number } | null>(null);
+  const programmaticScrollTopRef = useRef<number | null>(null);
   const edgeRequestRef = useRef(false);
   const fallbackApiRef = useRef<ConversationTimelineHandle | null>(null);
   const measuredLiveRef = useRef(new Map<string, number>());
   const measureQueued = useRef(false);
   const [viewport, setViewport] = useState({ scrollTop: 0, height: 0 });
   const [measured, setMeasured] = useState(() => new Map<string, number>());
+  const [preferEndSuppressed, setPreferEndSuppressed] = useState(initialSequence !== null);
 
   const setTimelineNode = (node: HTMLDivElement | null) => {
     nodeRef.current = node;
@@ -176,12 +187,13 @@ export function ConversationTimeline({
     );
   }, []);
 
+  const preferEnd = followLatest && !eventWindow.hasMoreAfter && !preferEndSuppressed;
   const range = timelineVisibleRange({
     scrollTop: viewport.scrollTop,
     viewportHeight: viewport.height,
     keys,
     measured,
-    preferEnd: followLatest && !eventWindow.hasMoreAfter,
+    preferEnd,
   });
 
   const measureRow = useCallback(
@@ -243,15 +255,20 @@ export function ConversationTimeline({
     visibleAnchorRef.current = null;
     if (node) {
       if (jump === "top") {
+        programmaticScrollTopRef.current = 0;
         node.scrollTop = 0;
+        onVisibleSequenceChange?.(firstSequence ?? null);
       } else if (jump === "bottom") {
+        programmaticScrollTopRef.current = node.scrollHeight;
         node.scrollTop = node.scrollHeight;
+        onVisibleSequenceChange?.(lastSequence ?? null);
       } else if (visible) {
         const top = timelineScrollTopForAnchor(visible, keys, measuredLiveRef.current);
         if (top !== null) {
+          programmaticScrollTopRef.current = top;
           node.scrollTop = top;
         }
-      } else if (followLatest && !eventWindow.hasMoreAfter) {
+      } else if (preferEnd && !pendingTargetRef.current) {
         node.scrollTop = node.scrollHeight;
       }
     }
@@ -260,11 +277,22 @@ export function ConversationTimeline({
     eventWindow.hasMoreAfter,
     events.length,
     firstSequence,
-    followLatest,
     keys,
     lastSequence,
+    onVisibleSequenceChange,
+    preferEnd,
     syncViewport,
   ]);
+
+  useEffect(() => {
+    pendingTargetRef.current = null;
+  }, [category, sessionId, source]);
+
+  useEffect(() => {
+    if (!loading) {
+      onLoadedEventsChange?.(events);
+    }
+  }, [events, loading, onLoadedEventsChange]);
 
   useEffect(() => {
     onTotalCountChange?.(totalCount);
@@ -279,9 +307,34 @@ export function ConversationTimeline({
       return;
     }
     lastJumpTokenRef.current = highlightToken;
+    pendingTargetRef.current = null;
     onCaptureScrollAnchor?.();
     void jumpToSequence(highlightSequence);
   }, [highlightSequence, highlightToken, jumpToSequence, onCaptureScrollAnchor]);
+
+  useLayoutEffect(() => {
+    const target = pendingTargetRef.current;
+    if (!target || loading) {
+      return;
+    }
+    const node = nodeRef.current;
+    if (!node) {
+      return;
+    }
+    const index = timelineEventRowIndex(rows, target.eventId);
+    if (index < 0) {
+      if (events.some((event) => event.sequence === target.sequence)) {
+        pendingTargetRef.current = null;
+      }
+      return;
+    }
+    const top = Math.max(0, timelineOffsetAt(keys, index, measuredLiveRef.current) - 8);
+    programmaticScrollTopRef.current = top;
+    node.scrollTop = top;
+    pendingTargetRef.current = null;
+    syncViewport();
+    onVisibleSequenceChange?.(target.sequence);
+  }, [events, keys, loading, onVisibleSequenceChange, rows, syncViewport]);
 
   useLayoutEffect(() => {
     const targetKey = highlightEventId ? `${highlightToken}:${highlightEventId}` : null;
@@ -308,14 +361,32 @@ export function ConversationTimeline({
     if (index < 0) {
       return;
     }
-    const top = timelineOffsetAt(keys, index, measuredLiveRef.current);
-    node.scrollTop = Math.max(0, top - 8);
+    const top = Math.max(0, timelineOffsetAt(keys, index, measuredLiveRef.current) - 8);
+    programmaticScrollTopRef.current = top;
+    node.scrollTop = top;
     scrolledTargetKeyRef.current = targetKey;
     if (highlightToken === 0) {
       consumedCatalogHighlightRef.current = highlightEventId;
     }
     syncViewport();
-  }, [events, highlightEventId, highlightSequence, highlightToken, keys, loading, rows, syncViewport]);
+    const matchedSequence =
+      highlightSequence ??
+      events.find((event) => event.event_id === highlightEventId)?.sequence ??
+      null;
+    if (matchedSequence !== null) {
+      onVisibleSequenceChange?.(matchedSequence);
+    }
+  }, [
+    events,
+    highlightEventId,
+    highlightSequence,
+    highlightToken,
+    keys,
+    loading,
+    onVisibleSequenceChange,
+    rows,
+    syncViewport,
+  ]);
 
   useLayoutEffect(() => {
     const node = nodeRef.current;
@@ -337,19 +408,46 @@ export function ConversationTimeline({
 
   useImperativeHandle(timelineApiRef ?? fallbackApiRef, () => ({
     async jumpToStart() {
+      pendingTargetRef.current = null;
+      setPreferEndSuppressed(true);
       const node = nodeRef.current;
       if (!eventWindow.hasMoreBefore) {
         if (node) {
+          programmaticScrollTopRef.current = 0;
           node.scrollTop = 0;
+          syncViewport();
         }
+        onVisibleSequenceChange?.(events[0]?.sequence ?? null);
         return;
       }
       pendingJumpRef.current = "top";
       await jumpToFirst();
     },
     async jumpToEnd() {
+      pendingTargetRef.current = null;
+      setPreferEndSuppressed(false);
       pendingJumpRef.current = "bottom";
       await jumpToLast();
+    },
+    async jumpToEvent(eventId: string, sequence: number) {
+      pendingJumpRef.current = null;
+      setPreferEndSuppressed(true);
+      const existingIndex = timelineEventRowIndex(rows, eventId);
+      const node = nodeRef.current;
+      if (existingIndex >= 0 && node) {
+        pendingTargetRef.current = null;
+        const top = Math.max(0, timelineOffsetAt(keys, existingIndex, measuredLiveRef.current) - 8);
+        programmaticScrollTopRef.current = top;
+        node.scrollTop = top;
+        syncViewport();
+        onVisibleSequenceChange?.(sequence);
+        return;
+      }
+      pendingTargetRef.current = { eventId, sequence };
+      const ok = await jumpToSequence(sequence);
+      if (!ok && pendingTargetRef.current?.eventId === eventId) {
+        pendingTargetRef.current = null;
+      }
     },
   }));
 
@@ -416,6 +514,30 @@ export function ConversationTimeline({
 
   function handleScroll(event: UIEvent<HTMLDivElement>) {
     syncViewport();
+    const node = event.currentTarget;
+    const expected = programmaticScrollTopRef.current;
+    if (expected !== null && Math.abs(node.scrollTop - expected) <= 2) {
+      programmaticScrollTopRef.current = null;
+    } else {
+      programmaticScrollTopRef.current = null;
+      const atEnd =
+        !eventWindow.hasMoreAfter &&
+        node.scrollHeight > node.clientHeight &&
+        node.scrollTop + node.clientHeight >= node.scrollHeight - 24;
+      setPreferEndSuppressed(!atEnd);
+      const seq = timelineVisibleSequence({
+        rows,
+        keys,
+        scrollTop: node.scrollTop,
+        viewportHeight: node.clientHeight,
+        measured: measuredLiveRef.current,
+        events,
+        preferEnd: false,
+      });
+      if (seq !== null) {
+        onVisibleSequenceChange?.(seq);
+      }
+    }
     onScroll?.(event);
   }
 

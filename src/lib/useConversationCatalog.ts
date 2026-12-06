@@ -8,10 +8,15 @@ import type {
   SortDir,
 } from "../types";
 import { CATALOG_PAGE_SIZE } from "./conversationCatalogItems";
+import {
+  GROUPED_CATALOG_PAGE_SIZE,
+  type CatalogViewMode,
+} from "./conversationCatalogGrouping";
 import { catalogExportRows } from "./conversationCatalogExport";
 import { catalogSortFields, nextCatalogSort } from "./conversationCatalogSort";
 import { humanStatus } from "./format";
 import { useConversationIndexProgress } from "./useConversationIndexProgress";
+import type { TokenDisplayBasis } from "./tokenDisplayBasis";
 
 function catalogQueryKey(
   filter: Filter,
@@ -21,6 +26,8 @@ function catalogQueryKey(
   sortBy: CatalogSortKey,
   sortDir: SortDir,
   sortExplicit: boolean,
+  viewMode: CatalogViewMode,
+  tokenBasis: TokenDisplayBasis,
 ): string {
   return JSON.stringify({
     search,
@@ -29,6 +36,8 @@ function catalogQueryKey(
     sortBy,
     sortDir,
     sortExplicit,
+    viewMode,
+    tokenBasis,
     sources: filter.sources,
     projects: filter.projects,
     models: filter.models,
@@ -42,10 +51,12 @@ export function useConversationCatalog({
   filter,
   revision,
   onError,
+  tokenBasis = "with_cache",
 }: {
   filter: Filter;
   revision: number;
   onError?: (error: unknown) => void;
+  tokenBasis?: TokenDisplayBasis;
 }) {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -55,12 +66,18 @@ export function useConversationCatalog({
   const [sortBy, setSortBy] = useState<CatalogSortKey>("ended_at");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [sortExplicit, setSortExplicit] = useState(false);
+  const [viewMode, setViewMode] = useState<CatalogViewMode>("list");
   const [page, setPage] = useState(1);
+  const pageSize = viewMode === "grouped" ? GROUPED_CATALOG_PAGE_SIZE : CATALOG_PAGE_SIZE;
   const [reloadTick, setReloadTick] = useState(0);
   const [pageData, setPageData] = useState<ConversationPage>({ rows: [], total: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const indexProgress = useConversationIndexProgress(revision);
+  const {
+    progress: indexProgress,
+    visible: indexProgressVisible,
+    etaSeconds: indexEtaSeconds,
+  } = useConversationIndexProgress(revision);
   const catalogGeneration = useRef(0);
   const toolNamesGeneration = useRef(0);
   const queryKey = catalogQueryKey(
@@ -71,6 +88,8 @@ export function useConversationCatalog({
     sortBy,
     sortDir,
     sortExplicit,
+    viewMode,
+    tokenBasis,
   );
   const [seenQueryKey, setSeenQueryKey] = useState(queryKey);
   if (seenQueryKey !== queryKey) {
@@ -96,7 +115,7 @@ export function useConversationCatalog({
       query: {
         search: search || null,
         page,
-        page_size: CATALOG_PAGE_SIZE,
+        page_size: pageSize,
         sources: filter.sources,
         projects: filter.projects,
         models: filter.models,
@@ -105,6 +124,7 @@ export function useConversationCatalog({
         to: filter.to,
         tool_names: toolNames,
         tool_failed: toolFailed,
+        token_basis: tokenBasis,
         ...catalogSortFields(sortBy, sortDir, sortExplicit),
       },
     })
@@ -129,12 +149,14 @@ export function useConversationCatalog({
     revision,
     search,
     page,
+    pageSize,
     reloadTick,
     toolNames,
     toolFailed,
     sortBy,
     sortDir,
     sortExplicit,
+    tokenBasis,
     onError,
   ]);
 
@@ -193,6 +215,9 @@ export function useConversationCatalog({
     sortBy,
     sortDir,
     sortExplicit,
+    viewMode,
+    setViewMode,
+    pageSize,
     setSort: (column: CatalogSortKey) => {
       const next = nextCatalogSort(sortBy, sortDir, column, sortExplicit);
       setSortBy(next.sortBy);
@@ -206,6 +231,8 @@ export function useConversationCatalog({
     loading,
     error,
     indexProgress,
+    indexProgressVisible,
+    indexEtaSeconds,
     reload: () => setReloadTick((tick) => tick + 1),
   };
 }

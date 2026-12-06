@@ -15,10 +15,7 @@ pub(crate) struct SessionTimingQuery<'conn> {
 impl<'conn> SessionTimingQuery<'conn> {
     pub(crate) fn new(conn: &'conn Connection, filter: &Filter) -> Result<Self, String> {
         let (mut clauses, params) = filter_clauses(filter);
-        clauses.extend([
-            "r.source = ? AND r.session_id = ?".to_string(),
-            "(r.ttft_ms IS NOT NULL OR r.decode_ms IS NOT NULL)".to_string(),
-        ]);
+        clauses.push("r.source = ? AND r.session_id = ?".to_string());
         let statement = conn
             .prepare(&format!(
                 "SELECT r.ttft_ms, r.decode_ms, r.output_tokens, r.reasoning_tokens

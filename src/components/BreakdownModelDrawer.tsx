@@ -7,6 +7,7 @@ import {
 } from "react";
 import { usePagedIpcQuery } from "../hooks/usePagedIpcQuery";
 import { modelScopeFilter } from "../lib/filterChips";
+import { canInlinePriceModel, type InlinePriceTarget } from "../lib/inlinePrice";
 import {
   formatClock,
   formatCompact,
@@ -19,6 +20,7 @@ import {
   projectLabel,
   sourceLabel,
 } from "../lib/format";
+import { speedDashTitle } from "../lib/speedAbsent";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import type {
   Filter,
@@ -36,6 +38,8 @@ import { ResponseTimingCells, ResponseTimingHeaders } from "./SessionTableParts"
 import { SourceLabel } from "./SourceIcon";
 import { VendorIcon } from "./VendorIcon";
 import { t } from "../i18n/index";
+import { displayedShare, displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 
 const SESSION_PAGE_SIZE = 10;
 const EMPTY_SESSION_PAGE: SessionPage = {
@@ -54,6 +58,7 @@ export function BreakdownModelDrawer({
   filter,
   revision,
   onOpenConversation,
+  onSetPrice,
   onError,
 }: {
   row: NamedAmount;
@@ -64,8 +69,12 @@ export function BreakdownModelDrawer({
   filter: Filter;
   revision: string;
   onOpenConversation?: (session: { id: string; source: string }) => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
   onError?: (error: unknown) => void;
 }) {
+  const basis = useTokenDisplayBasis();
+  const tokens = displayedTokens(row, basis);
+  const share = displayedShare(row, basis);
   const scopedFilter = useMemo(() => modelScopeFilter(filter, row.name), [filter, row.name]);
   const resetKey = `${JSON.stringify(scopedFilter)}\n${revision}`;
   const {
@@ -88,6 +97,7 @@ export function BreakdownModelDrawer({
   const pageCount = Math.max(1, Math.ceil(sessions.total / SESSION_PAGE_SIZE));
   const ttftSampleCount = latency?.ttft_ms.sample_count ?? 0;
   const speedSampleCount = latency?.tokens_per_second.sample_count ?? 0;
+  const speedSummary = formatSpeedQuantilesSummary(latency?.tokens_per_second);
 
   return (
     <section className="side-drawer-content" aria-busy={loadingSessions}>
@@ -125,13 +135,24 @@ export function BreakdownModelDrawer({
         <section className="provider-drawer-metrics" aria-label={t("模型指标摘要")}>
           <div className="provider-drawer-metric">
             <span>{t("总 Token")}</span>
-            <strong title={formatTokens(row.total_tokens)}>{formatCompact(row.total_tokens)}</strong>
-            <small>{t("占比")} {(row.share * 100).toFixed(1)}%</small>
+            <strong title={formatTokens(tokens)}>{formatCompact(tokens)}</strong>
+            <small>{t("占比")} {(share * 100).toFixed(1)}%</small>
           </div>
           <div className="provider-drawer-metric">
             <span>{t("费用")}</span>
             <strong>{formatUsd(row.cost, row.unpriced)}</strong>
-            <small>{row.unpriced ? t("含未配置单价") : t("已全部计价")}</small>
+            <small className="inline-price-metric-foot">
+              <span>{row.unpriced ? t("含未配置单价") : t("已全部计价")}</span>
+              {onSetPrice && canInlinePriceModel(row.name) ? (
+                <button
+                  type="button"
+                  className={row.unpriced ? "inline-price-btn is-unpriced" : "inline-price-btn"}
+                  onClick={() => onSetPrice({ model: row.name })}
+                >
+                  {t("设置单价…")}
+                </button>
+              ) : null}
+            </small>
           </div>
           <div className="provider-drawer-metric">
             <span>{t("缓存省钱估算")}</span>
@@ -149,7 +170,19 @@ export function BreakdownModelDrawer({
           </div>
           <div className="provider-drawer-metric">
             <span>{t("出字速度 (P50 / P95 / 均值)")}</span>
-            <strong>{formatSpeedQuantilesSummary(latency?.tokens_per_second)}</strong>
+            <strong
+              title={
+                speedSampleCount > 0
+                  ? undefined
+                  : speedDashTitle(
+                      speedSummary,
+                      latency?.tokens_per_second.median,
+                      latency?.speed_absent_reason,
+                    )
+              }
+            >
+              {speedSummary}
+            </strong>
             <small>
               {speedSampleCount > 0 ? t("有效样本 {v0} 次", { v0: formatTokens(speedSampleCount) }) : t("暂无有效样本")}
             </small>
@@ -215,6 +248,7 @@ export function BreakdownModelDrawer({
           filter={scopedFilter}
           revision={revision}
           onOpenConversation={onOpenConversation}
+          onSetPrice={onSetPrice}
           onError={onError}
         />
       </div>
@@ -229,6 +263,7 @@ function ModelSessionRow({
   row: SessionRow;
   onOpenConversation?: (session: { id: string; source: string }) => void;
 }) {
+  const basis = useTokenDisplayBasis();
   const canOpen = Boolean(row.session_id && onOpenConversation);
   const open = (event: MouseEvent<HTMLTableRowElement> | KeyboardEvent<HTMLTableRowElement>) => {
     event.stopPropagation();
@@ -267,7 +302,7 @@ function ModelSessionRow({
       </td>
       <td title={row.project}>{projectLabel(row.project)}</td>
       <td>
-        <strong>{formatTokens(row.total_tokens)}</strong>
+        <strong>{formatTokens(displayedTokens(row, basis))}</strong>
       </td>
       <td>
         {formatCost(row.cost, row.unpriced)}

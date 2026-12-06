@@ -27,11 +27,12 @@ import type {
   SessionRow,
   SourceDiagnostic,
   TrayNavigationTarget,
+  UsageIngestProgressDto,
 } from "../../types";
 import { providerChannelKind } from "../../lib/format";
 import { DEFAULT_OFFICIAL_QUOTA_CONFIG } from "../../lib/officialQuotaConfig";
 import { sanitizeHiddenOfficialProviders } from "../../lib/overviewLayout";
-import type { BreakdownDimension, UsageBackend } from "./usageBackend";
+import type { BreakdownDimension, IngestRunOptions, UsageBackend } from "./usageBackend";
 import { t } from "../../i18n/index";
 
 export type FakeUsageRecord = {
@@ -1050,8 +1051,11 @@ export class StatefulUsageBackendFake implements UsageBackend {
     return [...this.state.conversationIssues];
   }
 
-  async ingest(): Promise<IngestReport> {
-    await this.intercept("ingest", []);
+  async ingest(
+    _onProgress?: (progress: UsageIngestProgressDto) => void,
+    options?: IngestRunOptions,
+  ): Promise<IngestReport> {
+    await this.intercept("ingest", options ? [options] : []);
     return {
       files_seen: 1,
       files_parsed: 1,
@@ -1091,6 +1095,10 @@ export class StatefulUsageBackendFake implements UsageBackend {
 
   async refreshTray(): Promise<void> {
     await this.intercept("refreshTray", []);
+  }
+
+  async reclaimIdleMemory(): Promise<void> {
+    await this.intercept("reclaimIdleMemory", []);
   }
 
   async takePendingTrayNavigation(): Promise<TrayNavigationTarget | null> {

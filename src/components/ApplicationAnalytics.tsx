@@ -1,34 +1,29 @@
-import {
-  memo,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { KpiCard } from "./Kpi";
 import type { ResolvedTheme } from "../hooks/useTheme";
-import { applicationStackedTrendOption, modelPalette } from "../lib/chartTheme";
-import { effectiveRate } from "../lib/effectiveRate";
+import { applicationStackedTrendOption, applicationTrendSeries } from "../lib/chartTheme";
 import { applicationEfficiencyTable, applicationProjectMatrixTable } from "../lib/exportRows";
+import { displayedAverageSession, displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 import {
   formatCacheHitRate,
   formatCompact,
-  formatCost,
   formatPercent,
   formatTokens,
-  formatUsdAmount,
   formatUsdCompact,
 } from "../lib/format";
 import type { ApplicationAnalyticsDto, Filter, Grain } from "../types";
-import { ApplicationProjectMatrixSection } from "./ApplicationAnalyticsParts";
+import {
+  ApplicationEfficiencyRow,
+  ApplicationProjectMatrixSection,
+  ApplicationTrendLegend,
+} from "./ApplicationAnalyticsParts";
 import { CommitAttributionSummary } from "./CommitAttribution";
 import { EmptyState } from "./EmptyState";
 import { ExportableChart } from "./ExportableChart";
 import { ExportButton } from "./ExportButton";
 import { LowCacheHitSessions } from "./LowCacheHitSessions";
-import { SourceLabel } from "./SourceIcon";
 import { GrainSwitch } from "./ui/GrainSwitch";
 import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
 import { useI18n, t } from "../i18n/index";
@@ -75,6 +70,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) { const { locale } = useI18n();
+  const basis = useTokenDisplayBasis();
   const data = analytics ?? emptyAnalytics;
   const [selectedSource, setSelectedSource] = useState<string | null>(null);
   const drawerBodyRef = useRef<HTMLDivElement>(null);
@@ -114,9 +110,13 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
     pendingFocusRef.current = null;
   });
 
+  const trendLegendItems = useMemo(
+    () => applicationTrendSeries(data.by_application, basis),
+    [data.by_application, basis, locale],
+  );
   const option = useMemo(
-    () => applicationStackedTrendOption(data.trend, data.by_application, theme),
-    [data.trend, data.by_application, theme],
+    () => applicationStackedTrendOption(data.trend, data.by_application, theme, basis),
+    [data.trend, data.by_application, theme, basis, locale],
   );
   const efficiencyExport = useMemo(() => applicationEfficiencyTable(data), [data, locale]);
   const matrixExport = useMemo(() => applicationProjectMatrixTable(data), [data, locale]);
@@ -147,7 +147,14 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
           icon="sessions"
           tone="cyan"
           label={t("平均会话 Token")}
-          value={formatAverage(data.summary.average_session_tokens)}
+          value={formatAverage(
+            displayedAverageSession(
+              data.summary.session_count,
+              data.summary.average_session_tokens,
+              data.summary.non_cache_tokens,
+              basis,
+            ),
+          )}
           hint={`${formatTokens(data.summary.session_count)} ${t("个去重会话")}`}
         />
         <KpiCard
@@ -170,26 +177,7 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
         </div>
         {data.trend.length > 0 ? (
           <>
-            <div className="application-trend-legend" role="list">
-              {data.by_application.map((application, index) => (
-                <span
-                  key={application.source}
-                  className="application-trend-legend-item"
-                  role="listitem"
-                >
-                  <span
-                    className="application-trend-swatch"
-                    style={{ background: modelPalette[index % modelPalette.length] }}
-                    aria-hidden
-                  />
-                  <SourceLabel
-                    source={application.source}
-                    fallback={application.application}
-                    size={16}
-                  />
-                </span>
-              ))}
-            </div>
+            <ApplicationTrendLegend items={trendLegendItems} />
             <ExportableChart option={option} style={{ height: 360 }} filename={t("来源趋势图")} />
           </>
         ) : (
@@ -234,16 +222,28 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
             </thead>
             <tbody>
               {data.by_application.map((row) => (
-                <EfficiencyRow
+                <ApplicationEfficiencyRow
                   key={row.source}
                   source={row.source}
                   application={row.application}
                   totalTokens={row.metrics.total_tokens}
+                  shownTokens={displayedTokens(
+                    {
+                      total_tokens: row.metrics.total_tokens,
+                      non_cache_tokens: row.metrics.non_cache_tokens,
+                    },
+                    basis,
+                  )}
                   cost={row.metrics.cost}
                   unpriced={row.metrics.unpriced}
                   pricedTokens={row.metrics.priced_tokens}
                   sessionCount={row.metrics.session_count}
-                  averageSessionTokens={row.metrics.average_session_tokens}
+                  averageSessionTokens={displayedAverageSession(
+                    row.metrics.session_count,
+                    row.metrics.average_session_tokens,
+                    row.metrics.non_cache_tokens,
+                    basis,
+                  )}
                   cacheHitRate={row.metrics.cache_hit_rate}
                   cacheSavingsUsd={row.metrics.cache_savings_usd ?? null}
                   reasoningShare={row.metrics.reasoning_share}
@@ -320,86 +320,3 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
     </div>
   );
 });
-
-function EfficiencyRow({
-  source,
-  application,
-  totalTokens,
-  cost,
-  unpriced,
-  pricedTokens,
-  sessionCount,
-  averageSessionTokens,
-  cacheHitRate,
-  cacheSavingsUsd,
-  reasoningShare,
-  selected,
-  rowRef,
-  onSelect,
-}: {
-  source: string;
-  application: string;
-  totalTokens: number;
-  cost: number | null;
-  unpriced: boolean;
-  pricedTokens: number;
-  sessionCount: number;
-  averageSessionTokens: number | null;
-  cacheHitRate: number | null;
-  cacheSavingsUsd: number | null;
-  reasoningShare: number | null;
-  selected: boolean;
-  rowRef?: (node: HTMLTableRowElement | null) => void;
-  onSelect: () => void;
-}) {
-  const rate = effectiveRate({
-    cost,
-    priced_tokens: pricedTokens,
-    total_tokens: totalTokens,
-    unpriced,
-  });
-  const onKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      onSelect();
-    }
-  };
-  return (
-    <tr
-      ref={rowRef}
-      className={selected ? "clickable selected" : "clickable"}
-      tabIndex={0}
-      aria-selected={selected}
-      aria-expanded={selected}
-      title={selected ? t("低命中会话已在抽屉中打开") : t("在右侧抽屉查看该来源命中率最低的会话")}
-      onClick={onSelect}
-      onKeyDown={onKeyDown}
-    >
-      <td>
-        <span className="breakdown-expand-toggle">
-          <Icon name="chevron" size={12} className="breakdown-expand-caret" />
-          <strong>
-            <SourceLabel source={source} fallback={application} />
-          </strong>
-        </span>
-      </td>
-      <td>{formatTokens(totalTokens)}</td>
-      <td>
-        {formatCost(cost, unpriced)}
-        {unpriced ? t(" · 单价未配置") : ""}
-      </td>
-      <td className={rate.rate == null ? "muted" : undefined} title={rate.title}>
-        {rate.text}
-      </td>
-      <td>{formatTokens(sessionCount)}</td>
-      <td>{formatAverage(averageSessionTokens)}</td>
-      <td className={cacheHitRate == null ? "muted" : undefined}>
-        {formatCacheHitRate(cacheHitRate)}
-      </td>
-      <td className={cacheSavingsUsd == null ? "muted" : undefined}>
-        {cacheSavingsUsd != null ? formatUsdAmount(cacheSavingsUsd) : "—"}
-      </td>
-      <td>{formatPercent(reasoningShare)}</td>
-    </tr>
-  );
-}

@@ -38,7 +38,12 @@ pub(super) fn run(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandE
     let to = args::one(&args, "to").map_err(usage_error)?;
     let report = report(env, from, to).map_err(fail)?;
     match output_format(&args).map_err(usage_error)? {
-        Output::Json => format::write_pretty(io, &report).map_err(fail),
+        Output::Json => {
+            let mut value =
+                serde_json::to_value(&report).map_err(|error| fail(error.to_string()))?;
+            strip_display_basis(&mut value);
+            format::write_pretty(io, &value).map_err(fail)
+        }
         Output::Table => {
             io.write_stdout_text(&table(&report));
             Ok(())
@@ -52,10 +57,19 @@ pub(crate) fn usage_json(
     to: Option<&str>,
 ) -> Result<String, String> {
     let report = report(env, from, to)?;
-    format::write_compact(&serde_json::json!({
+    let mut value = serde_json::json!({
         "usage": report.usage,
         "cache_savings_usd": report.cache_savings_usd,
-    }))
+    });
+    strip_display_basis(&mut value);
+    format::write_compact(&value)
+}
+
+fn strip_display_basis(value: &mut serde_json::Value) {
+    let Some(usage) = value.get_mut("usage").and_then(|item| item.as_object_mut()) else {
+        return;
+    };
+    usage.remove("non_cache_tokens");
 }
 
 pub(crate) fn checkup_json(
@@ -107,6 +121,7 @@ fn empty_report() -> StatsReport {
             cost_sources: OverviewCostSources::default(),
             speed_premium_usd: 0.0,
             speed_tier_unmet: false,
+            non_cache_tokens: 0,
         },
         cache_savings_usd: None,
         timing: Vec::new(),

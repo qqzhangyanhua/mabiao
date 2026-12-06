@@ -20,6 +20,22 @@ pub const BUDGET_NOTIFY_NAME: &str = "budget_notify_state.json";
 pub const OFFICIAL_QUOTA_NAME: &str = "official_quota.json";
 pub const OFFICIAL_QUOTA_NOTIFY_NAME: &str = "official_quota_notify_state.json";
 
+/// 应用数据目录下必须显式排除出用户备份包（亦不随推送上传）的受控会话操作目录（ADR 0037）。
+pub const EXCLUDED_SESSION_DIRS: &[&str] = &[
+    crate::user_files::SESSION_TRASH_DIR,
+    crate::user_files::SESSION_RELOCATE_BACKUP_DIR,
+];
+
+/// 判断某应用数据条目名或相对路径是否命中 ADR 0037 排除的会话回收站或项目迁移原件备份目录。
+pub fn is_excluded_session_dir(name: &str) -> bool {
+    Path::new(name).components().any(|component| {
+        component
+            .as_os_str()
+            .to_str()
+            .is_some_and(|segment| EXCLUDED_SESSION_DIRS.contains(&segment))
+    })
+}
+
 const STAGING_DIR: &str = ".restore-staging";
 const BAK_SUFFIX: &str = ".restore-bak";
 
@@ -42,7 +58,7 @@ pub struct BackupManifest {
 }
 
 fn default_note() -> String {
-    "不含 Cursor 钥匙串中的 WorkosCursorSessionToken，也不含对话事件正文、上下文清单度量和自定义提供商密钥；额度账号配置会备份，密钥不进备份。恢复会覆盖当前缓存、单价/预算/扫描路径配置、自定义提供商配置与额度账号配置（不含密钥）。"
+    "不含 Cursor 钥匙串中的 WorkosCursorSessionToken，也不含对话事件正文、上下文清单度量、自定义提供商密钥、会话回收站与项目迁移原件备份；额度账号配置会备份，密钥不进备份。恢复会覆盖当前缓存、单价/预算/扫描路径配置、自定义提供商配置与额度账号配置（不含密钥，亦不改动本机会话回收站与项目迁移原件备份）。"
         .to_string()
 }
 
@@ -52,6 +68,9 @@ fn copy_if_exists(
     files: &mut Vec<String>,
     name: &str,
 ) -> Result<(), String> {
+    if is_excluded_session_dir(name) {
+        return Err(format!("禁止将受控会话目录纳入备份：{name}"));
+    }
     if !src.exists() {
         return Ok(());
     }
@@ -120,6 +139,8 @@ fn strip_conversation_event_index(conn: &Connection) -> Result<(), String> {
     for table in [
         "conversation_events",
         "conversation_session_tools",
+        "conversation_session_stats",
+        "conversation_session_skills",
         "conversation_files",
         "conversation_context_metrics",
         "conversation_fts_maintenance",
@@ -370,6 +391,9 @@ fn stage_required(
     staging: &Path,
     planned: &mut Vec<(PathBuf, PathBuf)>,
 ) -> Result<(), String> {
+    if is_excluded_session_dir(name) {
+        return Err(format!("禁止从备份恢复受控会话目录：{name}"));
+    }
     let staged = staging.join(name);
     fs::copy(src_dir.join(name), &staged).map_err(|e| format!("暂存 {name} 失败：{e}"))?;
     planned.push((dest.to_path_buf(), staged));

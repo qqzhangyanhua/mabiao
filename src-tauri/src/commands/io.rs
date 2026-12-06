@@ -69,7 +69,7 @@ pub async fn restore_data(app: tauri::AppHandle) -> Result<bool, String> {
             .replace_all(|| store::open_readonly(&db_path))?;
         restored?;
         let (snapshot, _) = litellm::load_snapshot(&paths.snapshot_path);
-        *state.snapshot.lock().map_err(|e| e.to_string())? = snapshot;
+        state.snapshot.replace(snapshot);
         if let Ok(conn) = state.lock_read() {
             let env = crate::official_quota::QuotaEnv::live(state.quota_paths.clone());
             let dto = crate::official_quota::snapshot(&conn, &env);

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../i18n";
 import { clearCursorSessionDetailCache } from "../lib/cursorSessionDetailCache";
+import type { FilterChip } from "../lib/filterChips";
 import { resolveFilterPreset, viewHasSharedFilters, type FilterPreset } from "../lib/filterPresets";
+import type { LentDimensionKind, LentFilterOrigin, LentFilterPatch } from "../lib/lentFilters";
 import { conversationFocusFromSession } from "../lib/sessionEntryCopy";
 import {
   REMOTE_SERVER_ANCHOR,
@@ -21,9 +23,11 @@ import {
   worktimeHashForDay,
 } from "../lib/viewHash";
 import type { Filter, Grain, View } from "../types";
+import type { TokenDisplayBasis } from "../lib/tokenDisplayBasis";
 import { useAutoRefresh } from "./usage/useAutoRefresh";
 import { useCatalogProgress } from "./usage/useCatalogProgress";
 import { useCursorAccountAutoRefresh } from "./usage/useCursorAccountAutoRefresh";
+import { useIdleCacheReclaim } from "./usage/useIdleCacheReclaim";
 import { useTrayNavigation } from "./usage/useTrayNavigation";
 import { tauriUsageBackend, type UsageBackend } from "./usage/usageBackend";
 import { UsageViewController } from "./usage/usageViewController";
@@ -33,6 +37,7 @@ export { viewFromHash, views } from "../lib/viewHash";
 export type UseUsageDataOptions = {
   backend?: UsageBackend;
   initialPreset?: string;
+  initialTokenBasis?: TokenDisplayBasis;
 };
 
 export function useUsageData(options: UseUsageDataOptions = {}) {
@@ -44,6 +49,7 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
         backend,
         initialView: viewFromHash(),
         initialPreset: options.initialPreset,
+        initialTokenBasis: options.initialTokenBasis,
         initialConversationFocus: parseConversationFocus(window.location.hash),
         initialWorktimeDay: parseWorktimeDay(window.location.hash),
         onSyncLocationHash: replaceLocationHash,
@@ -56,7 +62,13 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
   const loadCatalogIssues = useCallback(() => backend.getConversationCatalogIssues(), [backend]);
 
   const { locale } = useI18n();
-  const { catalogSyncing, beginUsageStage, publishUsageStatus, relocalizeUsage } = useCatalogProgress({
+  const {
+    catalogSyncing,
+    catalogProgressPercent,
+    beginUsageStage,
+    publishUsageStatus,
+    relocalizeUsage,
+  } = useCatalogProgress({
     bumpSessionsRevision: controller.bumpSessionsRevision,
     setStatus: controller.setStatus,
     setConversationIssues: controller.setConversationIssues,
@@ -87,6 +99,15 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
   }, [controller]);
 
   useTrayNavigation(handleTrayNavigate);
+
+  const handleResumeFromIdleReclaim = useCallback(() => {
+    void controller.resumeFromIdleReclaim().catch(controller.reportError);
+  }, [controller]);
+
+  useIdleCacheReclaim({
+    onReclaim: controller.reclaimIdleCaches,
+    onResume: handleResumeFromIdleReclaim,
+  });
 
   const navigate = useCallback(
     (next: View) => {
@@ -129,6 +150,43 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     },
     [controller],
   );
+
+  const applyExplicitDimension = useCallback(
+    (kind: LentDimensionKind, values: string[]) => {
+      void controller.applyExplicitDimension(kind, values).catch(controller.reportError);
+    },
+    [controller],
+  );
+
+  const removeFilterChip = useCallback(
+    (chip: FilterChip, lent: boolean) => {
+      void controller.removeFilterChip(chip, lent).catch(controller.reportError);
+    },
+    [controller],
+  );
+
+  const clearDimensionFilters = useCallback(() => {
+    void controller.clearDimensionFilters().catch(controller.reportError);
+  }, [controller]);
+
+  const applyLentFilter = useCallback(
+    (patch: LentFilterPatch, options?: { targetView?: View; origin?: LentFilterOrigin }) => {
+      const targetView = options?.targetView;
+      if (targetView && !hashBelongsToView(window.location.hash, targetView)) {
+        replaceLocationHash(targetView);
+      }
+      void controller.applyLentFilter(patch, options).catch(controller.reportError);
+    },
+    [controller],
+  );
+
+  const clearLentFilters = useCallback(() => {
+    void controller.clearLentFilters().catch(controller.reportError);
+  }, [controller]);
+
+  const clearLentRange = useCallback(() => {
+    void controller.clearLentRange().catch(controller.reportError);
+  }, [controller]);
 
   const applyFilterScope = useCallback(
     (nextPreset: string, nextFilter: Filter, targetView?: View) => {
@@ -212,8 +270,10 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
   return {
     ...snapshot,
     setOfficialQuota: controller.setOfficialQuota,
+    setTokenBasis: controller.setTokenBasis,
     setHiddenOfficialProviders: controller.setHiddenOfficialProviders,
     setPrices: controller.setPrices,
+    loadPrices: controller.loadPrices,
     setStatus: controller.setStatus,
     savePrices: controller.savePrices,
     invalidatePricing: controller.invalidatePricing,
@@ -226,6 +286,7 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     setCursorAccountAutoRefresh,
     setGrain,
     catalogSyncing,
+    catalogProgressPercent,
     autoRefresh,
     setAutoRefresh,
     navigate,
@@ -233,6 +294,12 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     drillRange,
     popRange,
     applyFilter,
+    applyExplicitDimension,
+    removeFilterChip,
+    clearDimensionFilters,
+    applyLentFilter,
+    clearLentFilters,
+    clearLentRange,
     applyFilterScope,
     applyFilterPreset,
     openConversations,
@@ -244,6 +311,7 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
     openBudgetSettings,
     openOfficialQuotaSettings,
     clearConversationFocus: controller.clearConversationFocus,
+    bumpSessionsRevision: controller.bumpSessionsRevision,
     runIngest: controller.runIngest,
     runRebuild: controller.runRebuild,
     runPurgeArchived: controller.runPurgeArchived,

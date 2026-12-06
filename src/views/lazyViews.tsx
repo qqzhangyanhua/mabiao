@@ -17,8 +17,8 @@ function namedLazy<P extends object>(
 export const LazyOverview = namedLazy(() => import("../components/Overview"), "Overview");
 export const LazyTrend = namedLazy(() => import("../components/Trend"), "Trend");
 export const LazyApplicationAnalytics = namedLazy(
-  () => import("../components/ApplicationAnalytics"),
-  "ApplicationAnalytics",
+  () => import("../components/ApplicationAnalyticsPage"),
+  "ApplicationAnalyticsPage",
 );
 export const LazyProviderAnalytics = namedLazy(
   () => import("../components/ProviderAnalytics"),

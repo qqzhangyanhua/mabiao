@@ -837,6 +837,7 @@ mod tests {
             attachments: Vec::new(),
             capability_status: ConversationEventCapabilityStatus::Complete,
             content_status: ConversationEventContentStatus::Complete,
+            prompt_origin: None,
         }
     }
 

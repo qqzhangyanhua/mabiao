@@ -242,6 +242,28 @@ export function buildTimelineRows({
   return rows;
 }
 
+/** 精确查找某个 eventId 所在的行索引；不回落到未适配组。 */
+export function timelineEventRowIndex(
+  rows: readonly TimelineRow[],
+  eventId: string | null,
+): number {
+  if (!eventId) {
+    return -1;
+  }
+  return rows.findIndex((row) => {
+    if (row.type === "chat") {
+      return row.turn.eventIds.includes(eventId);
+    }
+    if (row.type === "event") {
+      return row.event.event_id === eventId;
+    }
+    if (row.type === "unadapted") {
+      return row.events.some((event) => event.event_id === eventId);
+    }
+    return false;
+  });
+}
+
 export function timelineHighlightIndex(
   rows: readonly TimelineRow[],
   highlightEventId: string | null,
@@ -249,22 +271,82 @@ export function timelineHighlightIndex(
   if (!highlightEventId) {
     return -1;
   }
-  const index = rows.findIndex((row) => {
-    if (row.type === "chat") {
-      return row.turn.eventIds.includes(highlightEventId);
-    }
-    if (row.type === "event") {
-      return row.event.event_id === highlightEventId;
-    }
-    if (row.type === "unadapted") {
-      return row.events.some((event) => event.event_id === highlightEventId);
-    }
-    return false;
-  });
+  const index = timelineEventRowIndex(rows, highlightEventId);
   if (index >= 0) {
     return index;
   }
   return rows.findIndex((row) => row.type === "unadapted");
+}
+
+/** 计算当前滚动位置对应的锚定事件 sequence（供轮次导航定位当前所处人类轮次）。 */
+export function timelineVisibleSequence({
+  rows,
+  keys,
+  scrollTop,
+  viewportHeight,
+  measured,
+  events,
+  preferEnd = false,
+  estimate = TIMELINE_ROW_ESTIMATE,
+}: {
+  rows: readonly TimelineRow[];
+  keys: readonly string[];
+  scrollTop: number;
+  viewportHeight: number;
+  measured: ReadonlyMap<string, number>;
+  events: readonly ConversationEvent[];
+  preferEnd?: boolean;
+  estimate?: number;
+}): number | null {
+  if (events.length === 0 || rows.length === 0) {
+    return null;
+  }
+  if (preferEnd && (viewportHeight <= 0 || scrollTop <= 0)) {
+    return events[events.length - 1]?.sequence ?? null;
+  }
+  const sequenceById = new Map<string, number>();
+  for (const event of events) {
+    sequenceById.set(event.event_id, event.sequence);
+  }
+  const rowSequence = (row: TimelineRow): number | null => {
+    if (row.type === "chat") {
+      for (const id of row.turn.eventIds) {
+        const seq = sequenceById.get(id);
+        if (seq !== undefined) {
+          return seq;
+        }
+      }
+      return null;
+    }
+    if (row.type === "event") {
+      return row.event.sequence;
+    }
+    if (row.type === "unadapted") {
+      return row.events[0]?.sequence ?? null;
+    }
+    return null;
+  };
+  // 跳转到目标行时定位到 Math.max(0, rowTop - 8)，加 16px 探测点可稳定落在目标行内
+  const probe = scrollTop + 16;
+  let offset = 0;
+  let firstEventSeq: number | null = null;
+  let lastEventSeq: number | null = null;
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    const seq = rowSequence(row);
+    if (seq !== null) {
+      if (firstEventSeq === null) {
+        firstEventSeq = seq;
+      }
+      lastEventSeq = seq;
+    }
+    const height = timelineRowHeight(keys[i] ?? row.key, measured, estimate);
+    if (seq !== null && offset + height > probe) {
+      return seq;
+    }
+    offset += height;
+  }
+  return lastEventSeq ?? firstEventSeq;
 }
 
 export function timelineViewKind({

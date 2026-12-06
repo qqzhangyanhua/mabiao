@@ -1,21 +1,39 @@
 import type { ConversationCatalogProgressDto, IngestReport, UsageIngestProgressDto } from "../types";
 import { t } from "../i18n/index";
 import { sourceLabel } from "./format";
+import { ETA_MIN_REMAINING_SECONDS, formatEtaRemaining } from "./progressEta";
+
+function appendEta(text: string, etaSeconds?: number | null): string {
+  if (
+    etaSeconds === undefined ||
+    etaSeconds === null ||
+    !Number.isFinite(etaSeconds) ||
+    etaSeconds <= ETA_MIN_REMAINING_SECONDS
+  ) {
+    return text;
+  }
+  return `${text} · ${formatEtaRemaining(etaSeconds)}`;
+}
 
 export function usageRunningStatus(label: string): string {
   return t("{v0}中…", { v0: t(label) });
 }
 
-export function usageProgressStatus(label: string, progress: UsageIngestProgressDto): string {
+export function usageProgressStatus(
+  label: string,
+  progress: UsageIngestProgressDto,
+  etaSeconds?: number | null,
+): string {
   if (progress.source === null) {
     return t("正在更新用量统计…");
   }
-  return t("{v0}中… {v1}/{v2} · {v3}", {
+  const base = t("{v0}中… {v1}/{v2} · {v3}", {
     v0: t(label),
     v1: progress.done + 1,
     v2: progress.total,
     v3: sourceLabel(progress.source),
   });
+  return appendEta(base, etaSeconds);
 }
 
 function usageDoneKey(label: string, partial: boolean): string {
@@ -79,8 +97,12 @@ export function isCatalogSyncing(progress: ConversationCatalogProgressDto | null
 const PROGRESS_MARKS = ["对话目录同步中", "Syncing conversation catalog"];
 const ISSUE_MARKS = ["对话目录保留", "Conversation catalog kept"];
 
-export function catalogProgressStatus(progress: ConversationCatalogProgressDto): string {
-  return t("对话目录同步中 {v0}/{v1}", { v0: progress.done, v1: progress.total });
+export function catalogProgressStatus(
+  progress: ConversationCatalogProgressDto,
+  etaSeconds?: number | null,
+): string {
+  const base = t("对话目录同步中 {v0}/{v1}", { v0: progress.done, v1: progress.total });
+  return appendEta(base, etaSeconds);
 }
 
 export function catalogFinishedStatus(baseStatus: string, issueCount: number): string {
@@ -94,18 +116,20 @@ export function catalogFinishedStatus(baseStatus: string, issueCount: number): s
 export function catalogStatus(
   progress: ConversationCatalogProgressDto,
   baseStatus: string,
+  etaSeconds?: number | null,
 ): string {
   return progress.finished
     ? catalogFinishedStatus(baseStatus, progress.issue_count)
-    : catalogProgressStatus(progress);
+    : catalogProgressStatus(progress, etaSeconds);
 }
 
 /** 用量阶段文案加上目前已知的目录阶段状态；还没收到过目录事件时就是用量文案本身。 */
 export function composeStatus(
   usageStatus: string,
   progress: ConversationCatalogProgressDto | null,
+  etaSeconds?: number | null,
 ): string {
-  return progress ? catalogStatus(progress, usageStatus) : usageStatus;
+  return progress ? catalogStatus(progress, usageStatus, etaSeconds) : usageStatus;
 }
 
 /**

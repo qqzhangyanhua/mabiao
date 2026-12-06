@@ -200,3 +200,167 @@ fn schema_introspection_and_typed_row_readers_handle_missing_and_null_columns() 
     assert_eq!(rows[1].10, b"text-bytes");
     assert_eq!(rows[1].11, "42");
 }
+
+fn busy_timeout_ms(connection: &rusqlite::Connection) -> i64 {
+    let mut timeout = 0i64;
+    connection
+        .pragma_query(None, "busy_timeout", |row| {
+            timeout = row.get(0)?;
+            Ok(())
+        })
+        .unwrap();
+    timeout
+}
+
+fn directory_snapshot(dir: &std::path::Path) -> Vec<(String, u64, u128, u64, Vec<u8>)> {
+    let mut paths = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect::<Vec<_>>();
+    paths.sort();
+    paths
+        .into_iter()
+        .map(|path| {
+            let meta = std::fs::symlink_metadata(&path).unwrap();
+            let modified = meta
+                .modified()
+                .unwrap()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            #[cfg(unix)]
+            let inode = std::os::unix::fs::MetadataExt::ino(&meta);
+            #[cfg(not(unix))]
+            let inode = 0u64;
+            let bytes = if meta.is_file() {
+                std::fs::read(&path).unwrap()
+            } else {
+                Vec::new()
+            };
+            (
+                path.file_name().unwrap().to_string_lossy().into_owned(),
+                meta.len(),
+                modified,
+                inode,
+                bytes,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn unlocked_reads_keep_three_second_busy_timeout_and_skip_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = dir.path().join("plain.db");
+    let wal = dir.path().join("wal.db");
+    let writer = rusqlite::Connection::open(&plain).unwrap();
+    writer
+        .execute_batch("CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (1);")
+        .unwrap();
+    drop(writer);
+    let wal_writer = rusqlite::Connection::open(&wal).unwrap();
+    wal_writer
+        .pragma_update(None, "journal_mode", "WAL")
+        .unwrap();
+    wal_writer
+        .execute_batch("CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (1);")
+        .unwrap();
+    drop(wal_writer);
+
+    for opener in [
+        source_sqlite::open_plain_readonly,
+        source_sqlite::open_wal_readonly,
+    ] {
+        let reader = opener(&plain).unwrap();
+        assert_eq!(busy_timeout_ms(&reader), 3000);
+        assert!(reader.snapshot_dir().is_none());
+        drop(reader);
+        let reader = opener(&wal).unwrap();
+        assert_eq!(busy_timeout_ms(&reader), 3000);
+        assert!(reader.snapshot_dir().is_none());
+    }
+}
+
+#[test]
+fn locked_plain_database_falls_back_to_temp_snapshot_without_touching_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("locked.db");
+    let writer = rusqlite::Connection::open(&db_path).unwrap();
+    writer
+        .execute_batch("CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (1);")
+        .unwrap();
+    writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let before = directory_snapshot(dir.path());
+
+    for opener in [
+        source_sqlite::open_plain_readonly,
+        source_sqlite::open_wal_readonly,
+    ] {
+        let started = std::time::Instant::now();
+        let reader = opener(&db_path).unwrap();
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= std::time::Duration::from_millis(2500),
+            "锁库应先忙等约 3 秒，实际 {elapsed:?}"
+        );
+        assert!(
+            elapsed < std::time::Duration::from_secs(8),
+            "忙等不应明显超过 3 秒，实际 {elapsed:?}"
+        );
+        assert_eq!(directory_snapshot(dir.path()), before);
+        let snapshot = reader.snapshot_dir().unwrap();
+        assert!(snapshot.starts_with(std::env::temp_dir()));
+        assert!(!snapshot.starts_with(dir.path()));
+        let value: i64 = reader
+            .query_row("SELECT n FROM t", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(value, 1);
+        assert!(reader.execute("INSERT INTO t VALUES (2)", []).is_err());
+        assert_eq!(busy_timeout_ms(&reader), 3000);
+        let snapshot_path = snapshot.to_path_buf();
+        drop(reader);
+        assert!(!snapshot_path.exists());
+        assert_eq!(directory_snapshot(dir.path()), before);
+    }
+}
+
+#[test]
+fn missing_wal_shm_is_rebuilt_only_inside_the_temp_snapshot() {
+    let live = tempfile::tempdir().unwrap();
+    let db_path = live.path().join("client.db");
+    let writer = rusqlite::Connection::open(&db_path).unwrap();
+    writer.pragma_update(None, "journal_mode", "WAL").unwrap();
+    writer.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
+    writer
+        .execute_batch("CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (7);")
+        .unwrap();
+    let staged = tempfile::tempdir().unwrap();
+    let copy = staged.path().join("client.db");
+    std::fs::copy(&db_path, &copy).unwrap();
+    std::fs::copy(
+        source_sqlite::sqlite_sidecar_path(&db_path, "-wal"),
+        source_sqlite::sqlite_sidecar_path(&copy, "-wal"),
+    )
+    .unwrap();
+    drop(writer);
+    assert!(source_sqlite::sqlite_sidecar_path(&copy, "-wal").is_file());
+    assert!(!source_sqlite::sqlite_sidecar_path(&copy, "-shm").exists());
+    let before = directory_snapshot(staged.path());
+
+    for opener in [
+        source_sqlite::open_wal_readonly,
+        source_sqlite::open_plain_readonly,
+    ] {
+        let reader = opener(&copy).unwrap();
+        assert!(reader.snapshot_dir().is_some());
+        let value: i64 = reader
+            .query_row("SELECT n FROM t", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(value, 7);
+        assert_eq!(directory_snapshot(staged.path()), before);
+        assert!(!source_sqlite::sqlite_sidecar_path(&copy, "-shm").exists());
+        let snapshot_path = reader.snapshot_dir().unwrap().to_path_buf();
+        drop(reader);
+        assert!(!snapshot_path.exists());
+    }
+}

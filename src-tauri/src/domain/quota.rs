@@ -158,6 +158,36 @@ pub struct QuotaExhaustDto {
     pub at: Option<String>,
 }
 
+/// 固定窗口本机整窗估值的周期归属：本窗现算，或刚重置新窗口满足条件前沿用的上期有效估值。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuotaLocalEstimatePeriod {
+    Current,
+    Previous,
+}
+
+/// 官方额度固定周期窗口的本机整窗吞吐与等效 API 标价派生估值（仅作参考，不写回消耗记录）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QuotaLocalEstimateDto {
+    pub period: QuotaLocalEstimatePeriod,
+    /// 按当前窗口本机同品牌消耗 ÷ (used_percent / 100) 推算的整窗吞吐（tokens）。
+    pub estimated_window_tokens: u64,
+    /// 按当前窗口本机同品牌已定价消耗 ÷ (used_percent / 100) 推算的等效 API 标价（美元）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimated_api_usd: Option<f64>,
+    /// 窗口内存在未定价记录，等效 API 标价仅覆盖已定价部分。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub partial_pricing: bool,
+    /// 估值对应的固定窗口起止时刻（RFC3339 UTC）。
+    pub window_start: String,
+    pub window_end: String,
+    /// 推算该估值时的本机同品牌消耗与官方已用百分比。
+    pub local_tokens: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_api_usd: Option<f64>,
+    pub used_percent: f64,
+}
+
 /// 「官方额度」里的一条窗口。
 ///
 /// 约定：所有构造点以 `..Default::default()` 收尾，这样 #81 新增金额口径字段时
@@ -198,6 +228,10 @@ pub struct OfficialQuotaWindow {
     /// 按最近两次官方快照估计的撞线。读 DTO 时现算，不作为官方快照的一部分写入。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exhaust: Option<QuotaExhaustDto>,
+    /// 基于本机同品牌消耗反推的固定窗口整窗吞吐与等效 API 标价参考。
+    /// 独立派生字段，不写回消耗记录，不进本机 KPI、报告或托盘；旧缓存缺字段时为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_estimate: Option<QuotaLocalEstimateDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

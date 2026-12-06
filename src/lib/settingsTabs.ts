@@ -1,13 +1,18 @@
 import type { SettingsTab, SettingsTabId } from "./type";
 
 export const SETTINGS_SCAN_PATHS_ANCHOR = "settings-scan-paths";
+export const SETTINGS_TERMINAL_ANCHOR = "settings-terminal";
 export const SETTINGS_OFFICIAL_QUOTA_ANCHOR = "settings-official-quota";
 export const SETTINGS_BUDGET_ANCHOR = "settings-budget";
 export const SETTINGS_UNPRICED_ANCHOR = "settings-unpriced";
 export const REMOTE_SERVER_ANCHOR = "settings-remote-server";
 
 export const SETTINGS_TABS: readonly SettingsTab[] = [
-  { id: "general", label: "通用", anchors: ["settings-appearance", "settings-overview", REMOTE_SERVER_ANCHOR] },
+  {
+    id: "general",
+    label: "通用",
+    anchors: ["settings-appearance", SETTINGS_TERMINAL_ANCHOR, "settings-overview", REMOTE_SERVER_ANCHOR],
+  },
   {
     id: "sources",
     label: "数据",

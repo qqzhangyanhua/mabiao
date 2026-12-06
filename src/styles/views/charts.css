@@ -295,3 +295,43 @@ button.legend-row:hover {
   height: 100%;
 }
 
+.legend-other-toggle {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--overlay-1);
+  padding: 2px 8px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.legend-other-toggle:hover {
+  border-color: var(--line-strong);
+  background: var(--overlay-2);
+}
+
+.legend-other-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--overlay-recessed);
+}
+
+.legend-other-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.legend-other-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+}
+

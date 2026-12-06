@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use super::codex_fork::{self, ForkPrefix};
 use crate::adapters::{
-    finish, has_billable_tokens, i64_field, parse_jsonl_value_lines, parse_rfc3339_ms,
-    parse_streaming_jsonl, text_field, LineFactory,
+    finish, has_billable_tokens, i64_field, parse_jsonl_value_lines, parse_rfc3339_ms, text_field,
+    LineFactory,
 };
 use crate::domain::{Source, UsageRecord};
 use crate::session_files;
@@ -39,17 +40,21 @@ pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     Ok(paths)
 }
 
-pub fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, String> {
+pub fn parse(path: &Path, scan_dir: &Path) -> Result<Vec<UsageRecord>, String> {
+    let fork = codex_fork::prefix(path, scan_dir);
     let is_zst = path.extension().and_then(|ext| ext.to_str()) == Some("zst");
     if !is_zst {
-        return parse_streaming_jsonl(path, parse_codex_jsonl);
+        crate::session_files::validate_jsonl_file(path)?;
+        let loc = path.to_string_lossy();
+        let factory: &LineFactory<'_> = &|| crate::session_files::open_jsonl_lines(path);
+        return Ok(parse_codex_jsonl_with(factory, loc.as_ref(), fork));
     }
     let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
     let decoded = zstd::decode_all(bytes.as_slice()).map_err(|error| error.to_string())?;
     let text = String::from_utf8(decoded).map_err(|error| error.to_string())?;
     let loc = path.to_string_lossy();
     let factory: &LineFactory<'_> = &|| Box::new(text.lines().map(str::to_string));
-    Ok(parse_codex_jsonl(factory, loc.as_ref()))
+    Ok(parse_codex_jsonl_with(factory, loc.as_ref(), fork))
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -126,6 +131,15 @@ impl CodexUsage {
 }
 
 pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<UsageRecord> {
+    parse_codex_jsonl_with(lines, source_file, None)
+}
+
+fn parse_codex_jsonl_with(
+    lines: &LineFactory<'_>,
+    source_file: &str,
+    fork: Option<ForkPrefix>,
+) -> Vec<UsageRecord> {
+    let mut inherited = fork.is_some();
     let mut session_id = String::new();
     let mut project = String::new();
     let mut provider = String::new();
@@ -139,6 +153,13 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
     let mut records = Vec::new();
 
     for value in parse_jsonl_value_lines(lines()) {
+        if let Some(prefix) = &fork {
+            if let Some(turn_id) = codex_fork::turn_id(&value) {
+                if !prefix.turn_ids.contains(&turn_id) {
+                    inherited = false;
+                }
+            }
+        }
         let kind = value.get("type").and_then(|v| v.as_str()).unwrap_or("");
         let payload = value.get("payload").cloned().unwrap_or(Value::Null);
         let timestamp = text_field(&value, &["timestamp"]);
@@ -151,9 +172,18 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
                 );
             }
             "session_meta" => {
-                session_id = text_field(&payload, &["id", "session_id"]);
-                project = text_field(&payload, &["cwd"]);
-                provider = text_field(&payload, &["model_provider"]);
+                let next_id = text_field(&payload, &["id", "session_id"]);
+                if !next_id.is_empty() && (session_id.is_empty() || fork.is_none()) {
+                    session_id = next_id;
+                }
+                let next_project = text_field(&payload, &["cwd"]);
+                if !next_project.is_empty() && (project.is_empty() || fork.is_none()) {
+                    project = next_project;
+                }
+                let next_provider = text_field(&payload, &["model_provider"]);
+                if !next_provider.is_empty() && (provider.is_empty() || fork.is_none()) {
+                    provider = next_provider;
+                }
             }
             "turn_context" => {
                 let next_model = text_field(&payload, &["model"]);
@@ -246,6 +276,20 @@ pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<Usag
                         Some(prev) => prev.high_water(total),
                         None => total,
                     });
+                }
+                if inherited {
+                    if let Some(prefix) = &fork {
+                        let copied = if let Some(last) = last {
+                            prefix.incremental.contains(&last.fingerprint())
+                        } else if let Some(total) = total {
+                            prefix.cumulative.contains(&total.fingerprint())
+                        } else {
+                            false
+                        };
+                        if copied {
+                            continue;
+                        }
+                    }
                 }
                 let usage = usage.spent();
                 if usage.is_zero() {

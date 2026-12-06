@@ -1,0 +1,198 @@
+/* Claude Code 项目会话目录迁移：项目分组操作菜单与两阶段预览确认弹窗（#530 / ADR 0037）。 */
+
+.conversation-project-group-bar {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+}
+
+.conversation-project-group-bar .conversation-project-group-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.conversation-project-group-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding-right: 8px;
+}
+
+.conversation-project-group-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.conversation-project-group-menu-trigger:hover,
+.conversation-project-group-menu-trigger[aria-expanded="true"] {
+  border-color: var(--line-strong);
+  background: var(--overlay-2);
+  color: var(--text);
+}
+
+.conversation-project-group-menu-trigger:focus-visible {
+  outline: 2px solid var(--purple-fg);
+  outline-offset: -2px;
+}
+
+.conversation-project-group-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 8px;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  min-width: 164px;
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  box-shadow: 0 12px 26px var(--shadow-soft);
+}
+
+.conversation-project-group-menu-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.conversation-project-group-menu-item:hover,
+.conversation-project-group-menu-item:focus-visible {
+  background: var(--overlay-2);
+  outline: none;
+}
+
+.conversation-summary-dialog.claude-relocate-dialog {
+  width: min(640px, 100%);
+  max-height: min(86vh, 800px);
+  overflow: auto;
+}
+
+.claude-relocate-body {
+  display: grid;
+  gap: 12px;
+}
+
+.claude-relocate-field {
+  display: grid;
+  gap: 5px;
+}
+
+.claude-relocate-field label {
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.claude-relocate-target-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.claude-relocate-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--overlay-recessed);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.claude-relocate-input:focus-visible {
+  outline: 2px solid var(--purple-fg);
+  outline-offset: -1px;
+}
+
+.claude-relocate-readonly-path {
+  display: block;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--overlay-recessed);
+  color: var(--text);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.claude-relocate-preview {
+  display: grid;
+  gap: 10px;
+}
+
+.claude-relocate-paths {
+  display: grid;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--overlay-recessed);
+  font-size: 11px;
+}
+
+.claude-relocate-paths > div {
+  display: grid;
+  gap: 2px;
+}
+
+.claude-relocate-paths .mono {
+  word-break: break-all;
+  white-space: normal;
+}
+
+.claude-relocate-token {
+  color: var(--purple-fg);
+  font-size: 11px;
+}
+
+.claude-relocate-archived-note {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.claude-relocate-remote-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--orange-fg);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.claude-relocate-remote-warning svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}

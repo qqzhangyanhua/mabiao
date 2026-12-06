@@ -1,3 +1,4 @@
+import { useDismissible } from "../hooks/useDismissible";
 import { Icon } from "../icons";
 import {
   capabilityLabel,
@@ -11,6 +12,7 @@ import {
 import { formatClock, projectLabel } from "../lib/format";
 import { workNotesEngineLabel } from "../lib/workNotesPreference";
 import { CollapsibleSection } from "./CollapsibleSection";
+import { SessionCarryControl } from "./SessionCarryControl";
 import { SessionResumeCommand } from "./SessionResumeCommand";
 import { SourceLabel } from "./SourceIcon";
 import { Spinner } from "./Spinner";
@@ -30,16 +32,25 @@ export function ConversationDetailHead({
   exportError,
   exportDisabled,
   rawExportUnavailable,
+  resume,
   onBack,
   onExport,
   onSummarize,
   onViewSummary,
 }: ConversationDetailHeadProps) {
   const exporting = exportFormat !== null;
+  const exportingMarkdown = exportFormat === "markdown" || exportFormat === "markdown_messages";
   const cannotExport = exporting || exportDisabled;
+  const { open: markdownMenuOpen, setOpen: setMarkdownMenuOpen, rootRef: markdownMenuRef } =
+    useDismissible(false);
   const workNotesSummaries = conversationWorkNotesSummaries(session);
   const project = session.canonical_project?.trim() || session.project;
   const worktree = project !== session.project ? session.project : "";
+
+  function chooseMarkdownExport(format: "markdown" | "markdown_messages") {
+    setMarkdownMenuOpen(false);
+    onExport(format);
+  }
 
   return (
     <section className="panel conversation-detail-head">
@@ -77,12 +88,60 @@ export function ConversationDetailHead({
               <Button variant="text" onClick={onSummarize}>
                 {t("生成摘要")}</Button>
             )}
+            <SessionCarryControl
+              source={session.source}
+              sessionId={session.session_id}
+              fileAvailable={fileAvailable}
+            />
             <span className="conversation-export-actions" aria-label={t("导出会话")}>
               <Icon name="download" size={14} />
-              <Button variant="text" onClick={() => onExport("markdown")} disabled={cannotExport}>
-                {exportFormat === "markdown" ? <Spinner size={12} /> : null}
-                Markdown
-              </Button>
+              <div className="conversation-export-menu-wrap" ref={markdownMenuRef}>
+                <Button
+                  variant="text"
+                  aria-haspopup="menu"
+                  aria-expanded={markdownMenuOpen}
+                  onClick={() => setMarkdownMenuOpen((open) => !open)}
+                  disabled={cannotExport}
+                >
+                  {exportingMarkdown ? <Spinner size={12} /> : null}
+                  <span>Markdown</span>
+                  <Icon
+                    name="chevron"
+                    size={11}
+                    className={
+                      markdownMenuOpen
+                        ? "conversation-export-caret is-open"
+                        : "conversation-export-caret"
+                    }
+                  />
+                </Button>
+                {markdownMenuOpen ? (
+                  <div
+                    className="conversation-export-menu"
+                    role="menu"
+                    aria-label={t("导出 Markdown 档位")}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="conversation-export-menu-item"
+                      onClick={() => chooseMarkdownExport("markdown")}
+                    >
+                      <strong>{t("完整事件")}</strong>
+                      <span>{t("思考、工具调用与工具结果折叠进 details")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="conversation-export-menu-item"
+                      onClick={() => chooseMarkdownExport("markdown_messages")}
+                    >
+                      <strong>{t("仅对话消息")}</strong>
+                      <span>{t("仅保留人类提问与助手回复正文")}</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
               <span title={rawExportUnavailable ?? undefined} aria-label={rawExportUnavailable ?? undefined}
                 tabIndex={rawExportUnavailable ? 0 : undefined}>
                 <Button variant="text" onClick={() => onExport("json")} disabled={cannotExport || Boolean(rawExportUnavailable)}>
@@ -183,6 +242,7 @@ export function ConversationDetailHead({
           source={session.source}
           sessionId={session.session_id}
           cwd={session.project}
+          resume={resume}
         />
       </CollapsibleSection>
     </section>

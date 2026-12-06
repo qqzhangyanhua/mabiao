@@ -1,0 +1,292 @@
+.portrait-top-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.portrait-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.portrait-empty {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.portrait-coverage {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--overlay-1);
+  font-size: 12px;
+}
+
+.portrait-coverage.is-partial {
+  border-color: rgba(245, 158, 11, 0.32);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.portrait-coverage-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--text);
+}
+
+.portrait-coverage-detail {
+  color: var(--text-soft);
+}
+
+.portrait-coverage-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.portrait-heat {
+  display: grid;
+  gap: 3px;
+}
+
+.portrait-heat-hours,
+.portrait-heat-row {
+  display: grid;
+  grid-template-columns: 28px repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  align-items: center;
+}
+
+.portrait-heat-hours {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.portrait-heat-hours span,
+.portrait-heat-day {
+  text-align: center;
+}
+
+.portrait-heat-day {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.portrait-heat .heat-cell {
+  aspect-ratio: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+.portrait-hist-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.portrait-hist-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--overlay-1);
+}
+
+.portrait-hist-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.portrait-hist-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.portrait-hist-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.portrait-hist-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--overlay-2);
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.portrait-hist-pill.is-mode {
+  border-color: rgba(139, 108, 255, 0.45);
+  background: rgba(139, 108, 255, 0.16);
+  color: var(--purple-fg);
+}
+
+.portrait-hist-bars {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+}
+
+.portrait-hist-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.portrait-hist-count {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.portrait-hist-col.is-mode .portrait-hist-count {
+  color: var(--purple-fg);
+  font-weight: 600;
+}
+
+.portrait-hist-track {
+  width: 100%;
+  height: 84px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--overlay-recessed);
+  padding: 2px;
+}
+
+.portrait-hist-bar {
+  width: 100%;
+  border-radius: 4px;
+  background: rgba(96, 165, 250, 0.55);
+  transition: height 160ms ease;
+}
+
+.portrait-hist-col.is-mode .portrait-hist-bar {
+  background: var(--purple);
+}
+
+.portrait-hist-label {
+  font-size: 10px;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.portrait-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+}
+
+.portrait-cat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.portrait-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--overlay-1);
+  font-size: 11px;
+  color: var(--text-soft);
+}
+
+.portrait-cat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.portrait-cat-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.portrait-skill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.portrait-skill-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--overlay-1);
+}
+
+.portrait-skill-rank {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.portrait-skill-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.portrait-skill-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portrait-skill-sources {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portrait-skill-metrics {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.portrait-skill-metrics strong {
+  font-size: 12px;
+  color: var(--text);
+}

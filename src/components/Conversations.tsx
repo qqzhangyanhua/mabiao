@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
 import {
   conversationFocusToRestore,
@@ -15,12 +15,16 @@ import {
 } from "../lib/conversationNavigation";
 import { consumeEscape, consumeRefreshShortcut } from "../lib/escapeShortcut";
 import { useConversationCatalog } from "../lib/useConversationCatalog";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 import { useConversationDetailLoader } from "../lib/useConversationDetailLoader";
 import { useConversationTimelineFollow } from "../lib/useConversationTimelineFollow";
+import { useClaudeRelocate } from "../lib/useClaudeRelocate";
+import { useSessionTrash } from "../lib/useSessionTrash";
 import type {
   ConversationAgentLink,
   ConversationDetailDto,
   ConversationFocus,
+  ConversationQuery,
   ConversationSessionRow,
   Filter,
   SessionCheckupFinding,
@@ -28,10 +32,9 @@ import type {
 } from "../types";
 import { ConversationCatalog } from "./ConversationCatalog";
 import { ConversationDetailView } from "./ConversationDetailView";
-import { ConversationPushDialog } from "./ConversationPushDialog";
-import { ConversationSummaryDialog } from "./ConversationSummaryDialog";
-import { ConversationSummaryViewDialog } from "./ConversationSummaryViewDialog";
+import { ConversationDialogs } from "./ConversationDialogs";
 import { SessionCheckupPanel } from "./SessionCheckupPanel";
+import { SessionTrashPanel } from "./SessionTrashPanel";
 import { Segmented } from "./ui/Segmented";
 import { t } from "../i18n/index";
 
@@ -41,6 +44,7 @@ export function Conversations({
   focus,
   onFocusConsumed,
   onOpenRemoteServerSettings,
+  onSessionsMutated,
   onError,
 }: {
   filter: Filter;
@@ -48,8 +52,10 @@ export function Conversations({
   focus?: ConversationFocus | null;
   onFocusConsumed?: () => void;
   onOpenRemoteServerSettings?: () => void;
+  onSessionsMutated?: () => void;
   onError?: (error: unknown) => void;
 }) {
+  const tokenBasis = useTokenDisplayBasis();
   const {
     searchInput,
     setSearchInput,
@@ -63,6 +69,9 @@ export function Conversations({
     sortBy,
     sortDir,
     sortExplicit,
+    viewMode,
+    setViewMode,
+    pageSize,
     setSort,
     loadExportRows,
     page,
@@ -71,10 +80,38 @@ export function Conversations({
     loading: catalogLoading,
     error: catalogError,
     indexProgress,
+    indexProgressVisible,
+    indexEtaSeconds,
     reload: reloadCatalog,
-  } = useConversationCatalog({ filter, revision, onError });
+  } = useConversationCatalog({ filter, revision, onError, tokenBasis });
   const [navigation, setNavigation] = useState(initialConversationNavigationState);
-  const [recordsView, setRecordsView] = useState<"catalog" | "checkup">("catalog");
+  const [recordsView, setRecordsView] = useState<"catalog" | "checkup" | "trash">("catalog");
+  const catalogQuery = useMemo<ConversationQuery>(
+    () => ({
+      search: search || null,
+      sources: filter.sources,
+      projects: filter.projects,
+      models: filter.models,
+      providers: filter.providers,
+      from: filter.from,
+      to: filter.to,
+      tool_names: toolNames,
+      tool_failed: toolFailed,
+    }),
+    [filter, search, toolNames, toolFailed],
+  );
+  const handleSessionsMutated = useCallback(() => {
+    reloadCatalog();
+    onSessionsMutated?.();
+  }, [reloadCatalog, onSessionsMutated]);
+  const trash = useSessionTrash({
+    revision,
+    rows: pageData.rows,
+    catalogQuery,
+    onMutated: handleSessionsMutated,
+    onError,
+  });
+  const relocate = useClaudeRelocate({ onMutated: handleSessionsMutated });
   const [checkupContextKey, setCheckupContextKey] = useState<string | null>(null);
   const [matchFocus, setMatchFocus] = useState<{
     eventId: string;
@@ -181,7 +218,8 @@ export function Conversations({
       sessionId,
     })
       .then((detail) => {
-        loadDetail(detail.session);
+        // 纯前缀副本不单列：从外部链接进来时直接落到它并入的那场会话，与目录、搜索一致。
+        loadDetail(detail.agent_relations.folded_into ?? detail.session);
       })
       .catch((error) => {
         setSearchInput(sessionId);
@@ -277,6 +315,16 @@ export function Conversations({
     fetchDetail(link.session);
   }
 
+  function openSummarize(session: ConversationSessionRow) {
+    setViewTarget(null);
+    setSummaryTarget(session);
+  }
+
+  function openViewSummary(session: ConversationSessionRow) {
+    setSummaryTarget(null);
+    setViewTarget(session);
+  }
+
   const linkedParent = loader.detail?.agent_relations.parent;
   const directParent = linkedParent?.status === "linked" ? linkedParent.session : null;
 
@@ -308,14 +356,8 @@ export function Conversations({
         else closeDetail();
       }}
       onExport={(format) => void exportConversation(format)}
-      onSummarize={() => {
-        setViewTarget(null);
-        setSummaryTarget(loader.detail?.session ?? selected);
-      }}
-      onViewSummary={() => {
-        setSummaryTarget(null);
-        setViewTarget(loader.detail?.session ?? selected);
-      }}
+      onSummarize={() => openSummarize(loader.detail?.session ?? selected)}
+      onViewSummary={() => openViewSummary(loader.detail?.session ?? selected)}
       onTabChange={(tab) => {
         rememberEventsScroll(detailTab, tab);
         setDetailTab(tab);
@@ -323,6 +365,7 @@ export function Conversations({
       onRetry={() => fetchDetail(selected)}
       onToggleChild={toggleChild}
       onOpenChild={openChild}
+      onOpenSession={(session) => loadDetail(session)}
       onError={onError}
     />
   ) : (
@@ -330,7 +373,7 @@ export function Conversations({
       <div className="conversation-records-switch">
         <Segmented
           ariaLabel={t("对话记录视图")}
-          value={recordsView}
+          value={recordsView === "trash" ? "catalog" : recordsView}
           options={[
             { value: "catalog", label: t("目录") },
             { value: "checkup", label: t("会话体检") },
@@ -338,7 +381,20 @@ export function Conversations({
           onChange={setRecordsView}
         />
       </div>
-      {recordsView === "catalog" ? (
+      {recordsView === "trash" ? (
+        <SessionTrashPanel
+          entries={trash.entries}
+          trashRoot={trash.trashRoot}
+          loading={trash.trashLoading}
+          error={trash.trashError}
+          restoringKey={trash.restoringKey}
+          restoreNotice={trash.restoreNotice}
+          restoreError={trash.restoreError}
+          onRestore={(entry) => void trash.restoreEntry(entry)}
+          onOpenTrashDir={() => void trash.openTrashDir()}
+          onBack={() => setRecordsView("catalog")}
+        />
+      ) : recordsView === "catalog" ? (
         <ConversationCatalog
           searchInput={searchInput}
           onSearchInput={setSearchInput}
@@ -349,27 +405,49 @@ export function Conversations({
           loading={catalogLoading}
           error={catalogError}
           indexProgress={indexProgress}
+          indexProgressVisible={indexProgressVisible}
+          indexEtaSeconds={indexEtaSeconds}
           toolNames={toolNames}
           toolNameOptions={toolNameOptions}
           toolFailed={toolFailed}
           sortBy={sortBy}
           sortDir={sortDir}
           sortExplicit={sortExplicit}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          pageSize={pageSize}
           onSort={setSort}
           loadExportRows={loadExportRows}
           onToolNames={setToolNames}
           onToolFailed={setToolFailed}
           onPush={() => setPushOpen(true)}
           onOpen={loadDetail}
-          onSummarize={(row) => {
-            setViewTarget(null);
-            setSummaryTarget(row);
-          }}
-          onViewSummary={(row) => {
-            setSummaryTarget(null);
-            setViewTarget(row);
-          }}
+          onSummarize={openSummarize}
+          onViewSummary={openViewSummary}
           sources={conversationSourcesFromUsageFilter(filter.sources)}
+          relocateNotice={relocate.notice}
+          onRelocateCandidates={relocate.open}
+          trash={{
+            trashCount: trash.trashCount,
+            selectionMode: trash.selectionMode,
+            selectedMap: trash.selectedMap,
+            disabledSourceReasons: trash.disabledSourceReasons,
+            inspectedByKey: trash.inspectedByKey,
+            quickSelectBusy: trash.quickSelectBusy,
+            quickSelectNotice: trash.quickSelectNotice,
+            catalogNotice: trash.catalogNotice,
+            onToggleSelectionMode: trash.toggleSelectionMode,
+            onToggleSelectRow: trash.toggleRow,
+            onToggleSelectPage: trash.togglePage,
+            onClearSelection: trash.clearSelection,
+            onQuickSelectLowToken: (maxTokens, label) =>
+              void trash.quickSelectLowToken(maxTokens, label),
+            onPreviewMoveToTrash: trash.openPreview,
+            onOpenTrash: () => {
+              void trash.reloadTrashList();
+              setRecordsView("trash");
+            },
+          }}
         />
       ) : (
         <SessionCheckupPanel
@@ -401,31 +479,23 @@ export function Conversations({
   return (
     <>
       {view}
-      {pushOpen ? (
-        <ConversationPushDialog
-          filter={filter}
-          onClose={() => setPushOpen(false)}
-          onOpenSettings={() => onOpenRemoteServerSettings?.()}
-        />
-      ) : null}
-      {summaryTarget ? (
-        <ConversationSummaryDialog
-          session={summaryTarget}
-          onClose={() => setSummaryTarget(null)}
-          onGenerated={(summaries) => {
-            const next = { ...summaryTarget, work_notes_summaries: summaries };
-            applySummaries(summaryTarget, summaries);
-            setSummaryTarget(null);
-            setViewTarget(next);
-          }}
-        />
-      ) : null}
-      {viewTarget ? (
-        <ConversationSummaryViewDialog
-          session={viewTarget}
-          onClose={() => setViewTarget(null)}
-        />
-      ) : null}
+      <ConversationDialogs
+        filter={filter}
+        pushOpen={pushOpen}
+        onClosePush={() => setPushOpen(false)}
+        onOpenRemoteServerSettings={onOpenRemoteServerSettings}
+        summaryTarget={summaryTarget}
+        onCloseSummary={() => setSummaryTarget(null)}
+        onGeneratedSummary={(session, summaries) => {
+          applySummaries(session, summaries);
+          setSummaryTarget(null);
+          setViewTarget({ ...session, work_notes_summaries: summaries });
+        }}
+        viewTarget={viewTarget}
+        onCloseViewSummary={() => setViewTarget(null)}
+        trash={trash}
+        relocate={relocate}
+      />
     </>
   );
 }

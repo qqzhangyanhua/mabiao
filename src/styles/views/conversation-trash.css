@@ -1,0 +1,246 @@
+/* 会话回收站与按低 Token 批量清理（#529 / ADR 0037）。 */
+.conversation-trash-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.conversation-trash-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.22);
+  color: var(--orange-fg);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.conversation-trash-toolbar {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--overlay-recessed);
+}
+
+.conversation-trash-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.conversation-trash-presets,
+.conversation-trash-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.conversation-trash-presets-label,
+.conversation-trash-selected-count {
+  color: var(--text-soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.conversation-trash-selected-count {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.conversation-trash-notice {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.conversation-trash-check-col {
+  width: 36px;
+  text-align: center;
+}
+
+.conversation-trash-row-selected {
+  background: rgba(168, 85, 247, 0.08);
+}
+
+.conversation-trash-row-disabled {
+  opacity: 0.72;
+}
+
+.conversation-trash-disabled-reason {
+  color: var(--orange-fg);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.conversation-summary-dialog.session-trash-preview-dialog {
+  width: min(620px, 100%);
+  max-height: min(84vh, 780px);
+  overflow: auto;
+}
+
+.session-trash-preview-body {
+  display: grid;
+  gap: 12px;
+}
+
+.session-trash-preview-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.session-trash-preview-stats > div {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--overlay-recessed);
+}
+
+.session-trash-preview-stats dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.session-trash-preview-stats dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.session-trash-source-breakdown h4,
+.session-trash-preview-list h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.session-trash-source-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.session-trash-source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--overlay-1);
+  font-size: 12px;
+}
+
+.session-trash-preview-list ul {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.session-trash-preview-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--overlay-1);
+}
+
+.session-trash-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-trash-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+.session-trash-head {
+  justify-content: flex-start;
+  gap: 10px 16px;
+}
+
+.session-trash-head > div:first-child {
+  margin-right: auto;
+}
+
+.session-trash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-trash-table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.session-trash-table {
+  min-width: 960px;
+}
+
+.session-trash-session-cell,
+.session-trash-paths {
+  display: grid;
+  gap: 3px;
+}
+
+.session-trash-paths .mono {
+  font-size: 11px;
+  word-break: break-all;
+  white-space: normal;
+}
+
+.session-trash-banner {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.session-trash-banner.is-success {
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--text);
+}
+
+.session-trash-banner.is-error {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--red-fg);
+}
+
+.session-trash-empty {
+  padding: 24px 0;
+}
+
+.session-trash-root-note {
+  margin: 10px 0 0;
+  color: var(--text-faint);
+  font-size: 11px;
+  word-break: break-all;
+}

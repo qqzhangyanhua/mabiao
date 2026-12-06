@@ -5,8 +5,9 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::domain::{
-    ConversationEvent, ConversationEventAnchor, ConversationEventCategory, ConversationEventPage,
-    Source,
+    ConversationEvent, ConversationEventActor, ConversationEventAnchor, ConversationEventCategory,
+    ConversationEventContentStatus, ConversationEventKind, ConversationEventPage,
+    ConversationTurnAnchor, Source,
 };
 
 use super::super::MAX_PAGE_SIZE;
@@ -16,14 +17,14 @@ use super::storage::{hydrate_texts, restore_event_id, split_derived_event_id, Te
 const EVENT_SELECT: &str = r#"
     SELECT e.event_id, f.path, e.source_sequence, e.kind, e.actor, e.name, e.occurred_at, e.text,
            e.attachments_json, e.capability_status, e.content_status, e.sequence,
-           e.line_offset, e.text_hash
+           e.line_offset, e.text_hash, e.prompt_origin
     FROM conversation_events e
     JOIN conversation_files f ON f.file_id = e.file_id
     WHERE e.source = ?1 AND e.session_id = ?2 AND e.index_generation = ?3
 "#;
 
 pub(super) enum IndexedEventLookup {
-    Found(ConversationEvent),
+    Found(Box<ConversationEvent>),
     NotFound,
     ReferenceMismatch,
 }
@@ -69,7 +70,7 @@ pub(super) fn lookup_indexed_event(
     };
     match hydrated(source, session_id, vec![row.into_event()?]) {
         Some(events) => match events.into_iter().next() {
-            Some(event) => Ok(IndexedEventLookup::Found(event)),
+            Some(event) => Ok(IndexedEventLookup::Found(Box::new(event))),
             None => Ok(IndexedEventLookup::NotFound),
         },
         None => Ok(IndexedEventLookup::ReferenceMismatch),
@@ -406,6 +407,7 @@ struct IndexedRow {
     sequence: u32,
     line_offset: Option<i64>,
     text_hash: Option<i64>,
+    prompt_origin: Option<String>,
 }
 
 impl IndexedRow {
@@ -425,6 +427,7 @@ impl IndexedRow {
             sequence: row.get(11)?,
             line_offset: row.get(12)?,
             text_hash: row.get(13)?,
+            prompt_origin: row.get(14)?,
         })
     }
 
@@ -456,6 +459,7 @@ impl IndexedRow {
             attachments,
             capability_status: parse_token(&self.capability_status)?,
             content_status: parse_token(&self.content_status)?,
+            prompt_origin: self.prompt_origin,
         };
         Ok((event, text_ref))
     }
@@ -578,4 +582,203 @@ fn empty_page_flags(
 fn parse_token<T: DeserializeOwned>(raw: &str) -> Result<T, String> {
     serde_json::from_value(Value::String(raw.to_string()))
         .map_err(|error| format!("事件索引字段无法解析：{error}"))
+}
+
+/// 判断用户侧消息正文是否仅为同一原始行上 `tool_result` / 工具错误的重复回声（如 Claude
+/// JSONL 把 `tool_result` 包在 `role=user` 记录中）。导出「仅对话消息」与人类轮次锚点共用此判据。
+pub(in crate::conversation) fn is_tool_result_shadow_text(
+    message_text: Option<&str>,
+    message_deferred: bool,
+    tool_siblings: &[(Option<&str>, bool)],
+) -> bool {
+    if tool_siblings.is_empty() {
+        return false;
+    }
+    let msg_text = message_text.unwrap_or("").trim();
+    if msg_text.is_empty() {
+        return true;
+    }
+    let joined = tool_siblings
+        .iter()
+        .filter_map(|(text, _)| *text)
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let joined_trimmed = joined.trim();
+    if !joined_trimmed.is_empty()
+        && (msg_text == joined_trimmed
+            || (message_deferred && joined_trimmed.starts_with(msg_text)))
+    {
+        return true;
+    }
+    tool_siblings.iter().any(|(text, is_deferred)| {
+        *is_deferred
+            && text
+                .filter(|preview| !preview.is_empty())
+                .is_some_and(|preview| msg_text.starts_with(preview.trim()))
+    })
+}
+
+/// 从已就绪索引读取整场会话的人类提问轮次锚点（无需回磁盘读 ADR 0025 外置正文）。
+pub(in crate::conversation) fn indexed_human_turn_anchors(
+    conn: &Connection,
+    source: &str,
+    session_id: &str,
+) -> Result<Vec<ConversationTurnAnchor>, String> {
+    let Some(generation) = session_generation(conn, source, session_id)? else {
+        return Ok(Vec::new());
+    };
+    let mut statement = conn
+        .prepare(
+            r#"
+            SELECT e.event_id, f.path, e.file_id, e.source_sequence, e.sequence, e.text,
+                   e.content_status,
+                   EXISTS(
+                       SELECT 1 FROM conversation_events t
+                       WHERE t.source = e.source
+                         AND t.session_id = e.session_id
+                         AND t.index_generation = e.index_generation
+                         AND t.file_id = e.file_id
+                         AND t.source_sequence = e.source_sequence
+                         AND (t.kind = 'tool_result' OR (t.kind = 'error' AND t.actor = 'tool'))
+                   ) AS has_tool_sibling
+            FROM conversation_events e
+            JOIN conversation_files f ON f.file_id = e.file_id
+            WHERE e.source = ?1 AND e.session_id = ?2 AND e.index_generation = ?3
+              AND e.kind = 'message'
+              AND (e.actor IS NULL OR e.actor NOT IN ('assistant', 'tool'))
+              AND (e.prompt_origin IS NULL OR TRIM(e.prompt_origin) = '')
+            ORDER BY e.sequence ASC
+            "#,
+        )
+        .map_err(|error| error.to_string())?;
+    let candidates = statement
+        .query_map(params![source, session_id, generation], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, u32>(3)?,
+                row.get::<_, u32>(4)?,
+                row.get::<_, Option<String>>(5)?,
+                row.get::<_, String>(6)? == "deferred",
+                row.get::<_, bool>(7)?,
+            ))
+        })
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+
+    let mut anchors = Vec::with_capacity(candidates.len());
+    let mut sibling_stmt = if candidates.iter().any(|candidate| candidate.7) {
+        Some(
+            conn.prepare(
+                r#"
+                SELECT text, content_status
+                FROM conversation_events
+                WHERE source = ?1 AND session_id = ?2 AND index_generation = ?3
+                  AND file_id = ?4 AND source_sequence = ?5
+                  AND (kind = 'tool_result' OR (kind = 'error' AND actor = 'tool'))
+                ORDER BY sequence ASC
+                "#,
+            )
+            .map_err(|error| error.to_string())?,
+        )
+    } else {
+        None
+    };
+
+    for (
+        stored_id,
+        path,
+        file_id,
+        source_sequence,
+        sequence,
+        text,
+        message_deferred,
+        has_tool_sibling,
+    ) in candidates
+    {
+        if has_tool_sibling {
+            if let Some(stmt) = sibling_stmt.as_mut() {
+                let siblings = stmt
+                    .query_map(
+                        params![source, session_id, generation, file_id, source_sequence],
+                        |row| {
+                            Ok((
+                                row.get::<_, Option<String>>(0)?,
+                                row.get::<_, String>(1)? == "deferred",
+                            ))
+                        },
+                    )
+                    .map_err(|error| error.to_string())?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| error.to_string())?;
+                let sibling_refs: Vec<(Option<&str>, bool)> = siblings
+                    .iter()
+                    .map(|(value, deferred)| (value.as_deref(), *deferred))
+                    .collect();
+                if is_tool_result_shadow_text(text.as_deref(), message_deferred, &sibling_refs) {
+                    continue;
+                }
+            }
+        }
+        anchors.push(ConversationTurnAnchor {
+            event_id: restore_event_id(stored_id, &path, source_sequence),
+            sequence,
+        });
+    }
+    Ok(anchors)
+}
+
+/// 从整份解析事件列表提取人类提问轮次锚点（ADR 0027 未就绪回退路径，与索引路径同口径）。
+pub(in crate::conversation) fn human_turn_anchors_from_events(
+    events: &[ConversationEvent],
+) -> Vec<ConversationTurnAnchor> {
+    let mut anchors = Vec::new();
+    let mut index = 0;
+    while index < events.len() {
+        let file = &events[index].source_file;
+        let line = events[index].source_sequence;
+        let mut end = index + 1;
+        while end < events.len()
+            && events[end].source_file == *file
+            && events[end].source_sequence == line
+        {
+            end += 1;
+        }
+        let group = &events[index..end];
+        let tool_siblings: Vec<(Option<&str>, bool)> = group
+            .iter()
+            .filter(|sibling| {
+                sibling.kind == ConversationEventKind::ToolResult
+                    || (sibling.kind == ConversationEventKind::Error
+                        && sibling.actor == Some(ConversationEventActor::Tool))
+            })
+            .map(|sibling| {
+                (
+                    sibling.text.as_deref(),
+                    sibling.content_status == ConversationEventContentStatus::Deferred,
+                )
+            })
+            .collect();
+        for event in group {
+            if !event.is_human_turn() {
+                continue;
+            }
+            if is_tool_result_shadow_text(
+                event.text.as_deref(),
+                event.content_status == ConversationEventContentStatus::Deferred,
+                &tool_siblings,
+            ) {
+                continue;
+            }
+            anchors.push(ConversationTurnAnchor {
+                event_id: event.event_id.clone(),
+                sequence: event.sequence,
+            });
+        }
+        index = end;
+    }
+    anchors
 }

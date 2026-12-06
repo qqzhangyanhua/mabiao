@@ -1,11 +1,14 @@
+pub(crate) mod activity;
 pub mod adapters;
 #[cfg(test)]
 pub mod aggregate;
 pub mod backup;
+pub(crate) mod behavior_health;
 pub mod billing_window;
 pub mod budget;
 pub(crate) mod canonical_project;
 pub(crate) mod ccusage_export;
+pub mod claude_relocate;
 pub mod cli;
 pub mod clipboard;
 mod commands;
@@ -22,6 +25,8 @@ pub mod cursor_session_detail;
 pub mod cursor_session_query;
 pub mod domain;
 pub mod ingest;
+pub(crate) mod ingest_schedule;
+mod ingest_usage_batch;
 pub mod instructions;
 pub mod litellm;
 pub mod memory;
@@ -37,13 +42,17 @@ pub mod report;
 pub mod rollup_source;
 pub mod rollup_split;
 pub mod scan_paths;
+pub mod session_carry;
 pub mod session_files;
+pub mod session_trash;
 pub mod shell;
 pub(crate) mod source_sqlite;
 pub(crate) mod staged;
 pub mod store;
+pub mod terminal;
 pub mod tray;
 pub mod tray_popup;
+pub(crate) mod usage_json;
 pub mod user_files;
 pub mod vscode_state;
 pub mod work_notes;
@@ -119,6 +128,63 @@ impl ReadPool {
             }
         }
     }
+
+    pub(crate) fn try_shrink_memory(&self) {
+        for slot in &self.conns {
+            if let Ok(conn) = slot.try_lock() {
+                let _ = store::shrink_memory(&conn);
+            }
+        }
+    }
+}
+
+/// 惰性可回收的 LiteLLM 价目快照内存缓存。
+/// 窗口隐藏或闲置达到阈值时主动清空堆内存，下次查询按需从磁盘缓存或内置快照重建。
+pub struct PriceSnapshotCache {
+    path: PathBuf,
+    cached: Mutex<Option<PriceSnapshot>>,
+}
+
+impl PriceSnapshotCache {
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            cached: Mutex::new(None),
+        }
+    }
+
+    pub fn with_snapshot<R>(&self, f: impl FnOnce(&PriceSnapshot) -> R) -> R {
+        let mut guard = self
+            .cached
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let snapshot = guard.get_or_insert_with(|| litellm::load_snapshot(&self.path).0);
+        f(snapshot)
+    }
+
+    pub fn replace(&self, snapshot: PriceSnapshot) {
+        let mut guard = self
+            .cached
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = Some(snapshot);
+    }
+
+    /// 尝试回收常驻内存中的快照；若正被查询持有则跳过不阻塞。
+    pub fn evict(&self) -> bool {
+        match self.cached.try_lock() {
+            Ok(mut guard) => guard.take().is_some(),
+            Err(_) => false,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn is_loaded(&self) -> bool {
+        self.cached
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_some()
+    }
 }
 
 pub(crate) fn release_idle_memory(state: &AppState, write: &Connection) {
@@ -138,10 +204,11 @@ pub struct AppState {
     pub quota_paths: official_quota::QuotaPaths,
     pub conn: Mutex<Connection>,
     pub read_pool: ReadPool,
-    pub snapshot: Mutex<PriceSnapshot>,
+    pub snapshot: PriceSnapshotCache,
     pub work_notes: work_notes::WorkNotesJob,
     pub(crate) staged: staged::StagedState,
     pub pending_tray_navigation: tray::PendingTrayNavigation,
+    pub session_carry_cache: session_carry::SessionCarryCache,
 }
 
 impl AppState {
@@ -149,10 +216,28 @@ impl AppState {
     /// 所有涉及费用的查询都应经由此方法取价，保证兜底语义在各处一致。
     pub(crate) fn effective_prices(&self) -> PriceTable {
         let user = load_prices(&self.prices_path);
-        match self.snapshot.lock() {
-            Ok(snapshot) => litellm::merge(&user, &snapshot),
-            Err(_) => user,
+        self.snapshot
+            .with_snapshot(|snapshot| litellm::merge(&user, snapshot))
+    }
+
+    pub(crate) fn snapshot_entries(&self) -> Vec<crate::domain::PriceEntry> {
+        self.snapshot
+            .with_snapshot(|snapshot| snapshot.entries.clone())
+    }
+
+    /// 非阻塞回收 SQLite 页缓存与分配器空闲页（用于后台阶段收尾）。
+    pub(crate) fn release_idle_memory_nonblocking(&self) {
+        if let Ok(conn) = self.conn.try_lock() {
+            let _ = store::shrink_memory(&conn);
         }
+        self.read_pool.try_shrink_memory();
+        memory::release_idle();
+    }
+
+    /// 窗口隐藏或闲置时主动回收瞬态派生缓存（价目快照堆缓存 + SQLite 页缓存 + 分配器空闲页）。
+    pub(crate) fn reclaim_idle_caches(&self) {
+        self.snapshot.evict();
+        self.release_idle_memory_nonblocking();
     }
 
     /// 持锁线程 panic 只会毒化锁：事务在 unwind 时会回滚，连接本身仍然可用，
@@ -176,20 +261,12 @@ impl AppState {
 
     fn snapshot_meta(&self) -> PriceSnapshotMeta {
         let bundled = !self.snapshot_path.exists();
-        match self.snapshot.lock() {
-            Ok(snapshot) => PriceSnapshotMeta {
-                as_of: snapshot.as_of.clone(),
-                source: snapshot.source.clone(),
-                count: snapshot.entries.len(),
-                bundled,
-            },
-            Err(_) => PriceSnapshotMeta {
-                as_of: String::new(),
-                source: litellm::SOURCE_NAME.to_string(),
-                count: 0,
-                bundled,
-            },
-        }
+        self.snapshot.with_snapshot(|snapshot| PriceSnapshotMeta {
+            as_of: snapshot.as_of.clone(),
+            source: snapshot.source.clone(),
+            count: snapshot.entries.len(),
+            bundled,
+        })
     }
 }
 
@@ -265,14 +342,17 @@ fn spawn_conversation_cache_migration(app: &tauri::AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
-        let needs = {
+        let (needs_vacuum_migration, needs_summary_backfill) = {
             let Ok(conn) = state.lock_read() else {
                 return;
             };
-            store::conversation_events_needs_layout_migration(&conn).unwrap_or(false)
-                || store::conversation_fts_needs_migration(&conn).unwrap_or(false)
+            let heavy = store::conversation_events_needs_layout_migration(&conn).unwrap_or(false)
+                || store::conversation_fts_needs_migration(&conn).unwrap_or(false);
+            let summary =
+                store::conversation_session_summary_needs_backfill(&conn).unwrap_or(false);
+            (heavy, summary)
         };
-        if !needs {
+        if !needs_vacuum_migration && !needs_summary_backfill {
             return;
         }
         let Ok(conn) = state.lock_write() else {
@@ -282,11 +362,13 @@ fn spawn_conversation_cache_migration(app: &tauri::AppHandle) {
             eprintln!("对话派生缓存形态迁移失败：{error}");
             return;
         }
-        // 换表只是把旧结构的几 GB 页挂进 freelist，文件本身不会变小。新形态的稳态体积只有
-        // 三分之一，这些页等不到被写入复用的那天，所以顺手还给文件系统——省磁盘正是这次
-        // 改动要交付的东西。失败不回滚：迁移已经提交，空间晚点还不影响正确性。
-        if let Err(error) = store::vacuum(&conn) {
-            eprintln!("对话派生缓存迁移后回收磁盘空间失败：{error}");
+        if needs_vacuum_migration {
+            // 换表只是把旧结构的几 GB 页挂进 freelist，文件本身不会变小。新形态的稳态体积只有
+            // 三分之一，这些页等不到被写入复用的那天，所以顺手还给文件系统——省磁盘正是这次
+            // 改动要交付的东西。失败不回滚：迁移已经提交，空间晚点还不影响正确性。
+            if let Err(error) = store::vacuum(&conn) {
+                eprintln!("对话派生缓存迁移后回收磁盘空间失败：{error}");
+            }
         }
         drop(conn);
         // 迁移把一批会话标成了待补建，启动时那轮补建可能已经跑完退出了。
@@ -294,14 +376,21 @@ fn spawn_conversation_cache_migration(app: &tauri::AppHandle) {
     });
 }
 
-/// 换倒排形态与改写已有行（ADR 0025）放进同一个事务：中途失败时老形态原样留着，下次启动再来。
-fn migrate_conversation_cache(conn: &rusqlite::Connection) -> Result<(), String> {
+/// 换倒排形态（含 ADR 0038 分词器升级）与旧库接管外置正文（ADR 0025）放进同一个事务：
+/// 中途失败时老形态原样留着，下次启动再来。
+pub(crate) fn migrate_conversation_cache(conn: &rusqlite::Connection) -> Result<(), String> {
     let transaction = conn
         .unchecked_transaction()
         .map_err(|error| error.to_string())?;
+    let needs_text_reference_adoption =
+        store::conversation_events_needs_layout_migration(&transaction)?
+            || !store::conversation_fts_is_contentless(&transaction)?;
     store::migrate_conversation_events_layout(&transaction)?;
     store::migrate_conversation_events_fts(&transaction)?;
-    conversation::adopt_text_references(&transaction)?;
+    if needs_text_reference_adoption {
+        conversation::adopt_text_references(&transaction)?;
+    }
+    store::backfill_conversation_session_summaries(&transaction)?;
     transaction.commit().map_err(|error| error.to_string())
 }
 
@@ -330,7 +419,7 @@ pub fn run() {
             // open_db 必须先跑：它建表建索引，只读连接开在空库上会查不到表。
             let read_pool =
                 ReadPool::open(&db_path_str, READ_POOL_SIZE).map_err(std::io::Error::other)?;
-            let (snapshot, _bundled) = litellm::load_snapshot(&snapshot_path);
+            let snapshot = PriceSnapshotCache::new(snapshot_path.clone());
             app.manage(AppState {
                 db_path,
                 prices_path,
@@ -340,10 +429,11 @@ pub fn run() {
                 quota_paths,
                 conn: Mutex::new(conn),
                 read_pool,
-                snapshot: Mutex::new(snapshot),
+                snapshot,
                 work_notes: work_notes::WorkNotesJob::new(),
                 staged: staged::StagedState::default(),
                 pending_tray_navigation: tray::PendingTrayNavigation::default(),
+                session_carry_cache: session_carry::SessionCarryCache::default(),
             });
             shell::apply_startup(app.handle());
             tray::setup(app.handle()).map_err(std::io::Error::other)?;
@@ -364,11 +454,25 @@ pub fn run() {
                 if window.label() == tray_popup::LABEL {
                     api.prevent_close();
                     let _ = window.hide();
+                    let app = window.app_handle().clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        app.state::<AppState>().release_idle_memory_nonblocking();
+                    });
                     return;
                 }
                 if window.label() == "main" {
                     shell::remember(window);
+                    let app = window.app_handle().clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        app.state::<AppState>().reclaim_idle_caches();
+                    });
                 }
+            }
+            tauri::WindowEvent::Destroyed if window.label() == "main" => {
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    app.state::<AppState>().reclaim_idle_caches();
+                });
             }
             tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
                 if window.label() == "main" =>
@@ -380,6 +484,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::ping,
             commands::ingest,
+            commands::reclaim_idle_memory,
             commands::get_overview_bundle,
             commands::get_overview,
             commands::get_report,
@@ -396,6 +501,7 @@ pub fn run() {
             commands::get_trend,
             commands::get_ccusage_daily_json,
             commands::get_application_analytics,
+            commands::get_behavior_portrait,
             commands::get_model_latency_benchmarks,
             commands::get_provider_analytics,
             commands::get_low_cache_hit_sessions,
@@ -413,6 +519,12 @@ pub fn run() {
             commands::save_budget,
             commands::get_tray_label_prefs,
             commands::save_tray_label_prefs,
+            commands::get_terminal_prefs,
+            commands::save_terminal_prefs,
+            commands::open_session_in_terminal,
+            commands::list_session_carry_targets,
+            commands::preview_session_carry,
+            commands::execute_session_carry,
             commands::get_global_instructions,
             commands::write_global_instruction,
             commands::list_global_instruction_backups,
@@ -494,6 +606,7 @@ pub fn run() {
             commands::get_conversation_sessions_page,
             commands::get_conversation_catalog_export,
             commands::get_session_checkup,
+            commands::get_parameter_tuning_replay,
             commands::get_conversation_tool_names,
             commands::get_conversation_detail,
             commands::get_conversation_events,
@@ -507,6 +620,15 @@ pub fn run() {
             commands::get_conversation_attachment,
             commands::get_conversation_attachment_thumbnail,
             commands::export_conversation,
+            commands::list_session_trash,
+            commands::inspect_sessions_trash_eligibility,
+            commands::select_low_token_sessions_for_trash,
+            commands::preview_move_sessions_to_trash,
+            commands::move_sessions_to_trash,
+            commands::restore_session_from_trash,
+            commands::open_session_trash_dir,
+            commands::preview_relocate_claude_project,
+            commands::relocate_claude_project,
             commands::get_session_commit_attribution,
             commands::get_commit_attribution_summary,
             commands::refresh_cursor_account_usage,
