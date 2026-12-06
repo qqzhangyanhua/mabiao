@@ -44,6 +44,7 @@ pub(crate) mod staged;
 pub mod store;
 pub mod tray;
 pub mod tray_popup;
+pub(crate) mod usage_json;
 pub mod user_files;
 pub mod vscode_state;
 pub mod work_notes;

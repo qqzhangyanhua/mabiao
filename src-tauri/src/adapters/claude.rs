@@ -14,7 +14,7 @@ pub(crate) fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, S
     let loc = path.to_string_lossy();
     let parent_ids = parent_assistant_message_ids(path);
     let sibling_keys = sibling_claimed_request_keys(path);
-    let factory: &LineFactory<'_> = &|| crate::session_files::open_jsonl_lines(path);
+    let factory: &LineFactory<'_> = &|| crate::usage_json::open_usage_jsonl_lines(path);
     Ok(parse_claude_shaped_jsonl_with(
         factory,
         loc.as_ref(),
@@ -367,7 +367,7 @@ fn parent_assistant_message_ids(path: &Path) -> HashSet<String> {
 }
 
 fn collect_assistant_message_ids(path: &Path, ids: &mut HashSet<String>) {
-    for value in parse_jsonl_value_lines(crate::session_files::open_jsonl_lines(path)) {
+    for value in parse_jsonl_value_lines(crate::usage_json::open_usage_jsonl_lines(path)) {
         if value.get("type").and_then(|v| v.as_str()) != Some("assistant") {
             continue;
         }
@@ -405,7 +405,7 @@ fn sibling_claimed_request_keys(path: &Path) -> HashSet<(String, String)> {
 }
 
 fn collect_assistant_request_keys(path: &Path, keys: &mut HashSet<(String, String)>) {
-    for value in parse_jsonl_value_lines(crate::session_files::open_jsonl_lines(path)) {
+    for value in parse_jsonl_value_lines(crate::usage_json::open_usage_jsonl_lines(path)) {
         if value.get("type").and_then(|v| v.as_str()) != Some("assistant") {
             continue;
         }

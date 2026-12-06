@@ -126,6 +126,7 @@ mod store;
 mod trae_conversation;
 mod tray;
 mod tray_popup;
+mod usage_jsonl;
 mod work_notes;
 mod work_timeline;
 mod workbuddy_conversation;
