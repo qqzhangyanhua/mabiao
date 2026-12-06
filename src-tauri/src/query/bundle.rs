@@ -3,13 +3,15 @@ use rusqlite::Connection;
 
 use crate::budget;
 use crate::cursor_account;
-use crate::domain::{BudgetConfig, OverviewBundleDto, OverviewBundleRequest, PriceTable};
+use crate::domain::{
+    BudgetConfig, OverviewBundleDto, OverviewBundleRequest, PriceTable, TokenDisplayBasis,
+};
 use crate::store;
 
 use super::billing::billing_windows_installed_with_cursor;
 use super::meta::filter_options;
 use super::overview::overview_installed;
-use super::series::{breakdown_installed_with_cursor, trend_installed_with_cursor};
+use super::series::{breakdown_for_basis, trend_installed_with_cursor};
 use super::sessions::top_sessions_installed;
 use super::sql::install_prices;
 
@@ -66,19 +68,14 @@ pub fn overview_bundle(
         &heatmap_cursor_events,
     )?;
 
-    let models = breakdown_installed_with_cursor(conn, &request.filter, prices, "model", None)?;
-    let projects = breakdown_installed_with_cursor(
-        conn,
-        &request.filter,
-        prices,
-        "project",
-        Some(&trend_cursor_events),
-    )?;
+    let basis = TokenDisplayBasis::parse(request.token_basis.as_deref());
+    let models = breakdown_for_basis(conn, &request.filter, prices, "model", basis)?;
+    let projects = breakdown_for_basis(conn, &request.filter, prices, "project", basis)?;
 
     let sessions_limit = request
         .top_sessions_limit
         .unwrap_or(DEFAULT_TOP_SESSIONS_LIMIT);
-    let sessions = top_sessions_installed(conn, &request.filter, sessions_limit)?;
+    let sessions = top_sessions_installed(conn, &request.filter, sessions_limit, basis)?;
 
     let weekly_cursor_events =
         cursor_account::filter_events_for_weekly_window(&all_cursor_events, &request.filter);

@@ -35,6 +35,9 @@ pub struct ConversationQuery {
     /// `asc` | `desc`。缺省倒序。空值始终排在有效值之后。
     #[serde(default)]
     pub sort_dir: Option<String>,
+    /// `with_cache` | `without_cache`。只在按 Token 排序时改变分页顺序。
+    #[serde(default)]
+    pub token_basis: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +67,8 @@ pub struct ConversationSessionRow {
     /// 用量侧按 `(source, session_id)` 聚合；无消耗记录时为 0。
     #[serde(default)]
     pub total_tokens: i64,
+    #[serde(default)]
+    pub non_cache_tokens: i64,
     #[serde(default)]
     pub cost: Option<f64>,
     #[serde(default)]

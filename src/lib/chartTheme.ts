@@ -12,6 +12,7 @@ import type {
 } from "../types";
 import { chartClickDataIndex } from "./chartClick";
 import { formatCompact, formatUsd, formatUsdAmount } from "./format";
+import { displayedTokens, type TokenDisplayBasis } from "./tokenDisplayBasis";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import { t } from "../i18n/index";
 
@@ -100,7 +101,7 @@ function tooltipBase(theme: ChartTheme) {
   };
 }
 
-function seriesPointTooltip(points: SeriesPoint[]) {
+function seriesPointTooltip(points: SeriesPoint[], basis: TokenDisplayBasis = "with_cache") {
   return (raw: unknown): string => {
     const items = Array.isArray(raw) ? raw : [raw];
     const index = chartClickDataIndex(items[0]);
@@ -110,7 +111,7 @@ function seriesPointTooltip(points: SeriesPoint[]) {
     }
     const lines = [
       formatBucket(point.bucket),
-      t("总量 {v0}", { v0: formatCompact(point.total_tokens) }),
+      t("总量 {v0}", { v0: formatCompact(displayedTokens(point, basis)) }),
       t("输入 {v0}", { v0: formatCompact(point.input_tokens) }),
       t("输出 {v0}", { v0: formatCompact(point.output_tokens) }),
       t("缓存 {v0}", { v0: formatCompact(point.cache_read_tokens + point.cache_creation_tokens) }),
@@ -123,14 +124,18 @@ function seriesPointTooltip(points: SeriesPoint[]) {
   };
 }
 
-export function areaTrendOption(points: SeriesPoint[], theme: ChartTheme = "dark"): EChartsOption {
+export function areaTrendOption(
+  points: SeriesPoint[],
+  theme: ChartTheme = "dark",
+  basis: TokenDisplayBasis = "with_cache",
+): EChartsOption {
   const p = paletteFor(theme);
   const showSymbol = points.length <= 48;
   return {
     tooltip: {
       ...tooltipBase(theme),
       trigger: "axis",
-      formatter: seriesPointTooltip(points),
+      formatter: seriesPointTooltip(points, basis),
     },
     legend: {
       data: [t("输入 Token"), t("输出 Token")],
@@ -356,7 +361,11 @@ export function codeVolumeDailyOption(
   };
 }
 
-export function barTrendOption(points: SeriesPoint[], theme: ChartTheme = "dark"): EChartsOption {
+export function barTrendOption(
+  points: SeriesPoint[],
+  theme: ChartTheme = "dark",
+  basis: TokenDisplayBasis = "with_cache",
+): EChartsOption {
   const p = paletteFor(theme);
   return {
     tooltip: { ...tooltipBase(theme), trigger: "axis" },
@@ -381,7 +390,7 @@ export function barTrendOption(points: SeriesPoint[], theme: ChartTheme = "dark"
       {
         type: "bar",
         name: "token",
-        data: points.map((point) => point.total_tokens),
+        data: points.map((point) => displayedTokens(point, basis)),
         barMaxWidth: 28,
         itemStyle: {
           color: {
@@ -406,6 +415,7 @@ export function applicationStackedTrendOption(
   points: ApplicationTrendPoint[],
   applications: ApplicationEfficiency[],
   theme: ChartTheme = "dark",
+  basis: TokenDisplayBasis = "with_cache",
 ): EChartsOption {
   const p = paletteFor(theme);
   return {
@@ -444,7 +454,10 @@ export function applicationStackedTrendOption(
         color: modelPalette[index % modelPalette.length],
         borderRadius: index === applications.length - 1 ? [5, 5, 0, 0] : 0,
       },
-      data: points.map((point) => point.values[application.source] ?? 0),
+      data: points.map((point) => {
+        const values = basis === "without_cache" ? (point.non_cache_values ?? point.values) : point.values;
+        return values[application.source] ?? 0;
+      }),
     })),
   };
 }
@@ -499,8 +512,14 @@ function providerPointValue(
   item: ProviderTrendSeriesItem,
   topKeys: ReadonlySet<string>,
   metric: ProviderTrendMetric,
+  basis: TokenDisplayBasis = "with_cache",
 ): number {
-  const map = metric === "cost" ? point.cost_values : point.token_values;
+  const map =
+    metric === "cost"
+      ? point.cost_values
+      : basis === "without_cache"
+        ? (point.non_cache_token_values ?? point.token_values)
+        : point.token_values;
   if (!item.isOther) {
     return map[item.key] ?? 0;
   }
@@ -518,6 +537,7 @@ export function providerStackedTrendOption(
   providers: ProviderRow[],
   metric: ProviderTrendMetric,
   theme: ChartTheme = "dark",
+  basis: TokenDisplayBasis = "with_cache",
 ): EChartsOption {
   const p = paletteFor(theme);
   const seriesItems = providerTrendSeries(providers);
@@ -539,10 +559,17 @@ export function providerStackedTrendOption(
         const totalLine =
           metric === "cost"
             ? t("合计 {v0}", { v0: point.total_cost == null ? "—" : formatUsdAmount(point.total_cost) })
-            : t("合计 {v0}", { v0: formatCompact(point.total_tokens) });
+            : t("合计 {v0}", {
+                v0: formatCompact(
+                  displayedTokens(
+                    { total_tokens: point.total_tokens, non_cache_tokens: point.non_cache_tokens },
+                    basis,
+                  ),
+                ),
+              });
         const lines = [formatBucket(point.bucket), totalLine];
         for (const item of seriesItems) {
-          const val = providerPointValue(point, item, topKeys, metric);
+          const val = providerPointValue(point, item, topKeys, metric, basis);
           if (val <= 0) {
             continue;
           }
@@ -583,7 +610,7 @@ export function providerStackedTrendOption(
         color: item.color,
         borderRadius: index === seriesItems.length - 1 ? [5, 5, 0, 0] : 0,
       },
-      data: points.map((point) => providerPointValue(point, item, topKeys, metric)),
+      data: points.map((point) => providerPointValue(point, item, topKeys, metric, basis)),
     })),
   };
 }
@@ -733,15 +760,18 @@ export function donutOption(
   };
 }
 
-export function modelSlices(rows: NamedAmount[]): { name: string; value: number; color: string }[] {
+export function modelSlices(
+  rows: NamedAmount[],
+  basis: TokenDisplayBasis = "with_cache",
+): { name: string; value: number; color: string }[] {
   const top = rows.slice(0, 3);
   const rest = rows.slice(3);
   const items = top.map((row, i) => ({
     name: row.name,
-    value: row.total_tokens,
+    value: displayedTokens(row, basis),
     color: modelPalette[i] ?? "#64748b",
   }));
-  const restTotal = rest.reduce((sum, row) => sum + row.total_tokens, 0);
+  const restTotal = rest.reduce((sum, row) => sum + displayedTokens(row, basis), 0);
   if (restTotal > 0) {
     items.push({ name: MODEL_OTHER_SLICE, value: restTotal, color: modelPalette[3] ?? "#64748b" });
   }

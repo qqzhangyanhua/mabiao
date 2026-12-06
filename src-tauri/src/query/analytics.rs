@@ -5,9 +5,9 @@ use rusqlite::{params_from_iter, types::Value, Connection};
 use crate::billing_window;
 use crate::cursor_account;
 use crate::domain::{
-    cache_hit_rate, ApplicationAnalyticsDto, ApplicationEfficiency, ApplicationTrendPoint,
-    EfficiencyMetrics, Filter, LowCacheHitSessionRow, LowCacheHitSessionsDto, PriceTable,
-    ProjectApplicationRow, Source,
+    cache_hit_rate, cmp_token_rank_desc, non_cache_tokens, ApplicationAnalyticsDto,
+    ApplicationEfficiency, ApplicationTrendPoint, EfficiencyMetrics, Filter, LowCacheHitSessionRow,
+    LowCacheHitSessionsDto, PriceTable, ProjectApplicationRow, Source, TokenDisplayBasis,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -28,6 +28,16 @@ pub fn application_analytics_with_prices(
     filter: &Filter,
     prices: &PriceTable,
     grain: &str,
+) -> Result<ApplicationAnalyticsDto, String> {
+    application_analytics_for_basis(conn, filter, prices, grain, TokenDisplayBasis::WithCache)
+}
+
+pub fn application_analytics_for_basis(
+    conn: &Connection,
+    filter: &Filter,
+    prices: &PriceTable,
+    grain: &str,
+    basis: TokenDisplayBasis,
 ) -> Result<ApplicationAnalyticsDto, String> {
     install_prices(conn, prices)?;
     // 四组聚合先物化同一工厂子查询，切分时明细只扫一遍。
@@ -51,7 +61,7 @@ pub fn application_analytics_with_prices(
         params_from_iter(inner.params.iter()),
     )
     .map_err(|e| e.to_string())?;
-    let result = query_application_analytics(conn, filter, prices, grain);
+    let result = query_application_analytics(conn, filter, prices, grain, basis);
     let cleanup = conn
         .execute("DROP TABLE temp.application_analytics_src", [])
         .map_err(|error| error.to_string());
@@ -65,6 +75,7 @@ fn query_application_analytics(
     filter: &Filter,
     prices: &PriceTable,
     grain: &str,
+    basis: TokenDisplayBasis,
 ) -> Result<ApplicationAnalyticsDto, String> {
     let bucket = bucket_expr(grain);
 
@@ -120,6 +131,7 @@ fn query_application_analytics(
             Some(total as f64 / session_count as f64)
         },
         reasoning_share: ratio(reasoning, total),
+        non_cache_tokens: non_cache_tokens(total, cache_read, cache_creation),
         cache_savings_usd,
         priced_tokens,
         cost,
@@ -195,6 +207,7 @@ fn query_application_analytics(
                             Some(total as f64 / session_count as f64)
                         },
                         reasoning_share: ratio(reasoning, total),
+                        non_cache_tokens: non_cache_tokens(total, cache_read, cache_creation),
                         cache_savings_usd,
                         priced_tokens,
                         cost,
@@ -208,14 +221,21 @@ fn query_application_analytics(
         )
         .collect();
     by_application.sort_by(|a, b| {
-        b.metrics
-            .total_tokens
-            .cmp(&a.metrics.total_tokens)
-            .then_with(|| a.application.cmp(&b.application))
+        cmp_token_rank_desc(
+            basis,
+            a.metrics.total_tokens,
+            a.metrics.non_cache_tokens,
+            b.metrics.total_tokens,
+            b.metrics.non_cache_tokens,
+        )
+        .then_with(|| a.application.cmp(&b.application))
     });
 
     let trend_sql = format!(
-        "SELECT {bucket} AS bucket, d.source, SUM(d.total_tokens)
+        "SELECT {bucket} AS bucket, d.source,
+            SUM(d.total_tokens),
+            COALESCE(SUM(d.cache_read_tokens), 0),
+            COALESCE(SUM(d.cache_creation_tokens), 0)
         FROM application_analytics_src d
         GROUP BY 1, 2
         ORDER BY 1, 2"
@@ -227,25 +247,44 @@ fn query_application_analytics(
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, i64>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, i64>(4)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     let mut trend_map: BTreeMap<String, ApplicationTrendPoint> = BTreeMap::new();
-    for (bucket, source, total) in trend_rows {
+    let mut trend_cache: BTreeMap<String, BTreeMap<String, (i64, i64)>> = BTreeMap::new();
+    for (bucket, source, total, cache_read, cache_creation) in trend_rows {
         let point = trend_map
             .entry(bucket.clone())
             .or_insert_with(|| ApplicationTrendPoint {
                 bucket,
                 total_tokens: 0,
                 values: BTreeMap::new(),
+                non_cache_tokens: 0,
+                non_cache_values: BTreeMap::new(),
             });
         point.total_tokens += total;
-        *point.values.entry(source).or_default() += total;
+        *point.values.entry(source.clone()).or_default() += total;
+        let caches = trend_cache.entry(point.bucket.clone()).or_default();
+        let source_cache = caches.entry(source).or_default();
+        source_cache.0 += cache_read;
+        source_cache.1 += cache_creation;
+    }
+    for point in trend_map.values_mut() {
+        fill_grouped_non_cache(
+            &mut point.non_cache_tokens,
+            &mut point.non_cache_values,
+            &point.values,
+            trend_cache.get(&point.bucket),
+        );
     }
 
-    let project_sql = "SELECT d.project, d.source, SUM(d.total_tokens)
+    let project_sql = "SELECT d.project, d.source, SUM(d.total_tokens),
+            COALESCE(SUM(d.cache_read_tokens), 0),
+            COALESCE(SUM(d.cache_creation_tokens), 0)
         FROM application_analytics_src d
         GROUP BY 1, 2
         ORDER BY 1, 2";
@@ -256,13 +295,16 @@ fn query_application_analytics(
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, i64>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, i64>(4)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     let mut projects_map: BTreeMap<String, ProjectApplicationRow> = BTreeMap::new();
-    for (project, source, total) in project_rows {
+    let mut project_cache: BTreeMap<String, BTreeMap<String, (i64, i64)>> = BTreeMap::new();
+    for (project, source, total, cache_read, cache_creation) in project_rows {
         let project = if project.is_empty() {
             "（未标注）".to_string()
         } else {
@@ -274,15 +316,34 @@ fn query_application_analytics(
                 project,
                 total_tokens: 0,
                 values: BTreeMap::new(),
+                non_cache_tokens: 0,
+                non_cache_values: BTreeMap::new(),
             });
         row.total_tokens += total;
-        *row.values.entry(source).or_default() += total;
+        *row.values.entry(source.clone()).or_default() += total;
+        let caches = project_cache.entry(row.project.clone()).or_default();
+        let source_cache = caches.entry(source).or_default();
+        source_cache.0 += cache_read;
+        source_cache.1 += cache_creation;
+    }
+    for row in projects_map.values_mut() {
+        fill_grouped_non_cache(
+            &mut row.non_cache_tokens,
+            &mut row.non_cache_values,
+            &row.values,
+            project_cache.get(&row.project),
+        );
     }
     let mut projects: Vec<ProjectApplicationRow> = projects_map.into_values().collect();
     projects.sort_by(|a, b| {
-        b.total_tokens
-            .cmp(&a.total_tokens)
-            .then_with(|| a.project.cmp(&b.project))
+        cmp_token_rank_desc(
+            basis,
+            a.total_tokens,
+            a.non_cache_tokens,
+            b.total_tokens,
+            b.non_cache_tokens,
+        )
+        .then_with(|| a.project.cmp(&b.project))
     });
 
     let speeds = super::speed::source_speed_groups(conn, filter)?;
@@ -301,8 +362,27 @@ fn query_application_analytics(
     };
     let events = cursor_account::events_for_application_analytics(conn, filter)?;
     Ok(crate::cursor_overlay::attach_cursor_application(
-        dto, &events, prices, grain,
+        dto, &events, prices, grain, basis,
     ))
+}
+
+fn fill_grouped_non_cache(
+    total: &mut i64,
+    values: &mut BTreeMap<String, i64>,
+    totals: &BTreeMap<String, i64>,
+    caches: Option<&BTreeMap<String, (i64, i64)>>,
+) {
+    values.clear();
+    *total = 0;
+    for (key, tokens) in totals {
+        let (read, creation) = caches
+            .and_then(|map| map.get(key))
+            .copied()
+            .unwrap_or((0, 0));
+        let non_cache = non_cache_tokens(*tokens, read, creation);
+        *total += non_cache;
+        values.insert(key.clone(), non_cache);
+    }
 }
 
 const MAX_LOW_CACHE_HIT_SESSIONS: usize = 100;

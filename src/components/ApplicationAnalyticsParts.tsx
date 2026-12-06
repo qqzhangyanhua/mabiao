@@ -5,6 +5,8 @@ import type { ApplicationAnalyticsDto } from "../types";
 import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { SourceLabel } from "./SourceIcon";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 import { t } from "../i18n/index";
 
 export function ApplicationProjectMatrixSection({
@@ -14,10 +16,15 @@ export function ApplicationProjectMatrixSection({
   data: ApplicationAnalyticsDto;
   matrixExport: ExportTable;
 }) {
+  const basis = useTokenDisplayBasis();
+  const cellValue = (row: ApplicationAnalyticsDto["projects"][number], source: string) => {
+    const values = basis === "without_cache" ? (row.non_cache_values ?? row.values) : row.values;
+    return values[source] ?? 0;
+  };
   const maxProjectCell = Math.max(
     0,
     ...data.projects.flatMap((row) =>
-      data.by_application.map((application) => row.values[application.source] ?? 0),
+      data.by_application.map((application) => cellValue(row, application.source)),
     ),
   );
 
@@ -59,7 +66,7 @@ export function ApplicationProjectMatrixSection({
                   {projectLabel(row.project)}
                 </td>
                 {data.by_application.map((application) => {
-                  const value = row.values[application.source] ?? 0;
+                  const value = cellValue(row, application.source);
                   const intensity = maxProjectCell > 0 ? value / maxProjectCell : 0;
                   return (
                     <td
@@ -73,7 +80,7 @@ export function ApplicationProjectMatrixSection({
                   );
                 })}
                 <td>
-                  <strong>{formatCompact(row.total_tokens)}</strong>
+                  <strong>{formatCompact(displayedTokens(row, basis))}</strong>
                 </td>
               </tr>
             ))}

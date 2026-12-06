@@ -21,6 +21,8 @@ import {
 import { breakdownBarOption } from "../lib/chartTheme";
 import { formatTokens, formatUsdKpi, projectLabel } from "../lib/format";
 import { unpricedKpiLink } from "../lib/unpricedKpi";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 import type { Filter, ModelLatencyBenchmark, NamedAmount, SortDir } from "../types";
 import {
   BreakdownDrawers,
@@ -68,6 +70,7 @@ export const Breakdown = memo(function Breakdown({
   onOpenUnpricedDiagnosis?: () => void;
   onError?: (error: unknown) => void;
 }) { const { locale } = useI18n();
+  const basis = useTokenDisplayBasis();
   const mode: BreakdownMode = dimension ?? (projectNames ? "project" : "model");
   const isModelView = mode === "model";
   const isProjectView = mode === "project";
@@ -130,27 +133,27 @@ export const Breakdown = memo(function Breakdown({
   }, [benchmarks]);
 
   const visibleRows = useMemo(
-    () => filterAndSortBreakdownRows(rows, search, isProjectView, sortBy, sortDir),
-    [rows, search, isProjectView, sortBy, sortDir],
+    () => filterAndSortBreakdownRows(rows, search, isProjectView, sortBy, sortDir, basis),
+    [rows, search, isProjectView, sortBy, sortDir, basis],
   );
 
   const option = useMemo(() => {
     const labels = visibleRows.map(label).reverse();
     const values = visibleRows
-      .map((row) => (chartMetric === "cost" ? (row.cost ?? 0) : row.total_tokens))
+      .map((row) => (chartMetric === "cost" ? (row.cost ?? 0) : displayedTokens(row, basis)))
       .reverse();
     return breakdownBarOption(labels, values, theme, chartMetric);
-  }, [visibleRows, label, theme, chartMetric]);
+  }, [visibleRows, label, theme, chartMetric, basis]);
 
   const stats = useMemo(() => {
-    const totalTokens = rows.reduce((sum, row) => sum + row.total_tokens, 0);
+    const totalTokens = rows.reduce((sum, row) => sum + displayedTokens(row, basis), 0);
     const unpricedCount = rows.filter((row) => row.unpriced).length;
     const totalCost = rows.reduce((sum, row) => sum + (row.cost ?? 0), 0);
     const hasCost = rows.some((row) => row.cost != null);
     const totalCacheSavings = rows.reduce((sum, row) => sum + (row.cache_savings_usd ?? 0), 0);
     const hasCacheSavings = rows.some((row) => row.cache_savings_usd != null);
     return { totalTokens, unpricedCount, totalCost, hasCost, totalCacheSavings, hasCacheSavings };
-  }, [rows]);
+  }, [rows, basis]);
 
   const costKpi = formatUsdKpi(stats.hasCost ? stats.totalCost : null, !stats.hasCost);
   const savingsKpi = formatUsdKpi(
@@ -158,7 +161,7 @@ export const Breakdown = memo(function Breakdown({
     !stats.hasCacheSavings,
   );
   const top = rows.slice(0, 6);
-  const maxTotal = Math.max(1, ...rows.map((row) => row.total_tokens));
+  const maxTotal = Math.max(1, ...rows.map((row) => displayedTokens(row, basis)));
   const unpricedLink =
     onOpenUnpricedDiagnosis != null ? unpricedKpiLink(stats.unpricedCount) : null;
 

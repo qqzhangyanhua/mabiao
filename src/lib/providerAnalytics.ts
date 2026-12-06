@@ -1,4 +1,5 @@
 import { providerChannelLabel } from "./format";
+import { displayedTokens, type TokenDisplayBasis } from "./tokenDisplayBasis";
 import type {
   ProviderChannel,
   ProviderChannelSummary,
@@ -29,6 +30,7 @@ function compareProviderColumn(
   right: ProviderRow,
   sortBy: ProviderSortKey,
   sortDir: SortDir,
+  basis: TokenDisplayBasis,
 ): number {
   switch (sortBy) {
     case "display_name":
@@ -47,10 +49,11 @@ function compareProviderColumn(
       return nullableNumberCompare(left.tokens_per_second, right.tokens_per_second, sortDir);
     case "ttft_ms":
       return nullableNumberCompare(left.ttft_ms, right.ttft_ms, sortDir);
-    case "total_tokens":
-      return sortDir === "asc"
-        ? left.total_tokens - right.total_tokens
-        : right.total_tokens - left.total_tokens;
+    case "total_tokens": {
+      const leftTokens = displayedTokens(left, basis);
+      const rightTokens = displayedTokens(right, basis);
+      return sortDir === "asc" ? leftTokens - rightTokens : rightTokens - leftTokens;
+    }
   }
 }
 
@@ -60,6 +63,7 @@ export function filterAndSortProviders(
   search: string,
   sortBy: ProviderSortKey,
   sortDir: SortDir,
+  basis: TokenDisplayBasis = "with_cache",
 ): ProviderRow[] {
   const query = search.trim().toLowerCase();
   const filtered = rows.filter((row) => {
@@ -83,12 +87,12 @@ export function filterAndSortProviders(
   });
 
   return [...filtered].sort((left, right) => {
-    const cmp = compareProviderColumn(left, right, sortBy, sortDir);
+    const cmp = compareProviderColumn(left, right, sortBy, sortDir, basis);
     if (cmp !== 0) {
       return cmp;
     }
     return (
-      right.total_tokens - left.total_tokens ||
+      displayedTokens(right, basis) - displayedTokens(left, basis) ||
       left.display_name.localeCompare(right.display_name)
     );
   });

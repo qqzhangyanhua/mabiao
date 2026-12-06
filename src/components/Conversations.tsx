@@ -15,6 +15,7 @@ import {
 } from "../lib/conversationNavigation";
 import { consumeEscape, consumeRefreshShortcut } from "../lib/escapeShortcut";
 import { useConversationCatalog } from "../lib/useConversationCatalog";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 import { useConversationDetailLoader } from "../lib/useConversationDetailLoader";
 import { useConversationTimelineFollow } from "../lib/useConversationTimelineFollow";
 import type {
@@ -50,6 +51,7 @@ export function Conversations({
   onOpenRemoteServerSettings?: () => void;
   onError?: (error: unknown) => void;
 }) {
+  const tokenBasis = useTokenDisplayBasis();
   const {
     searchInput,
     setSearchInput,
@@ -72,7 +74,7 @@ export function Conversations({
     error: catalogError,
     indexProgress,
     reload: reloadCatalog,
-  } = useConversationCatalog({ filter, revision, onError });
+  } = useConversationCatalog({ filter, revision, onError, tokenBasis });
   const [navigation, setNavigation] = useState(initialConversationNavigationState);
   const [recordsView, setRecordsView] = useState<"catalog" | "checkup">("catalog");
   const [checkupContextKey, setCheckupContextKey] = useState<string | null>(null);

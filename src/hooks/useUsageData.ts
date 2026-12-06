@@ -21,6 +21,7 @@ import {
   worktimeHashForDay,
 } from "../lib/viewHash";
 import type { Filter, Grain, View } from "../types";
+import type { TokenDisplayBasis } from "../lib/tokenDisplayBasis";
 import { useAutoRefresh } from "./usage/useAutoRefresh";
 import { useCatalogProgress } from "./usage/useCatalogProgress";
 import { useCursorAccountAutoRefresh } from "./usage/useCursorAccountAutoRefresh";
@@ -33,6 +34,7 @@ export { viewFromHash, views } from "../lib/viewHash";
 export type UseUsageDataOptions = {
   backend?: UsageBackend;
   initialPreset?: string;
+  initialTokenBasis?: TokenDisplayBasis;
 };
 
 export function useUsageData(options: UseUsageDataOptions = {}) {
@@ -44,6 +46,7 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
         backend,
         initialView: viewFromHash(),
         initialPreset: options.initialPreset,
+        initialTokenBasis: options.initialTokenBasis,
         initialConversationFocus: parseConversationFocus(window.location.hash),
         initialWorktimeDay: parseWorktimeDay(window.location.hash),
         onSyncLocationHash: replaceLocationHash,
@@ -212,6 +215,7 @@ export function useUsageData(options: UseUsageDataOptions = {}) {
   return {
     ...snapshot,
     setOfficialQuota: controller.setOfficialQuota,
+    setTokenBasis: controller.setTokenBasis,
     setHiddenOfficialProviders: controller.setHiddenOfficialProviders,
     setPrices: controller.setPrices,
     setStatus: controller.setStatus,

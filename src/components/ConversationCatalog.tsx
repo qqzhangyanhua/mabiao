@@ -15,6 +15,8 @@ import { CATALOG_EXPORT_HEADERS } from "../lib/conversationCatalogExport";
 import { isDefaultCatalogSort } from "../lib/conversationCatalogSort";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import { ConversationCatalogRow } from "./ConversationCatalogRow";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
 import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { LoadingOverlay } from "./LoadingOverlay";
@@ -123,9 +125,10 @@ export function ConversationCatalog({
   onViewSummary: (row: ConversationSessionRow) => void;
   sources: string[];
 }) {
+  const basis = useTokenDisplayBasis();
   const { rows, total } = pageData;
   const pageCount = Math.max(1, Math.ceil(total / CATALOG_PAGE_SIZE));
-  const maxTotal = Math.max(1, ...rows.map((row) => row.total_tokens));
+  const maxTotal = Math.max(1, ...rows.map((row) => displayedTokens(row, basis)));
   const searching = search.length > 0;
   const indexIncomplete = conversationIndexIncomplete(indexProgress);
   const catalogItems = conversationCatalogItems(

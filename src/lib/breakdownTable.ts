@@ -5,6 +5,7 @@ import {
   formatTtftQuantilesSummary,
   projectLabel,
 } from "./format";
+import { displayedShare, displayedTokens, type TokenDisplayBasis } from "./tokenDisplayBasis";
 import type { ModelLatencyBenchmark, NamedAmount, SortDir } from "../types";
 import { t } from "../i18n/index";
 
@@ -80,6 +81,7 @@ export function filterAndSortBreakdownRows(
   isProjectView: boolean,
   sortBy: BreakdownSortKey,
   sortDir: SortDir,
+  basis: TokenDisplayBasis = "with_cache",
 ): NamedAmount[] {
   const needle = search.trim().toLowerCase();
   const filtered = needle
@@ -92,9 +94,10 @@ export function filterAndSortBreakdownRows(
     : [...rows];
 
   return filtered.sort((a, b) => {
+    const tokens = (row: NamedAmount) => displayedTokens(row, basis);
     if (sortBy === "cost") {
       if (a.cost == null && b.cost == null) {
-        return b.total_tokens - a.total_tokens;
+        return tokens(b) - tokens(a);
       }
       if (a.cost == null) {
         return 1;
@@ -103,14 +106,14 @@ export function filterAndSortBreakdownRows(
         return -1;
       }
       const diff = sortDir === "asc" ? a.cost - b.cost : b.cost - a.cost;
-      return diff !== 0 ? diff : b.total_tokens - a.total_tokens;
+      return diff !== 0 ? diff : tokens(b) - tokens(a);
     }
 
     if (sortBy === "effective_rate") {
       const left = effectiveRate(a).rate;
       const right = effectiveRate(b).rate;
       if (left == null && right == null) {
-        return b.total_tokens - a.total_tokens;
+        return tokens(b) - tokens(a);
       }
       if (left == null) {
         return 1;
@@ -119,16 +122,17 @@ export function filterAndSortBreakdownRows(
         return -1;
       }
       const diff = sortDir === "asc" ? left - right : right - left;
-      return diff !== 0 ? diff : b.total_tokens - a.total_tokens;
+      return diff !== 0 ? diff : tokens(b) - tokens(a);
     }
 
     if (sortBy === "share") {
-      const diff = sortDir === "asc" ? a.share - b.share : b.share - a.share;
+      const left = displayedShare(a, basis);
+      const right = displayedShare(b, basis);
+      const diff = sortDir === "asc" ? left - right : right - left;
       return diff !== 0 ? diff : a.name.localeCompare(b.name);
     }
 
-    const diff =
-      sortDir === "asc" ? a.total_tokens - b.total_tokens : b.total_tokens - a.total_tokens;
+    const diff = sortDir === "asc" ? tokens(a) - tokens(b) : tokens(b) - tokens(a);
     return diff !== 0 ? diff : a.name.localeCompare(b.name);
   });
 }

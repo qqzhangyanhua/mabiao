@@ -56,6 +56,7 @@ fn hydrate_usage(
             continue;
         };
         row.total_tokens = usage.total_tokens;
+        row.non_cache_tokens = usage.non_cache_tokens;
         row.cost = usage.cost;
         row.unpriced = usage.unpriced;
     }

@@ -1996,6 +1996,7 @@ fn overview_bundle_matches_individual_queries_with_cursor_overlay_and_budget() {
         grain: "week".to_string(),
         top_sessions_limit: Some(8),
         include_options: true,
+        token_basis: None,
     };
 
     let bundle =
@@ -2052,6 +2053,7 @@ fn overview_bundle_matches_individual_queries_with_cursor_overlay_and_budget() {
         grain: "day".to_string(),
         top_sessions_limit: None,
         include_options: false,
+        token_basis: None,
     };
     let minimal = query::overview_bundle(
         &conn,
@@ -2115,6 +2117,7 @@ fn overview_bundle_reflects_updated_prices_and_cleared_cursor_cache_on_same_conn
         grain: "day".to_string(),
         top_sessions_limit: Some(8),
         include_options: false,
+        token_basis: None,
     };
     let budget_config = BudgetConfig {
         monthly_usd: Some(20.0),

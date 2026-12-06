@@ -16,8 +16,10 @@ import {
   tokenHeatmapLevel,
 } from "../lib/calendar";
 import { formatCompact, formatUsd } from "../lib/format";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
 import type { SeriesPoint } from "../types";
 import { useI18n, t } from "../i18n/index";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 
 const LEVELS = [0, 1, 2, 3, 4] as const;
 
@@ -37,12 +39,16 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
   range: { from: string; to: string };
   onDayClick?: (day: string) => void;
 }) { const { locale } = useI18n();
+  const basis = useTokenDisplayBasis();
   const weeks = useMemo(() => heatmapGrid(range.from, range.to), [range.from, range.to]);
   const months = useMemo(() => heatmapMonthLabels(weeks), [weeks, locale]);
   const byDay = useMemo(() => new Map(points.map((point) => [point.bucket, point])), [points]);
   const cuts = useMemo(
-    () => quantileCuts(points.map((point) => point.total_tokens).filter((value) => value > 0)),
-    [points],
+    () =>
+      quantileCuts(
+        points.map((point) => displayedTokens(point, basis)).filter((value) => value > 0),
+      ),
+    [points, basis],
   );
   const [hover, setHover] = useState<HoverTip | null>(null);
   const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
@@ -82,7 +88,7 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
     const point = byDay.get(date);
     setHover({
       date,
-      tokens: point?.total_tokens ?? 0,
+      tokens: point ? displayedTokens(point, basis) : 0,
       cost: point?.cost ?? null,
       cell: {
         left: cellRect.left,
@@ -113,7 +119,8 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
               if (!cell) {
                 return null;
               }
-              const tokens = byDay.get(cell.date)?.total_tokens ?? 0;
+              const point = byDay.get(cell.date);
+              const tokens = point ? displayedTokens(point, basis) : 0;
               const level = cell.future ? 0 : tokenHeatmapLevel(tokens, cuts);
               const className = `heat-cell heat-${level}${cell.future ? " is-future" : ""}`;
               if (cell.future) {
