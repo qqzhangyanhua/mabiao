@@ -1,0 +1,19 @@
+src-tauri/src/cli/mcp_self.rs
+  s_b0a4f0bc436884::t_9735bc527ab949 1-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "57e004c4430de3234f099cab69fd35ff0a196035",
+  "prompts": {},
+  "sessions": {
+    "s_b0a4f0bc436884": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24979-e8fc-7b41-bd30-7308b5bc9214",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
