@@ -423,6 +423,14 @@ export type ModelLatencyBenchmark = {
   tokens_per_second: LatencyQuantiles;
 };
 
+export type ModelTrendPoint = {
+  bucket: string;
+  model_count: number;
+  total_tokens: number;
+  cost: number | null;
+  cache_savings_usd?: number | null;
+};
+
 export type SeriesPoint = {
   bucket: string;
   total_tokens: number;

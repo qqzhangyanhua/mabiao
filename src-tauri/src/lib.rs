@@ -397,6 +397,7 @@ pub fn run() {
             commands::get_ccusage_daily_json,
             commands::get_application_analytics,
             commands::get_model_latency_benchmarks,
+            commands::get_model_trend,
             commands::get_provider_analytics,
             commands::get_low_cache_hit_sessions,
             commands::get_breakdown,

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   Filter,
   ModelLatencyBenchmark,
+  ModelTrendPoint,
   NamedAmount,
   SessionPage,
   UsageCallPage,
@@ -85,6 +86,23 @@ const LATENCY_BENCHMARKS: ModelLatencyBenchmark[] = [
   },
 ];
 
+const MODEL_TREND: ModelTrendPoint[] = [
+  {
+    bucket: "2026-08-01",
+    model_count: 2,
+    total_tokens: 400,
+    cost: 3.0,
+    cache_savings_usd: 0.3,
+  },
+  {
+    bucket: "2026-08-02",
+    model_count: 3,
+    total_tokens: 600,
+    cost: 5.5,
+    cache_savings_usd: 0.6,
+  },
+];
+
 function modelSessionPage(model: string): SessionPage {
   return {
     total: 1,
@@ -157,6 +175,9 @@ describe("按模型耗时分位数、抽屉下钻与拆分表排序检索", () =
     invokeMock.mockImplementation((cmd, args) => {
       if (cmd === "get_model_latency_benchmarks") {
         return Promise.resolve(LATENCY_BENCHMARKS);
+      }
+      if (cmd === "get_model_trend") {
+        return Promise.resolve(MODEL_TREND);
       }
       if (cmd === "get_sessions_page") {
         const model =
@@ -388,5 +409,38 @@ describe("按模型耗时分位数、抽屉下钻与拆分表排序检索", () =
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "搜索项目" }).value).toBe("");
     expect(screen.getAllByText("mabiao").length).toBeGreaterThan(0);
+  });
+
+  it("renders 2+3 KPI sparklines, clickable unpriced diagnosis card, and interactive Top 6 rank rows", async () => {
+    const onOpenUnpricedDiagnosis = vi.fn();
+    render(
+      <Breakdown
+        title="按模型"
+        icon="model"
+        dimension="model"
+        rows={MODEL_ROWS}
+        showVendorIcon
+        filter={BASE_FILTER}
+        revision="r1"
+        theme="light"
+        onOpenUnpricedDiagnosis={onOpenUnpricedDiagnosis}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(document.querySelectorAll(".breakdown-kpis-model svg.spark")).toHaveLength(4);
+    });
+    expect(document.querySelectorAll(".breakdown-kpis-primary .kpi")).toHaveLength(2);
+    expect(document.querySelectorAll(".breakdown-kpis-secondary .kpi")).toHaveLength(3);
+
+    const unpricedBtn = screen.getByRole("button", { name: /单价未配置.*1 项/ });
+    fireEvent.click(unpricedBtn);
+    expect(onOpenUnpricedDiagnosis).toHaveBeenCalledTimes(1);
+
+    // 点击 Top 6 中的排行行可直接打开右侧模型详情抽屉
+    const topRankBtn = screen.getByRole("button", { name: /2.*deepseek-v4.*300/ });
+    fireEvent.click(topRankBtn);
+    expect(await screen.findByRole("dialog", { name: "deepseek-v4" })).toBeTruthy();
+    expect(topRankBtn.className).toContain("is-selected");
   });
 });

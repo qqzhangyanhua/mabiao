@@ -5,7 +5,7 @@ use rusqlite::{params_from_iter, Connection};
 use crate::cursor_account;
 use crate::domain::{
     call_latency_metrics, CursorUsageEvent, Filter, ModelLatencyAccumulator, ModelLatencyBenchmark,
-    NamedAmount, PriceTable, SeriesPoint, Source,
+    ModelTrendPoint, NamedAmount, PriceTable, SeriesPoint, Source,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -81,6 +81,52 @@ pub(super) fn trend_installed_with_cursor(
         prices,
         grain,
     ))
+}
+
+/// 模型统计页顶部 KPI 微折线趋势：仅统计本机消耗记录（与 `breakdown("model")` 同口径，不叠加 Cursor 账号用量）。
+pub fn model_trend(
+    conn: &Connection,
+    filter: &Filter,
+    prices: &PriceTable,
+    grain: &str,
+) -> Result<Vec<ModelTrendPoint>, String> {
+    install_prices(conn, prices)?;
+    let inner = rollup_source(
+        &rollup_plan(
+            filter.from.as_deref(),
+            filter.to.as_deref(),
+            crate::store::rollup_is_ready(conn),
+            Some(grain),
+        ),
+        filter,
+    );
+    let bucket = bucket_expr(grain);
+    let sql = format!(
+        "SELECT {bucket} AS bucket,
+            COUNT(DISTINCT d.model),
+            COALESCE(SUM(d.total_tokens), 0),
+            SUM({ROLLUP_COST_EXPR}),
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR})
+        FROM ({}) d
+        {ROLLUP_PRICE_JOINS}
+        GROUP BY 1
+        ORDER BY 1",
+        inner.sql,
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params_from_iter(inner.params.iter()), |row| {
+            Ok(ModelTrendPoint {
+                bucket: row.get(0)?,
+                model_count: row.get::<_, u32>(1)?,
+                total_tokens: row.get(2)?,
+                cost: row.get(3)?,
+                cache_savings_usd: row.get(4)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())
 }
 
 /// 按本地一天中的第几个小时（0–23）跨天汇总 token。

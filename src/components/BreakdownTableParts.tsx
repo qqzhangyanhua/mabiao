@@ -212,41 +212,136 @@ export function BreakdownListRow({
   );
 }
 
+export function BreakdownUnpricedCard({
+  count,
+  hint,
+  actionLabel,
+  onOpen,
+}: {
+  count: number;
+  hint?: string;
+  actionLabel?: string;
+  onOpen?: () => void;
+}) {
+  const interactive = Boolean(onOpen && count > 0);
+  const content = (
+    <>
+      <div className="breakdown-unpriced-main">
+        <div className="breakdown-unpriced-top">
+          <span className="breakdown-unpriced-ico" aria-hidden>
+            <Icon name="filter" size={16} />
+          </span>
+          <span className="breakdown-unpriced-title">{t("单价未配置")}</span>
+          <strong className="breakdown-unpriced-count">
+            {t("{v0} 项", { v0: count })}
+          </strong>
+        </div>
+        {hint ? <p className="breakdown-unpriced-hint">{hint}</p> : null}
+      </div>
+      {actionLabel && interactive ? (
+        <span className="breakdown-unpriced-pill">
+          {actionLabel}
+          <Icon name="chevron" size={12} className="flip" />
+        </span>
+      ) : null}
+    </>
+  );
+
+  if (interactive && onOpen) {
+    return (
+      <button
+        type="button"
+        className="kpi tone-blue breakdown-unpriced-card is-clickable"
+        aria-label={[t("单价未配置"), t("{v0} 项", { v0: count }), hint, actionLabel]
+          .filter(Boolean)
+          .join(t("，"))}
+        onClick={onOpen}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return <article className="kpi tone-blue breakdown-unpriced-card">{content}</article>;
+}
+
 export function BreakdownTopRankPanel({
   top,
   maxTotal,
   showVendorBadge,
   label,
+  selectedName,
+  onSelectRow,
 }: {
   top: NamedAmount[];
   maxTotal: number;
   showVendorBadge: boolean;
   label: (row: NamedAmount) => string;
+  selectedName?: string | null;
+  onSelectRow?: (name: string) => void;
 }) {
   if (top.length === 0) {
     return null;
   }
   return (
-    <div className="panel">
+    <section className="panel breakdown-rank-panel">
       <div className="panel-head">
-        <h2>Top {top.length}</h2>
+        <div className="breakdown-panel-title">
+          <span className="breakdown-title-ico" aria-hidden>
+            <Icon name="daily" size={15} />
+          </span>
+          <h2>Top {top.length}</h2>
+        </div>
         <span className="muted">{t("按 Token 用量排序")}</span>
       </div>
-      <ol className="rank-list">
-        {top.map((row, index) => (
-          <li key={row.name}>
-            <span className="rank">{index + 1}</span>
-            <span className="rank-name" title={row.name}>
-              {showVendorBadge ? <ModelLabel name={row.name} fallback={label(row)} /> : label(row)}
-            </span>
-            <span className="rank-bar">
-              <i style={{ width: `${(row.total_tokens / maxTotal) * 100}%` }} />
-            </span>
-            <span className="rank-val">{formatTokens(row.total_tokens)}</span>
-          </li>
-        ))}
+      <ol className="breakdown-rank-list">
+        {top.map((row, index) => {
+          const barPct =
+            row.total_tokens > 0 && maxTotal > 0
+              ? Math.max(2, (row.total_tokens / maxTotal) * 100)
+              : 0;
+          const selected = selectedName === row.name;
+          const inner = (
+            <>
+              <span className="breakdown-rank-badge">{index + 1}</span>
+              <span className="breakdown-rank-name" title={row.name}>
+                {showVendorBadge ? (
+                  <ModelLabel name={row.name} fallback={label(row)} size={20} />
+                ) : (
+                  label(row)
+                )}
+              </span>
+              <span className="breakdown-rank-bar" aria-hidden>
+                <i style={{ width: `${barPct}%` }} />
+              </span>
+              <span className="breakdown-rank-val">{formatTokens(row.total_tokens)}</span>
+            </>
+          );
+          if (onSelectRow) {
+            return (
+              <li key={row.name}>
+                <button
+                  type="button"
+                  className={
+                    selected
+                      ? "breakdown-rank-row is-clickable is-selected"
+                      : "breakdown-rank-row is-clickable"
+                  }
+                  onClick={() => onSelectRow(row.name)}
+                >
+                  {inner}
+                </button>
+              </li>
+            );
+          }
+          return (
+            <li key={row.name}>
+              <div className="breakdown-rank-row">{inner}</div>
+            </li>
+          );
+        })}
       </ol>
-    </div>
+    </section>
   );
 }
 

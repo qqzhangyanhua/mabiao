@@ -12,21 +12,32 @@ import {
 import { Icon, type IconName } from "../icons";
 import type { ResolvedTheme } from "../hooks/useTheme";
 import {
+  breakdownChartHeight,
   buildBreakdownExport,
   filterAndSortBreakdownRows,
+  modelKpiSparks,
+  modelSparkGrain,
   nextBreakdownSort,
   type BreakdownChartMetric,
   type BreakdownSortKey,
 } from "../lib/breakdownTable";
+import { chartClickDataIndex } from "../lib/chartClick";
 import { breakdownBarOption } from "../lib/chartTheme";
 import { formatTokens, formatUsdKpi, projectLabel } from "../lib/format";
 import { unpricedKpiLink } from "../lib/unpricedKpi";
-import type { Filter, ModelLatencyBenchmark, NamedAmount, SortDir } from "../types";
+import type {
+  Filter,
+  ModelLatencyBenchmark,
+  ModelTrendPoint,
+  NamedAmount,
+  SortDir,
+} from "../types";
 import {
   BreakdownDrawers,
   BreakdownListRow,
   BreakdownTableHead,
   BreakdownTopRankPanel,
+  BreakdownUnpricedCard,
   type BreakdownMode,
 } from "./BreakdownTableParts";
 import { EmptyState } from "./EmptyState";
@@ -80,6 +91,7 @@ export const Breakdown = memo(function Breakdown({
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [benchmarks, setBenchmarks] = useState<ModelLatencyBenchmark[]>([]);
+  const [modelTrend, setModelTrend] = useState<ModelTrendPoint[]>([]);
   const drawerBodyRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   const pendingFocusRef = useRef<string | null>(null);
@@ -92,6 +104,7 @@ export const Breakdown = memo(function Breakdown({
     setSortBy("total_tokens");
     setSortDir("desc");
     setSelectedItem(null);
+    setModelTrend([]);
   }
 
   const label = useCallback(
@@ -114,6 +127,20 @@ export const Breakdown = memo(function Breakdown({
       .catch((error: unknown) => {
         if (generation === latencyGenRef.current) {
           onError?.(error);
+        }
+      });
+    invoke<ModelTrendPoint[]>("get_model_trend", {
+      filter,
+      grain: modelSparkGrain(filter),
+    })
+      .then((next) => {
+        if (generation === latencyGenRef.current) {
+          setModelTrend(Array.isArray(next) ? next : []);
+        }
+      })
+      .catch(() => {
+        if (generation === latencyGenRef.current) {
+          setModelTrend([]);
         }
       });
     return () => {
@@ -161,6 +188,8 @@ export const Breakdown = memo(function Breakdown({
   const maxTotal = Math.max(1, ...rows.map((row) => row.total_tokens));
   const unpricedLink =
     onOpenUnpricedDiagnosis != null ? unpricedKpiLink(stats.unpricedCount) : null;
+  const sparks = useMemo(() => modelKpiSparks(modelTrend), [modelTrend]);
+  const chartHeight = breakdownChartHeight(visibleRows.length);
 
   const canOpenDrawer = Boolean(filter);
   const selectedIndex =
@@ -222,56 +251,96 @@ export const Breakdown = memo(function Breakdown({
   );
 
   return (
-    <div className="stack">
-      <section className={isModelView ? "kpi-row" : "kpi-row kpi-row-4"}>
-        <KpiCard icon={icon} tone="purple" label={t("覆盖条目")} value={formatTokens(rows.length)} />
-        <KpiCard
-          icon="tokens"
-          tone="cyan"
-          label={t("合计 Token")}
-          value={formatTokens(stats.totalTokens)}
-        />
-        <KpiCard
-          icon="cost"
-          tone="orange"
-          label={t("合计费用")}
-          value={costKpi.value}
-          title={costKpi.title}
-        />
-        {isModelView ? (
+    <div className={isModelView ? "stack breakdown-view is-model" : "stack breakdown-view"}>
+      {isModelView ? (
+        <section className="breakdown-kpis-model">
+          <div className="kpi-row breakdown-kpis-primary">
+            <KpiCard
+              icon={icon}
+              tone="purple"
+              label={t("覆盖条目")}
+              value={formatTokens(rows.length)}
+              spark={sparks.models}
+            />
+            <KpiCard
+              icon="tokens"
+              tone="cyan"
+              label={t("合计 Token")}
+              value={formatTokens(stats.totalTokens)}
+              spark={sparks.tokens}
+            />
+          </div>
+          <div className="kpi-row breakdown-kpis-secondary">
+            <KpiCard
+              icon="cost"
+              tone="orange"
+              label={t("合计费用")}
+              value={costKpi.value}
+              title={costKpi.title}
+              spark={sparks.cost}
+            />
+            <KpiCard
+              icon="share"
+              tone="green"
+              label={t("缓存省钱估算")}
+              value={savingsKpi.value}
+              title={savingsKpi.title}
+              spark={sparks.savings}
+            />
+            <BreakdownUnpricedCard
+              count={stats.unpricedCount}
+              hint={unpricedLink?.hint}
+              actionLabel={unpricedLink?.actionLabel}
+              onOpen={unpricedLink ? onOpenUnpricedDiagnosis : undefined}
+            />
+          </div>
+        </section>
+      ) : (
+        <section className="kpi-row breakdown-kpis-project">
+          <KpiCard icon={icon} tone="purple" label={t("覆盖条目")} value={formatTokens(rows.length)} />
           <KpiCard
-            icon="share"
+            icon="tokens"
             tone="cyan"
-            label={t("缓存省钱估算")}
-            value={savingsKpi.value}
-            title={savingsKpi.title}
+            label={t("合计 Token")}
+            value={formatTokens(stats.totalTokens)}
           />
-        ) : null}
-        <KpiCard
-          icon="filter"
-          tone="blue"
-          label={t("单价未配置")}
-          value={t("{v0} 项", { v0: stats.unpricedCount })}
-          hint={unpricedLink?.hint ? t(unpricedLink.hint) : undefined}
-          actionLabel={unpricedLink?.actionLabel}
-          onClick={unpricedLink ? onOpenUnpricedDiagnosis : undefined}
-        />
-      </section>
+          <KpiCard
+            icon="cost"
+            tone="orange"
+            label={t("合计费用")}
+            value={costKpi.value}
+            title={costKpi.title}
+          />
+          <BreakdownUnpricedCard
+            count={stats.unpricedCount}
+            hint={unpricedLink?.hint}
+            actionLabel={unpricedLink?.actionLabel}
+            onOpen={unpricedLink ? onOpenUnpricedDiagnosis : undefined}
+          />
+        </section>
+      )}
 
       <BreakdownTopRankPanel
         top={top}
         maxTotal={maxTotal}
         showVendorBadge={showVendorBadge}
         label={label}
+        selectedName={selectedRow?.name ?? null}
+        onSelectRow={canOpenDrawer ? selectRow : undefined}
       />
 
-      <div className="panel">
+      <section className="panel breakdown-chart-panel">
         <div className="panel-head">
-          <div>
-            <h2>{title}</h2>
-            {isProjectView ? (
-              <p className="panel-note">{t("Cursor 为账号用量，无项目路径，单独成一行。")}</p>
-            ) : null}
+          <div className="breakdown-panel-title">
+            <span className="breakdown-title-ico" aria-hidden>
+              <Icon name={isModelView ? "source" : "project"} size={15} />
+            </span>
+            <div>
+              <h2>{title}</h2>
+              {isProjectView ? (
+                <p className="panel-note">{t("Cursor 为账号用量，无项目路径，单独成一行。")}</p>
+              ) : null}
+            </div>
           </div>
           <Segmented
             value={chartMetric}
@@ -280,8 +349,28 @@ export const Breakdown = memo(function Breakdown({
             onChange={setChartMetric}
           />
         </div>
-        <ExportableChart option={option} style={{ height: 360 }} filename={t("{v0}图", { v0: title })} />
-      </div>
+        <ExportableChart
+          option={option}
+          style={{ height: chartHeight }}
+          filename={t("{v0}图", { v0: title })}
+          onEvents={
+            canOpenDrawer
+              ? {
+                  click: (params) => {
+                    const index = chartClickDataIndex(params);
+                    if (index == null) {
+                      return;
+                    }
+                    const target = visibleRows[visibleRows.length - 1 - index];
+                    if (target) {
+                      selectRow(target.name);
+                    }
+                  },
+                }
+              : undefined
+          }
+        />
+      </section>
 
       <div className="panel breakdown-detail-panel">
         <div className="panel-head provider-table-head">

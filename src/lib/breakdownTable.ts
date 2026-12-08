@@ -5,13 +5,60 @@ import {
   formatTtftQuantilesSummary,
   projectLabel,
 } from "./format";
-import type { ModelLatencyBenchmark, NamedAmount, SortDir } from "../types";
+import type {
+  Filter,
+  Grain,
+  ModelLatencyBenchmark,
+  ModelTrendPoint,
+  NamedAmount,
+  SortDir,
+} from "../types";
 import { t } from "../i18n/index";
 
 export { formatSpeedQuantilesSummary, formatTtftQuantilesSummary, formatTokens };
 
 export type BreakdownSortKey = "total_tokens" | "cost" | "share" | "effective_rate";
 export type BreakdownChartMetric = "tokens" | "cost";
+
+export type ModelKpiSparks = {
+  models?: number[];
+  tokens?: number[];
+  cost?: number[];
+  savings?: number[];
+};
+
+const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
+
+/** 根据筛选区间长度选择模型趋势微折线粒度：48 小时内按小时，否则按天。 */
+export function modelSparkGrain(filter?: Filter): Grain {
+  if (!filter?.from || !filter?.to) {
+    return "day";
+  }
+  const fromMs = Date.parse(filter.from);
+  const toMs = Date.parse(filter.to);
+  if (Number.isFinite(fromMs) && Number.isFinite(toMs) && toMs >= fromMs && toMs - fromMs <= TWO_DAYS_MS) {
+    return "hour";
+  }
+  return "day";
+}
+
+/** 从按时间桶汇总的模型趋势推导顶部 4 张主 KPI 的微折线。 */
+export function modelKpiSparks(points: readonly ModelTrendPoint[]): ModelKpiSparks {
+  if (points.length < 2) {
+    return {};
+  }
+  const models = points.map((point) => point.model_count);
+  const tokens = points.map((point) => point.total_tokens);
+  const hasCost = points.some((point) => point.cost != null);
+  const cost = hasCost ? points.map((point) => point.cost ?? 0) : undefined;
+  const hasSavings = points.some((point) => point.cache_savings_usd != null);
+  const savings = hasSavings ? points.map((point) => point.cache_savings_usd ?? 0) : undefined;
+  return { models, tokens, cost, savings };
+}
+
+export function breakdownChartHeight(rowCount: number): number {
+  return Math.max(230, Math.min(520, rowCount * 40 + 68));
+}
 
 export function buildBreakdownExport(
   visibleRows: readonly NamedAmount[],

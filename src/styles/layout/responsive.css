@@ -266,10 +266,19 @@
     grid-template-columns: 176px minmax(0, 260px);
     justify-content: center;
   }
+
+  .breakdown-kpis-secondary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .breakdown-kpis-secondary .breakdown-unpriced-card {
+    grid-column: 1 / -1;
+  }
 }
 
 @container workspace (max-width: 1020px) {
-  .provider-analytics .provider-kpis {
+  .provider-analytics .provider-kpis,
+  .breakdown-kpis-project {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -281,6 +290,24 @@
 
   .provider-mid-band.has-both {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container workspace (max-width: 680px) {
+  .breakdown-kpis-primary,
+  .breakdown-kpis-secondary,
+  .breakdown-kpis-project {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .breakdown-unpriced-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .breakdown-rank-row {
+    grid-template-columns: 24px minmax(110px, 1fr) minmax(70px, 1fr) auto;
+    gap: 8px;
   }
 }
 

@@ -4,9 +4,9 @@ use tauri::Manager;
 
 use crate::domain::{
     ApplicationAnalyticsDto, BillingWindowsDto, Filter, FilterOptions, LowCacheHitSessionsDto,
-    ModelLatencyBenchmark, NamedAmount, OverviewBundleDto, OverviewBundleRequest, OverviewDto,
-    ProviderAnalyticsDto, ReportDto, ReportPeriod, SeriesPoint, SessionPage, SessionQuery,
-    SessionRow, UnpricedGroupDto, UsageCallPage, WorkTimelineDto,
+    ModelLatencyBenchmark, ModelTrendPoint, NamedAmount, OverviewBundleDto, OverviewBundleRequest,
+    OverviewDto, ProviderAnalyticsDto, ReportDto, ReportPeriod, SeriesPoint, SessionPage,
+    SessionQuery, SessionRow, UnpricedGroupDto, UsageCallPage, WorkTimelineDto,
 };
 use crate::AppState;
 
@@ -128,6 +128,22 @@ pub async fn get_model_latency_benchmarks(
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
         query::model_latency_benchmarks(&conn, &filter)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_model_trend(
+    app: tauri::AppHandle,
+    filter: Filter,
+    grain: String,
+) -> Result<Vec<ModelTrendPoint>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.lock_read()?;
+        let prices = state.effective_prices();
+        query::model_trend(&conn, &filter, &prices, &grain)
     })
     .await
     .map_err(|e| e.to_string())?

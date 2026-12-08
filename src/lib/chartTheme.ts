@@ -736,9 +736,13 @@ export function breakdownBarOption(
           ? (value) => (typeof value === "number" ? formatUsdAmount(value) : String(value ?? ""))
           : (value) => (typeof value === "number" ? formatCompact(value) : String(value ?? "")),
     },
-    grid: { left: 8, right: 24, top: 8, bottom: 8, containLabel: true },
+    grid: { left: 10, right: 28, top: 10, bottom: 34, containLabel: true },
     xAxis: {
       type: "value",
+      name: metric === "cost" ? t("费用 (USD)") : t("Token 用量"),
+      nameLocation: "middle",
+      nameGap: 24,
+      nameTextStyle: { color: p.text, fontSize: 11.5 },
       splitLine: { lineStyle: { color: p.split } },
       axisLabel: {
         color: p.text,
@@ -752,13 +756,14 @@ export function breakdownBarOption(
       data: labels,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: p.axisLabel, fontSize: 12 },
+      axisLabel: { color: p.axisLabel, fontSize: 12.5 },
     },
     series: [
       {
         type: "bar",
         data: values,
-        barMaxWidth: 16,
+        barMaxWidth: 18,
+        cursor: "pointer",
         itemStyle: {
           color: {
             type: "linear",
@@ -767,11 +772,11 @@ export function breakdownBarOption(
             x2: 1,
             y2: 0,
             colorStops: [
-              { offset: 0, color: "#5b4dff" },
+              { offset: 0, color: "#8b5cf6" },
               { offset: 1, color: "#22d3ee" },
             ],
           },
-          borderRadius: [0, 8, 8, 0],
+          borderRadius: [0, 9, 9, 0],
         },
       },
     ],

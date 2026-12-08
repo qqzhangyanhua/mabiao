@@ -1693,6 +1693,16 @@ fn cache_savings_parity_covers_higher_equal_lower_rates_and_ignores_unpriced() {
             assert_eq!(pa_pt.bucket, tr_pt.bucket);
             assert_opt_f64_eq(pa_pt.total_cache_savings_usd, tr_pt.cache_savings_usd);
         }
+
+        let sql_mt = query::model_trend(&conn, &filter, &prices, "day").unwrap();
+        assert_eq!(sql_mt.len(), sql_tr.len());
+        for (mt_pt, tr_pt) in sql_mt.iter().zip(sql_tr.iter()) {
+            assert_eq!(mt_pt.bucket, tr_pt.bucket);
+            assert_eq!(mt_pt.total_tokens, tr_pt.total_tokens);
+            assert_opt_f64_eq(mt_pt.cost, tr_pt.cost);
+            assert_opt_f64_eq(mt_pt.cache_savings_usd, tr_pt.cache_savings_usd);
+            assert!(mt_pt.model_count >= 1);
+        }
     }
 }
 

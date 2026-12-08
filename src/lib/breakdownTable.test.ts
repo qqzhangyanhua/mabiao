@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { LatencyQuantiles, NamedAmount } from "../types";
+import type { Filter, LatencyQuantiles, ModelTrendPoint, NamedAmount } from "../types";
 import {
+  breakdownChartHeight,
   buildBreakdownExport,
   filterAndSortBreakdownRows,
   formatSpeedQuantilesSummary,
   formatTtftQuantilesSummary,
+  modelKpiSparks,
+  modelSparkGrain,
   nextBreakdownSort,
 } from "./breakdownTable";
 
@@ -102,5 +105,47 @@ describe("breakdownTable filter, sort, and latency formatting", () => {
     expect(table.headers[4]).toBe("综合 $/1M");
     expect(table.rows[0]?.[4]).toBe("$4.00*");
     expect(buildBreakdownExport(rows, false, new Map()).headers).not.toContain("综合 $/1M");
+  });
+
+  it("picks hour grain for short windows and derives 4 model KPI sparklines", () => {
+    const base: Filter = {
+      from: "2026-08-01T00:00:00.000Z",
+      to: "2026-08-01T23:59:59.000Z",
+      sources: [],
+      models: [],
+      projects: [],
+      providers: [],
+    };
+    expect(modelSparkGrain(base)).toBe("hour");
+    expect(modelSparkGrain({ ...base, to: "2026-08-08T00:00:00.000Z" })).toBe("day");
+    expect(modelSparkGrain({ ...base, from: null, to: null })).toBe("day");
+
+    const single: ModelTrendPoint[] = [
+      { bucket: "2026-08-01", model_count: 2, total_tokens: 100, cost: 1, cache_savings_usd: 0.2 },
+    ];
+    expect(modelKpiSparks(single)).toEqual({});
+
+    const series: ModelTrendPoint[] = [
+      { bucket: "2026-08-01", model_count: 2, total_tokens: 100, cost: 1.5, cache_savings_usd: 0.2 },
+      { bucket: "2026-08-02", model_count: 4, total_tokens: 350, cost: null, cache_savings_usd: null },
+    ];
+    expect(modelKpiSparks(series)).toEqual({
+      models: [2, 4],
+      tokens: [100, 350],
+      cost: [1.5, 0],
+      savings: [0.2, 0],
+    });
+    expect(
+      modelKpiSparks(series.map((p) => ({ ...p, cost: null, cache_savings_usd: null }))),
+    ).toEqual({
+      models: [2, 4],
+      tokens: [100, 350],
+      cost: undefined,
+      savings: undefined,
+    });
+
+    expect(breakdownChartHeight(2)).toBe(230);
+    expect(breakdownChartHeight(6)).toBe(308);
+    expect(breakdownChartHeight(20)).toBe(520);
   });
 });

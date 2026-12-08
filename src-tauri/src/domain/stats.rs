@@ -13,6 +13,16 @@ pub struct ModelLatencyBenchmark {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelTrendPoint {
+    pub bucket: String,
+    pub model_count: u32,
+    pub total_tokens: i64,
+    pub cost: Option<f64>,
+    #[serde(default)]
+    pub cache_savings_usd: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SeriesPoint {
     pub bucket: String,
     pub total_tokens: i64,
