@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { areaTrendOption, donutOption, donutTooltipPosition } from "./chartTheme";
+import type { ProviderRow, ProviderTrendPoint } from "../types";
+import {
+  areaTrendOption,
+  donutOption,
+  donutTooltipPosition,
+  providerDonutOption,
+  providerDonutSlices,
+  providerStackedTrendOption,
+  providerTrendSeries,
+} from "./chartTheme";
 
 const wideTooltip = {
   contentSize: [220, 48],
@@ -88,5 +97,94 @@ describe("areaTrendOption tooltip", () => {
     const format = tooltip.formatter as (params: { dataIndex: number }[], ticket: string) => string;
     expect(format([{ dataIndex: 0 }], "")).toContain("费用 $94,502.41");
     expect(format([{ dataIndex: 1 }], "")).toContain("费用 $0.0031");
+  });
+});
+
+function makeProviderRow(overrides: Partial<ProviderRow> & { provider: string }): ProviderRow {
+  const { provider, ...rest } = overrides;
+  return {
+    provider,
+    display_name: provider || "（未标注）",
+    channel: provider ? "official" : "unlabeled",
+    call_count: 10,
+    session_count: 2,
+    model_count: 1,
+    source_count: 1,
+    input_tokens: 1000,
+    output_tokens: 200,
+    cache_read_tokens: 0,
+    cache_creation_tokens: 0,
+    reasoning_tokens: 0,
+    total_tokens: 1200,
+    share: 0.5,
+    cost: 2,
+    cache_savings_usd: null,
+    unpriced: false,
+    cache_hit_rate: null,
+    ttft_ms: null,
+    tokens_per_second: null,
+    top_models: [],
+    sources: [],
+    ...rest,
+  };
+}
+
+describe("provider trend and donut charts", () => {
+  const providers: ProviderRow[] = [
+    makeProviderRow({ provider: "xai", total_tokens: 600, share: 0.6, cost: 3.0 }),
+    makeProviderRow({ provider: "google", total_tokens: 300, share: 0.3, cost: 1.0 }),
+    makeProviderRow({ provider: "", channel: "unlabeled", total_tokens: 100, share: 0.1, cost: null, unpriced: true }),
+  ];
+
+  it("shares colors between trend series and donut slices, with neutral gray for unlabeled", () => {
+    const series = providerTrendSeries(providers);
+    const tokenSlices = providerDonutSlices(providers, "tokens");
+    expect(series.map((item) => item.color)).toEqual(["#8b6cff", "#22d3ee", "#94a3b8"]);
+    expect(tokenSlices.map((item) => item.color)).toEqual(series.map((item) => item.color));
+    expect(tokenSlices.map((item) => Number(item.share.toFixed(2)))).toEqual([0.6, 0.3, 0.1]);
+
+    const costSlices = providerDonutSlices(providers, "cost");
+    expect(costSlices.map((item) => item.key)).toEqual(["xai", "google"]);
+    expect(costSlices.map((item) => item.share)).toEqual([0.75, 0.25]);
+  });
+
+  it("rounds the top visible stacked bar segment per bucket", () => {
+    const trend: ProviderTrendPoint[] = [
+      {
+        bucket: "2026-08-14",
+        total_tokens: 500,
+        total_cost: 2.0,
+        token_values: { xai: 500 },
+        cost_values: { xai: 2.0 },
+      },
+      {
+        bucket: "2026-08-15",
+        total_tokens: 400,
+        total_cost: 2.0,
+        token_values: { xai: 100, google: 300 },
+        cost_values: { xai: 1.0, google: 1.0 },
+      },
+    ];
+    const option = providerStackedTrendOption(trend, providers, "tokens", "light");
+    const series = option.series as { data: unknown[] }[];
+    // Bucket 0 only has xai (series 0), so series 0 bucket 0 gets rounded corners
+    expect(series[0].data[0]).toEqual({ value: 500, itemStyle: { borderRadius: [6, 6, 0, 0] } });
+    // Bucket 1 has xai + google (series 1 on top), so series 0 bucket 1 stays plain and series 1 bucket 1 is rounded
+    expect(series[0].data[1]).toBe(100);
+    expect(series[1].data[1]).toEqual({ value: 300, itemStyle: { borderRadius: [6, 6, 0, 0] } });
+  });
+
+  it("formats provider donut tooltip according to metric", () => {
+    const costSlices = providerDonutSlices(providers, "cost");
+    const option = providerDonutOption(costSlices, "cost", "light");
+    const tooltip = option.tooltip;
+    if (!tooltip || Array.isArray(tooltip) || typeof tooltip.formatter !== "function") {
+      throw new Error("expected donut tooltip formatter");
+    }
+    const format = tooltip.formatter as (
+      params: { name: string; value: number; percent: number },
+      ticket: string,
+    ) => string;
+    expect(format({ name: "xai", value: 3, percent: 75 }, "")).toBe("xai<br/>$3.00 (75.0%)");
   });
 });

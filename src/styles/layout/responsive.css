@@ -257,9 +257,45 @@
   }
 }
 
-@container workspace (max-width: 960px) {
-  .usage-trend .trend-kpis,
+@container workspace (max-width: 1120px) {
+  .provider-charts-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .provider-donut-wrap {
+    grid-template-columns: 176px minmax(0, 260px);
+    justify-content: center;
+  }
+}
+
+@container workspace (max-width: 1020px) {
   .provider-analytics .provider-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container workspace (max-width: 960px) {
+  .usage-trend .trend-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .provider-mid-band.has-both {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container workspace (max-width: 600px) {
+  .provider-analytics .provider-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .provider-donut-wrap {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .provider-donut-legend {
+    width: 100%;
+    max-width: 280px;
   }
 }

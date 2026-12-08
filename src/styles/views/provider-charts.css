@@ -1,0 +1,259 @@
+/* 接口统计图表与明细表：趋势堆叠图、用量分布环图与宽渐变条接口表。 */
+.provider-charts-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.provider-trend-panel,
+.provider-donut-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 18px;
+}
+
+.provider-trend-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.provider-trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 6px 0 10px;
+}
+
+.provider-trend-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.provider-trend-swatch {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+.channel-badge.is-compact {
+  padding: 1px 6px;
+  font-size: 10px;
+}
+
+.provider-donut-panel .panel-head {
+  margin-bottom: 6px;
+}
+
+.provider-donut-wrap {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 162px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  min-height: 230px;
+}
+
+.provider-donut-wrap .donut-chart {
+  width: 162px;
+  height: 162px;
+  flex: 0 0 162px;
+}
+
+.provider-donut-wrap .donut-center {
+  flex-direction: column-reverse;
+  gap: 3px;
+}
+
+.provider-donut-wrap .donut-center strong {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.provider-donut-wrap .donut-center strong.is-medium {
+  font-size: 16px;
+}
+
+.provider-donut-wrap .donut-center strong.is-long {
+  font-size: 13px;
+}
+
+.provider-donut-wrap .donut-center span {
+  font-size: 11.5px;
+}
+
+.provider-donut-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.provider-donut-item {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.provider-donut-item.is-clickable:hover {
+  background: var(--overlay-2);
+  color: var(--text);
+}
+
+.provider-donut-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.provider-donut-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.provider-donut-pct {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* 明细表与共享表头工具区（模型/项目拆分页复用 .provider-table-head / .provider-table-tools / .provider-search） */
+.provider-table-panel {
+  padding: 16px 18px 12px;
+}
+
+.provider-table-head {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.provider-table-panel .provider-table-head {
+  margin-bottom: 10px;
+}
+
+.provider-table-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.provider-table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.provider-search {
+  min-width: 170px;
+  max-width: 220px;
+  min-height: 30px;
+}
+
+.provider-search input {
+  min-height: 28px;
+}
+
+.provider-table th,
+.provider-table td {
+  padding: 11px 12px;
+}
+
+.provider-table .num-col {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.provider-table th.num-col .sort-th {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.provider-rank-col {
+  width: 40px;
+  text-align: center;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.provider-name-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.provider-usage-col {
+  min-width: 240px;
+  width: 34%;
+}
+
+.provider-usage-cell {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.provider-usage-bar {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--overlay-2);
+  overflow: hidden;
+}
+
+.provider-usage-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8b5cf6 0%, #38bdf8 100%);
+  transition: width 0.25s ease;
+}
+
+.provider-usage-num {
+  min-width: 96px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.provider-share-col {
+  color: var(--text-soft);
+}
+
+.provider-cost-col {
+  font-weight: 600;
+}
+
+[data-theme="light"] .provider-table thead th {
+  background: #f8f9fc;
+}

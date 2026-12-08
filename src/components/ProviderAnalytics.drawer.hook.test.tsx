@@ -10,7 +10,10 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 vi.mock("../lib/echarts", () => ({
-  ReactECharts: () => <div data-testid="provider-trend-chart" />,
+  ReactECharts: ({ option }: { option?: { series?: { type?: string }[] } }) => {
+    const kind = option?.series?.[0]?.type === "pie" ? "provider-donut-chart" : "provider-trend-chart";
+    return <div data-testid={kind} />;
+  },
 }));
 
 const BASE_FILTER: Filter = {
@@ -29,7 +32,7 @@ const ANALYTICS: ProviderAnalyticsDto = {
     session_count: 4,
     total_tokens: 10000,
     cost: 6.5,
-    cache_savings_usd: null,
+    cache_savings_usd: 1.25,
     unpriced_count: 1,
     cache_hit_rate: 0.65,
     channels: [
@@ -70,7 +73,7 @@ const ANALYTICS: ProviderAnalyticsDto = {
       total_tokens: 7000,
       share: 0.7,
       cost: 5.0,
-      cache_savings_usd: null,
+      cache_savings_usd: 1.25,
       unpriced: false,
       cache_hit_rate: 0.667,
       ttft_ms: 820,
@@ -81,7 +84,7 @@ const ANALYTICS: ProviderAnalyticsDto = {
           total_tokens: 7000,
           share: 1,
           cost: 5.0,
-          cache_savings_usd: null,
+          cache_savings_usd: 1.25,
           unpriced: false,
           priced_tokens: 7000,
         },
@@ -125,11 +128,20 @@ const ANALYTICS: ProviderAnalyticsDto = {
   ],
   trend: [
     {
+      bucket: "2026-08-14",
+      total_tokens: 4000,
+      total_cost: 2.5,
+      total_cache_savings_usd: 0.45,
+      token_values: { anthropic: 4000 },
+      cost_values: { anthropic: 2.5 },
+    },
+    {
       bucket: "2026-08-15",
-      total_tokens: 10000,
-      total_cost: 6.5,
-      token_values: { anthropic: 7000, openrouter: 3000 },
-      cost_values: { anthropic: 5.0, openrouter: 1.5 },
+      total_tokens: 6000,
+      total_cost: 4.0,
+      total_cache_savings_usd: 0.8,
+      token_values: { anthropic: 3000, openrouter: 3000 },
+      cost_values: { anthropic: 2.5, openrouter: 1.5 },
     },
   ],
 };
@@ -185,7 +197,8 @@ describe("接口统计独立视图与右侧抽屉", () => {
     cleanup();
   });
 
-  it("renders KPI, channel comparison cards, trend chart, and filters rows by channel click", () => {
+  it("renders 4 KPI sparklines, unpriced diagnosis + channel band, trend + donut charts, and filters rows by channel click", () => {
+    const onOpenUnpricedDiagnosis = vi.fn();
     render(
       <ProviderAnalytics
         analytics={ANALYTICS}
@@ -194,19 +207,34 @@ describe("接口统计独立视图与右侧抽屉", () => {
         theme="dark"
         filter={BASE_FILTER}
         revision="r1"
+        onOpenUnpricedDiagnosis={onOpenUnpricedDiagnosis}
       />,
     );
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(invokeMock).not.toHaveBeenCalled();
     expect(screen.getByText("官方 1 · 中转 1")).toBeTruthy();
+    expect(document.querySelectorAll(".provider-kpis .kpi")).toHaveLength(4);
+    expect(document.querySelectorAll(".provider-kpis svg.spark")).toHaveLength(4);
     expect(screen.getByTestId("provider-trend-chart")).toBeTruthy();
+    expect(screen.getByTestId("provider-donut-chart")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "接口用量分布" })).toBeTruthy();
+
+    // 第二行左侧单价未配置诊断卡可点击跳转全库诊断
+    const unpricedBtn = screen.getByRole("button", { name: /单价未配置.*1 项/ });
+    fireEvent.click(unpricedBtn);
+    expect(onOpenUnpricedDiagnosis).toHaveBeenCalledTimes(1);
+
+    // 明细表包含序号、精确 Token 用量与会话数
+    const anthropicTr = providerRow("anthropic");
+    expect(within(anthropicTr).getByText("1")).toBeTruthy();
+    expect(within(anthropicTr).getByText("7,000")).toBeTruthy();
+    expect(within(anthropicTr).getByText("3")).toBeTruthy();
 
     // 点击中转占比卡片，联动过滤下方接口表
     const relayCard = screen.getByRole("button", { name: /中转.*30\.0%/ });
     fireEvent.click(relayCard);
     expect(relayCard.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByText("claude-sonnet-4")).toBeNull();
     const tbodyRows = screen.getAllByRole("row").slice(1);
     expect(tbodyRows).toHaveLength(1);
     expect(within(tbodyRows[0]).getByText("openrouter")).toBeTruthy();
@@ -214,6 +242,36 @@ describe("接口统计独立视图与右侧抽屉", () => {
     // 再次点击取消渠道筛选
     fireEvent.click(relayCard);
     expect(screen.getAllByRole("row").slice(1)).toHaveLength(2);
+  });
+
+  it("hides unpriced card when unpriced_count is 0 and opens drawer from donut legend click", async () => {
+    const pricedOnly: ProviderAnalyticsDto = {
+      ...ANALYTICS,
+      summary: { ...ANALYTICS.summary, unpriced_count: 0 },
+    };
+    render(
+      <ProviderAnalytics
+        analytics={pricedOnly}
+        grain="day"
+        setGrain={vi.fn()}
+        theme="light"
+        filter={BASE_FILTER}
+        revision="r1"
+      />,
+    );
+
+    expect(screen.queryByText("单价未配置")).toBeNull();
+    const donutItem = screen.getByRole("button", { name: /openrouter.*30\.0%/ });
+    fireEvent.click(donutItem);
+    expect(screen.getByRole("dialog", { name: "openrouter" })).toBeTruthy();
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith(
+        "get_usage_calls_page",
+        expect.objectContaining({
+          filter: { ...BASE_FILTER, providers: ["openrouter"] },
+        }),
+      );
+    });
   });
 
   it("opens right drawer on row click with model breakdown and scoped calls, supports prev/next and global filter", async () => {

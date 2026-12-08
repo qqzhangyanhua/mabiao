@@ -3,8 +3,9 @@ import {
   channelCountSubtitle,
   filterAndSortProviders,
   nextProviderSort,
+  providerKpiSparks,
 } from "./providerAnalytics";
-import type { ProviderRow } from "../types";
+import type { ProviderRow, ProviderTrendPoint } from "../types";
 
 function makeRow(overrides: Partial<ProviderRow> & { provider: string }): ProviderRow {
   const { provider, ...rest } = overrides;
@@ -160,5 +161,70 @@ describe("providerAnalytics helpers", () => {
       ]),
     ).toBe("官方 3 · 中转 2");
     expect(channelCountSubtitle([])).toBeUndefined();
+  });
+
+  it("sorts by share and session_count", () => {
+    const withSessions = [
+      makeRow({ provider: "a", share: 0.2, session_count: 18 }),
+      makeRow({ provider: "b", share: 0.6, session_count: 4 }),
+      makeRow({ provider: "c", share: 0.2, session_count: 9 }),
+    ];
+    expect(
+      filterAndSortProviders(withSessions, "all", "", "session_count", "desc").map((r) => r.provider),
+    ).toEqual(["a", "c", "b"]);
+    expect(
+      filterAndSortProviders(withSessions, "all", "", "share", "desc").map((r) => r.provider),
+    ).toEqual(["b", "a", "c"]);
+  });
+
+  it("derives KPI sparklines from multi-bucket trend and omits them when too short or unpriced", () => {
+    const single: ProviderTrendPoint[] = [
+      {
+        bucket: "2026-08-15",
+        total_tokens: 1000,
+        total_cost: 1.2,
+        total_cache_savings_usd: 0.4,
+        token_values: { anthropic: 1000 },
+        cost_values: { anthropic: 1.2 },
+      },
+    ];
+    expect(providerKpiSparks(single)).toEqual({});
+
+    const points: ProviderTrendPoint[] = [
+      {
+        bucket: "2026-08-14",
+        total_tokens: 1000,
+        total_cost: 1.5,
+        total_cache_savings_usd: 0.4,
+        token_values: { anthropic: 1000, openai: 0 },
+        cost_values: { anthropic: 1.5 },
+      },
+      {
+        bucket: "2026-08-15",
+        total_tokens: 3000,
+        total_cost: null,
+        total_cache_savings_usd: null,
+        token_values: { anthropic: 2000, openai: 1000 },
+        cost_values: {},
+      },
+    ];
+    expect(providerKpiSparks(points)).toEqual({
+      providers: [1, 2],
+      tokens: [1000, 3000],
+      cost: [1.5, 0],
+      savings: [0.4, 0],
+    });
+
+    const unpricedPoints: ProviderTrendPoint[] = points.map((p) => ({
+      ...p,
+      total_cost: null,
+      total_cache_savings_usd: null,
+    }));
+    expect(providerKpiSparks(unpricedPoints)).toEqual({
+      providers: [1, 2],
+      tokens: [1000, 3000],
+      cost: undefined,
+      savings: undefined,
+    });
   });
 });

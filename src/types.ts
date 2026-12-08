@@ -561,6 +561,7 @@ export type ProviderTrendPoint = {
   bucket: string;
   total_tokens: number;
   total_cost: number | null;
+  total_cache_savings_usd?: number | null;
   token_values: Record<string, number>;
   cost_values: Record<string, number>;
 };

@@ -302,6 +302,8 @@ pub struct ProviderTrendPoint {
     pub bucket: String,
     pub total_tokens: i64,
     pub total_cost: Option<f64>,
+    #[serde(default)]
+    pub total_cache_savings_usd: Option<f64>,
     pub token_values: BTreeMap<String, i64>,
     pub cost_values: BTreeMap<String, f64>,
 }

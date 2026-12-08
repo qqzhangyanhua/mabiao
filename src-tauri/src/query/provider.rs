@@ -295,7 +295,8 @@ fn query_provider_analytics_from_temp(
     let trend_sql = format!(
         "SELECT {bucket} AS bucket, d.provider,
             COALESCE(SUM(d.total_tokens), 0),
-            SUM({ROLLUP_COST_EXPR})
+            SUM({ROLLUP_COST_EXPR}),
+            SUM({ROLLUP_CACHE_SAVINGS_EXPR})
          FROM provider_analytics_src d
          {ROLLUP_PRICE_JOINS}
          GROUP BY 1, 2
@@ -309,19 +310,21 @@ fn query_provider_analytics_from_temp(
                 row.get::<_, String>(1)?,
                 row.get::<_, i64>(2)?,
                 row.get::<_, Option<f64>>(3)?,
+                row.get::<_, Option<f64>>(4)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     let mut trend_map: BTreeMap<String, ProviderTrendPoint> = BTreeMap::new();
-    for (bucket_key, provider, total_tokens, cost) in trend_rows {
+    for (bucket_key, provider, total_tokens, cost, cache_savings_usd) in trend_rows {
         let point = trend_map
             .entry(bucket_key.clone())
             .or_insert_with(|| ProviderTrendPoint {
                 bucket: bucket_key,
                 total_tokens: 0,
                 total_cost: None,
+                total_cache_savings_usd: None,
                 token_values: BTreeMap::new(),
                 cost_values: BTreeMap::new(),
             });
@@ -330,6 +333,9 @@ fn query_provider_analytics_from_temp(
         if let Some(c) = cost {
             point.total_cost = Some(point.total_cost.unwrap_or(0.0) + c);
             *point.cost_values.entry(provider).or_default() += c;
+        }
+        if let Some(s) = cache_savings_usd {
+            point.total_cache_savings_usd = Some(point.total_cache_savings_usd.unwrap_or(0.0) + s);
         }
     }
 

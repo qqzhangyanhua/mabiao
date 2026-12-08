@@ -458,6 +458,7 @@ export const providerTrendPalette = [
   "#f472b6",
 ];
 
+const PROVIDER_UNLABELED_COLOR = "#94a3b8";
 const PROVIDER_OTHER_COLOR = "#64748b";
 const MAX_PROVIDER_TREND_SERIES = 6;
 
@@ -472,17 +473,35 @@ export type ProviderTrendSeriesItem = {
   provider?: string;
 };
 
-/** 拆出接口趋势堆叠图的图例与系列：前 6 个独立着色，其余归入「其他接口」。 */
-export function providerTrendSeries(providers: ProviderRow[]): ProviderTrendSeriesItem[] {
+export type ProviderDonutSlice = {
+  key: string;
+  label: string;
+  color: string;
+  value: number;
+  share: number;
+  isOther: boolean;
+  provider?: string;
+  channel?: ProviderChannel;
+};
+
+/** 拆出接口趋势堆叠图与用量分布环图共用的图例与系列：前 6 个独立着色，未标注用中性灰，其余归入「其他接口」。 */
+export function providerTrendSeries(providers: readonly ProviderRow[]): ProviderTrendSeriesItem[] {
   const top = providers.slice(0, MAX_PROVIDER_TREND_SERIES);
-  const items: ProviderTrendSeriesItem[] = top.map((row, index) => ({
-    key: row.provider,
-    label: row.display_name,
-    color: providerTrendPalette[index % providerTrendPalette.length],
-    isOther: false,
-    channel: row.channel,
-    provider: row.provider,
-  }));
+  let paletteIndex = 0;
+  const items: ProviderTrendSeriesItem[] = top.map((row) => {
+    const color =
+      row.channel === "unlabeled"
+        ? PROVIDER_UNLABELED_COLOR
+        : providerTrendPalette[paletteIndex++ % providerTrendPalette.length];
+    return {
+      key: row.provider,
+      label: row.display_name,
+      color,
+      isOther: false,
+      channel: row.channel,
+      provider: row.provider,
+    };
+  });
   if (providers.length > MAX_PROVIDER_TREND_SERIES) {
     items.push({
       key: "__other__",
@@ -492,6 +511,103 @@ export function providerTrendSeries(providers: ProviderRow[]): ProviderTrendSeri
     });
   }
   return items;
+}
+
+/** 拆出接口用量分布环图扇区，颜色与趋势图一一对应。 */
+export function providerDonutSlices(
+  providers: readonly ProviderRow[],
+  metric: ProviderTrendMetric,
+): ProviderDonutSlice[] {
+  const seriesItems = providerTrendSeries(providers);
+  const byKey = new Map(providers.map((row) => [row.provider, row]));
+  const topKeys = new Set(seriesItems.filter((item) => !item.isOther).map((item) => item.key));
+
+  const raw = seriesItems.map((item) => {
+    if (!item.isOther) {
+      const row = byKey.get(item.key);
+      const value = row ? (metric === "cost" ? (row.cost ?? 0) : row.total_tokens) : 0;
+      return { ...item, value };
+    }
+    let value = 0;
+    for (const row of providers) {
+      if (!topKeys.has(row.provider)) {
+        value += metric === "cost" ? (row.cost ?? 0) : row.total_tokens;
+      }
+    }
+    return { ...item, value };
+  });
+
+  const total = raw.reduce((sum, item) => sum + Math.max(0, item.value), 0);
+  return raw
+    .filter((item) => item.value > 0)
+    .map((item) => ({
+      key: item.key,
+      label: item.label,
+      color: item.color,
+      value: item.value,
+      share: total > 0 ? item.value / total : 0,
+      isOther: item.isOther,
+      provider: item.provider,
+      channel: item.channel,
+    }));
+}
+
+export function providerDonutOption(
+  slices: readonly ProviderDonutSlice[],
+  metric: ProviderTrendMetric,
+  theme: ChartTheme = "dark",
+): EChartsOption {
+  const p = paletteFor(theme);
+  const hasData = slices.some((item) => item.value > 0);
+  const data = hasData
+    ? slices.filter((item) => item.value > 0)
+    : [{ key: "__empty__", label: t("暂无"), value: 1, color: p.emptySlice, share: 0, isOther: true }];
+
+  return {
+    tooltip: hasData
+      ? {
+          ...tooltipBase(theme),
+          trigger: "item",
+          appendTo: "body",
+          confine: false,
+          position: donutTooltipPosition,
+          extraCssText: "max-width:280px;white-space:normal;word-break:break-word;",
+          formatter: (raw: unknown): string => {
+            if (typeof raw !== "object" || raw == null || !("name" in raw) || !("value" in raw)) {
+              return "";
+            }
+            const { name, value } = raw;
+            const percent = "percent" in raw && typeof raw.percent === "number" ? raw.percent : 0;
+            if (typeof name !== "string" || typeof value !== "number") {
+              return "";
+            }
+            const formatted = metric === "cost" ? formatUsdAmount(value) : formatCompact(value);
+            return `${name}<br/>${formatted} (${percent.toFixed(1)}%)`;
+          },
+        }
+      : { show: false },
+    series: [
+      {
+        type: "pie",
+        radius: ["58%", "84%"],
+        center: ["50%", "50%"],
+        padAngle: data.length > 1 ? 1.5 : 0,
+        avoidLabelOverlap: false,
+        label: { show: false },
+        labelLine: { show: false },
+        silent: !hasData,
+        emphasis: {
+          scale: true,
+          scaleSize: 4,
+        },
+        data: data.map((item) => ({
+          name: item.isOther ? item.label : t(item.label),
+          value: item.value,
+          itemStyle: { color: item.color, borderRadius: data.length > 1 ? 4 : 0 },
+        })),
+      },
+    ],
+  };
 }
 
 function providerPointValue(
@@ -524,6 +640,18 @@ export function providerStackedTrendOption(
   const topKeys = new Set(seriesItems.filter((item) => !item.isOther).map((item) => item.key));
   const formatVal = (v: number) => (metric === "cost" ? formatUsdAmount(v) : formatCompact(v));
 
+  const matrix = seriesItems.map((item) =>
+    points.map((point) => providerPointValue(point, item, topKeys, metric)),
+  );
+  const topVisibleSeries = points.map((_, bucketIndex) => {
+    for (let seriesIndex = seriesItems.length - 1; seriesIndex >= 0; seriesIndex -= 1) {
+      if ((matrix[seriesIndex]?.[bucketIndex] ?? 0) > 0) {
+        return seriesIndex;
+      }
+    }
+    return -1;
+  });
+
   return {
     tooltip: {
       ...tooltipBase(theme),
@@ -546,14 +674,14 @@ export function providerStackedTrendOption(
           if (val <= 0) {
             continue;
           }
-          const dot = `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:${item.color}"></span>`;
+          const dot = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:${item.color}"></span>`;
           lines.push(`${dot}${t(item.label)}: ${formatVal(val)}`);
         }
         return lines.join("<br/>");
       },
     },
     legend: { show: false },
-    grid: { left: 8, right: 18, top: 18, bottom: 8, containLabel: true },
+    grid: { left: 8, right: 14, top: 22, bottom: 8, containLabel: true },
     xAxis: {
       type: "category",
       data: points.map((point) => formatBucket(point.bucket)),
@@ -573,17 +701,20 @@ export function providerStackedTrendOption(
           metric === "cost" ? (value === 0 ? "$0" : formatUsdAmount(value)) : formatCompact(value),
       },
     },
-    series: seriesItems.map((item, index) => ({
+    series: seriesItems.map((item, seriesIndex) => ({
       name: t(item.label),
       type: "bar",
       stack: "providers",
-      barMaxWidth: 38,
+      barMaxWidth: 34,
       emphasis: { focus: "series" },
       itemStyle: {
         color: item.color,
-        borderRadius: index === seriesItems.length - 1 ? [5, 5, 0, 0] : 0,
       },
-      data: points.map((point) => providerPointValue(point, item, topKeys, metric)),
+      data: matrix[seriesIndex].map((value, bucketIndex) =>
+        topVisibleSeries[bucketIndex] === seriesIndex && value > 0
+          ? { value, itemStyle: { borderRadius: [6, 6, 0, 0] } }
+          : value,
+      ),
     })),
   };
 }

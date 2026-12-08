@@ -1687,6 +1687,12 @@ fn cache_savings_parity_covers_higher_equal_lower_rates_and_ignores_unpriced() {
             .find(|r| r.provider == "google")
             .unwrap();
         assert_eq!(google.cache_savings_usd, None);
+
+        assert_eq!(sql_pa.trend.len(), sql_tr.len());
+        for (pa_pt, tr_pt) in sql_pa.trend.iter().zip(sql_tr.iter()) {
+            assert_eq!(pa_pt.bucket, tr_pt.bucket);
+            assert_opt_f64_eq(pa_pt.total_cache_savings_usd, tr_pt.cache_savings_usd);
+        }
     }
 }
 

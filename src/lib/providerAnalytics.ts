@@ -3,6 +3,7 @@ import type {
   ProviderChannel,
   ProviderChannelSummary,
   ProviderRow,
+  ProviderTrendPoint,
   SortDir,
 } from "../types";
 
@@ -10,12 +11,39 @@ export type ProviderChannelFilter = "all" | ProviderChannel;
 
 export type ProviderSortKey =
   | "total_tokens"
+  | "share"
   | "cost"
   | "call_count"
+  | "session_count"
   | "cache_hit_rate"
   | "tokens_per_second"
   | "ttft_ms"
   | "display_name";
+
+export type ProviderKpiSparks = {
+  providers?: number[];
+  tokens?: number[];
+  cost?: number[];
+  savings?: number[];
+};
+
+/** 从按时间桶汇总的趋势数据推导 4 张顶部主 KPI 的微折线。不足 2 个时间桶时不画线。 */
+export function providerKpiSparks(trend: readonly ProviderTrendPoint[]): ProviderKpiSparks {
+  if (trend.length < 2) {
+    return {};
+  }
+  const providers = trend.map(
+    (point) => Object.values(point.token_values).filter((value) => value > 0).length,
+  );
+  const tokens = trend.map((point) => point.total_tokens);
+  const hasCost = trend.some((point) => point.total_cost != null);
+  const cost = hasCost ? trend.map((point) => point.total_cost ?? 0) : undefined;
+  const hasSavings = trend.some((point) => point.total_cache_savings_usd != null);
+  const savings = hasSavings
+    ? trend.map((point) => point.total_cache_savings_usd ?? 0)
+    : undefined;
+  return { providers, tokens, cost, savings };
+}
 
 function nullableNumberCompare(a: number | null, b: number | null, dir: SortDir): number {
   if (a == null && b == null) return 0;
@@ -39,6 +67,12 @@ function compareProviderColumn(
       return sortDir === "asc"
         ? left.call_count - right.call_count
         : right.call_count - left.call_count;
+    case "session_count":
+      return sortDir === "asc"
+        ? left.session_count - right.session_count
+        : right.session_count - left.session_count;
+    case "share":
+      return sortDir === "asc" ? left.share - right.share : right.share - left.share;
     case "cost":
       return nullableNumberCompare(left.cost, right.cost, sortDir);
     case "cache_hit_rate":

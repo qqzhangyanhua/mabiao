@@ -216,7 +216,8 @@ describe("Cache savings USD display across Overview, Application, and Provider v
     const kpiCard = screen.getByText("缓存省钱估算").closest("article");
     expect(kpiCard?.querySelector(".kpi-value")?.textContent).toBe("$0.95");
 
-    const providerRow = screen.getByText("anthropic").closest("tr") as HTMLElement;
+    const providerTable = screen.getByRole("table");
+    const providerRow = within(providerTable).getByText("anthropic").closest("tr") as HTMLElement;
     fireEvent.click(providerRow);
     const drawer = await screen.findByRole("dialog", { name: "anthropic" });
     expect(within(drawer).getByText("$0.95")).toBeTruthy();

@@ -163,6 +163,14 @@ export const ui12Zh = {
   "{v0} · {v1} · {v2} · 已过期": "{v0} · {v1} · {v2} · 已过期",
   "收起多账号汇总": "收起多账号汇总",
   "展开多账号汇总": "展开多账号汇总",
+  "接口用量分布": "接口用量分布",
+  "接口名称": "接口名称",
+  "Token 用量": "Token 用量",
+  "渠道：{v0}": "渠道：{v0}",
+  "当前筛选范围内暂无可统计的费用分布": "当前筛选范围内暂无可统计的费用分布",
+  "当前筛选条件下暂无接口分布数据": "当前筛选条件下暂无接口分布数据",
+  "查看 {v0} 详情": "查看 {v0} 详情",
+  "{v0} 个模型 · {v1} 个来源": "{v0} 个模型 · {v1} 个来源",
 };
 
 export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
@@ -329,4 +337,12 @@ export const ui12En: { [K in keyof typeof ui12Zh]: string } = {
   "{v0} · {v1} · {v2} · 已过期": "{v0} · {v1} · {v2} · stale",
   "收起多账号汇总": "Collapse account summary",
   "展开多账号汇总": "Expand account summary",
+  "接口用量分布": "API usage distribution",
+  "接口名称": "API name",
+  "Token 用量": "Token usage",
+  "渠道：{v0}": "Channel: {v0}",
+  "当前筛选范围内暂无可统计的费用分布": "No priced API cost distribution in the current filter",
+  "当前筛选条件下暂无接口分布数据": "No API distribution data for the current filter",
+  "查看 {v0} 详情": "Inspect {v0} details",
+  "{v0} 个模型 · {v1} 个来源": "{v0} models · {v1} sources",
 };

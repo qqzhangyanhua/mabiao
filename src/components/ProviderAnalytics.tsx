@@ -8,11 +8,13 @@ import {
   formatCompact,
   formatTokens,
   formatUsdKpi,
+  providerChannelLabel,
 } from "../lib/format";
 import {
   channelCountSubtitle,
   filterAndSortProviders,
   nextProviderSort,
+  providerKpiSparks,
   type ProviderChannelFilter,
   type ProviderSortKey,
 } from "../lib/providerAnalytics";
@@ -29,16 +31,18 @@ import { ExportButton } from "./ExportButton";
 import { KpiCard } from "./Kpi";
 import {
   ProviderChannelStrip,
+  ProviderDonutPanel,
   ProviderTableHead,
   ProviderTableRow,
   ProviderTrendPanel,
+  ProviderUnpricedCard,
 } from "./ProviderAnalyticsParts";
 import { ProviderDetailDrawer } from "./ProviderDetailDrawer";
-import { Segmented } from "./ui/Segmented";
 import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
 import { useI18n, t } from "../i18n/index";
 
 const PROVIDER_DRAWER_TITLE_ID = "provider-detail-drawer-title";
+const SEARCH_THRESHOLD = 5;
 
 const EMPTY_ANALYTICS: ProviderAnalyticsDto = {
   summary: {
@@ -78,7 +82,8 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onOpenUnpricedDiagnosis?: () => void;
   onError?: (error: unknown) => void;
-}) { const { locale } = useI18n();
+}) {
+  const { locale } = useI18n();
   const data = analytics ?? EMPTY_ANALYTICS;
   const [trendMetric, setTrendMetric] = useState<ProviderTrendMetric>("tokens");
   const [channelFilter, setChannelFilter] = useState<ProviderChannelFilter>("all");
@@ -90,24 +95,13 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   const pendingFocusRef = useRef<string | null>(null);
 
-  const hasUnlabeled = useMemo(
-    () => data.by_provider.some((row) => row.channel === "unlabeled"),
-    [data.by_provider],
+  const hasChannel = useMemo(
+    () => (channel: ProviderChannelSummary["channel"]) =>
+      data.summary.channels.some((item) => item.channel === channel),
+    [data.summary.channels],
   );
   const effectiveChannelFilter: ProviderChannelFilter =
-    channelFilter === "unlabeled" && !hasUnlabeled ? "all" : channelFilter;
-
-  const channelOptions = useMemo(() => {
-    const base: { value: ProviderChannelFilter; label: string }[] = [
-      { value: "all", label: t("全部") },
-      { value: "official", label: t("官方") },
-      { value: "relay", label: t("中转") },
-    ];
-    if (hasUnlabeled) {
-      base.push({ value: "unlabeled", label: t("未标注") });
-    }
-    return base;
-  }, [hasUnlabeled, locale]);
+    channelFilter !== "all" && !hasChannel(channelFilter) ? "all" : channelFilter;
 
   const visibleRows = useMemo(
     () =>
@@ -120,6 +114,13 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
       ),
     [data.by_provider, effectiveChannelFilter, search, sortBy, sortDir],
   );
+
+  const maxRowTokens = useMemo(
+    () => visibleRows.reduce((max, row) => Math.max(max, row.total_tokens), 0),
+    [visibleRows],
+  );
+
+  const sparks = useMemo(() => providerKpiSparks(data.trend), [data.trend]);
 
   const selectedIndex =
     selectedProvider != null
@@ -176,8 +177,10 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
     data.summary.cache_savings_usd ?? null,
     data.summary.cache_savings_usd == null,
   );
-  const unpricedLink =
-    onOpenUnpricedDiagnosis != null ? unpricedKpiLink(data.summary.unpriced_count) : null;
+  const unpricedLink = unpricedKpiLink(data.summary.unpriced_count);
+  const showUnpriced = data.summary.unpriced_count > 0;
+  const showChannels = data.summary.channels.length > 0;
+  const showSearch = data.by_provider.length > SEARCH_THRESHOLD || search.trim().length > 0;
   const exportTable = useMemo(() => providerAnalyticsTable(visibleRows), [visibleRows, locale]);
 
   return (
@@ -189,6 +192,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
           label={t("覆盖接口")}
           value={formatTokens(data.summary.provider_count)}
           hint={channelCountSubtitle(data.summary.channels)}
+          spark={sparks.providers}
         />
         <KpiCard
           icon="tokens"
@@ -196,7 +200,11 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
           label={t("合计 Token")}
           value={formatCompact(data.summary.total_tokens)}
           title={formatTokens(data.summary.total_tokens)}
-          hint={t("{v0} 次调用 · {v1} 个会话", { v0: formatTokens(data.summary.call_count), v1: formatTokens(data.summary.session_count) })}
+          hint={t("{v0} 次调用 · {v1} 个会话", {
+            v0: formatTokens(data.summary.call_count),
+            v1: formatTokens(data.summary.session_count),
+          })}
+          spark={sparks.tokens}
         />
         <KpiCard
           icon="cost"
@@ -205,71 +213,98 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
           value={costKpi.value}
           title={costKpi.title}
           hint={t("缓存命中率 {v0}", { v0: formatCacheHitRate(data.summary.cache_hit_rate) })}
+          spark={sparks.cost}
         />
         <KpiCard
           icon="share"
-          tone="cyan"
+          tone="green"
           label={t("缓存省钱估算")}
           value={savingsKpi.value}
           title={savingsKpi.title}
           hint={t("按输入与缓存读差价估算")}
-        />
-        <KpiCard
-          icon="filter"
-          tone="blue"
-          label={t("单价未配置")}
-          value={t("{v0} 项", { v0: data.summary.unpriced_count })}
-          hint={unpricedLink?.hint ? t(unpricedLink.hint) : undefined}
-          actionLabel={unpricedLink?.actionLabel}
-          onClick={unpricedLink ? onOpenUnpricedDiagnosis : undefined}
+          spark={sparks.savings}
         />
       </section>
 
-      {data.summary.channels.length > 0 ? (
-        <ProviderChannelStrip
-          channels={data.summary.channels}
-          activeChannel={effectiveChannelFilter}
-          onToggle={toggleChannelCard}
-        />
+      {showUnpriced || showChannels ? (
+        <section
+          className={
+            showUnpriced && showChannels
+              ? "provider-mid-band has-both"
+              : "provider-mid-band"
+          }
+        >
+          {showUnpriced ? (
+            <ProviderUnpricedCard
+              count={data.summary.unpriced_count}
+              hint={unpricedLink?.hint ? t(unpricedLink.hint) : undefined}
+              actionLabel={
+                onOpenUnpricedDiagnosis && unpricedLink?.actionLabel
+                  ? unpricedLink.actionLabel
+                  : undefined
+              }
+              onOpen={onOpenUnpricedDiagnosis}
+            />
+          ) : null}
+          {showChannels ? (
+            <ProviderChannelStrip
+              channels={data.summary.channels}
+              activeChannel={effectiveChannelFilter}
+              onToggle={toggleChannelCard}
+            />
+          ) : null}
+        </section>
       ) : null}
 
-      <ProviderTrendPanel
-        trend={data.trend}
-        providers={data.by_provider}
-        metric={trendMetric}
-        setMetric={setTrendMetric}
-        grain={grain}
-        setGrain={setGrain}
-        theme={theme}
-      />
+      <section className="provider-charts-grid">
+        <ProviderTrendPanel
+          trend={data.trend}
+          providers={data.by_provider}
+          metric={trendMetric}
+          setMetric={setTrendMetric}
+          grain={grain}
+          setGrain={setGrain}
+          theme={theme}
+        />
+        <ProviderDonutPanel
+          providers={data.by_provider}
+          totalTokens={data.summary.total_tokens}
+          totalCost={data.summary.cost}
+          metric={trendMetric}
+          theme={theme}
+          onSelectProvider={openDrawer}
+        />
+      </section>
 
-      <section className="panel">
+      <section className="panel provider-table-panel">
         <div className="panel-head provider-table-head">
-          <div>
+          <div className="provider-table-title">
             <h2>{t("接口明细")}</h2>
-            <p className="panel-note">
-              {visibleRows.length !== data.by_provider.length
-                ? t("已筛出 {v0} / {v1} 个接口；点击行在右侧抽屉查看模型构成与明细调用。", { v0: visibleRows.length, v1: data.by_provider.length })
-                : t("横向对比各接口的调用量、缓存复用、估算速度与费用；点击行在右侧抽屉查看详情。")}
-            </p>
+            {effectiveChannelFilter !== "all" ? (
+              <button
+                type="button"
+                className="provider-channel-reset"
+                onClick={() => setChannelFilter("all")}
+                title={t("清除筛选")}
+              >
+                <span>{t("渠道：{v0}", { v0: providerChannelLabel(effectiveChannelFilter) })}</span>
+                <Icon name="close" size={11} />
+              </button>
+            ) : null}
           </div>
           <div className="provider-table-tools">
-            <Segmented
-              value={effectiveChannelFilter}
-              options={channelOptions}
-              ariaLabel={t("按渠道筛选接口")}
-              onChange={setChannelFilter}
-            />
-            <label className="search-field provider-search">
-              <Icon name="search" size={14} />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("搜接口、模型或来源…")}
-                aria-label={t("搜索接口")}
-              />
-            </label>
+            {showSearch ? (
+              <label className="search-field provider-search">
+                <Icon name="search" size={14} />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder={t("搜接口、模型或来源…")}
+                  aria-label={t("搜索接口")}
+                />
+              </label>
+            ) : null}
             <ExportButton
               filename={t("接口统计")}
               headers={exportTable.headers}
@@ -278,19 +313,16 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
             />
           </div>
         </div>
-        {visibleRows.length > 0 ? (
-          <p className="session-below-bridge" role="note">
-            <Icon name="chevron" size={14} className="flip" />
-            {t("点下面一行，在右侧抽屉查看该接口的模型分布与明细调用")}</p>
-        ) : null}
         <div className="table-scroll">
           <table className="provider-table">
             <ProviderTableHead sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} />
             <tbody>
-              {visibleRows.map((row) => (
+              {visibleRows.map((row, index) => (
                 <ProviderTableRow
                   key={row.provider}
+                  rank={index + 1}
                   row={row}
+                  maxTokens={maxRowTokens}
                   selected={selectedRow?.provider === row.provider}
                   rowRef={(node) => {
                     if (node) {

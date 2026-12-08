@@ -1,0 +1,150 @@
+/* 接口统计右侧详情抽屉：指标网格、调用来源胶囊、模型构成与调用明细。 */
+.provider-drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.provider-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.provider-drawer-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 8px;
+}
+
+.provider-drawer-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--overlay-recessed);
+}
+
+.provider-drawer-metric span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.provider-drawer-metric strong {
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.provider-drawer-metric small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.provider-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--overlay-recessed);
+}
+
+.provider-drawer-section-head,
+.provider-drawer-calls-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.provider-drawer-section-head h3,
+.provider-drawer-calls-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.provider-source-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.provider-source-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-panel-2);
+  font-size: 12px;
+}
+
+.provider-model-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.provider-model-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(56px, 0.9fr) 44px 66px 70px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.provider-model-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.provider-model-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--overlay-2);
+  overflow: hidden;
+}
+
+.provider-model-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #6d4aff, #22d3ee);
+}
+
+.provider-model-share,
+.provider-model-tokens,
+.provider-model-cost {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.provider-model-share {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.provider-drawer-calls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.provider-call-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
