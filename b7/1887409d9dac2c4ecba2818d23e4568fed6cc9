@@ -1,0 +1,42 @@
+src-tauri/src/commands/usage.rs
+  h_4132837b09b7e7 7-9,136-151
+src-tauri/src/domain/stats.rs
+  h_4132837b09b7e7 15-24
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 400
+src-tauri/src/query/series.rs
+  h_4132837b09b7e7 8,86-131
+src-tauri/src/tests/parity.rs
+  h_4132837b09b7e7 1696-1705
+src/components/Breakdown.model.hook.test.tsx
+  h_4132837b09b7e7 7,89-105,179-181,413-445
+src/components/Breakdown.tsx
+  h_4132837b09b7e7 15,18-19,24,28-34,40,94,107,132-145,191-192,254-300,302,304-305,307-321,328-329,332,334-343,352-373
+src/components/BreakdownTableParts.tsx
+  h_4132837b09b7e7 215-267,273-274,280-281,287,289-294,297-342,344
+src/lib/breakdownTable.test.ts
+  h_4132837b09b7e7 2,4,9-10,109-150
+src/lib/breakdownTable.ts
+  h_4132837b09b7e7 8-15,23-62
+src/lib/chartTheme.ts
+  h_4132837b09b7e7 739,742-745,759,765-766,775,779
+src/styles.css
+  h_4132837b09b7e7 21
+src/styles/layout/responsive.css
+  h_4132837b09b7e7 269-276,280-281,296-313
+src/styles/views/breakdown.css
+  h_4132837b09b7e7 1-322
+src/types.ts
+  h_4132837b09b7e7 426-433
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "b71887409d9dac2c4ecba2818d23e4568fed6cc9",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
