@@ -1,0 +1,35 @@
+src-tauri/src/adapters/codex.rs
+  s_efb6e426687625::t_63b02f9245ee69 1,11-12
+src-tauri/src/adapters/codex/discovery.rs
+  s_efb6e426687625::t_d8b10110ac0907 1-49
+src-tauri/src/conversation/refresh.rs
+  s_efb6e426687625::t_907860236b91bb 18-19,96,99-106,137-141,152,154,230,236-245,270,276,283,289-300,303-307,337-339,376
+src-tauri/src/conversation/session_store.rs
+  s_efb6e426687625::t_efe94ceaa016d7 6,397-405,408-451
+src-tauri/src/ingest.rs
+  s_efb6e426687625::t_fb6fd05fd5ae3c 409,460,463,794
+src-tauri/src/session_files.rs
+  s_efb6e426687625::t_58109748e24bcf 57-60,110-113,118-120,122,130-143
+src-tauri/src/store/records.rs
+  s_efb6e426687625::t_01f394c1db17b7 94-99,101-102,106,257-274
+src-tauri/src/tests/ingest_stages.rs
+  s_efb6e426687625::t_df37ed326d8d53 385-495
+src-tauri/src/tests/store.rs
+  s_efb6e426687625::t_f0f93e8ff3ac3d 3-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "ba8a2e273f9b367e7f336875a286aaf96340c0da",
+  "prompts": {},
+  "sessions": {
+    "s_efb6e426687625": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27845-bf5a-7960-aa52-0c8c7611107b",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
