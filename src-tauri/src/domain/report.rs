@@ -99,6 +99,113 @@ pub enum ReportPersonaId {
     FocusedCraftsman,
 }
 
+/// 确定性作息人格枚举 ID（不含自然语言，文案在前端经 i18n 映射）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportChronotypeId {
+    EarlyBird,
+    DaylightBuilder,
+    NightOwl,
+    AlwaysOn,
+}
+
+/// 工作日 vs 周末日均对比枚举 ID（不含自然语言，文案在前端经 i18n 映射）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportWeekdayBalanceId {
+    WeekdayOnly,
+    WeekendOnly,
+    WeekdayHeavier,
+    WeekendHeavier,
+    Balanced,
+}
+
+/// 节奏热力图单日单元格。`level` 为 0–4（0 为无消耗，1–4 为非零日动态分位数色阶）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportRhythmDay {
+    pub date: String,
+    pub total_tokens: i64,
+    pub session_count: i64,
+    pub top_source: Option<String>,
+    pub level: u8,
+}
+
+/// 节奏月度汇总。`month` 格式 `YYYY-MM`。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportRhythmMonth {
+    pub month: String,
+    pub total_tokens: i64,
+    pub active_days: u32,
+}
+
+/// 最长连续活跃区间（本地 00:00 日历日）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportStreakSpan {
+    pub days: u32,
+    pub start_date: String,
+    pub end_date: String,
+}
+
+/// 节奏卡（rhythm）结构化数据。所有数值按本地 00:00 日切，与概览 100% 一致。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportRhythm {
+    pub days: Vec<ReportRhythmDay>,
+    pub months: Vec<ReportRhythmMonth>,
+    pub active_days: u32,
+    pub total_days: u32,
+    pub longest_streak: Option<ReportStreakSpan>,
+    pub peak_day: Option<ReportRhythmDay>,
+}
+
+/// 24 小时生物钟卡（circadian）结构化数据。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportCircadian {
+    /// 7×24 本地星期（0 = 周一 … 6 = 周日）× 小时（0–23）token 矩阵。
+    pub weekday_hour_matrix: [[i64; 24]; 7],
+    /// 24 小时径向分布（与 `hour_of_day` 一致）。
+    pub hourly_tokens: [i64; 24],
+    pub peak_start_hour: u8,
+    pub peak_end_hour: u8,
+    pub peak_window_tokens: i64,
+    pub peak_window_pct: i64,
+    pub quiet_start_hour: u8,
+    pub quiet_end_hour: u8,
+    pub quiet_window_tokens: i64,
+    pub weekday_total_tokens: i64,
+    pub weekend_total_tokens: i64,
+    pub weekday_days: u32,
+    pub weekend_days: u32,
+    pub weekday_daily_avg: i64,
+    pub weekend_daily_avg: i64,
+    pub weekday_balance: ReportWeekdayBalanceId,
+    pub chronotype: ReportChronotypeId,
+}
+
+/// 凌晨编码性质：跨午夜连轴转 vs 凌晨早醒新起灵感。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportLateNightKind {
+    DeepGrind,
+    EarlyInspiration,
+}
+
+/// 深夜最晚时刻卡（late_night）结构化数据。仅采用 05:00 逻辑编码日切分；无 00:00–04:59 活跃记录时为 `None`。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportLateNight {
+    pub latest_time: String,
+    pub latest_hour: u8,
+    pub latest_minute: u8,
+    pub calendar_date: String,
+    pub logical_date: String,
+    pub late_night_days: u32,
+    pub late_night_tokens: i64,
+    pub late_night_pct: i64,
+    pub kind: ReportLateNightKind,
+    pub source: String,
+    pub project: Option<String>,
+    pub project_alias: Option<String>,
+}
+
 /// 编程人格的数据实证特质（仅含枚举 ID 与数值/来源标识，不含自然语言）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -106,6 +213,12 @@ pub enum ReportPersonaTrait {
     ActiveCadence {
         active_days: u32,
         total_days: u32,
+    },
+    LongestStreak {
+        days: u32,
+    },
+    Chronotype {
+        chronotype: ReportChronotypeId,
     },
     NightOwlRatio {
         night_pct: i64,
@@ -143,6 +256,8 @@ pub struct ReportPersona {
     pub traits: Vec<ReportPersonaTrait>,
     pub active_days: u32,
     pub total_days: u32,
+    pub longest_streak_days: u32,
+    pub chronotype: ReportChronotypeId,
     pub avg_tokens_per_session: i64,
     pub cache_hit_pct: Option<i64>,
     pub source_count: u32,
@@ -154,6 +269,9 @@ pub struct ReportPersona {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportWrappedDto {
     pub top_projects: Vec<ReportProjectRank>,
+    pub rhythm: Option<ReportRhythm>,
+    pub circadian: Option<ReportCircadian>,
+    pub late_night: Option<ReportLateNight>,
     pub persona: Option<ReportPersona>,
     pub cards_manifest: Vec<ReportCardManifestItem>,
 }
@@ -165,6 +283,30 @@ pub struct ProjectUsageRow {
     pub total_tokens: i64,
     pub session_count: i64,
     pub cost: Option<f64>,
+}
+
+/// 周期内单日本地活动明细（严格按本地 00:00 日历日切分，不含 Cursor 账号用量）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalDayActivityRow {
+    pub date: String,
+    pub total_tokens: i64,
+    pub session_count: i64,
+    pub top_source: Option<String>,
+}
+
+/// 深夜最晚时刻（00:00–04:59，05:00 逻辑切日）SQL/内存聚合原始结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LateNightQuerySummary {
+    pub latest_calendar_date: String,
+    pub latest_logical_date: String,
+    pub latest_hour: u8,
+    pub latest_minute: u8,
+    pub latest_source: String,
+    pub latest_session_id: String,
+    pub latest_project: String,
+    pub latest_session_crossed_midnight: bool,
+    pub late_night_days: u32,
+    pub late_night_tokens: i64,
 }
 
 /// 报告上单独分区的 Cursor 账号用量。云端口径，不进七个槽位。

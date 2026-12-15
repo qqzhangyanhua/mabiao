@@ -62,6 +62,36 @@ fn sql_queries_match_in_memory_aggregates() {
     let mem_days = aggregate::tokens_by_local_day(&records, &Filter::default());
     assert_eq!(sql_days, mem_days, "tokens_by_local_day 不一致");
 
+    // local_day_activity：按本地 00:00 日历日汇总 token、会话数与主力来源
+    let sql_day_act = query::local_day_activity(&conn, &Filter::default()).unwrap();
+    let mem_day_act = aggregate::local_day_activity(&records, &Filter::default());
+    assert_eq!(sql_day_act, mem_day_act, "local_day_activity 不一致");
+    let day_act_totals: Vec<(String, i64)> = sql_day_act
+        .iter()
+        .map(|row| (row.date.clone(), row.total_tokens))
+        .collect();
+    assert_eq!(
+        day_act_totals, sql_days,
+        "local_day_activity 每日 token 必须与 tokens_by_local_day 完全一致"
+    );
+
+    // weekday_hour_matrix：7×24 本地星期×小时矩阵
+    let sql_matrix = query::weekday_hour_matrix(&conn, &Filter::default()).unwrap();
+    let mem_matrix = aggregate::weekday_hour_matrix(&records, &Filter::default());
+    assert_eq!(sql_matrix, mem_matrix, "weekday_hour_matrix 不一致");
+    for hour in 0..24 {
+        let col_sum: i64 = (0..7).map(|weekday| sql_matrix[weekday][hour]).sum();
+        assert_eq!(
+            col_sum, sql_hod[hour],
+            "weekday_hour_matrix 列和必须与 hour_of_day hour={hour} 一致"
+        );
+    }
+
+    // late_night_summary：00:00–04:59 逻辑切日查询
+    let sql_ln = query::late_night_summary(&conn, &Filter::default()).unwrap();
+    let mem_ln = aggregate::late_night_summary(&records, &Filter::default());
+    assert_eq!(sql_ln, mem_ln, "late_night_summary 不一致");
+
     let sql_cc = query::ccusage_daily(&conn, &Filter::default(), &prices).unwrap();
     let mem_cc = aggregate::ccusage_daily(&records, &Filter::default(), &prices);
     assert_ccusage_daily_eq(&sql_cc, &mem_cc);
@@ -201,6 +231,15 @@ fn sql_queries_match_in_memory_aggregates() {
         let sql_days = query::tokens_by_local_day(&conn, f).unwrap();
         let mem_days = aggregate::tokens_by_local_day(&records, f);
         assert_eq!(sql_days, mem_days, "tokens_by_local_day filter={f:?}");
+        let sql_act = query::local_day_activity(&conn, f).unwrap();
+        let mem_act = aggregate::local_day_activity(&records, f);
+        assert_eq!(sql_act, mem_act, "local_day_activity filter={f:?}");
+        let sql_mat = query::weekday_hour_matrix(&conn, f).unwrap();
+        let mem_mat = aggregate::weekday_hour_matrix(&records, f);
+        assert_eq!(sql_mat, mem_mat, "weekday_hour_matrix filter={f:?}");
+        let sql_ln = query::late_night_summary(&conn, f).unwrap();
+        let mem_ln = aggregate::late_night_summary(&records, f);
+        assert_eq!(sql_ln, mem_ln, "late_night_summary filter={f:?}");
     }
 
     // work_timeline：SQL 宽口径拉取 + Cursor 会话区间，与内存路径对同一批 records/spans 调 build 必须一致。
@@ -2049,4 +2088,169 @@ fn assert_named_priced(
     );
     assert_eq!(sql.cost, mem.cost, "{label} {name} cost parity");
     assert_eq!(sql.unpriced, mem.unpriced, "{label} {name} flag parity");
+}
+
+/// 报告时序新增查询（local_day_activity / weekday_hour_matrix / late_night_summary）在边界场景下
+/// 与内存预言机完全一致，覆盖跨午夜会话（起点落在筛选窗前）、05:00 边界、同日多来源并列与预聚合未就绪。
+#[test]
+fn report_temporal_queries_match_memory_across_edge_cases() {
+    let day = |y: i32, m: u32, d: u32| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
+    let records = vec![
+        // 8/09 23:40（在 8/10–8/16 筛选窗之前）：s-grind 跨午夜延续到 8/10 02:35
+        rec(
+            &local_time_iso(day(2026, 8, 9), 23, 40, 0),
+            Source::Claude,
+            "claude-sonnet-5",
+            "anthropic",
+            "/work/alpha",
+            "s-grind",
+            200,
+        ),
+        rec(
+            &local_time_iso(day(2026, 8, 10), 2, 35, 12),
+            Source::Claude,
+            "claude-sonnet-5",
+            "anthropic",
+            "/work/alpha",
+            "s-grind",
+            300,
+        ),
+        // 同日 8/10 白天另一来源同 token：验证按来源字典序稳定平局（claude < codex）与跨来源会话计数
+        rec(
+            &local_time_iso(day(2026, 8, 10), 14, 0, 0),
+            Source::Codex,
+            "gpt-5",
+            "official",
+            "/work/alpha",
+            "s-grind",
+            300,
+        ),
+        // 8/11 04:20：全新会话，没有前一日活动 -> early_inspiration；且 04:20 > 02:35 成为最晚时刻
+        rec(
+            &local_time_iso(day(2026, 8, 11), 4, 20, 5),
+            Source::Codex,
+            "gpt-5",
+            "official",
+            "/work/beta",
+            "s-early",
+            150,
+        ),
+        // 8/12 05:00：恰好 05:00 属于新逻辑日，严禁进入 late_night_summary，但进入 weekday_hour_matrix[w][5]
+        rec(
+            &local_time_iso(day(2026, 8, 12), 5, 0, 0),
+            Source::Gemini,
+            "gemini-2.5",
+            "google",
+            "/work/gamma",
+            "s-five",
+            500,
+        ),
+        // 8/15 周六下午：用于验证周末行（index 5）
+        rec(
+            &local_time_iso(day(2026, 8, 15), 16, 15, 0),
+            Source::Pi,
+            "gpt-5",
+            "subapi",
+            "/work/gamma",
+            "s-sat",
+            400,
+        ),
+    ];
+
+    let conn = store::open_memory().unwrap();
+    store::insert_records(&conn, &records).unwrap();
+    store::backfill_rollup(&conn).unwrap();
+
+    let week_from = crate::work_timeline::local_midnight_utc(day(2026, 8, 10));
+    let week_to = crate::work_timeline::local_midnight_utc(day(2026, 8, 17))
+        - chrono::Duration::milliseconds(1);
+    let week_filter = Filter {
+        from: Some(crate::work_timeline::rfc3339_millis(week_from)),
+        to: Some(crate::work_timeline::rfc3339_millis(week_to)),
+        ..Filter::default()
+    };
+    let only_mon_filter = Filter {
+        from: Some(crate::work_timeline::rfc3339_millis(week_from)),
+        to: Some(crate::work_timeline::rfc3339_millis(
+            crate::work_timeline::local_midnight_utc(day(2026, 8, 11))
+                - chrono::Duration::milliseconds(1),
+        )),
+        ..Filter::default()
+    };
+    let no_late_night_filter = Filter {
+        from: Some(crate::work_timeline::rfc3339_millis(
+            crate::work_timeline::local_midnight_utc(day(2026, 8, 12)),
+        )),
+        to: Some(crate::work_timeline::rfc3339_millis(week_to)),
+        ..Filter::default()
+    };
+
+    for (filter, label) in [
+        (&week_filter, "整周"),
+        (&only_mon_filter, "仅周一（跨午夜会话）"),
+        (&no_late_night_filter, "仅05:00及之后（无深夜）"),
+    ] {
+        let sql_act = query::local_day_activity(&conn, filter).unwrap();
+        let mem_act = aggregate::local_day_activity(&records, filter);
+        assert_eq!(sql_act, mem_act, "{label} local_day_activity");
+
+        let sql_mat = query::weekday_hour_matrix(&conn, filter).unwrap();
+        let mem_mat = aggregate::weekday_hour_matrix(&records, filter);
+        assert_eq!(sql_mat, mem_mat, "{label} weekday_hour_matrix");
+
+        let sql_ln = query::late_night_summary(&conn, filter).unwrap();
+        let mem_ln = aggregate::late_night_summary(&records, filter);
+        assert_eq!(sql_ln, mem_ln, "{label} late_night_summary");
+    }
+
+    // 显式核对关键语义：
+    // 1. 仅周一筛选窗也能识别前一日 23:40 发起的跨午夜会话
+    let mon_ln = query::late_night_summary(&conn, &only_mon_filter)
+        .unwrap()
+        .expect("周一 02:35 应命中");
+    assert_eq!(mon_ln.latest_calendar_date, "2026-08-10");
+    assert_eq!(mon_ln.latest_logical_date, "2026-08-09");
+    assert_eq!((mon_ln.latest_hour, mon_ln.latest_minute), (2, 35));
+    assert!(mon_ln.latest_session_crossed_midnight);
+    assert_eq!(mon_ln.late_night_days, 1);
+    assert_eq!(mon_ln.late_night_tokens, 300);
+
+    // 2. 整周最晚是 8/11 04:20（early_inspiration），熬夜 2 天，05:00 记录不计入
+    let week_ln = query::late_night_summary(&conn, &week_filter)
+        .unwrap()
+        .expect("整周应有深夜记录");
+    assert_eq!(week_ln.latest_calendar_date, "2026-08-11");
+    assert_eq!(week_ln.latest_logical_date, "2026-08-10");
+    assert_eq!((week_ln.latest_hour, week_ln.latest_minute), (4, 20));
+    assert!(!week_ln.latest_session_crossed_midnight);
+    assert_eq!(week_ln.late_night_days, 2);
+    assert_eq!(week_ln.late_night_tokens, 450);
+
+    // 3. 8/12 05:00 及之后无 00:00–04:59 记录 -> None
+    assert!(query::late_night_summary(&conn, &no_late_night_filter)
+        .unwrap()
+        .is_none());
+
+    // 4. 8/10 同 session_id 分属 claude 与 codex -> 计 2 场会话，并列 300 token 时按字典序取 claude
+    let week_act = query::local_day_activity(&conn, &week_filter).unwrap();
+    assert_eq!(week_act[0].date, "2026-08-10");
+    assert_eq!(week_act[0].total_tokens, 600);
+    assert_eq!(week_act[0].session_count, 2);
+    assert_eq!(week_act[0].top_source.as_deref(), Some("claude"));
+
+    // 5. 预聚合未就绪时结果完全一致
+    conn.execute("UPDATE rollup_state SET ready = 0 WHERE id = 1", [])
+        .unwrap();
+    assert_eq!(
+        query::local_day_activity(&conn, &week_filter).unwrap(),
+        aggregate::local_day_activity(&records, &week_filter)
+    );
+    assert_eq!(
+        query::weekday_hour_matrix(&conn, &week_filter).unwrap(),
+        aggregate::weekday_hour_matrix(&records, &week_filter)
+    );
+    assert_eq!(
+        query::late_night_summary(&conn, &week_filter).unwrap(),
+        aggregate::late_night_summary(&records, &week_filter)
+    );
 }

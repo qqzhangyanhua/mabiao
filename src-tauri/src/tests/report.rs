@@ -1,6 +1,7 @@
 use crate::domain::{
-    CursorUsageEvent, ReportCardId, ReportDto, ReportInsight, ReportPeriod, ReportPeriodKind,
-    ReportPersonaId, ReportPersonaTrait, ReportTopSessionBy,
+    CursorUsageEvent, ReportCardId, ReportChronotypeId, ReportDto, ReportInsight,
+    ReportLateNightKind, ReportPeriod, ReportPeriodKind, ReportPersonaId, ReportPersonaTrait,
+    ReportTopSessionBy, ReportWeekdayBalanceId,
 };
 use crate::test_support::*;
 use chrono::{DateTime, Local, NaiveDate};
@@ -1621,7 +1622,10 @@ fn wrapped_persona_and_cards_manifest_follow_deterministic_rules_and_empty_perio
         vec![
             ReportCardId::Cover,
             ReportCardId::Overview,
-            ReportCardId::Persona
+            ReportCardId::Rhythm,
+            ReportCardId::Circadian,
+            ReportCardId::LateNight,
+            ReportCardId::Persona,
         ]
     );
     let night_persona = night_dto.wrapped.persona.as_ref().expect("persona");
@@ -1629,13 +1633,15 @@ fn wrapped_persona_and_cards_manifest_follow_deterministic_rules_and_empty_perio
     assert_eq!(night_persona.night_pct, 40);
     assert_eq!(night_persona.active_days, 2);
     assert_eq!(night_persona.total_days, 7);
+    assert_eq!(night_persona.longest_streak_days, 2);
+    assert_eq!(night_persona.chronotype, ReportChronotypeId::NightOwl);
     assert_eq!(night_persona.traits.len(), 3);
     assert!(matches!(
         night_persona.traits[0],
         ReportPersonaTrait::NightOwlRatio { night_pct: 40 }
     ));
 
-    // 3. 多源编排者（>= 3 来源且主力 <= 65%）
+    // 3. 多源编排者（>= 3 来源且主力 <= 65%）；无凌晨记录时 late_night 卡片自动禁用
     let poly_records = vec![
         usage_named(day(2026, 8, 10), 10, Source::Claude, "sonnet", "s1", 400),
         usage_named(day(2026, 8, 11), 11, Source::Codex, "gpt-5", "s2", 350),
@@ -1649,6 +1655,24 @@ fn wrapped_persona_and_cards_manifest_follow_deterministic_rules_and_empty_perio
         ),
     ];
     let poly_dto = build_with(&poly_records, week(0));
+    let poly_enabled: Vec<ReportCardId> = poly_dto
+        .wrapped
+        .cards_manifest
+        .iter()
+        .filter(|c| c.enabled)
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(
+        poly_enabled,
+        vec![
+            ReportCardId::Cover,
+            ReportCardId::Overview,
+            ReportCardId::Rhythm,
+            ReportCardId::Circadian,
+            ReportCardId::Persona,
+        ]
+    );
+    assert!(poly_dto.wrapped.late_night.is_none());
     let poly_persona = poly_dto.wrapped.persona.as_ref().expect("persona");
     assert_eq!(poly_persona.id, ReportPersonaId::PolyglotOrchestrator);
     assert_eq!(poly_persona.source_count, 3);
@@ -1696,4 +1720,230 @@ fn wrapped_persona_and_cards_manifest_follow_deterministic_rules_and_empty_perio
         craft_dto.wrapped.persona.as_ref().unwrap().id,
         ReportPersonaId::FocusedCraftsman
     );
+}
+
+#[test]
+fn wrapped_rhythm_computes_dynamic_quantiles_streaks_monthly_totals_and_matches_core_days() {
+    // 2026 年报（YTD 1/1–8/19）：4 个活跃日（100, 200, 300, 400）+ 一段 3 天连击与一段 1 天
+    let records = vec![
+        usage_named(day(2026, 2, 10), 10, Source::Claude, "sonnet", "s-feb", 100),
+        usage_named(day(2026, 5, 1), 11, Source::Codex, "gpt-5", "s-m1", 200),
+        usage_named(day(2026, 5, 2), 12, Source::Claude, "sonnet", "s-m2a", 150),
+        usage_named(day(2026, 5, 2), 16, Source::Gemini, "g2", "s-m2b", 150),
+        usage_named(day(2026, 5, 3), 14, Source::Codex, "gpt-5", "s-m3", 400),
+    ];
+    let dto = build_with(&records, year_current());
+    let rhythm = dto.wrapped.rhythm.as_ref().expect("rhythm");
+
+    assert_eq!(rhythm.total_days as usize, dto.days.len());
+    assert_eq!(rhythm.active_days, 4);
+    let sum_days: i64 = rhythm.days.iter().map(|d| d.total_tokens).sum();
+    assert_eq!(sum_days, dto.totals.total_tokens);
+    assert_eq!(
+        rhythm
+            .days
+            .iter()
+            .map(|d| (d.date.as_str(), d.total_tokens))
+            .collect::<Vec<_>>(),
+        day_tokens(&dto),
+        "rhythm 每日 token 必须与核心 days 100% 一致"
+    );
+
+    // 4 个非零值 [100, 200, 300, 400] 动态四分位映射到 1..=4
+    let find_day = |date: &str| rhythm.days.iter().find(|d| d.date == date).unwrap();
+    assert_eq!(find_day("2026-01-01").level, 0);
+    assert_eq!(find_day("2026-02-10").level, 1);
+    assert_eq!(find_day("2026-05-01").level, 2);
+    assert_eq!(find_day("2026-05-02").level, 3);
+    assert_eq!(find_day("2026-05-02").session_count, 2);
+    assert_eq!(find_day("2026-05-02").top_source.as_deref(), Some("claude"));
+    assert_eq!(find_day("2026-05-03").level, 4);
+    assert_eq!(find_day("2026-05-03").top_source.as_deref(), Some("codex"));
+
+    // 最长连击：5/1–5/3（3 天）
+    let streak = rhythm.longest_streak.as_ref().expect("streak");
+    assert_eq!(streak.days, 3);
+    assert_eq!(streak.start_date, "2026-05-01");
+    assert_eq!(streak.end_date, "2026-05-03");
+    assert_eq!(dto.wrapped.persona.as_ref().unwrap().longest_streak_days, 3);
+
+    // 年报固定输出 12 个自然月汇总，且总和与活跃天数严格守恒
+    assert_eq!(rhythm.months.len(), 12);
+    assert_eq!(rhythm.months[0].month, "2026-01");
+    assert_eq!(rhythm.months[1].month, "2026-02");
+    assert_eq!(rhythm.months[1].total_tokens, 100);
+    assert_eq!(rhythm.months[1].active_days, 1);
+    assert_eq!(rhythm.months[4].month, "2026-05");
+    assert_eq!(rhythm.months[4].total_tokens, 900);
+    assert_eq!(rhythm.months[4].active_days, 3);
+    assert_eq!(
+        rhythm.months.iter().map(|m| m.total_tokens).sum::<i64>(),
+        dto.totals.total_tokens
+    );
+    assert_eq!(
+        rhythm.months.iter().map(|m| m.active_days).sum::<u32>(),
+        rhythm.active_days
+    );
+    assert_eq!(
+        rhythm.peak_day.as_ref().map(|d| d.date.as_str()),
+        Some("2026-05-03")
+    );
+}
+
+#[test]
+fn wrapped_circadian_computes_matrix_windows_weekday_vs_weekend_and_all_four_chronotypes() {
+    // 1. early_bird（06:00–09:00 为主）+ 工作日 vs 周末日均对比
+    let early_records = vec![
+        usage(day(2026, 8, 10), 6, 30, 0, "e1", 500),  // 周一
+        usage(day(2026, 8, 11), 7, 15, 0, "e2", 500),  // 周二
+        usage(day(2026, 8, 15), 8, 0, 0, "e3", 1_000), // 周六
+    ];
+    let early = build_with(&early_records, week(0));
+    let c_early = early.wrapped.circadian.as_ref().expect("circadian");
+    assert_eq!(c_early.chronotype, ReportChronotypeId::EarlyBird);
+    assert_eq!(c_early.weekday_days, 5);
+    assert_eq!(c_early.weekend_days, 2);
+    assert_eq!(c_early.weekday_total_tokens, 1_000);
+    assert_eq!(c_early.weekend_total_tokens, 1_000);
+    assert_eq!(c_early.weekday_daily_avg, 200);
+    assert_eq!(c_early.weekend_daily_avg, 500);
+    assert_eq!(
+        c_early.weekday_balance,
+        ReportWeekdayBalanceId::WeekendHeavier
+    );
+    assert_eq!(c_early.weekday_hour_matrix[0][6], 500);
+    assert_eq!(c_early.weekday_hour_matrix[1][7], 500);
+    assert_eq!(c_early.weekday_hour_matrix[5][8], 1_000);
+    assert_eq!(c_early.hourly_tokens[6], 500);
+    assert_eq!(c_early.hourly_tokens[7], 500);
+    assert_eq!(c_early.hourly_tokens[8], 1_000);
+    assert_eq!((c_early.peak_start_hour, c_early.peak_end_hour), (5, 9));
+    assert_eq!(c_early.peak_window_tokens, 2_000);
+    assert_eq!(c_early.peak_window_pct, 100);
+    assert_eq!((c_early.quiet_start_hour, c_early.quiet_end_hour), (3, 6));
+    assert_eq!(c_early.quiet_window_tokens, 0);
+
+    // 2. daylight_builder（14:00–17:00 为主）
+    let day_records = vec![
+        usage(day(2026, 8, 12), 14, 0, 0, "d1", 400),
+        usage(day(2026, 8, 12), 15, 0, 0, "d2", 600),
+    ];
+    let daylight = build_with(&day_records, week(0));
+    assert_eq!(
+        daylight.wrapped.circadian.as_ref().unwrap().chronotype,
+        ReportChronotypeId::DaylightBuilder
+    );
+
+    // 3. night_owl（23:00–02:00 为主）
+    let owl_records = vec![
+        usage(day(2026, 8, 12), 23, 0, 0, "n1", 400),
+        usage(day(2026, 8, 13), 1, 0, 0, "n2", 600),
+    ];
+    let owl = build_with(&owl_records, week(0));
+    assert_eq!(
+        owl.wrapped.circadian.as_ref().unwrap().chronotype,
+        ReportChronotypeId::NightOwl
+    );
+
+    // 4. always_on（24 小时均匀活跃）
+    let always_records: Vec<_> = (0..24)
+        .map(|h| usage(day(2026, 8, 12), h, 10, 0, &format!("a-{h}"), 100))
+        .collect();
+    let always = build_with(&always_records, week(0));
+    let c_always = always.wrapped.circadian.as_ref().expect("always");
+    assert_eq!(c_always.chronotype, ReportChronotypeId::AlwaysOn);
+    assert_eq!(
+        always.wrapped.persona.as_ref().unwrap().chronotype,
+        ReportChronotypeId::AlwaysOn
+    );
+}
+
+#[test]
+fn late_night_uses_0500_cutoff_without_polluting_0000_days_or_classic_night_share() {
+    // 场景 A：跨午夜 deep_grind（8/11 23:20 -> 8/12 03:42），同时 8/12 05:30 有一笔早起记录
+    let deep_records = vec![
+        with_project(
+            usage(day(2026, 8, 11), 23, 20, 0, "s-grind", 400),
+            "/work/secret-core",
+        ),
+        with_project(
+            usage(day(2026, 8, 12), 3, 42, 0, "s-grind", 300),
+            "/work/secret-core",
+        ),
+        with_project(
+            usage(day(2026, 8, 12), 5, 30, 0, "s-five", 300),
+            "/work/secret-core",
+        ),
+    ];
+    let deep = build_with(&deep_records, week(0));
+
+    // 1. 核心 00:00 日切不受 05:00 逻辑切日影响：8/11 只有 400，8/12 有 300 + 300 = 600
+    assert_eq!(
+        day_tokens(&deep),
+        vec![
+            ("2026-08-10", 0),
+            ("2026-08-11", 400),
+            ("2026-08-12", 600),
+            ("2026-08-13", 0),
+            ("2026-08-14", 0),
+            ("2026-08-15", 0),
+            ("2026-08-16", 0),
+        ]
+    );
+    // 2. 经典 NightShare 仍按 00:00–05:59 计算：含 03:42(300) + 05:30(300) = 600 (60%)
+    assert_eq!(night_share(&deep), (600, 1_000, 60));
+
+    // 3. late_night 卡片按 00:00–04:59 + 05:00 逻辑日归属前一夜（2026-08-11），不含 05:30
+    let ln = deep.wrapped.late_night.as_ref().expect("deep late_night");
+    assert_eq!(ln.latest_time, "03:42");
+    assert_eq!((ln.latest_hour, ln.latest_minute), (3, 42));
+    assert_eq!(ln.calendar_date, "2026-08-12");
+    assert_eq!(ln.logical_date, "2026-08-11");
+    assert_eq!(ln.late_night_days, 1);
+    assert_eq!(ln.late_night_tokens, 300);
+    assert_eq!(ln.late_night_pct, 30);
+    assert_eq!(ln.kind, ReportLateNightKind::DeepGrind);
+    assert_eq!(ln.source, "claude");
+    assert_eq!(ln.project.as_deref(), Some("/work/secret-core"));
+    assert_eq!(ln.project_alias.as_deref(), Some("Project-01"));
+    assert!(deep
+        .wrapped
+        .cards_manifest
+        .iter()
+        .any(|c| c.id == ReportCardId::LateNight && c.enabled));
+
+    // 场景 B：凌晨新起 early_inspiration（8/13 04:15，前一夜无同会话活动）
+    let mut spark = with_project(
+        usage(day(2026, 8, 13), 4, 15, 0, "s-spark", 250),
+        "/work/spark",
+    );
+    spark.source = Source::Codex;
+    let early_records = vec![
+        spark,
+        with_project(
+            usage(day(2026, 8, 13), 14, 0, 0, "s-day", 750),
+            "/work/spark",
+        ),
+    ];
+    let early = build_with(&early_records, week(0));
+    let early_ln = early.wrapped.late_night.as_ref().expect("early late_night");
+    assert_eq!(early_ln.latest_time, "04:15");
+    assert_eq!(early_ln.calendar_date, "2026-08-13");
+    assert_eq!(early_ln.logical_date, "2026-08-12");
+    assert_eq!(early_ln.kind, ReportLateNightKind::EarlyInspiration);
+    assert_eq!(early_ln.late_night_pct, 25);
+
+    // 场景 C：仅有 05:30 与白天记录（无 00:00–04:59）：经典 NightShare 有值，但 late_night 必须隐藏
+    let five_thirty_only = vec![
+        usage(day(2026, 8, 12), 5, 30, 0, "s-dawn", 400),
+        usage(day(2026, 8, 12), 14, 0, 0, "s-noon", 600),
+    ];
+    let hidden = build_with(&five_thirty_only, week(0));
+    assert_eq!(night_share(&hidden), (400, 1_000, 40));
+    assert!(hidden.wrapped.late_night.is_none());
+    assert!(hidden
+        .wrapped
+        .cards_manifest
+        .iter()
+        .any(|c| c.id == ReportCardId::LateNight && !c.enabled));
 }

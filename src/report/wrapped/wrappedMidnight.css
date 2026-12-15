@@ -23,6 +23,15 @@
     radial-gradient(circle at 52% 96%, rgba(99, 102, 241, 0.2), transparent 52%);
   --wc-font-display: "SF Pro Display", "PingFang SC", "Noto Sans SC", sans-serif;
   --wc-font-body: "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;
+  --wc-heat-0: rgba(148, 163, 210, 0.12);
+  --wc-heat-1: rgba(139, 108, 255, 0.34);
+  --wc-heat-2: rgba(139, 108, 255, 0.58);
+  --wc-heat-3: rgba(99, 148, 255, 0.82);
+  --wc-heat-4: #22d3ee;
+  --wc-circ-peak: #22d3ee;
+  --wc-circ-quiet: rgba(148, 163, 210, 0.32);
+  --wc-clock-bg: linear-gradient(155deg, rgba(22, 31, 62, 0.92), rgba(11, 16, 36, 0.96));
+  --wc-clock-glow: 0 0 28px rgba(139, 108, 255, 0.45);
 }
 
 .wrapped-skin-midnight .wc-bar-rect {

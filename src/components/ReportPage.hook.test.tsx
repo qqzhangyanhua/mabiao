@@ -27,6 +27,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 const queue = bindInvokeQueue(invokeMock);
 
 function sampleReport(overrides: Partial<ReportDto> = {}): ReportDto {
+  const days = weekDays({ "2026-08-12": 1_200_000 });
   return {
     period_kind: "week",
     offset: 0,
@@ -35,7 +36,7 @@ function sampleReport(overrides: Partial<ReportDto> = {}): ReportDto {
     end_date: "2026-08-16",
     has_data: true,
     totals: { ...emptyReportTotals, total_tokens: 1_200_000, session_count: 4, cost: 2.5 },
-    days: weekDays({ "2026-08-12": 1_200_000 }),
+    days,
     sources: [{ name: "claude", pct: 100 }],
     models: ["claude-sonnet-5"],
     insights: [
@@ -70,6 +71,48 @@ function sampleReport(overrides: Partial<ReportDto> = {}): ReportDto {
           cost: 2.5,
         },
       ],
+      rhythm: {
+        days: days.map((d) => ({
+          date: d.date,
+          total_tokens: d.total_tokens,
+          session_count: d.total_tokens > 0 ? 4 : 0,
+          top_source: d.total_tokens > 0 ? "claude" : null,
+          level: d.total_tokens > 0 ? 4 : 0,
+        })),
+        months: [{ month: "2026-08", total_tokens: 1_200_000, active_days: 1 }],
+        active_days: 1,
+        total_days: 7,
+        longest_streak: { days: 1, start_date: "2026-08-12", end_date: "2026-08-12" },
+        peak_day: {
+          date: "2026-08-12",
+          total_tokens: 1_200_000,
+          session_count: 4,
+          top_source: "claude",
+          level: 4,
+        },
+      },
+      circadian: {
+        weekday_hour_matrix: Array.from({ length: 7 }, (_, w) =>
+          Array.from({ length: 24 }, (_, h) => (w === 2 && h === 15 ? 1_200_000 : 0)),
+        ),
+        hourly_tokens: Array.from({ length: 24 }, (_, h) => (h === 15 ? 1_200_000 : 0)),
+        peak_start_hour: 14,
+        peak_end_hour: 18,
+        peak_window_tokens: 1_200_000,
+        peak_window_pct: 100,
+        quiet_start_hour: 3,
+        quiet_end_hour: 6,
+        quiet_window_tokens: 0,
+        weekday_total_tokens: 1_200_000,
+        weekend_total_tokens: 0,
+        weekday_days: 5,
+        weekend_days: 2,
+        weekday_daily_avg: 240_000,
+        weekend_daily_avg: 0,
+        weekday_balance: "weekday_heavier",
+        chronotype: "daylight_builder",
+      },
+      late_night: null,
       persona: {
         id: "focused_craftsman",
         traits: [
@@ -79,6 +122,8 @@ function sampleReport(overrides: Partial<ReportDto> = {}): ReportDto {
         ],
         active_days: 1,
         total_days: 7,
+        longest_streak_days: 1,
+        chronotype: "daylight_builder",
         avg_tokens_per_session: 300_000,
         cache_hit_pct: null,
         source_count: 1,
@@ -88,6 +133,9 @@ function sampleReport(overrides: Partial<ReportDto> = {}): ReportDto {
       cards_manifest: [
         { id: "cover", enabled: true },
         { id: "overview", enabled: true },
+        { id: "rhythm", enabled: true },
+        { id: "circadian", enabled: true },
+        { id: "late_night", enabled: false },
         { id: "persona", enabled: true },
       ],
     },
@@ -138,13 +186,26 @@ describe("ReportPage", () => {
       "overview",
     );
 
+    // 无凌晨记录时 late_night 隐藏，故事流为 5 张卡：cover / overview / rhythm / circadian / persona
     fireEvent.keyDown(document, { key: " " });
+    expect(document.querySelector("[data-wrapped-card]")?.getAttribute("data-wrapped-card")).toBe(
+      "rhythm",
+    );
+    expect(screen.getByText("本周构建节奏")).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    expect(document.querySelector("[data-wrapped-card]")?.getAttribute("data-wrapped-card")).toBe(
+      "circadian",
+    );
+    expect(screen.getByText("白昼构建者")).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: "ArrowRight" });
     expect(document.querySelector("[data-wrapped-card]")?.getAttribute("data-wrapped-card")).toBe(
       "persona",
     );
     expect(screen.getByText("专注匠人")).toBeTruthy();
 
-    // 超出卡片数量的 4 / 0 不拦截全局视图快捷键
+    // 超出卡片数量的 0 不拦截全局视图快捷键
     const outOfRangeDigit = new KeyboardEvent("keydown", {
       key: "0",
       bubbles: true,
@@ -266,10 +327,16 @@ describe("ReportPage", () => {
         has_data: false,
         wrapped: {
           top_projects: [],
+          rhythm: null,
+          circadian: null,
+          late_night: null,
           persona: null,
           cards_manifest: [
             { id: "cover", enabled: false },
             { id: "overview", enabled: false },
+            { id: "rhythm", enabled: false },
+            { id: "circadian", enabled: false },
+            { id: "late_night", enabled: false },
             { id: "persona", enabled: false },
           ],
         },
@@ -279,5 +346,72 @@ describe("ReportPage", () => {
     expect(document.querySelector("[data-wrapped-card]")).toBeNull();
     expect(screen.getByRole("button", { name: "复制当前卡" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "另存 PNG" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("renders yearly heatmap color-mode toggle, 24h circadian SVG, and conditional late_night clock with 0ms privacy mask", async () => {
+    const base = sampleReport();
+    const initial = queue.enqueue<ReportDto>("get_report");
+    render(<ReportPage />);
+    await resolveAct(
+      initial,
+      sampleReport({
+        period_kind: "year",
+        start_date: "2026-01-01",
+        end_date: "2026-08-19",
+        wrapped: {
+          ...base.wrapped,
+          late_night: {
+            latest_time: "03:42",
+            latest_hour: 3,
+            latest_minute: 42,
+            calendar_date: "2026-08-12",
+            logical_date: "2026-08-11",
+            late_night_days: 3,
+            late_night_tokens: 240_000,
+            late_night_pct: 20,
+            kind: "deep_grind",
+            source: "claude",
+            project: "/proj/secret-mabiao",
+            project_alias: "Project-01",
+          },
+          cards_manifest: [
+            { id: "cover", enabled: true },
+            { id: "overview", enabled: true },
+            { id: "rhythm", enabled: true },
+            { id: "circadian", enabled: true },
+            { id: "late_night", enabled: true },
+            { id: "persona", enabled: true },
+          ],
+        },
+      }),
+    );
+
+    // 切到第 3 卡 rhythm：年报热力图支持「经典色阶 / 按主力来源」切换并展示连击区间
+    fireEvent.click(screen.getByRole("tab", { name: "3. 节奏" }));
+    expect(document.querySelector("[data-rhythm-layout]")?.getAttribute("data-rhythm-layout")).toBe(
+      "year",
+    );
+    expect(screen.getByText("2026-08-12 – 2026-08-12")).toBeTruthy();
+    expect(document.querySelector("[data-heatmap-mode]")?.getAttribute("data-heatmap-mode")).toBe(
+      "classic",
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "按主力来源" }));
+    expect(document.querySelector("[data-heatmap-mode]")?.getAttribute("data-heatmap-mode")).toBe(
+      "source",
+    );
+
+    // 切到第 4 卡 circadian：渲染手写 24 小时径向 SVG（无 ECharts）
+    fireEvent.click(screen.getByRole("tab", { name: "4. 生物钟" }));
+    expect(screen.getByRole("img", { name: "24 小时径向生物钟图" })).toBeTruthy();
+
+    // 切到第 5 卡 late_night：巨幅电子时钟 + 05:00 归属前一夜标注 + 一键隐私打码
+    fireEvent.click(screen.getByRole("tab", { name: "5. 深夜时刻" }));
+    expect(screen.getByText("03:42")).toBeTruthy();
+    expect(screen.getByText(/按 05:00 逻辑编码日切分/)).toBeTruthy();
+    expect(screen.getByText("secret-mabiao")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("switch", { name: "隐私打码" }));
+    expect(screen.queryByText(/secret-mabiao/)).toBeNull();
+    expect(screen.getByText("Project-01")).toBeTruthy();
   });
 });

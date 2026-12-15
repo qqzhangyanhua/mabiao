@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { countSourceLines, MAX_STYLE_FILE_LINES } from "../lib/cssStructure";
-import { collectPosterCssCoverage, WRAPPED_BASE_STYLESHEET } from "./posterCssCoverage";
+import {
+  collectPosterCssCoverage,
+  WRAPPED_BASE_STYLESHEET,
+  WRAPPED_VISUALS_STYLESHEET,
+} from "./posterCssCoverage";
 import {
   extractCssImports,
   findExportedComponentFile,
@@ -125,12 +129,13 @@ describe("poster CSS coverage", () => {
 
     const names = coverage.files.map((file) => file.name);
     expect(names).toContain(WRAPPED_BASE_STYLESHEET);
+    expect(names).toContain(WRAPPED_VISUALS_STYLESHEET);
     for (const skin of WRAPPED_SKINS) {
       expect(names, `missing CSS for ${skin.id}`).toContain(skin.stylesheet);
     }
 
     const wrapped = coverage.files.filter((file) => file.kind === "wrapped");
-    expect(wrapped.length).toBeGreaterThanOrEqual(WRAPPED_SKINS.length + 1);
+    expect(wrapped.length).toBeGreaterThanOrEqual(WRAPPED_SKINS.length + 2);
   });
 
   it("enforces isolation and 400-line ceiling on every covered file", () => {

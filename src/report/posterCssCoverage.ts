@@ -13,6 +13,7 @@ import { WRAPPED_SKINS } from "./wrapped/skinRegistry";
 
 export const SPIKE_HARNESS_STYLESHEET = "spike.css";
 export const WRAPPED_BASE_STYLESHEET = "wrapped/wrappedBase.css";
+export const WRAPPED_VISUALS_STYLESHEET = "wrapped/wrappedVisuals.css";
 const WRAPPED_REGISTRY_MODULE = "wrapped/skinRegistry.ts";
 
 const REPORT_DIR = new URL("./", import.meta.url);
@@ -222,13 +223,15 @@ function coverWrappedSkins(
   const imported = extractCssImports(registry.source);
   const importedUrls = imported.map((spec) => new URL(spec, new URL(registry.path, registry.root)));
 
-  coverNamedFile(WRAPPED_BASE_STYLESHEET, "wrapped", covered, errors);
-  const baseUrl = new URL(WRAPPED_BASE_STYLESHEET, REPORT_DIR);
-  if (!importedUrls.some((url) => url.href === baseUrl.href)) {
-    errors.push({
-      styleId: "wrapped-base",
-      reason: `${WRAPPED_REGISTRY_MODULE} does not import ${WRAPPED_BASE_STYLESHEET}`,
-    });
+  for (const sharedSheet of [WRAPPED_BASE_STYLESHEET, WRAPPED_VISUALS_STYLESHEET]) {
+    coverNamedFile(sharedSheet, "wrapped", covered, errors);
+    const sheetUrl = new URL(sharedSheet, REPORT_DIR);
+    if (!importedUrls.some((url) => url.href === sheetUrl.href)) {
+      errors.push({
+        styleId: sharedSheet,
+        reason: `${WRAPPED_REGISTRY_MODULE} does not import ${sharedSheet}`,
+      });
+    }
   }
 
   for (const skin of WRAPPED_SKINS) {

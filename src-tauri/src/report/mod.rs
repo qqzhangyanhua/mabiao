@@ -2,6 +2,7 @@
 //! 七个槽位与 Wrapped 消耗记录底座只读消耗记录；Cursor 账号用量另开分区（ADR 0015 / 0023 / 0039）。
 //! 洞察与人格规则在本模块；前端只做措辞与排版。
 
+mod temporal;
 mod wrapped;
 
 use std::collections::BTreeMap;
@@ -22,9 +23,8 @@ use crate::rollup_split::rollup_plan;
 use crate::store;
 use crate::work_timeline;
 
-use self::wrapped::{
-    build_wrapped, rank_projects, share_pct, top_session_project_alias, WrappedInput,
-};
+use self::temporal::{build_circadian, build_late_night, build_rhythm, hourly_from_matrix};
+use self::wrapped::{build_wrapped, project_alias_for, rank_projects, share_pct, WrappedInput};
 
 /// 报告模块的单一入口。`now` 由调用方注入，便于用例固定本地时刻。
 pub fn build(
@@ -59,11 +59,12 @@ pub fn build(
     let end_inclusive = resolved.end_exclusive - Duration::days(1);
     let totals = query::overview(conn, &filter, prices)?;
     let has_data = record_count > 0;
-    let days = complete_days(
-        resolved.start,
-        end_inclusive,
-        &query::tokens_by_local_day(conn, &filter)?,
-    );
+    let day_activity = query::local_day_activity(conn, &filter)?;
+    let sparse_days: Vec<(String, i64)> = day_activity
+        .iter()
+        .map(|row| (row.date.clone(), row.total_tokens))
+        .collect();
+    let days = complete_days(resolved.start, end_inclusive, &sparse_days);
     let sources = share_slices(&query::breakdown(conn, &filter, prices, "source")?);
     let models = top_models(&query::breakdown(conn, &filter, prices, "model")?);
     let project_rows = if has_data {
@@ -72,8 +73,9 @@ pub fn build(
         Vec::new()
     };
     let ranked_projects = rank_projects(&project_rows, totals.total_tokens);
-    let (insights, schedule) = if has_data {
-        let hours = query::hour_of_day(conn, &filter)?;
+    let (insights, schedule, rhythm, circadian, late_night) = if has_data {
+        let matrix = query::weekday_hour_matrix(conn, &filter)?;
+        let hours = hourly_from_matrix(&matrix);
         let sessions = query::top_sessions(
             conn,
             &filter,
@@ -88,9 +90,30 @@ pub fn build(
             &sessions,
             &ranked_projects.aliases,
         );
-        (insights, schedule)
+        let rhythm = build_rhythm(period.kind, resolved.start, end_inclusive, &day_activity);
+        let circadian = build_circadian(
+            resolved.start,
+            end_inclusive,
+            matrix,
+            hours,
+            schedule.peak_start_hour,
+            schedule.peak_end_hour,
+        );
+        let late_night_raw = query::late_night_summary(conn, &filter)?;
+        let late_night = build_late_night(
+            late_night_raw,
+            totals.total_tokens,
+            &ranked_projects.aliases,
+        );
+        (
+            insights,
+            schedule,
+            Some(rhythm),
+            Some(circadian),
+            late_night,
+        )
     } else {
-        (Vec::new(), ScheduleSummary::default())
+        (Vec::new(), ScheduleSummary::default(), None, None, None)
     };
     let wrapped = build_wrapped(WrappedInput {
         has_data,
@@ -101,6 +124,9 @@ pub fn build(
         peak_start_hour: schedule.peak_start_hour,
         peak_end_hour: schedule.peak_end_hour,
         ranked_projects: &ranked_projects,
+        rhythm,
+        circadian,
+        late_night,
     });
     let cursor_account = cursor_account_slice(conn, &filter, prices)?;
     Ok(ReportDto {
@@ -289,7 +315,7 @@ fn top_session_insight(
         None => (&sessions[0], ReportTopSessionBy::Tokens),
     };
     let project = row.project.trim();
-    let project_alias = top_session_project_alias(project, project_aliases);
+    let project_alias = project_alias_for(project, project_aliases);
     ReportInsight::TopSession {
         by,
         source: row.source.clone(),

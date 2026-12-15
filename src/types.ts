@@ -1391,8 +1391,85 @@ export type ReportPersonaId =
   | "sprint_builder"
   | "focused_craftsman";
 
+export type ReportChronotypeId = "early_bird" | "daylight_builder" | "night_owl" | "always_on";
+
+export type ReportWeekdayBalanceId =
+  | "weekday_only"
+  | "weekend_only"
+  | "weekday_heavier"
+  | "weekend_heavier"
+  | "balanced";
+
+export type ReportRhythmDay = {
+  date: string;
+  total_tokens: number;
+  session_count: number;
+  top_source: string | null;
+  level: number;
+};
+
+export type ReportRhythmMonth = {
+  month: string;
+  total_tokens: number;
+  active_days: number;
+};
+
+export type ReportStreakSpan = {
+  days: number;
+  start_date: string;
+  end_date: string;
+};
+
+export type ReportRhythm = {
+  days: ReportRhythmDay[];
+  months: ReportRhythmMonth[];
+  active_days: number;
+  total_days: number;
+  longest_streak: ReportStreakSpan | null;
+  peak_day: ReportRhythmDay | null;
+};
+
+export type ReportCircadian = {
+  weekday_hour_matrix: number[][];
+  hourly_tokens: number[];
+  peak_start_hour: number;
+  peak_end_hour: number;
+  peak_window_tokens: number;
+  peak_window_pct: number;
+  quiet_start_hour: number;
+  quiet_end_hour: number;
+  quiet_window_tokens: number;
+  weekday_total_tokens: number;
+  weekend_total_tokens: number;
+  weekday_days: number;
+  weekend_days: number;
+  weekday_daily_avg: number;
+  weekend_daily_avg: number;
+  weekday_balance: ReportWeekdayBalanceId;
+  chronotype: ReportChronotypeId;
+};
+
+export type ReportLateNightKind = "deep_grind" | "early_inspiration";
+
+export type ReportLateNight = {
+  latest_time: string;
+  latest_hour: number;
+  latest_minute: number;
+  calendar_date: string;
+  logical_date: string;
+  late_night_days: number;
+  late_night_tokens: number;
+  late_night_pct: number;
+  kind: ReportLateNightKind;
+  source: string;
+  project: string | null;
+  project_alias: string | null;
+};
+
 export type ReportPersonaTrait =
   | { kind: "active_cadence"; active_days: number; total_days: number }
+  | { kind: "longest_streak"; days: number }
+  | { kind: "chronotype"; chronotype: ReportChronotypeId }
   | { kind: "night_owl_ratio"; night_pct: number }
   | { kind: "peak_focus_window"; start_hour: number; end_hour: number }
   | { kind: "source_diversity"; source_count: number; top_source: string; top_source_pct: number }
@@ -1406,6 +1483,8 @@ export type ReportPersona = {
   traits: ReportPersonaTrait[];
   active_days: number;
   total_days: number;
+  longest_streak_days: number;
+  chronotype: ReportChronotypeId;
   avg_tokens_per_session: number;
   cache_hit_pct: number | null;
   source_count: number;
@@ -1415,6 +1494,9 @@ export type ReportPersona = {
 
 export type ReportWrappedDto = {
   top_projects: ReportProjectRank[];
+  rhythm: ReportRhythm | null;
+  circadian: ReportCircadian | null;
+  late_night: ReportLateNight | null;
   persona: ReportPersona | null;
   cards_manifest: ReportCardManifestItem[];
 };

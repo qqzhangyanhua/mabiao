@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 
 use crate::domain::{
     cache_hit_rate, OverviewDto, ProjectUsageRow, ReportCardId, ReportCardManifestItem,
-    ReportDayPoint, ReportPersona, ReportPersonaId, ReportPersonaTrait, ReportProjectRank,
-    ReportShareSlice, ReportWrappedDto,
+    ReportChronotypeId, ReportCircadian, ReportDayPoint, ReportLateNight, ReportPersona,
+    ReportPersonaId, ReportPersonaTrait, ReportProjectRank, ReportRhythm, ReportShareSlice,
+    ReportWrappedDto,
 };
 
 const TOP_PROJECTS_LIMIT: usize = 5;
@@ -105,9 +106,9 @@ pub(super) fn format_project_alias(one_based_rank: usize) -> String {
     format!("Project-{one_based_rank:02}")
 }
 
-/// 为经典海报 `TopSession` 查找周期内确定性项目匿名代号。
+/// 为经典海报 `TopSession` 与深夜卡查找周期内确定性项目匿名代号。
 /// 若项目为空返回 `None`；若命中有序规范项目表则复用同编号；否则分配紧随其后的确定性代号，确保隐私模式零泄漏。
-pub(super) fn top_session_project_alias(
+pub(super) fn project_alias_for(
     raw_project: &str,
     aliases: &BTreeMap<String, String>,
 ) -> Option<String> {
@@ -195,9 +196,13 @@ pub(super) struct WrappedInput<'a> {
     pub peak_start_hour: u8,
     pub peak_end_hour: u8,
     pub ranked_projects: &'a RankedProjects,
+    pub rhythm: Option<ReportRhythm>,
+    pub circadian: Option<ReportCircadian>,
+    pub late_night: Option<ReportLateNight>,
 }
 
 pub(super) fn build_wrapped(input: WrappedInput<'_>) -> ReportWrappedDto {
+    let has_late_night = input.has_data && input.late_night.is_some();
     let cards_manifest = vec![
         ReportCardManifestItem {
             id: ReportCardId::Cover,
@@ -208,6 +213,18 @@ pub(super) fn build_wrapped(input: WrappedInput<'_>) -> ReportWrappedDto {
             enabled: input.has_data,
         },
         ReportCardManifestItem {
+            id: ReportCardId::Rhythm,
+            enabled: input.has_data,
+        },
+        ReportCardManifestItem {
+            id: ReportCardId::Circadian,
+            enabled: input.has_data,
+        },
+        ReportCardManifestItem {
+            id: ReportCardId::LateNight,
+            enabled: has_late_night,
+        },
+        ReportCardManifestItem {
             id: ReportCardId::Persona,
             enabled: input.has_data,
         },
@@ -215,6 +232,9 @@ pub(super) fn build_wrapped(input: WrappedInput<'_>) -> ReportWrappedDto {
     if !input.has_data {
         return ReportWrappedDto {
             top_projects: Vec::new(),
+            rhythm: None,
+            circadian: None,
+            late_night: None,
             persona: None,
             cards_manifest,
         };
@@ -223,6 +243,9 @@ pub(super) fn build_wrapped(input: WrappedInput<'_>) -> ReportWrappedDto {
     let persona = build_persona(&input);
     ReportWrappedDto {
         top_projects: input.ranked_projects.top_projects.clone(),
+        rhythm: input.rhythm,
+        circadian: input.circadian,
+        late_night: input.late_night,
         persona: Some(persona),
         cards_manifest,
     }
@@ -232,6 +255,8 @@ struct PersonaMetrics<'a> {
     active_days: u32,
     total_days: u32,
     active_days_pct: i64,
+    longest_streak_days: u32,
+    chronotype: ReportChronotypeId,
     avg_tokens_per_session: i64,
     cache_hit_pct: Option<i64>,
     reasoning_pct: i64,
@@ -248,15 +273,36 @@ struct PersonaMetrics<'a> {
 }
 
 fn build_persona(input: &WrappedInput<'_>) -> ReportPersona {
-    let total_days = u32::try_from(input.days.len()).unwrap_or(u32::MAX);
-    let active_days = u32::try_from(
-        input
-            .days
-            .iter()
-            .filter(|point| point.total_tokens > 0)
-            .count(),
-    )
-    .unwrap_or(u32::MAX);
+    let total_days = input
+        .rhythm
+        .as_ref()
+        .map(|r| r.total_days)
+        .unwrap_or_else(|| u32::try_from(input.days.len()).unwrap_or(u32::MAX));
+    let active_days = input
+        .rhythm
+        .as_ref()
+        .map(|r| r.active_days)
+        .unwrap_or_else(|| {
+            u32::try_from(
+                input
+                    .days
+                    .iter()
+                    .filter(|point| point.total_tokens > 0)
+                    .count(),
+            )
+            .unwrap_or(u32::MAX)
+        });
+    let longest_streak_days = input
+        .rhythm
+        .as_ref()
+        .and_then(|r| r.longest_streak.as_ref())
+        .map(|s| s.days)
+        .unwrap_or(0);
+    let chronotype = input
+        .circadian
+        .as_ref()
+        .map(|c| c.chronotype)
+        .unwrap_or(ReportChronotypeId::DaylightBuilder);
     let active_days_pct = if total_days == 0 {
         0
     } else {
@@ -278,6 +324,8 @@ fn build_persona(input: &WrappedInput<'_>) -> ReportPersona {
         active_days,
         total_days,
         active_days_pct,
+        longest_streak_days,
+        chronotype,
         avg_tokens_per_session,
         cache_hit_pct,
         reasoning_pct: share_pct(input.totals.reasoning_tokens, input.totals.total_tokens),
@@ -306,6 +354,8 @@ fn build_persona(input: &WrappedInput<'_>) -> ReportPersona {
         traits,
         active_days: metrics.active_days,
         total_days: metrics.total_days,
+        longest_streak_days: metrics.longest_streak_days,
+        chronotype: metrics.chronotype,
         avg_tokens_per_session: metrics.avg_tokens_per_session,
         cache_hit_pct: metrics.cache_hit_pct,
         source_count: metrics.source_count,
@@ -399,6 +449,11 @@ fn pick_persona_traits(
             night_pct: m.night_pct,
         });
     }
+    if m.longest_streak_days >= 3 {
+        push_unique(ReportPersonaTrait::LongestStreak {
+            days: m.longest_streak_days,
+        });
+    }
     if let Some(pct) = m.cache_hit_pct.filter(|pct| *pct >= 50) {
         push_unique(ReportPersonaTrait::CacheEfficiency { cache_hit_pct: pct });
     }
@@ -422,6 +477,9 @@ fn pick_persona_traits(
             top_project_pct: m.top_project_pct,
         });
     }
+    push_unique(ReportPersonaTrait::Chronotype {
+        chronotype: m.chronotype,
+    });
     push_unique(ReportPersonaTrait::PeakFocusWindow {
         start_hour: m.peak_start_hour,
         end_hour: m.peak_end_hour,

@@ -335,6 +335,65 @@ export const coreZh = {
   已活跃来源: "已活跃来源",
   主力模型: "主力模型",
   高频项目: "高频项目",
+  早起鸟: "早起鸟",
+  "晨光初现时效率最高，擅长趁世界未醒先完成关键推进。":
+    "晨光初现时效率最高，擅长趁世界未醒先完成关键推进。",
+  白昼构建者: "白昼构建者",
+  "日间主力推进，把最密集的 AI 协作稳稳安排在黄金工作时段。":
+    "日间主力推进，把最密集的 AI 协作稳稳安排在黄金工作时段。",
+  夜猫子: "夜猫子",
+  "夜色降临后进入心流，深夜与凌晨是你灵感最密集的时刻。":
+    "夜色降临后进入心流，深夜与凌晨是你灵感最密集的时刻。",
+  全天候在线: "全天候在线",
+  "昼夜跨度极广，几乎每个时段都能看到你与 AI 接力构建的身影。":
+    "昼夜跨度极广，几乎每个时段都能看到你与 AI 接力构建的身影。",
+  "最长连续活跃 {days} 天": "最长连续活跃 {days} 天",
+  "作息画像：{title}": "作息画像：{title}",
+  最长连击: "最长连击",
+  "{days} 天": "{days} 天",
+  年度构建节奏: "年度构建节奏",
+  月度构建节奏: "月度构建节奏",
+  本周构建节奏: "本周构建节奏",
+  周期构建节奏: "周期构建节奏",
+  "{active}/{total} 天活跃 · 最长连击 {streak} 天":
+    "{active}/{total} 天活跃 · 最长连击 {streak} 天",
+  峰值单日: "峰值单日",
+  经典色阶: "经典色阶",
+  按主力来源: "按主力来源",
+  热力图着色模式: "热力图着色模式",
+  日历矩阵: "日历矩阵",
+  每日主力来源: "每日主力来源",
+  构建热力图: "构建热力图",
+  "24 小时生物钟": "24 小时生物钟",
+  "峰值 4 小时": "峰值 4 小时",
+  "占 {pct}% 消耗": "占 {pct}% 消耗",
+  "最安静 3 小时": "最安静 3 小时",
+  "工作日 vs 周末日均": "工作日 vs 周末日均",
+  工作日日均: "工作日日均",
+  周末日均: "周末日均",
+  "工作日更密集（{wd} 天 vs 周末 {we} 天）": "工作日更密集（{wd} 天 vs 周末 {we} 天）",
+  "周末更密集（{we} 天 vs 工作日 {wd} 天）": "周末更密集（{we} 天 vs 工作日 {wd} 天）",
+  工作日与周末节奏接近: "工作日与周末节奏接近",
+  周期仅含工作日: "周期仅含工作日",
+  周期仅含周末: "周期仅含周末",
+  "24 小时径向生物钟图": "24 小时径向生物钟图",
+  深夜最晚时刻: "深夜最晚时刻",
+  深夜连轴转: "深夜连轴转",
+  凌晨早醒灵感: "凌晨早醒灵感",
+  "会话从前一夜跨午夜一路延续至此，沉浸式拉满。":
+    "会话从前一夜跨午夜一路延续至此，沉浸式拉满。",
+  "并非通宵连轴转，而是在凌晨新起的早醒灵感会话。":
+    "并非通宵连轴转，而是在凌晨新起的早醒灵感会话。",
+  "按 05:00 逻辑编码日切分 · 归属 {logical} 夜（实际 {calendar}）":
+    "按 05:00 逻辑编码日切分 · 归属 {logical} 夜（实际 {calendar}）",
+  熬夜总天数: "熬夜总天数",
+  "{days} 夜": "{days} 夜",
+  凌晨占比: "凌晨占比",
+  凌晨消耗: "凌晨消耗",
+  关联来源与项目: "关联来源与项目",
+  关联来源: "关联来源",
+  "口径说明：仅本卡按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。":
+    "口径说明：仅本卡按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。",
 } as const;
 
 export const coreEn: { [K in keyof typeof coreZh]: string } = {
@@ -676,4 +735,65 @@ export const coreEn: { [K in keyof typeof coreZh]: string } = {
   已活跃来源: "Active sources",
   主力模型: "Top models",
   高频项目: "Top projects",
+  早起鸟: "Early Bird",
+  "晨光初现时效率最高，擅长趁世界未醒先完成关键推进。":
+    "Sharpest at dawn, knocking out key work before the rest of the day wakes up.",
+  白昼构建者: "Daylight Builder",
+  "日间主力推进，把最密集的 AI 协作稳稳安排在黄金工作时段。":
+    "Steady daytime cadence, centering AI collaboration in prime daylight hours.",
+  夜猫子: "Night Owl",
+  "夜色降临后进入心流，深夜与凌晨是你灵感最密集的时刻。":
+    "Flow kicks in after dark, with your densest breakthroughs happening late at night.",
+  全天候在线: "Always On",
+  "昼夜跨度极广，几乎每个时段都能看到你与 AI 接力构建的身影。":
+    "Wide 24-hour coverage with AI-assisted building stretching across day and night.",
+  "最长连续活跃 {days} 天": "Longest active streak of {days} days",
+  "作息画像：{title}": "Chronotype: {title}",
+  最长连击: "Longest streak",
+  "{days} 天": "{days}d",
+  年度构建节奏: "Yearly Build Rhythm",
+  月度构建节奏: "Monthly Build Rhythm",
+  本周构建节奏: "Weekly Build Rhythm",
+  周期构建节奏: "Period Build Rhythm",
+  "{active}/{total} 天活跃 · 最长连击 {streak} 天":
+    "{active}/{total} active days · {streak}d longest streak",
+  峰值单日: "Peak day",
+  经典色阶: "Classic levels",
+  按主力来源: "By top source",
+  热力图着色模式: "Heatmap color mode",
+  日历矩阵: "Calendar matrix",
+  每日主力来源: "Daily top source",
+  构建热力图: "Activity heatmap",
+  "24 小时生物钟": "24-Hour Circadian Clock",
+  "峰值 4 小时": "Peak 4h window",
+  "占 {pct}% 消耗": "{pct}% of tokens",
+  "最安静 3 小时": "Quietest 3h",
+  "工作日 vs 周末日均": "Weekday vs Weekend Daily Avg",
+  工作日日均: "Weekday avg",
+  周末日均: "Weekend avg",
+  "工作日更密集（{wd} 天 vs 周末 {we} 天）":
+    "Heavier on weekdays ({wd} weekdays vs {we} weekend days)",
+  "周末更密集（{we} 天 vs 工作日 {wd} 天）":
+    "Heavier on weekends ({we} weekend days vs {wd} weekdays)",
+  工作日与周末节奏接近: "Balanced between weekdays and weekends",
+  周期仅含工作日: "Period covers weekdays only",
+  周期仅含周末: "Period covers weekend days only",
+  "24 小时径向生物钟图": "24-hour radial circadian chart",
+  深夜最晚时刻: "Latest Late-Night Moment",
+  深夜连轴转: "Deep Grind",
+  凌晨早醒灵感: "Early Inspiration",
+  "会话从前一夜跨午夜一路延续至此，沉浸式拉满。":
+    "Carried over continuously across midnight from the previous evening.",
+  "并非通宵连轴转，而是在凌晨新起的早醒灵感会话。":
+    "A fresh session sparked in the early hours rather than an overnight grind.",
+  "按 05:00 逻辑编码日切分 · 归属 {logical} 夜（实际 {calendar}）":
+    "05:00 logical day cutoff · attributed to {logical} night (actual {calendar})",
+  熬夜总天数: "Late nights",
+  "{days} 夜": "{days} nights",
+  凌晨占比: "00:00–04:59 share",
+  凌晨消耗: "Late-night tokens",
+  关联来源与项目: "Source & project",
+  关联来源: "Source",
+  "口径说明：仅本卡按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。":
+    "Note: 05:00 cutoff applies only to this card; core 00:00 daily totals and classic 00:00–06:00 night share stay unchanged.",
 };

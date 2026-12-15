@@ -4,6 +4,11 @@ import { t } from "../../i18n/index";
 import type { WrappedViewModel } from "../../lib/wrappedCopy";
 import type { ReportCardId } from "../../types";
 import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
+import {
+  CircadianCardBody,
+  LateNightCardBody,
+  RhythmCardBody,
+} from "./WrappedTemporalCards";
 
 type WrappedCardProps = {
   data: WrappedViewModel;
@@ -209,8 +214,9 @@ function PersonaCardBody({ data }: { data: WrappedViewModel }) {
   return (
     <div className="wc-body">
       <section className="wc-persona-banner">
-        <div>
+        <div className="wc-pill-row">
           <span className="wc-pill">{t("编程人格")}</span>
+          <span className="wc-pill wc-pill--subtle">{persona.chronotypeTitle}</span>
         </div>
         <h1 className="wc-persona-title">{persona.title}</h1>
         <p className="wc-persona-desc">{persona.description}</p>
@@ -249,6 +255,9 @@ function PersonaCardBody({ data }: { data: WrappedViewModel }) {
 const CARD_BODIES: Partial<Record<ReportCardId, ComponentType<{ data: WrappedViewModel }>>> = {
   cover: CoverCardBody,
   overview: OverviewCardBody,
+  rhythm: RhythmCardBody,
+  circadian: CircadianCardBody,
+  late_night: LateNightCardBody,
   persona: PersonaCardBody,
 };
 

@@ -22,6 +22,15 @@
     linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(248, 244, 236, 0));
   --wc-font-display: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
   --wc-font-body: "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;
+  --wc-heat-0: #ebe3d6;
+  --wc-heat-1: #f2c8b0;
+  --wc-heat-2: #e69870;
+  --wc-heat-3: #d46936;
+  --wc-heat-4: #9a3412;
+  --wc-circ-peak: #c2410c;
+  --wc-circ-quiet: #c7bba9;
+  --wc-clock-bg: linear-gradient(160deg, #fffdf9 0%, #f3e6d8 100%);
+  --wc-clock-glow: none;
 }
 
 .wrapped-skin-editorial .wc-hero,

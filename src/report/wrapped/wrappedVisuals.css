@@ -1,0 +1,363 @@
+/* Wrapped 扩展卡片视觉样式表（rhythm / circadian / late_night / persona 徽章）。
+ * 与应用主样式表完全隔离，仅使用 --wc-* 局部令牌。 */
+
+.wc-card-head-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wc-card-title {
+  margin: 0;
+  font-family: var(--wc-font-display);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.wc-kpi-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.wc-kpi--compact {
+  padding: 10px 12px;
+}
+
+.wc-kpi--compact .wc-kpi-value {
+  font-size: 16px;
+}
+
+.wc-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wc-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wc-pill--subtle {
+  background: var(--wc-chip-bg);
+  border-color: var(--wc-line);
+  color: var(--wc-soft);
+}
+
+.wc-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--wc-chip-bg);
+  border: 1px solid var(--wc-line);
+  gap: 2px;
+}
+
+.wc-mode-btn {
+  border: 0;
+  background: transparent;
+  color: var(--wc-muted);
+  font-family: var(--wc-font-body);
+  font-size: 10px;
+  font-weight: 650;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.wc-mode-btn.is-active {
+  background: var(--wc-pill-bg);
+  color: var(--wc-accent-fg);
+}
+
+/* Heatmap (GitHub 53x7 SVG) */
+.wc-heatmap-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.wc-heat-month {
+  fill: var(--wc-muted);
+  font-size: 8px;
+  font-weight: 600;
+  font-family: var(--wc-font-body);
+}
+
+.wc-heat-cell.is-l0 { fill: var(--wc-heat-0); }
+.wc-heat-cell.is-l1 { fill: var(--wc-heat-1); }
+.wc-heat-cell.is-l2 { fill: var(--wc-heat-2); }
+.wc-heat-cell.is-l3 { fill: var(--wc-heat-3); }
+.wc-heat-cell.is-l4 { fill: var(--wc-heat-4); }
+
+.wc-heat-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--wc-muted);
+}
+
+.wc-heat-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.wc-heat-swatch.is-l0 { background: var(--wc-heat-0); }
+.wc-heat-swatch.is-l1 { background: var(--wc-heat-1); }
+.wc-heat-swatch.is-l2 { background: var(--wc-heat-2); }
+.wc-heat-swatch.is-l3 { background: var(--wc-heat-3); }
+.wc-heat-swatch.is-l4 { background: var(--wc-heat-4); }
+
+/* Calendar Matrix (Month / Custom Calendar) */
+.wc-cal-weekdays,
+.wc-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.wc-cal-wd {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--wc-muted);
+}
+
+.wc-cal-cell {
+  position: relative;
+  height: 30px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--wc-fg);
+}
+
+.wc-cal-cell.is-pad {
+  background: transparent;
+}
+
+.wc-cal-cell.is-l0 { background: var(--wc-heat-0); color: var(--wc-muted); }
+.wc-cal-cell.is-l1 { background: var(--wc-heat-1); }
+.wc-cal-cell.is-l2 { background: var(--wc-heat-2); }
+.wc-cal-cell.is-l3 { background: var(--wc-heat-3); }
+.wc-cal-cell.is-l4 { background: var(--wc-heat-4); }
+
+.wc-cal-dot {
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 99px;
+}
+
+/* Labeled SVG Bars (Week / Month / Year monthly) */
+.wc-bars-svg {
+  display: block;
+  width: 100%;
+  height: 116px;
+}
+
+.wc-bars-svg--tall {
+  height: 170px;
+}
+
+.wc-bar-label {
+  fill: var(--wc-muted);
+  font-size: 10px;
+  font-weight: 600;
+  font-family: var(--wc-font-body);
+}
+
+.wc-bar-val {
+  fill: var(--wc-soft);
+  font-size: 9px;
+  font-weight: 650;
+  font-family: var(--wc-font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-day-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+.wc-day-source-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: var(--wc-chip-bg);
+  border: 1px solid var(--wc-line);
+  font-size: 11px;
+}
+
+.wc-day-source-day {
+  font-weight: 700;
+  color: var(--wc-muted);
+}
+
+.wc-day-source-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--wc-fg);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Circadian 24h Radial SVG */
+.wc-circ-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.wc-circ-svg {
+  display: block;
+  width: 268px;
+  height: 268px;
+}
+
+.wc-circ-ring {
+  fill: none;
+  stroke: var(--wc-line);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.wc-circ-axis {
+  fill: var(--wc-muted);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--wc-font-body);
+}
+
+.wc-circ-bar {
+  stroke-linecap: round;
+}
+
+.wc-circ-bar.is-zero { stroke: var(--wc-heat-0); }
+.wc-circ-bar.is-quiet { stroke: var(--wc-circ-quiet); }
+.wc-circ-bar.is-active { stroke: var(--wc-accent); }
+.wc-circ-bar.is-peak { stroke: var(--wc-circ-peak); }
+
+.wc-circ-center-main {
+  fill: var(--wc-fg);
+  font-family: var(--wc-font-display);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.wc-circ-center-sub {
+  fill: var(--wc-accent-fg);
+  font-family: var(--wc-font-body);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.wc-compare-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.wc-compare-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wc-compare-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.wc-compare-val {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-compare-note {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--wc-muted);
+}
+
+/* Late Night Digital Clock */
+.wc-clock-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 28px 20px 24px;
+  border-radius: 20px;
+  background: var(--wc-clock-bg);
+  border: 1px solid var(--wc-pill-border);
+}
+
+.wc-clock-digits {
+  margin: 0;
+  font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-size: 86px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--wc-fg);
+  text-shadow: var(--wc-clock-glow);
+}
+
+.wc-clock-cutoff {
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--wc-chip-bg);
+  border: 1px solid var(--wc-line);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--wc-accent-fg);
+}
+
+.wc-clock-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--wc-soft);
+}
+
+.wc-late-attr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wc-late-note {
+  margin: auto 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--wc-muted);
+}

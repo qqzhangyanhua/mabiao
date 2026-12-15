@@ -3,6 +3,11 @@
 
 use std::collections::BTreeMap;
 
+#[path = "aggregate_report.rs"]
+mod report;
+
+pub(crate) use report::{late_night_summary, local_day_activity, weekday_hour_matrix};
+
 use chrono::{DateTime, Datelike, Local, Timelike, Utc};
 
 use crate::billing_window;

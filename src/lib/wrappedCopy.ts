@@ -1,4 +1,3 @@
-import { BRAND_BY_SLUG, BRAND_CHART_COLORS } from "../generated/displayIdentity";
 import { t } from "../i18n/runtime";
 import type { PosterCursorAccount } from "../report/posterTypes";
 import type {
@@ -17,11 +16,41 @@ import {
   periodPhrases,
   periodRangeLabel,
   posterBars,
-  SHARE_COLORS,
   type ReportViewOptions,
 } from "./reportCopy";
+import {
+  buildCircadianViewModel,
+  buildLateNightViewModel,
+  buildRhythmViewModel,
+  chronotypeCopy,
+  sourceAccentColor,
+  type WrappedCircadianViewModel,
+  type WrappedKpiItem,
+  type WrappedLateNightViewModel,
+  type WrappedRhythmViewModel,
+} from "./wrappedTemporalCopy";
 
-const CORE_STORY_CARDS = new Set<ReportCardId>(["cover", "overview", "persona"]);
+export {
+  chronotypeCopy,
+  type WrappedCalendarCell,
+  type WrappedCircadianHour,
+  type WrappedCircadianViewModel,
+  type WrappedHeatmapCell,
+  type WrappedKpiItem,
+  type WrappedLateNightViewModel,
+  type WrappedRhythmBar,
+  type WrappedRhythmLayout,
+  type WrappedRhythmViewModel,
+} from "./wrappedTemporalCopy";
+
+const CONSUMPTION_STORY_CARDS = new Set<ReportCardId>([
+  "cover",
+  "overview",
+  "rhythm",
+  "circadian",
+  "late_night",
+  "persona",
+]);
 
 export type WrappedSourceItem = {
   slug: string;
@@ -35,11 +64,6 @@ export type WrappedProjectItem = {
   label: string;
   tokensLabel: string;
   sharePct: number;
-};
-
-export type WrappedKpiItem = {
-  label: string;
-  value: string;
 };
 
 export type WrappedViewModel = {
@@ -65,10 +89,14 @@ export type WrappedViewModel = {
     projects: WrappedProjectItem[];
     cursorAccount: PosterCursorAccount | null;
   };
+  rhythm: WrappedRhythmViewModel | null;
+  circadian: WrappedCircadianViewModel | null;
+  lateNight: WrappedLateNightViewModel | null;
   persona: {
     id: ReportPersonaId;
     title: string;
     description: string;
+    chronotypeTitle: string;
     traits: string[];
     kpis: WrappedKpiItem[];
     rhythmBars: { label: string; tokens: number }[];
@@ -104,16 +132,6 @@ export function wrappedCardLabel(cardId: ReportCardId): string {
       return exhausted;
     }
   }
-}
-
-function sourceAccentColor(slug: string, index: number): string {
-  if (Object.hasOwn(BRAND_BY_SLUG, slug)) {
-    const brand = BRAND_BY_SLUG[slug as keyof typeof BRAND_BY_SLUG];
-    if (brand && Object.hasOwn(BRAND_CHART_COLORS, brand)) {
-      return BRAND_CHART_COLORS[brand];
-    }
-  }
-  return SHARE_COLORS[index % SHARE_COLORS.length] ?? SHARE_COLORS[0];
 }
 
 function coverTitleFor(kind: ReportPeriodKind, startDate: string): string {
@@ -175,6 +193,10 @@ export function personaTraitCopy(trait: ReportPersonaTrait): string {
         active: trait.active_days,
         total: trait.total_days,
       });
+    case "longest_streak":
+      return t("最长连续活跃 {days} 天", { days: trait.days });
+    case "chronotype":
+      return t("作息画像：{title}", { title: chronotypeCopy(trait.chronotype).title });
     case "night_owl_ratio":
       return t("凌晨 00:00 – 06:00 贡献了 {pct}% 的消耗", { pct: trait.night_pct });
     case "peak_focus_window":
@@ -219,14 +241,26 @@ export function toWrappedViewModel(
   if (!dto.has_data || !dto.wrapped?.persona) {
     return null;
   }
+  const privacyMask = options.privacyMask === true;
+  const rhythm = buildRhythmViewModel(dto, dto.wrapped.rhythm);
+  const circadian = buildCircadianViewModel(dto.wrapped.circadian);
+  const lateNight = buildLateNightViewModel(dto.wrapped.late_night, privacyMask);
+
   const enabledCards = dto.wrapped.cards_manifest
-    .filter((item) => item.enabled && CORE_STORY_CARDS.has(item.id))
+    .filter((item) => {
+      if (!item.enabled || !CONSUMPTION_STORY_CARDS.has(item.id)) {
+        return false;
+      }
+      if (item.id === "rhythm") return rhythm != null;
+      if (item.id === "circadian") return circadian != null;
+      if (item.id === "late_night") return lateNight != null;
+      return true;
+    })
     .map((item) => item.id);
   if (enabledCards.length === 0) {
     return null;
   }
 
-  const privacyMask = options.privacyMask === true;
   const phrases = periodPhrases(dto.period_kind);
   const coverTitle = coverTitleFor(dto.period_kind, dto.start_date);
   const totalTokensLabel = formatCompact(dto.totals.total_tokens);
@@ -251,8 +285,10 @@ export function toWrappedViewModel(
 
   const personaData = dto.wrapped.persona;
   const personaText = personaCopy(personaData.id);
+  const chronotypeTitle = chronotypeCopy(personaData.chronotype).title;
   const { days: rhythmBars, barsTitle } = posterBars(dto);
   const activeDaysText = `${personaData.active_days}/${personaData.total_days}`;
+  const longestStreakText = t("{days} 天", { days: personaData.longest_streak_days });
   const sessionText = String(dto.totals.session_count);
   const avgTokensText = formatCompact(personaData.avg_tokens_per_session);
 
@@ -266,8 +302,8 @@ export function toWrappedViewModel(
     totalCostLabel
       ? { label: t("估算费用"), value: totalCostLabel }
       : { label: t("单场均值"), value: avgTokensText },
-    { label: t("会话数"), value: sessionText },
     { label: t("活跃天数"), value: activeDaysText },
+    { label: t("最长连击"), value: longestStreakText },
   ];
 
   const topProjectLabel = projects[0]?.label ?? null;
@@ -303,10 +339,14 @@ export function toWrappedViewModel(
       projects,
       cursorAccount: cursorAccountCopy(dto.cursor_account),
     },
+    rhythm,
+    circadian,
+    lateNight,
     persona: {
       id: personaData.id,
       title: personaText.title,
       description: personaText.description,
+      chronotypeTitle,
       traits: personaData.traits.map(personaTraitCopy),
       kpis: personaKpis,
       rhythmBars,

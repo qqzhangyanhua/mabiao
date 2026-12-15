@@ -42,6 +42,9 @@ function dto(partial: Partial<ReportDto> & Pick<ReportDto, "has_data" | "totals"
     cursor_account: null,
     wrapped: {
       top_projects: [],
+      rhythm: null,
+      circadian: null,
+      late_night: null,
       persona: null,
       cards_manifest: [],
     },
