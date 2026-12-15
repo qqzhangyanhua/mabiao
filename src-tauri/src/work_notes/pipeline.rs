@@ -354,7 +354,7 @@ pub(super) fn persist(conn: &Connection, output: &RunOutput) -> Result<(), Strin
     Ok(())
 }
 
-pub(super) struct GeneratedRecord {
+pub(crate) struct GeneratedRecord {
     engine_id: String,
     session_id: Option<String>,
     cwd: PathBuf,
@@ -364,14 +364,14 @@ pub(super) struct GeneratedRecord {
 
 /// 包住注入的 runner，记下会写回自己会话目录的引擎跑出来的那些会话（ADR 0021 约束三）。
 /// 它在 `run` 内部套上，调用方没有「忘记包」这个选项。
-pub(super) struct RecordingRunner<'a> {
+pub(crate) struct RecordingRunner<'a> {
     inner: &'a dyn EngineRunner,
     engine_id: String,
     records: Mutex<Vec<GeneratedRecord>>,
 }
 
 impl<'a> RecordingRunner<'a> {
-    pub(super) fn new(inner: &'a dyn EngineRunner, engine_id: &str) -> Self {
+    pub(crate) fn new(inner: &'a dyn EngineRunner, engine_id: &str) -> Self {
         Self {
             inner,
             engine_id: engine_id.to_string(),
@@ -379,7 +379,7 @@ impl<'a> RecordingRunner<'a> {
         }
     }
 
-    pub(super) fn take(&self) -> Vec<GeneratedRecord> {
+    pub(crate) fn take(&self) -> Vec<GeneratedRecord> {
         self.records
             .lock()
             .map(|mut records| std::mem::take(&mut *records))
@@ -408,7 +408,7 @@ impl EngineRunner for RecordingRunner<'_> {
     }
 }
 
-pub(super) fn flush_generated(
+pub(crate) fn flush_generated(
     conn: &Connection,
     records: &[GeneratedRecord],
 ) -> Result<(), String> {

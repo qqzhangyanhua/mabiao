@@ -90,6 +90,11 @@ export function WrappedLongPoster({
               ))}
             </ul>
           ) : null}
+          {persona.closingQuote ? (
+            <blockquote className="wc-closing-quote" data-narrative-closing-quote="true">
+              “{persona.closingQuote}”
+            </blockquote>
+          ) : null}
         </section>
 
         {/* 3. 核心 KPI、来源占比、主力模型与高频项目 */}

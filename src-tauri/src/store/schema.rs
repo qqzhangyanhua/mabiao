@@ -652,7 +652,7 @@ fn ensure_conversation_context_metrics(conn: &Connection) -> Result<(), String> 
     .map_err(|error| error.to_string())
 }
 
-/// 报告 Stage 2 对话语义派生缓存表：纯派生、可删除重建，备份时由 `backup.rs` 剔除（ADR 0039）。
+/// 报告 Stage 2 对话语义与 Stage 3 叙事增强派生缓存表：纯派生、可删除重建，备份时由 `backup.rs` 剔除（ADR 0039）。
 fn ensure_report_semantic_tables(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         r#"
@@ -666,6 +666,19 @@ fn ensure_report_semantic_tables(conn: &Connection) -> Result<(), String> {
         );
         CREATE INDEX IF NOT EXISTS idx_report_semantic_cache_period
             ON report_semantic_cache(period_key);
+
+        CREATE TABLE IF NOT EXISTS report_narrative_cache (
+            period_key TEXT NOT NULL,
+            distilled_fingerprint TEXT NOT NULL,
+            engine TEXT NOT NULL,
+            model TEXT NOT NULL,
+            language TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (period_key, distilled_fingerprint, engine, model, language)
+        );
+        CREATE INDEX IF NOT EXISTS idx_report_narrative_cache_period
+            ON report_narrative_cache(period_key);
         "#,
     )
     .map_err(|error| error.to_string())

@@ -1778,6 +1778,134 @@ export type ReportSemanticProgressDto = {
   result: ReportSemanticDto | null;
 };
 
+export type ReportNarrativeStatus = "idle" | "running" | "done" | "cancelled" | "error";
+
+export type ReportNarrativeCallId =
+  | "themes_evolution"
+  | "highlights_polish"
+  | "persona_closing";
+
+export type ReportNarrativeCallStatus = "success" | "fallback" | "cancelled";
+
+export type ReportNarrativeDryRunCall = {
+  call_id: ReportNarrativeCallId;
+  prompt: string;
+  estimated_input_tokens: number;
+  estimated_output_tokens: number;
+};
+
+export type ReportNarrativeThemeItem = {
+  id: string;
+  title: string;
+  summary: string;
+};
+
+export type ReportNarrativeThemesSection = {
+  section_title: string;
+  evolution_summary: string;
+  themes: ReportNarrativeThemeItem[];
+};
+
+export type ReportNarrativeDebugAct = {
+  kind: ReportDebugActKind;
+  title: string;
+  narration: string;
+};
+
+export type ReportNarrativeDebugStory = {
+  title: string;
+  subtitle: string;
+  verdict_title: string;
+  verdict_summary: string;
+  acts: ReportNarrativeDebugAct[];
+};
+
+export type ReportNarrativeHumanMoment = {
+  id: string;
+  badge: string;
+  note: string;
+};
+
+export type ReportNarrativeHighlightsSection = {
+  debug_story: ReportNarrativeDebugStory | null;
+  human_moments_title: string | null;
+  human_moments_subtitle: string | null;
+  human_moments: ReportNarrativeHumanMoment[];
+};
+
+export type ReportNarrativePersonaSection = {
+  title: string;
+  description: string;
+  traits: string[];
+  closing_quote: string;
+};
+
+export type ReportNarrativeCallReport = {
+  call_id: ReportNarrativeCallId;
+  status: ReportNarrativeCallStatus;
+  error: string | null;
+};
+
+export type ReportNarrativeDto = {
+  period_key: string;
+  start_date: string;
+  end_date: string;
+  distilled_fingerprint: string;
+  engine_id: string;
+  model: string;
+  language: string;
+  from_cache: boolean;
+  themes: ReportNarrativeThemesSection | null;
+  highlights: ReportNarrativeHighlightsSection | null;
+  persona: ReportNarrativePersonaSection | null;
+  call_reports: ReportNarrativeCallReport[];
+  actual_input_tokens: number;
+  actual_output_tokens: number;
+  actual_cost: number | null;
+  actual_unpriced: boolean;
+  created_at: string;
+};
+
+export type ReportNarrativePreviewDto = {
+  period_key: string;
+  start_date: string;
+  end_date: string;
+  distilled_fingerprint: string;
+  has_semantic_pack: boolean;
+  engine_id: string;
+  model: string;
+  language: string;
+  writes_session_dir: boolean;
+  estimated_calls: number;
+  estimated_secs: number;
+  estimated_input_tokens: number;
+  estimated_output_tokens: number;
+  estimated_cost: number | null;
+  estimated_unpriced: boolean;
+  dry_run_calls: ReportNarrativeDryRunCall[];
+  cache_hit: boolean;
+  cached: ReportNarrativeDto | null;
+};
+
+export type ReportNarrativeProgressDto = {
+  run_id: number;
+  period_key: string;
+  status: ReportNarrativeStatus;
+  completed_calls: number;
+  total_calls: number;
+  current_step: ReportNarrativeCallId | null;
+  error: string;
+  result: ReportNarrativeDto | null;
+};
+
+export type ReportNarrativeParams = {
+  period: ReportPeriod;
+  engine_id: string;
+  model?: string;
+  language?: string;
+  force?: boolean;
+};
+
 export type WorkNotesRangeKind = "today" | "this_week" | "this_month" | "custom";
 
 export type WorkNotesRange = {

@@ -1,10 +1,71 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::domain::{
     work_notes_language, WorkNotesDto, WorkNotesJobStatus, WorkNotesProgressDto, WorkNotesRange,
 };
+
+/// 共享本机 CLI 生成互斥闸门的任务身份：工作纪要与报告 Stage 3 叙事增强互斥（ADR 0039）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CliTaskKind {
+    WorkNotes,
+    ReportNarrative,
+}
+
+/// 进程内唯一本机 CLI 总结互斥闸门：工作纪要与报告叙事增强共享，避免并发 spawn 冲突。
+#[derive(Default)]
+pub struct CliGenerationGate {
+    active: Mutex<Option<CliTaskKind>>,
+}
+
+/// RAII 租约：持锁任务结束、取消、失败或异常 unwind 时自动释放闸门。
+pub struct CliGateLease {
+    gate: Arc<CliGenerationGate>,
+    kind: CliTaskKind,
+}
+
+impl Drop for CliGateLease {
+    fn drop(&mut self) {
+        if let Ok(mut active) = self.gate.active.lock() {
+            if *active == Some(self.kind) {
+                *active = None;
+            }
+        }
+    }
+}
+
+impl CliGenerationGate {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn try_acquire(self: &Arc<Self>, kind: CliTaskKind) -> Result<CliGateLease, String> {
+        let mut active = self
+            .active
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(current) = *active {
+            return Err(match (current, kind) {
+                (CliTaskKind::WorkNotes, CliTaskKind::WorkNotes) => "正在生成工作纪要".to_string(),
+                (CliTaskKind::WorkNotes, CliTaskKind::ReportNarrative) => {
+                    "工作纪要正在使用本机 CLI 生成，请等待完成或先取消工作纪要任务".to_string()
+                }
+                (CliTaskKind::ReportNarrative, CliTaskKind::WorkNotes) => {
+                    "报告叙事增强正在使用本机 CLI 生成，请等待完成或先取消报告叙事任务".to_string()
+                }
+                (CliTaskKind::ReportNarrative, CliTaskKind::ReportNarrative) => {
+                    "正在生成报告叙事增强".to_string()
+                }
+            });
+        }
+        *active = Some(kind);
+        Ok(CliGateLease {
+            gate: Arc::clone(self),
+            kind,
+        })
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SessionKey {
@@ -27,6 +88,7 @@ struct JobState {
     error: String,
     result: Option<WorkNotesDto>,
     completed: HashMap<SessionKey, String>,
+    lease: Option<CliGateLease>,
 }
 
 impl Default for JobState {
@@ -43,6 +105,7 @@ impl Default for JobState {
             error: String::new(),
             result: None,
             completed: HashMap::new(),
+            lease: None,
         }
     }
 }
@@ -50,21 +113,27 @@ impl Default for JobState {
 /// 后台任务把进度写进这里，前端轮询。取消用独立原子标志，好让 spawn 的 CLI 立刻停。
 pub struct WorkNotesJob {
     cancel: AtomicBool,
+    gate: Arc<CliGenerationGate>,
     state: Mutex<JobState>,
 }
 
 impl Default for WorkNotesJob {
     fn default() -> Self {
-        Self {
-            cancel: AtomicBool::new(false),
-            state: Mutex::new(JobState::default()),
-        }
+        Self::with_gate(Arc::new(CliGenerationGate::new()))
     }
 }
 
 impl WorkNotesJob {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_gate(gate: Arc<CliGenerationGate>) -> Self {
+        Self {
+            cancel: AtomicBool::new(false),
+            gate,
+            state: Mutex::new(JobState::default()),
+        }
     }
 
     pub fn cancel_flag(&self) -> &AtomicBool {
@@ -98,6 +167,7 @@ impl WorkNotesJob {
         if state.status == WorkNotesJobStatus::Running {
             return Err("正在生成工作纪要".to_string());
         }
+        let lease = self.gate.try_acquire(CliTaskKind::WorkNotes)?;
         let model = model
             .map(str::trim)
             .filter(|value| !value.is_empty())
@@ -123,6 +193,7 @@ impl WorkNotesJob {
         state.done = state.completed.len() as u32;
         state.total = 0;
         state.current_title.clear();
+        state.lease = Some(lease);
         self.cancel.store(false, Ordering::SeqCst);
         Ok(())
     }
@@ -136,6 +207,7 @@ impl WorkNotesJob {
         if state.status == WorkNotesJobStatus::Running {
             return Err("正在生成工作纪要".to_string());
         }
+        let lease = self.gate.try_acquire(CliTaskKind::WorkNotes)?;
         let model = model
             .map(str::trim)
             .filter(|value| !value.is_empty())
@@ -150,6 +222,7 @@ impl WorkNotesJob {
         state.done = 0;
         state.total = 1;
         state.current_title.clear();
+        state.lease = Some(lease);
         self.cancel.store(false, Ordering::SeqCst);
         Ok(())
     }
@@ -177,6 +250,7 @@ impl WorkNotesJob {
                 .err()
                 .is_some_and(|error| error == CANCELLED_MESSAGE);
         let mut state = self.lock()?;
+        state.lease = None;
         if cancelled {
             state.status = WorkNotesJobStatus::Cancelled;
             state.current_title.clear();
@@ -239,6 +313,7 @@ impl WorkNotesJob {
                 .err()
                 .is_some_and(|error| error == CANCELLED_MESSAGE);
         let mut state = self.lock()?;
+        state.lease = None;
         if cancelled {
             state.status = WorkNotesJobStatus::Cancelled;
             state.current_title.clear();

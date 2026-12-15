@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { exportImage } from "../lib/exportFile";
 import { copyReportImage } from "../lib/copyReportImage";
@@ -34,12 +34,14 @@ import { WrappedLongPoster } from "../report/wrapped/WrappedLongPoster";
 import type {
   ReportCardId,
   ReportDto,
+  ReportNarrativeDto,
   ReportPeriodKind,
   ReportSemanticDto,
   ReportSemanticProgressDto,
 } from "../types";
 import { EmptyState } from "./EmptyState";
 import { ReportCardGallery, type GalleryCardAction } from "./ReportCardGallery";
+import { ReportNarrativePanel } from "./ReportNarrativePanel";
 import { ReportPeriodControls, type ReportPeriodQuery } from "./ReportPeriodControls";
 import { ReportPreviewFrame } from "./ReportPreviewFrame";
 import { ReportStoryDeck } from "./ReportStoryDeck";
@@ -48,7 +50,8 @@ import { Spinner } from "./Spinner";
 import { WrappedSkinPicker } from "./WrappedSkinPicker";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
-import { t } from "../i18n/index";
+import { t, useI18n } from "../i18n/index";
+import { workNotesDtoForLanguage } from "../lib/workNotesPreference";
 
 type CopyStatus = { tone: "ok" | "error"; text: string };
 
@@ -81,6 +84,7 @@ function exportFilenameFor(suffix: string, target: ShareTarget): string {
 }
 
 export function ReportPage() {
+  const { locale } = useI18n();
   const posterRef = useRef<HTMLElement>(null);
   const storyCardRef = useRef<HTMLElement>(null);
   const longPosterRef = useRef<HTMLElement>(null);
@@ -104,6 +108,8 @@ export function ReportPage() {
   const [loading, setLoading] = useState(true);
   const [semanticProgress, setSemanticProgress] = useState<ReportSemanticProgressDto | null>(null);
   const [semanticDto, setSemanticDto] = useState<ReportSemanticDto | null>(null);
+  const [narrativeDto, setNarrativeDto] = useState<ReportNarrativeDto | null>(null);
+  const [narrativeEnabled, setNarrativeEnabled] = useState(false);
   const [imageAction, setImageAction] = useState<"copy" | "save" | null>(null);
   const [galleryAction, setGalleryAction] = useState<GalleryCardAction>(null);
   const copying = imageAction !== null;
@@ -118,6 +124,8 @@ export function ReportPage() {
     setReportError(null);
     setSemanticProgress(null);
     setSemanticDto(null);
+    setNarrativeDto(null);
+    setNarrativeEnabled(false);
     setImageAction(null);
     setGalleryAction(null);
     setCopyStatus(null);
@@ -245,9 +253,27 @@ export function ReportPage() {
     : t("正在解析周期…");
   const periodStatus = periodStatusCopy(query.kind);
   const viewOptions = { privacyMask: preference.privacyMask };
+  const localeMatchedNarrative = workNotesDtoForLanguage(narrativeDto, locale);
+  const activeNarrative = narrativeEnabled ? localeMatchedNarrative : null;
   const posterData = reportDto && !loading ? toPosterViewModel(reportDto, viewOptions) : null;
   const wrappedData =
-    reportDto && !loading ? toWrappedViewModel(reportDto, viewOptions, semanticDto) : null;
+    reportDto && !loading
+      ? toWrappedViewModel(reportDto, viewOptions, semanticDto, activeNarrative)
+      : null;
+  const narrativePeriod = useMemo(
+    () =>
+      reportPeriodPayload(
+        query.kind,
+        query.offset,
+        query.customFrom,
+        query.customTo,
+        query.includeCurrent,
+      ),
+    [query.kind, query.offset, query.customFrom, query.customTo, query.includeCurrent],
+  );
+  const currentPeriodKey = reportDto
+    ? `${reportDto.period_kind}:${reportDto.start_date}:${reportDto.end_date}`
+    : `${query.kind}:${query.offset}:${query.includeCurrent ? "cur" : "done"}:${query.customFrom}:${query.customTo}`;
   const semanticRunning =
     !loading && !reportError && Boolean(reportDto?.has_data) && semanticProgress?.status === "running";
   const semanticHint =
@@ -431,6 +457,22 @@ export function ReportPage() {
             onSelect={selectPosterStyle}
           />
         )}
+        {!loading && !reportError && reportDto?.has_data ? (
+          <ReportNarrativePanel
+            key={currentPeriodKey}
+            period={narrativePeriod}
+            periodKey={currentPeriodKey}
+            semanticFingerprint={semanticDto?.distilled_fingerprint ?? null}
+            semanticRunning={semanticRunning}
+            disabled={copying}
+            activeNarrative={localeMatchedNarrative}
+            narrativeEnabled={narrativeEnabled && localeMatchedNarrative != null}
+            onNarrativeChange={(nextDto, enabled) => {
+              setNarrativeDto(nextDto);
+              setNarrativeEnabled(enabled);
+            }}
+          />
+        ) : null}
         <div className="report-dialog-copy">
           {isGalleryMode ? (
             !loading && !reportError && wrappedData ? (

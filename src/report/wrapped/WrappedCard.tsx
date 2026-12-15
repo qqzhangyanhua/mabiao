@@ -248,6 +248,12 @@ function PersonaCardBody({ data }: { data: WrappedViewModel }) {
         </ul>
       ) : null}
 
+      {persona.closingQuote ? (
+        <blockquote className="wc-closing-quote" data-narrative-closing-quote="true">
+          “{persona.closingQuote}”
+        </blockquote>
+      ) : null}
+
       <div className="wc-kpi-grid">
         {persona.kpis.map((kpi) => (
           <div key={kpi.label} className="wc-kpi">

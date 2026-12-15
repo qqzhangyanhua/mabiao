@@ -357,6 +357,18 @@
   font-weight: 550;
 }
 
+.wc-closing-quote {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border-left: 3px solid var(--wc-accent);
+  background: var(--wc-panel);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.5;
+  color: var(--wc-fg);
+}
+
 .wc-rhythm-svg { display: block; width: 100%; height: 52px; }
 
 .wc-foot {

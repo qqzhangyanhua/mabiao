@@ -101,6 +101,36 @@ pub(crate) fn load_cached(
     Ok(Some(dto))
 }
 
+/// 读取当前周期最新一份已缓存的 Stage 2 对话语义结果，供 Stage 3 复用脱敏蒸馏包与指纹。
+pub(crate) fn load_latest_for_period(
+    conn: &Connection,
+    period_key: &str,
+) -> Result<Option<ReportSemanticDto>, String> {
+    let json: Option<String> = conn
+        .query_row(
+            r#"
+            SELECT payload_json
+            FROM report_semantic_cache
+            WHERE period_key = ?1
+              AND analyzer_version = ?2
+            ORDER BY created_at DESC
+            LIMIT 1
+            "#,
+            params![period_key, i64::from(ANALYZER_VERSION)],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?;
+    let Some(json) = json else {
+        return Ok(None);
+    };
+    let Ok(mut dto) = serde_json::from_str::<ReportSemanticDto>(&json) else {
+        return Ok(None);
+    };
+    dto.from_cache = true;
+    Ok(Some(dto))
+}
+
 pub(crate) fn save_cached(
     conn: &Connection,
     period_key: &str,

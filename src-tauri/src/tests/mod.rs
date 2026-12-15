@@ -108,6 +108,7 @@ mod qwen_copilot_conversation;
 mod read_pool;
 mod remote_server;
 mod report;
+mod report_narrative;
 mod report_semantic;
 mod response_timing;
 mod response_timing_agy;

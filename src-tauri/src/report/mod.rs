@@ -2,10 +2,12 @@
 //! 七个槽位与 Wrapped 消耗记录底座只读消耗记录；Cursor 账号用量另开分区（ADR 0015 / 0023 / 0039）。
 //! 洞察与人格规则在本模块；前端只做措辞与排版。
 
+pub mod narrative;
 pub mod semantic;
 mod temporal;
 mod wrapped;
 
+pub use narrative::ReportNarrativeJob;
 pub use semantic::job::ReportSemanticJob;
 
 use std::collections::BTreeMap;

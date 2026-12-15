@@ -3,11 +3,13 @@ import type { PosterCursorAccount } from "../report/posterTypes";
 import type {
   ReportCardId,
   ReportDto,
+  ReportNarrativeDto,
   ReportPeriodKind,
   ReportPersonaId,
   ReportPersonaTrait,
   ReportSemanticDto,
 } from "../types";
+import { applyNarrativeOverlay } from "./wrappedNarrativeOverlay";
 import { formatCompact, formatUsdAmount, projectLabel, sourceLabel } from "./format";
 import {
   cursorAccountCopy,
@@ -111,6 +113,7 @@ export type WrappedProjectItem = {
 
 export type WrappedViewModel = {
   enabledCards: ReportCardId[];
+  narrativeApplied: boolean;
   kicker: string;
   rangeLabel: string;
   inProgressLabel: string | null;
@@ -150,6 +153,7 @@ export type WrappedViewModel = {
     rhythmBars: { label: string; tokens: number }[];
     rhythmLabel: string;
     footerTag: string | null;
+    closingQuote: string | null;
   };
 };
 
@@ -286,6 +290,7 @@ export function toWrappedViewModel(
   dto: ReportDto,
   options: ReportViewOptions = {},
   semantic: ReportSemanticDto | null = null,
+  narrative: ReportNarrativeDto | null = null,
 ): WrappedViewModel | null {
   if (!dto.has_data || !dto.wrapped?.persona) {
     return null;
@@ -386,8 +391,9 @@ export function toWrappedViewModel(
       ? t("主力模型 · {name}", { name: models[0] })
       : null;
 
-  return {
+  const base: WrappedViewModel = {
     enabledCards,
+    narrativeApplied: false,
     kicker: phrases.kicker,
     rangeLabel: periodRangeLabel(dto.start_date, dto.end_date, false),
     inProgressLabel: dto.is_in_progress ? inProgressAnnotation(dto.end_date) : null,
@@ -430,6 +436,9 @@ export function toWrappedViewModel(
       rhythmBars,
       rhythmLabel: barsTitle,
       footerTag,
+      closingQuote: null,
     },
   };
+
+  return applyNarrativeOverlay(base, narrative);
 }

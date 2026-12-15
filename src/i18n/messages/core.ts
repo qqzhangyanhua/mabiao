@@ -542,6 +542,48 @@ export const coreZh = {
   "真实情绪拉满，证明键盘背后坐着活生生的工程师。":
     "真实情绪拉满，证明键盘背后坐着活生生的工程师。",
   "从 {count} 条高光候选中精选": "从 {count} 条高光候选中精选",
+  "AI 叙事增强": "AI 叙事增强",
+  已叠加: "已叠加",
+  可选: "可选",
+  "复用本机已装 CLI 纪要引擎执行固定 3-Call 脱敏润色，不改任何统计数字。":
+    "复用本机已装 CLI 纪要引擎执行固定 3-Call 脱敏润色，不改任何统计数字。",
+  "尚未检测到可用的本机 CLI 引擎，请先检测。":
+    "尚未检测到可用的本机 CLI 引擎，请先检测。",
+  "检测本机 CLI": "检测本机 CLI",
+  "本机 CLI 引擎": "本机 CLI 引擎",
+  "检测中…": "检测中…",
+  重检: "重检",
+  "该引擎会写回本机会话目录，码表会自动打「码表生成」标记且不从 KPI 扣除。":
+    "该引擎会写回本机会话目录，码表会自动打「码表生成」标记且不从 KPI 扣除。",
+  "模型覆盖（留空用引擎默认）": "模型覆盖（留空用引擎默认）",
+  默认模型: "默认模型",
+  "本机对话语义仍在分析，完成后将自动刷新脱敏蒸馏包。":
+    "本机对话语义仍在分析，完成后将自动刷新脱敏蒸馏包。",
+  "正在生成脱敏 Dry-Run 预览与费用预估…": "正在生成脱敏 Dry-Run 预览与费用预估…",
+  "固定 3 次调用 · 约 {secs} 秒": "固定 3 次调用 · 约 {secs} 秒",
+  "预估 {cost}": "预估 {cost}",
+  预估费用未定价: "预估费用未定价",
+  "预计输入 {input} / 输出 {output} tokens": "预计输入 {input} / 输出 {output} tokens",
+  "收起 Dry-Run 脱敏预览": "收起 Dry-Run 脱敏预览",
+  "展开 Dry-Run 脱敏预览": "展开 Dry-Run 脱敏预览",
+  "以下为将发往本机 CLI 的完整脱敏外发负载（无代码块、无密钥、无真实项目名）：":
+    "以下为将发往本机 CLI 的完整脱敏外发负载（无代码块、无密钥、无真实项目名）：",
+  "Call 1 · 探索方向与演进": "Call 1 · 探索方向与演进",
+  "Call 2 · 排障三幕剧与人类高光": "Call 2 · 排障三幕剧与人类高光",
+  "Call 3 · 编程人格与收官金句": "Call 3 · 编程人格与收官金句",
+  "正在润色 ({done}/{total})": "正在润色 ({done}/{total})",
+  应用已缓存叙事: "应用已缓存叙事",
+  重新生成: "重新生成",
+  确认并生成: "确认并生成",
+  切回纯本地版本: "切回纯本地版本",
+  "恢复 AI 叙事版": "恢复 AI 叙事版",
+  "已取消叙事增强，当前保留纯本地确定性文案。":
+    "已取消叙事增强，当前保留纯本地确定性文案。",
+  已命中本地派生缓存: "已命中本地派生缓存",
+  "实际消耗：{input} 输入 / {output} 输出 tokens":
+    "实际消耗：{input} 输入 / {output} 输出 tokens",
+  "部分区块生成失败，已自动回退为纯本地确定性文案：":
+    "部分区块生成失败，已自动回退为纯本地确定性文案：",
 } as const;
 
 export const coreEn: { [K in keyof typeof coreZh]: string } = {
@@ -1093,4 +1135,46 @@ export const coreEn: { [K in keyof typeof coreZh]: string } = {
   "真实情绪拉满，证明键盘背后坐着活生生的工程师。":
     "Unfiltered developer wit proving a real human sits at the keyboard.",
   "从 {count} 条高光候选中精选": "Selected from {count} standout candidates",
+  "AI 叙事增强": "AI Narrative Polish",
+  已叠加: "Active",
+  可选: "Optional",
+  "复用本机已装 CLI 纪要引擎执行固定 3-Call 脱敏润色，不改任何统计数字。":
+    "Uses your local summary CLI engine for a fixed 3-call redacted polish without changing any numbers.",
+  "尚未检测到可用的本机 CLI 引擎，请先检测。":
+    "No local CLI engines detected yet. Run detection first.",
+  "检测本机 CLI": "Detect local CLIs",
+  "本机 CLI 引擎": "Local CLI engine",
+  "检测中…": "Detecting…",
+  重检: "Re-detect",
+  "该引擎会写回本机会话目录，码表会自动打「码表生成」标记且不从 KPI 扣除。":
+    "This engine writes to its session directory; Mabiao tags those sessions as generated without deducting them from token KPIs.",
+  "模型覆盖（留空用引擎默认）": "Model override (leave blank for default)",
+  默认模型: "Default model",
+  "本机对话语义仍在分析，完成后将自动刷新脱敏蒸馏包。":
+    "Local conversation semantics are still running; the redacted distilled pack will refresh automatically once ready.",
+  "正在生成脱敏 Dry-Run 预览与费用预估…": "Building redacted Dry-Run preview and cost estimate…",
+  "固定 3 次调用 · 约 {secs} 秒": "Fixed 3 calls · ~{secs}s",
+  "预估 {cost}": "Est. {cost}",
+  预估费用未定价: "Cost unpriced",
+  "预计输入 {input} / 输出 {output} tokens": "Est. {input} in / {output} out tokens",
+  "收起 Dry-Run 脱敏预览": "Hide Dry-Run redacted preview",
+  "展开 Dry-Run 脱敏预览": "Inspect Dry-Run redacted preview",
+  "以下为将发往本机 CLI 的完整脱敏外发负载（无代码块、无密钥、无真实项目名）：":
+    "Exact redacted outbound prompts sent to the local CLI (no code blocks, secrets, paths, or real project names):",
+  "Call 1 · 探索方向与演进": "Call 1 · Themes & Evolution",
+  "Call 2 · 排障三幕剧与人类高光": "Call 2 · Debug Story & Human Moments",
+  "Call 3 · 编程人格与收官金句": "Call 3 · Persona & Closing Quote",
+  "正在润色 ({done}/{total})": "Polishing ({done}/{total})",
+  应用已缓存叙事: "Apply cached narrative",
+  重新生成: "Regenerate",
+  确认并生成: "Confirm & Generate",
+  切回纯本地版本: "Switch to pure local",
+  "恢复 AI 叙事版": "Restore AI narrative",
+  "已取消叙事增强，当前保留纯本地确定性文案。":
+    "Narrative polish cancelled; deterministic local copy remains active.",
+  已命中本地派生缓存: "Loaded from local derived cache",
+  "实际消耗：{input} 输入 / {output} 输出 tokens":
+    "Actual usage: {input} in / {output} out tokens",
+  "部分区块生成失败，已自动回退为纯本地确定性文案：":
+    "Some calls failed and fell back to deterministic local copy:",
 };

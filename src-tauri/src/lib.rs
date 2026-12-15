@@ -53,7 +53,7 @@ pub(crate) mod wsl;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use rusqlite::Connection;
 use tauri::Manager;
@@ -141,6 +141,7 @@ pub struct AppState {
     pub snapshot: Mutex<PriceSnapshot>,
     pub work_notes: work_notes::WorkNotesJob,
     pub report_semantic: report::ReportSemanticJob,
+    pub report_narrative: report::ReportNarrativeJob,
     pub(crate) staged: staged::StagedState,
     pub pending_tray_navigation: tray::PendingTrayNavigation,
 }
@@ -332,6 +333,7 @@ pub fn run() {
             let read_pool =
                 ReadPool::open(&db_path_str, READ_POOL_SIZE).map_err(std::io::Error::other)?;
             let (snapshot, _bundled) = litellm::load_snapshot(&snapshot_path);
+            let cli_gate = Arc::new(work_notes::CliGenerationGate::new());
             app.manage(AppState {
                 db_path,
                 prices_path,
@@ -342,8 +344,9 @@ pub fn run() {
                 conn: Mutex::new(conn),
                 read_pool,
                 snapshot: Mutex::new(snapshot),
-                work_notes: work_notes::WorkNotesJob::new(),
+                work_notes: work_notes::WorkNotesJob::with_gate(Arc::clone(&cli_gate)),
                 report_semantic: report::ReportSemanticJob::new(),
+                report_narrative: report::ReportNarrativeJob::with_gate(cli_gate),
                 staged: staged::StagedState::default(),
                 pending_tray_navigation: tray::PendingTrayNavigation::default(),
             });
@@ -388,6 +391,10 @@ pub fn run() {
             commands::start_report_semantic,
             commands::get_report_semantic_progress,
             commands::cancel_report_semantic,
+            commands::preview_report_narrative,
+            commands::start_report_narrative,
+            commands::get_report_narrative_progress,
+            commands::cancel_report_narrative,
             commands::preview_work_notes,
             commands::start_work_notes,
             commands::summarize_conversation_session,

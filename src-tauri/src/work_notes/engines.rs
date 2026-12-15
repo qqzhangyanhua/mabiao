@@ -18,6 +18,7 @@ use std::sync::Mutex;
 use crate::domain::{DetectedEngine, EngineCommand, EngineProfile, WORK_NOTES_ENGINE_DIR};
 
 use super::job::CANCELLED_MESSAGE;
+use super::narrative_schemas;
 
 const TIMEOUT: Duration = Duration::from_secs(180);
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
@@ -340,9 +341,13 @@ impl EngineRunner for ScriptedRunner {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SchemaKind {
     Map,
     Reduce,
+    ReportNarrativeThemes,
+    ReportNarrativeHighlights,
+    ReportNarrativePersona,
 }
 
 pub fn ensure_work_dir(app_data_dir: &Path) -> Result<PathBuf, String> {
@@ -356,6 +361,27 @@ pub fn write_schemas(work_dir: &Path) -> Result<(), String> {
         .map_err(|error| format!("无法写入 map schema：{error}"))?;
     fs::write(work_dir.join("reduce.schema.json"), REDUCE_SCHEMA)
         .map_err(|error| format!("无法写入 reduce schema：{error}"))?;
+    Ok(())
+}
+
+pub fn write_narrative_schemas(work_dir: &Path) -> Result<(), String> {
+    for (file, content) in [
+        (
+            narrative_schemas::THEMES_SCHEMA_FILE,
+            narrative_schemas::THEMES_SCHEMA,
+        ),
+        (
+            narrative_schemas::HIGHLIGHTS_SCHEMA_FILE,
+            narrative_schemas::HIGHLIGHTS_SCHEMA,
+        ),
+        (
+            narrative_schemas::PERSONA_SCHEMA_FILE,
+            narrative_schemas::PERSONA_SCHEMA,
+        ),
+    ] {
+        fs::write(work_dir.join(file), content)
+            .map_err(|error| format!("无法写入报告叙事 schema ({file})：{error}"))?;
+    }
     Ok(())
 }
 
@@ -527,6 +553,9 @@ pub fn codex_command(
     let schema_name = match schema {
         SchemaKind::Map => "map.schema.json",
         SchemaKind::Reduce => "reduce.schema.json",
+        SchemaKind::ReportNarrativeThemes => narrative_schemas::THEMES_SCHEMA_FILE,
+        SchemaKind::ReportNarrativeHighlights => narrative_schemas::HIGHLIGHTS_SCHEMA_FILE,
+        SchemaKind::ReportNarrativePersona => narrative_schemas::PERSONA_SCHEMA_FILE,
     };
     let schema_path = work_dir.join(schema_name);
     let schema_arg = schema_path
@@ -562,6 +591,9 @@ fn schema_json(schema: SchemaKind) -> &'static str {
     match schema {
         SchemaKind::Map => MAP_SCHEMA,
         SchemaKind::Reduce => REDUCE_SCHEMA,
+        SchemaKind::ReportNarrativeThemes => narrative_schemas::THEMES_SCHEMA,
+        SchemaKind::ReportNarrativeHighlights => narrative_schemas::HIGHLIGHTS_SCHEMA,
+        SchemaKind::ReportNarrativePersona => narrative_schemas::PERSONA_SCHEMA,
     }
 }
 
