@@ -53,11 +53,44 @@ export function extremeReportDto(overrides: Partial<ReportDto> = {}): ReportDto 
         source: "claude",
         session_id: "only",
         project: "/proj/a",
+        project_alias: "Project-01",
         cost: null,
         total_tokens: 80,
       },
     ],
     cursor_account: null,
+    wrapped: {
+      top_projects: [
+        {
+          name: "/proj/a",
+          alias: "Project-01",
+          total_tokens: 80,
+          session_count: 1,
+          share_pct: 100,
+          cost: null,
+        },
+      ],
+      persona: {
+        id: "night_architect",
+        traits: [
+          { kind: "night_owl_ratio", night_pct: 100 },
+          { kind: "single_source_loyalty", source: "claude", pct: 100 },
+          { kind: "project_focus", project_count: 1, top_project_pct: 100 },
+        ],
+        active_days: 1,
+        total_days: 7,
+        avg_tokens_per_session: 80,
+        cache_hit_pct: null,
+        source_count: 1,
+        project_count: 1,
+        night_pct: 100,
+      },
+      cards_manifest: [
+        { id: "cover", enabled: true },
+        { id: "overview", enabled: true },
+        { id: "persona", enabled: true },
+      ],
+    },
     ...overrides,
   };
 }

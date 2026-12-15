@@ -1,0 +1,53 @@
+/* Wrapped 皮肤：终端绿。与主样式表完全隔离。 */
+
+.wrapped-skin-terminal {
+  --wc-bg: #060d09;
+  --wc-fg: #d9ffe7;
+  --wc-soft: #9ce6be;
+  --wc-muted: #5fa07d;
+  --wc-accent: #34d399;
+  --wc-accent-fg: #6ee7b7;
+  --wc-panel: rgba(11, 24, 17, 0.9);
+  --wc-chip-bg: rgba(15, 34, 24, 0.94);
+  --wc-line: rgba(52, 211, 153, 0.22);
+  --wc-border: rgba(52, 211, 153, 0.4);
+  --wc-track: rgba(52, 211, 153, 0.14);
+  --wc-pill-bg: rgba(52, 211, 153, 0.14);
+  --wc-pill-border: rgba(52, 211, 153, 0.44);
+  --wc-cursor-bg: rgba(16, 185, 129, 0.08);
+  --wc-cursor-border: rgba(110, 231, 183, 0.4);
+  --wc-persona-bg: linear-gradient(155deg, rgba(16, 44, 30, 0.92), rgba(7, 19, 13, 0.96));
+  --wc-backdrop:
+    radial-gradient(circle at 20% 10%, rgba(52, 211, 153, 0.16), transparent 44%),
+    radial-gradient(rgba(52, 211, 153, 0.09) 1px, transparent 1px);
+  --wc-font-display: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --wc-font-body: "SF Mono", "JetBrains Mono", "PingFang SC", "Noto Sans SC", monospace;
+}
+
+.wrapped-skin-terminal .wc-backdrop {
+  background-size: auto, 18px 18px;
+}
+
+.wrapped-skin-terminal .wc-hero,
+.wrapped-skin-terminal .wc-panel,
+.wrapped-skin-terminal .wc-kpi,
+.wrapped-skin-terminal .wc-persona-banner,
+.wrapped-skin-terminal .wc-trait {
+  border-radius: 10px;
+}
+
+.wrapped-skin-terminal .wc-kicker::before {
+  content: "> ";
+}
+
+.wrapped-skin-terminal .wc-bar-rect {
+  fill: #22c55e;
+}
+
+.wrapped-skin-terminal .wc-bar-rect.is-peak {
+  fill: #6ee7b7;
+}
+
+.wrapped-skin-terminal .wc-bar-rect.is-zero {
+  fill: rgba(52, 211, 153, 0.16);
+}

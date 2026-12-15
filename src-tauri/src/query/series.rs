@@ -5,7 +5,7 @@ use rusqlite::{params_from_iter, Connection};
 use crate::cursor_account;
 use crate::domain::{
     call_latency_metrics, CursorUsageEvent, Filter, ModelLatencyAccumulator, ModelLatencyBenchmark,
-    ModelTrendPoint, NamedAmount, PriceTable, SeriesPoint, Source,
+    ModelTrendPoint, NamedAmount, PriceTable, ProjectUsageRow, SeriesPoint, Source,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -325,6 +325,54 @@ pub(super) fn breakdown_installed_with_cursor(
             ));
         }
     }
+    Ok(rows)
+}
+
+/// 按规范主仓库汇总本地消耗记录（不叠加 Cursor 账号用量）。供报告 Wrapped 项目排行使用。
+pub fn project_usage_summary(
+    conn: &Connection,
+    filter: &Filter,
+    prices: &PriceTable,
+) -> Result<Vec<ProjectUsageRow>, String> {
+    install_prices(conn, prices)?;
+    let inner = rollup_source(
+        &rollup_plan(
+            filter.from.as_deref(),
+            filter.to.as_deref(),
+            crate::store::rollup_is_ready(conn),
+            None,
+        ),
+        filter,
+    );
+    let sql = format!(
+        "SELECT d.project,
+            COALESCE(SUM(d.total_tokens), 0),
+            COUNT(DISTINCT d.source || char(31) || d.session_id),
+            SUM({ROLLUP_COST_EXPR})
+         FROM ({}) d
+         {ROLLUP_PRICE_JOINS}
+         GROUP BY d.project",
+        inner.sql,
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let mut rows: Vec<ProjectUsageRow> = stmt
+        .query_map(params_from_iter(inner.params.iter()), |row| {
+            Ok(ProjectUsageRow {
+                project: row.get(0)?,
+                total_tokens: row.get(1)?,
+                session_count: row.get(2)?,
+                cost: row.get(3)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    rows.sort_by(|a, b| {
+        b.total_tokens
+            .cmp(&a.total_tokens)
+            .then_with(|| b.session_count.cmp(&a.session_count))
+            .then_with(|| a.project.cmp(&b.project))
+    });
     Ok(rows)
 }
 

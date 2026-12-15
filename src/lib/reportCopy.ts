@@ -12,11 +12,15 @@ export type InsightCopy = {
   comment: string;
 };
 
+export type ReportViewOptions = {
+  privacyMask?: boolean;
+};
+
 const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as const;
 const BAR_LABELS = ["一", "二", "三", "四", "五", "六", "日"] as const;
 const EN_BAR_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
-const SHARE_COLORS = [
+export const SHARE_COLORS = [
   "#8b6cff",
   "#3b82f6",
   "#22d3ee",
@@ -73,7 +77,7 @@ export function periodRangeLabel(
   return isInProgress ? `${base} · ${inProgressAnnotation(endDate)}` : base;
 }
 
-function periodPhrases(periodKind: ReportPeriodKind): { kicker: string; totalUnit: string } {
+export function periodPhrases(periodKind: ReportPeriodKind): { kicker: string; totalUnit: string } {
   if (periodKind === "month") {
     return { kicker: t("码表 · 月报"), totalUnit: t("本月 token") };
   }
@@ -150,7 +154,11 @@ export function hourLabel(hour: number): string {
   return `${String(hour).padStart(2, "0")}:00`;
 }
 
-export function insightCopy(insight: ReportInsight): InsightCopy {
+export function insightCopy(
+  insight: ReportInsight,
+  options: ReportViewOptions = {},
+): InsightCopy {
+  const privacyMask = options.privacyMask === true;
   switch (insight.kind) {
     case "night_share": {
       if (insight.night_tokens === 0) {
@@ -181,7 +189,7 @@ export function insightCopy(insight: ReportInsight): InsightCopy {
       const amount = topSessionAmount(insight);
       const quantity =
         insight.by === "cost" && insight.cost != null ? amount : t("{amount} token", { amount });
-      const project = topSessionProject(insight);
+      const project = topSessionProject(insight, privacyMask);
       return {
         headline,
         comment: project ? `${quantity} · ${project}` : quantity,
@@ -194,24 +202,28 @@ export function insightCopy(insight: ReportInsight): InsightCopy {
   }
 }
 
-export function toPosterViewModel(dto: ReportDto): PosterViewModel | null {
+export function toPosterViewModel(
+  dto: ReportDto,
+  options: ReportViewOptions = {},
+): PosterViewModel | null {
   if (!dto.has_data) {
     return null;
   }
+  const privacyMask = options.privacyMask === true;
   const comments = [totalsComment(dto.totals.total_tokens, dto.period_kind)];
   const night = dto.insights.find((insight) => insight.kind === "night_share");
   const peak = dto.insights.find((insight) => insight.kind === "peak_hours");
   const busiest = dto.insights.find((insight) => insight.kind === "busiest_day");
   const topSession = dto.insights.find((insight) => insight.kind === "top_session");
   if (night) {
-    comments.push(insightCopy(night).comment);
+    comments.push(insightCopy(night, options).comment);
   }
   if (peak) {
-    comments.push(insightCopy(peak).comment);
+    comments.push(insightCopy(peak, options).comment);
   }
   const stats: PosterStat[] = [];
   if (busiest) {
-    const copy = insightCopy(busiest);
+    const copy = insightCopy(busiest, options);
     stats.push({ kind: "busiest_day", label: copy.headline, value: copy.comment });
   }
   const models = namedModels(dto.models);
@@ -224,13 +236,13 @@ export function toPosterViewModel(dto: ReportDto): PosterViewModel | null {
     });
   }
   if (topSession) {
-    const copy = insightCopy(topSession);
+    const copy = insightCopy(topSession, options);
     stats.push({
       kind: "top_session",
       label: copy.headline,
       value: copy.comment,
       amount: topSessionAmount(topSession),
-      project: topSessionProject(topSession),
+      project: topSessionProject(topSession, privacyMask),
     });
   }
   const phrases = periodPhrases(dto.period_kind);
@@ -256,7 +268,7 @@ export function toPosterViewModel(dto: ReportDto): PosterViewModel | null {
   };
 }
 
-function cursorAccountCopy(row: ReportDto["cursor_account"]): PosterCursorAccount | null {
+export function cursorAccountCopy(row: ReportDto["cursor_account"]): PosterCursorAccount | null {
   if (row == null || row.total_tokens <= 0) {
     return null;
   }
@@ -283,12 +295,19 @@ function topSessionAmount(insight: Extract<ReportInsight, { kind: "top_session" 
   return formatCompact(insight.total_tokens);
 }
 
-function topSessionProject(insight: Extract<ReportInsight, { kind: "top_session" }>): string | null {
+function topSessionProject(
+  insight: Extract<ReportInsight, { kind: "top_session" }>,
+  privacyMask: boolean,
+): string | null {
+  if (privacyMask) {
+    const alias = insight.project_alias?.trim();
+    return alias ? alias : null;
+  }
   const project = insight.project?.trim();
   return project ? projectLabel(project) : null;
 }
 
-function namedModels(models: string[]): string[] {
+export function namedModels(models: string[]): string[] {
   return models.filter((name) => name !== "" && name !== "（未标注）");
 }
 
@@ -352,7 +371,7 @@ function customMonthlyBars(dto: ReportDto): PosterViewModel["days"] {
   }));
 }
 
-function posterBars(dto: ReportDto): {
+export function posterBars(dto: ReportDto): {
   days: PosterViewModel["days"];
   barsTitle: string;
   barsAriaLabel: string;

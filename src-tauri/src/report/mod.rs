@@ -1,6 +1,8 @@
 //! 报告：已结束自然周期、当前进行中自然周期或用户选定的闭区间内、以消耗记录为主的可分享汇总。
-//! 七个槽位只读消耗记录；Cursor 账号用量另开分区（ADR 0015 / 0023 / 0039）。
-//! 洞察规则在本模块；前端只做措辞与排版。
+//! 七个槽位与 Wrapped 消耗记录底座只读消耗记录；Cursor 账号用量另开分区（ADR 0015 / 0023 / 0039）。
+//! 洞察与人格规则在本模块；前端只做措辞与排版。
+
+mod wrapped;
 
 use std::collections::BTreeMap;
 
@@ -19,6 +21,10 @@ use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
 use crate::store;
 use crate::work_timeline;
+
+use self::wrapped::{
+    build_wrapped, rank_projects, share_pct, top_session_project_alias, WrappedInput,
+};
 
 /// 报告模块的单一入口。`now` 由调用方注入，便于用例固定本地时刻。
 pub fn build(
@@ -58,24 +64,44 @@ pub fn build(
         end_inclusive,
         &query::tokens_by_local_day(conn, &filter)?,
     );
-    let insights = if has_data {
+    let sources = share_slices(&query::breakdown(conn, &filter, prices, "source")?);
+    let models = top_models(&query::breakdown(conn, &filter, prices, "model")?);
+    let project_rows = if has_data {
+        query::project_usage_summary(conn, &filter, prices)?
+    } else {
+        Vec::new()
+    };
+    let ranked_projects = rank_projects(&project_rows, totals.total_tokens);
+    let (insights, schedule) = if has_data {
+        let hours = query::hour_of_day(conn, &filter)?;
         let sessions = query::top_sessions(
             conn,
             &filter,
             prices,
             usize::try_from(totals.session_count.max(1)).unwrap_or(usize::MAX),
         )?;
-        period_insights(
-            &query::hour_of_day(conn, &filter)?,
+        let schedule = compute_schedule(&hours);
+        let insights = period_insights(
+            &schedule,
             resolved.start,
             &days,
             &sessions,
-        )
+            &ranked_projects.aliases,
+        );
+        (insights, schedule)
     } else {
-        Vec::new()
+        (Vec::new(), ScheduleSummary::default())
     };
-    let sources = share_slices(&query::breakdown(conn, &filter, prices, "source")?);
-    let models = top_models(&query::breakdown(conn, &filter, prices, "model")?);
+    let wrapped = build_wrapped(WrappedInput {
+        has_data,
+        totals: &totals,
+        days: &days,
+        sources: &sources,
+        night_pct: schedule.night_pct,
+        peak_start_hour: schedule.peak_start_hour,
+        peak_end_hour: schedule.peak_end_hour,
+        ranked_projects: &ranked_projects,
+    });
     let cursor_account = cursor_account_slice(conn, &filter, prices)?;
     Ok(ReportDto {
         period_kind: period.kind,
@@ -90,6 +116,7 @@ pub fn build(
         models,
         insights,
         cursor_account,
+        wrapped,
     })
 }
 
@@ -193,21 +220,56 @@ fn integer_pcts(tokens: &[i64]) -> Vec<i64> {
     floors
 }
 
+#[derive(Default)]
+struct ScheduleSummary {
+    night_tokens: i64,
+    total_tokens: i64,
+    night_pct: i64,
+    peak_start_hour: u8,
+    peak_end_hour: u8,
+}
+
+fn compute_schedule(hours: &[i64; 24]) -> ScheduleSummary {
+    let total_tokens: i64 = hours.iter().sum();
+    let night_tokens: i64 = hours[..6].iter().sum();
+    let peak_start_hour = peak_start_hour(hours);
+    ScheduleSummary {
+        night_tokens,
+        total_tokens,
+        night_pct: share_pct(night_tokens, total_tokens),
+        peak_start_hour,
+        peak_end_hour: (peak_start_hour + 4) % 24,
+    }
+}
+
 fn period_insights(
-    hours: &[i64; 24],
+    schedule: &ScheduleSummary,
     start: NaiveDate,
     days: &[ReportDayPoint],
     sessions: &[SessionRow],
+    project_aliases: &BTreeMap<String, String>,
 ) -> Vec<ReportInsight> {
-    let mut insights = schedule_insights(hours);
-    insights.push(ReportInsight::BusiestDay {
-        weekday: busiest_weekday(start, days),
-    });
-    insights.push(top_session_insight(sessions));
-    insights
+    vec![
+        ReportInsight::NightShare {
+            night_tokens: schedule.night_tokens,
+            total_tokens: schedule.total_tokens,
+            pct: schedule.night_pct,
+        },
+        ReportInsight::PeakHours {
+            start_hour: schedule.peak_start_hour,
+            end_hour: schedule.peak_end_hour,
+        },
+        ReportInsight::BusiestDay {
+            weekday: busiest_weekday(start, days),
+        },
+        top_session_insight(sessions, project_aliases),
+    ]
 }
 
-fn top_session_insight(sessions: &[SessionRow]) -> ReportInsight {
+fn top_session_insight(
+    sessions: &[SessionRow],
+    project_aliases: &BTreeMap<String, String>,
+) -> ReportInsight {
     assert!(!sessions.is_empty(), "有数据时至少有一条会话");
     let mut best_priced: Option<&SessionRow> = None;
     for row in sessions {
@@ -227,6 +289,7 @@ fn top_session_insight(sessions: &[SessionRow]) -> ReportInsight {
         None => (&sessions[0], ReportTopSessionBy::Tokens),
     };
     let project = row.project.trim();
+    let project_alias = top_session_project_alias(project, project_aliases);
     ReportInsight::TopSession {
         by,
         source: row.source.clone(),
@@ -236,6 +299,7 @@ fn top_session_insight(sessions: &[SessionRow]) -> ReportInsight {
         } else {
             Some(project.to_string())
         },
+        project_alias,
         cost: row.cost,
         total_tokens: row.total_tokens,
     }
@@ -275,34 +339,6 @@ fn busiest_weekday(start: NaiveDate, days: &[ReportDayPoint]) -> u8 {
     }
     let weekday = i64::from(start.weekday().num_days_from_monday()) + best_index as i64;
     (weekday.rem_euclid(7)) as u8
-}
-
-fn schedule_insights(hours: &[i64; 24]) -> Vec<ReportInsight> {
-    let total_tokens: i64 = hours.iter().sum();
-    let night_tokens: i64 = hours[..6].iter().sum();
-    let start_hour = peak_start_hour(hours);
-    vec![
-        ReportInsight::NightShare {
-            night_tokens,
-            total_tokens,
-            pct: night_pct(night_tokens, total_tokens),
-        },
-        ReportInsight::PeakHours {
-            start_hour,
-            end_hour: (start_hour + 4) % 24,
-        },
-    ]
-}
-
-fn night_pct(night_tokens: i64, total_tokens: i64) -> i64 {
-    if night_tokens <= 0 || total_tokens <= 0 {
-        return 0;
-    }
-    if night_tokens >= total_tokens {
-        return 100;
-    }
-    let rounded = ((night_tokens as f64) * 100.0 / (total_tokens as f64)).round() as i64;
-    rounded.clamp(1, 99)
 }
 
 fn peak_start_hour(hours: &[i64; 24]) -> u8 {

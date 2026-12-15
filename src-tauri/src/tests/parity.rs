@@ -110,6 +110,21 @@ fn sql_queries_match_in_memory_aggregates() {
     let mem_top = aggregate::top_sessions(&records, &Filter::default(), &prices, 10);
     assert_eq!(sql_top, mem_top);
 
+    // project_usage_summary（仅本地消耗记录，不叠加 Cursor 账号用量）
+    let sql_proj = query::project_usage_summary(&conn, &Filter::default(), &prices).unwrap();
+    let mem_proj = aggregate::project_usage_summary(&records, &Filter::default(), &prices);
+    assert_eq!(
+        sql_proj.len(),
+        mem_proj.len(),
+        "project_usage_summary 行数不一致"
+    );
+    for (s, m) in sql_proj.iter().zip(mem_proj.iter()) {
+        assert_eq!(s.project, m.project);
+        assert_eq!(s.total_tokens, m.total_tokens);
+        assert_eq!(s.session_count, m.session_count);
+        assert_opt_f64_eq(s.cost, m.cost);
+    }
+
     // session_turns（含 source 过滤与无 source）
     for source in [Some("codex"), None] {
         let sql_turns =

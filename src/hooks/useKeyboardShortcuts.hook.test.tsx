@@ -172,5 +172,15 @@ describe("useKeyboardShortcuts", () => {
     expect(onNavigate).toHaveBeenCalledTimes(5);
     expect(onRefresh).toHaveBeenCalledTimes(2);
     expect(onClearFilters).toHaveBeenCalledTimes(1);
+
+    // Pre-consumed digit keys (e.g. Story Deck card jumping) do not switch views
+    const consumedDigit = new KeyboardEvent("keydown", {
+      key: "1",
+      bubbles: true,
+      cancelable: true,
+    });
+    consumedDigit.preventDefault();
+    window.dispatchEvent(consumedDigit);
+    expect(onNavigate).toHaveBeenCalledTimes(5);
   });
 });

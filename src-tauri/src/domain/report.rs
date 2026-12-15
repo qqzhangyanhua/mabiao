@@ -49,6 +49,122 @@ pub struct ReportDto {
     pub insights: Vec<ReportInsight>,
     /// 当期 Cursor 账号用量。有 token 才有值；不并入 totals / days / sources / models / insights。
     pub cursor_account: Option<ReportCursorAccount>,
+    /// Wrapped 消耗记录基础扩展区块（与经典海报同一次原子查询返回）。
+    pub wrapped: ReportWrappedDto,
+}
+
+/// 报告中可展示的 Wrapped 卡片 ID（与 ADR 0039 统一 10 卡目录对齐）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportCardId {
+    Cover,
+    Overview,
+    Rhythm,
+    Circadian,
+    LateNight,
+    Vocabulary,
+    Themes,
+    DebugStory,
+    HumanMoments,
+    Persona,
+}
+
+/// 初始卡片清单条目，标明卡片是否因当期数据可用而启用。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportCardManifestItem {
+    pub id: ReportCardId,
+    pub enabled: bool,
+}
+
+/// 周期内规范项目排行（仅来自本地消耗记录，不含 Cursor 账号用量；已跳过空值与通用占位目录名）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportProjectRank {
+    pub name: String,
+    pub alias: String,
+    pub total_tokens: i64,
+    pub session_count: i64,
+    pub share_pct: i64,
+    pub cost: Option<f64>,
+}
+
+/// 基于消耗记录规则的编程人格枚举 ID（不含自然语言，文案在前端经 i18n 映射）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportPersonaId {
+    NightArchitect,
+    PolyglotOrchestrator,
+    DeepDiver,
+    CacheAlchemist,
+    SprintBuilder,
+    FocusedCraftsman,
+}
+
+/// 编程人格的数据实证特质（仅含枚举 ID 与数值/来源标识，不含自然语言）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ReportPersonaTrait {
+    ActiveCadence {
+        active_days: u32,
+        total_days: u32,
+    },
+    NightOwlRatio {
+        night_pct: i64,
+    },
+    PeakFocusWindow {
+        start_hour: u8,
+        end_hour: u8,
+    },
+    SourceDiversity {
+        source_count: u32,
+        top_source: String,
+        top_source_pct: i64,
+    },
+    SingleSourceLoyalty {
+        source: String,
+        pct: i64,
+    },
+    CacheEfficiency {
+        cache_hit_pct: i64,
+    },
+    SessionDepth {
+        avg_tokens: i64,
+        session_count: i64,
+    },
+    ProjectFocus {
+        project_count: u32,
+        top_project_pct: i64,
+    },
+}
+
+/// 编程人格结构化证据负载。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportPersona {
+    pub id: ReportPersonaId,
+    pub traits: Vec<ReportPersonaTrait>,
+    pub active_days: u32,
+    pub total_days: u32,
+    pub avg_tokens_per_session: i64,
+    pub cache_hit_pct: Option<i64>,
+    pub source_count: u32,
+    pub project_count: u32,
+    pub night_pct: i64,
+}
+
+/// Wrapped 基础消耗记录扩展区块。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportWrappedDto {
+    pub top_projects: Vec<ReportProjectRank>,
+    pub persona: Option<ReportPersona>,
+    pub cards_manifest: Vec<ReportCardManifestItem>,
+}
+
+/// 仅统计本地消耗记录的规范项目汇总（不叠加 Cursor 账号用量）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProjectUsageRow {
+    pub project: String,
+    pub total_tokens: i64,
+    pub session_count: i64,
+    pub cost: Option<f64>,
 }
 
 /// 报告上单独分区的 Cursor 账号用量。云端口径，不进七个槽位。
@@ -97,6 +213,8 @@ pub enum ReportInsight {
         source: String,
         session_id: String,
         project: Option<String>,
+        #[serde(default)]
+        project_alias: Option<String>,
         cost: Option<f64>,
         total_tokens: i64,
     },

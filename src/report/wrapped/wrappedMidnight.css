@@ -1,0 +1,38 @@
+/* Wrapped 皮肤：午夜流光（默认）。与主样式表完全隔离。 */
+
+.wrapped-skin-midnight {
+  --wc-bg: #080c1c;
+  --wc-fg: #eef3ff;
+  --wc-soft: #c7d4eb;
+  --wc-muted: #8b9bb8;
+  --wc-accent: #8b6cff;
+  --wc-accent-fg: #c8b6ff;
+  --wc-panel: rgba(18, 26, 48, 0.84);
+  --wc-chip-bg: rgba(25, 36, 66, 0.88);
+  --wc-line: rgba(148, 163, 210, 0.16);
+  --wc-border: rgba(139, 108, 255, 0.28);
+  --wc-track: rgba(148, 163, 210, 0.14);
+  --wc-pill-bg: rgba(139, 108, 255, 0.18);
+  --wc-pill-border: rgba(139, 108, 255, 0.36);
+  --wc-cursor-bg: rgba(34, 211, 238, 0.08);
+  --wc-cursor-border: rgba(34, 211, 238, 0.34);
+  --wc-persona-bg: linear-gradient(145deg, rgba(139, 108, 255, 0.24), rgba(34, 211, 238, 0.1));
+  --wc-backdrop:
+    radial-gradient(circle at 14% 12%, rgba(139, 108, 255, 0.32), transparent 46%),
+    radial-gradient(circle at 86% 24%, rgba(34, 211, 238, 0.18), transparent 44%),
+    radial-gradient(circle at 52% 96%, rgba(99, 102, 241, 0.2), transparent 52%);
+  --wc-font-display: "SF Pro Display", "PingFang SC", "Noto Sans SC", sans-serif;
+  --wc-font-body: "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+
+.wrapped-skin-midnight .wc-bar-rect {
+  fill: #8b6cff;
+}
+
+.wrapped-skin-midnight .wc-bar-rect.is-peak {
+  fill: #22d3ee;
+}
+
+.wrapped-skin-midnight .wc-bar-rect.is-zero {
+  fill: rgba(148, 163, 210, 0.16);
+}

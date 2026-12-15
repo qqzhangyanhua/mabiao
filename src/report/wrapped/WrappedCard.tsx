@@ -1,0 +1,293 @@
+import type { ComponentType, Ref } from "react";
+import { SourceGlyph } from "../../components/sourceGlyph";
+import { t } from "../../i18n/index";
+import type { WrappedViewModel } from "../../lib/wrappedCopy";
+import type { ReportCardId } from "../../types";
+import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
+
+type WrappedCardProps = {
+  data: WrappedViewModel;
+  cardId: ReportCardId;
+  skinId: WrappedSkinId;
+  stepIndex: number;
+  totalSteps: number;
+  cardRef?: Ref<HTMLElement | null>;
+  cardDomId?: string;
+};
+
+function RhythmMiniBars({ bars, ariaLabel }: { bars: { label: string; tokens: number }[]; ariaLabel: string }) {
+  if (bars.length === 0) {
+    return null;
+  }
+  const max = Math.max(...bars.map((bar) => bar.tokens), 1);
+  const width = 440;
+  const height = 52;
+  const gap = bars.length > 20 ? 2 : 5;
+  const barWidth = Math.max(2, (width - gap * Math.max(bars.length - 1, 0)) / bars.length);
+  return (
+    <svg
+      className="wc-rhythm-svg"
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label={ariaLabel}
+    >
+      {bars.map((bar, index) => {
+        const isZero = bar.tokens <= 0;
+        const isPeak = !isZero && bar.tokens === max;
+        const barHeight = isZero ? 4 : Math.max(6, Math.round((bar.tokens / max) * (height - 4)));
+        const x = index * (barWidth + gap);
+        const y = height - barHeight;
+        const cls = isZero
+          ? "wc-bar-rect is-zero"
+          : isPeak
+            ? "wc-bar-rect is-peak"
+            : "wc-bar-rect";
+        return (
+          <rect
+            key={`${bar.label}-${index}`}
+            className={cls}
+            x={x}
+            y={y}
+            width={barWidth}
+            height={barHeight}
+            rx={Math.min(3, barWidth / 2)}
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+function CoverCardBody({ data }: { data: WrappedViewModel }) {
+  const { cover } = data;
+  return (
+    <div className="wc-body wc-body--cover">
+      <div>
+        <h1 className="wc-title">{cover.title}</h1>
+        <div className="wc-range-row" style={{ marginTop: 12 }}>
+          <p className="wc-range">{data.rangeLabel}</p>
+          {data.inProgressLabel ? <span className="wc-pill">{data.inProgressLabel}</span> : null}
+        </div>
+        <p className="wc-subtitle" style={{ marginTop: 10 }}>
+          {cover.subtitle}
+        </p>
+      </div>
+
+      <section className="wc-hero">
+        <p className="wc-hero-num">{cover.totalTokensLabel}</p>
+        <div className="wc-hero-meta">
+          <p className="wc-hero-unit">{cover.totalUnit}</p>
+          {cover.totalCostLabel ? <p className="wc-hero-cost">{cover.totalCostLabel}</p> : null}
+        </div>
+      </section>
+
+      {cover.sources.length > 0 ? (
+        <section className="wc-panel">
+          <h2 className="wc-panel-title">{t("已活跃来源")}</h2>
+          <div className="wc-source-grid">
+            {cover.sources.map((source) => (
+              <span key={source.slug} className="wc-source-badge">
+                <span className="wc-source-glyph" style={{ color: source.color }}>
+                  <SourceGlyph source={source.slug} size={14} />
+                </span>
+                <span>{source.label}</span>
+                <span className="wc-source-pct">{source.pct}%</span>
+              </span>
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function OverviewCardBody({ data }: { data: WrappedViewModel }) {
+  const { overview } = data;
+  const maxProjectPct = Math.max(...overview.projects.map((project) => project.sharePct), 1);
+  return (
+    <div className="wc-body">
+      <section className="wc-hero">
+        <p className="wc-hero-num">{overview.totalTokensLabel}</p>
+        <div className="wc-hero-meta">
+          <p className="wc-hero-unit">{overview.totalUnit}</p>
+          {overview.totalCostLabel ? (
+            <p className="wc-hero-cost">{overview.totalCostLabel}</p>
+          ) : null}
+        </div>
+      </section>
+
+      <div className="wc-kpi-grid">
+        {overview.kpis.map((kpi) => (
+          <div key={kpi.label} className="wc-kpi">
+            <span className="wc-kpi-label">{kpi.label}</span>
+            <span className="wc-kpi-value">{kpi.value}</span>
+          </div>
+        ))}
+      </div>
+
+      {overview.sources.length > 0 ? (
+        <section className="wc-panel">
+          <h2 className="wc-panel-title">{t("来源占比")}</h2>
+          <div className="wc-share-bar">
+            {overview.sources.map((source) => (
+              <span
+                key={source.slug}
+                className="wc-share-seg"
+                style={{ width: `${source.pct}%`, background: source.color }}
+              />
+            ))}
+          </div>
+          <ul className="wc-share-legend">
+            {overview.sources.map((source) => (
+              <li key={source.slug}>
+                <span className="wc-dot" style={{ background: source.color }} />
+                <span>
+                  {source.label} {source.pct}%
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {overview.models.length > 0 ? (
+        <section className="wc-panel">
+          <h2 className="wc-panel-title">{t("主力模型")}</h2>
+          <ul className="wc-tags">
+            {overview.models.map((model) => (
+              <li key={model} className="wc-tag">
+                {model}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {overview.projects.length > 0 ? (
+        <section className="wc-panel">
+          <h2 className="wc-panel-title">{t("高频项目")}</h2>
+          <ul className="wc-projects">
+            {overview.projects.map((project) => (
+              <li key={project.key} className="wc-project-row">
+                <div className="wc-project-meta">
+                  <span className="wc-project-name">{project.label}</span>
+                  <span className="wc-project-val">
+                    {project.tokensLabel} · {project.sharePct}%
+                  </span>
+                </div>
+                <div className="wc-project-track">
+                  <div
+                    className="wc-project-fill"
+                    style={{ width: `${Math.max(8, Math.round((project.sharePct / maxProjectPct) * 100))}%` }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {overview.cursorAccount ? (
+        <section className="wc-cursor-box">
+          <h2 className="wc-panel-title">{t("Cursor 账号用量")}</h2>
+          <p className="wc-cursor-val">
+            {overview.cursorAccount.tokensLabel}
+            {overview.cursorAccount.costLabel ? ` · ${overview.cursorAccount.costLabel}` : ""}
+          </p>
+          {overview.cursorAccount.modelsLabel ? (
+            <p className="wc-cursor-note">{overview.cursorAccount.modelsLabel}</p>
+          ) : null}
+          <p className="wc-cursor-note">{overview.cursorAccount.note}</p>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function PersonaCardBody({ data }: { data: WrappedViewModel }) {
+  const { persona } = data;
+  return (
+    <div className="wc-body">
+      <section className="wc-persona-banner">
+        <div>
+          <span className="wc-pill">{t("编程人格")}</span>
+        </div>
+        <h1 className="wc-persona-title">{persona.title}</h1>
+        <p className="wc-persona-desc">{persona.description}</p>
+      </section>
+
+      {persona.traits.length > 0 ? (
+        <ul className="wc-traits">
+          {persona.traits.map((trait) => (
+            <li key={trait} className="wc-trait">
+              <span className="wc-trait-mark" aria-hidden="true" />
+              <span>{trait}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="wc-kpi-grid">
+        {persona.kpis.map((kpi) => (
+          <div key={kpi.label} className="wc-kpi">
+            <span className="wc-kpi-label">{kpi.label}</span>
+            <span className="wc-kpi-value">{kpi.value}</span>
+          </div>
+        ))}
+      </div>
+
+      {persona.rhythmBars.length > 0 ? (
+        <section className="wc-panel">
+          <h2 className="wc-panel-title">{persona.rhythmLabel}</h2>
+          <RhythmMiniBars bars={persona.rhythmBars} ariaLabel={persona.rhythmLabel} />
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+const CARD_BODIES: Partial<Record<ReportCardId, ComponentType<{ data: WrappedViewModel }>>> = {
+  cover: CoverCardBody,
+  overview: OverviewCardBody,
+  persona: PersonaCardBody,
+};
+
+export function WrappedCard({
+  data,
+  cardId,
+  skinId,
+  stepIndex,
+  totalSteps,
+  cardRef,
+  cardDomId = "wrapped-card",
+}: WrappedCardProps) {
+  const skin = resolveWrappedSkin(skinId);
+  const CardBody = CARD_BODIES[cardId];
+  const footRight =
+    cardId === "persona" ? (data.persona.footerTag ?? data.rangeLabel) : data.rangeLabel;
+
+  return (
+    <article
+      ref={cardRef}
+      id={cardDomId}
+      className={`wrapped-card ${skin.className}`}
+      data-wrapped-card={cardId}
+      data-wrapped-skin={skin.id}
+    >
+      <div className="wc-backdrop" aria-hidden="true" />
+      <header className="wc-head">
+        <p className="wc-kicker">{data.kicker}</p>
+        <span className="wc-step">
+          {String(stepIndex + 1).padStart(2, "0")} / {String(totalSteps).padStart(2, "0")}
+        </span>
+      </header>
+
+      {CardBody ? <CardBody data={data} /> : null}
+
+      <footer className="wc-foot">
+        <span>MABIAO</span>
+        <span className="wc-foot-right">{footRight}</span>
+      </footer>
+    </article>
+  );
+}

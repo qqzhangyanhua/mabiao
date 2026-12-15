@@ -1,0 +1,45 @@
+/* Wrapped 皮肤：画报白纸。与主样式表完全隔离。 */
+
+.wrapped-skin-editorial {
+  --wc-bg: #f8f4ec;
+  --wc-fg: #181411;
+  --wc-soft: #3c342d;
+  --wc-muted: #70655a;
+  --wc-accent: #c2410c;
+  --wc-accent-fg: #9a3412;
+  --wc-panel: #fffdf9;
+  --wc-chip-bg: #f2ebe0;
+  --wc-line: #dfd5c5;
+  --wc-border: #d2c4b0;
+  --wc-track: #e6ddce;
+  --wc-pill-bg: #fae9de;
+  --wc-pill-border: #e5b79c;
+  --wc-cursor-bg: #f3efe7;
+  --wc-cursor-border: #b8a894;
+  --wc-persona-bg: linear-gradient(155deg, #fffdf9 0%, #f5e8dc 100%);
+  --wc-backdrop:
+    radial-gradient(circle at 88% 8%, rgba(194, 65, 12, 0.08), transparent 42%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(248, 244, 236, 0));
+  --wc-font-display: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  --wc-font-body: "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+
+.wrapped-skin-editorial .wc-hero,
+.wrapped-skin-editorial .wc-panel,
+.wrapped-skin-editorial .wc-kpi,
+.wrapped-skin-editorial .wc-persona-banner,
+.wrapped-skin-editorial .wc-trait {
+  border-radius: 12px;
+}
+
+.wrapped-skin-editorial .wc-bar-rect {
+  fill: #181411;
+}
+
+.wrapped-skin-editorial .wc-bar-rect.is-peak {
+  fill: #c2410c;
+}
+
+.wrapped-skin-editorial .wc-bar-rect.is-zero {
+  fill: #dfd5c5;
+}

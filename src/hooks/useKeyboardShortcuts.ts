@@ -91,7 +91,7 @@ export function useKeyboardShortcuts({
         return;
       }
       const next = viewForShortcutKey(event.key);
-      if (next) {
+      if (next && !event.defaultPrevented) {
         event.preventDefault();
         onNavigate(next);
       }

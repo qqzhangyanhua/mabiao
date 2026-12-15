@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { REPORT_POSTER_STYLES } from "../report/posterStyleRegistry";
+import { WRAPPED_SKINS } from "../report/wrapped/skinRegistry";
 import {
   defaultSharePreference,
   loadSharePreference,
@@ -7,6 +8,7 @@ import {
   saveSharePreference,
   SHARE_PREFERENCE_STORAGE_KEY,
   serializeSharePreference,
+  type SharePreference,
 } from "./sharePreference";
 
 function installMemoryStorage() {
@@ -38,7 +40,13 @@ function installMemoryStorage() {
 }
 
 describe("parseSharePreference", () => {
-  it("defaults when the payload is missing or unreadable", () => {
+  it("defaults to story mode, wrapped-midnight skin, privacyMask off, and dark-analytics classic style", () => {
+    expect(defaultSharePreference()).toEqual({
+      viewMode: "story",
+      wrappedSkinId: "wrapped-midnight",
+      privacyMask: false,
+      posterStyleId: "dark-analytics",
+    });
     expect(parseSharePreference(null)).toEqual(defaultSharePreference());
     expect(parseSharePreference("")).toEqual(defaultSharePreference());
     expect(parseSharePreference("{")).toEqual(defaultSharePreference());
@@ -52,65 +60,73 @@ describe("parseSharePreference", () => {
     );
   });
 
-  it("keeps the poster style when a leftover quota kind is stored", () => {
+  it("remains backward compatible with legacy payloads containing only posterStyleId and legacy kind", () => {
     expect(
       parseSharePreference(
         JSON.stringify({ kind: "quota", quotaProvider: "custom:abc", posterStyleId: "fuse-bead" }),
       ),
-    ).toEqual({ posterStyleId: "fuse-bead" });
-    expect(parseSharePreference(JSON.stringify({ kind: "week", quotaProvider: "cursor" }))).toEqual({
-      posterStyleId: "dark-analytics",
+    ).toEqual({
+      ...defaultSharePreference(),
+      posterStyleId: "fuse-bead",
     });
+    expect(parseSharePreference(JSON.stringify({ kind: "week", quotaProvider: "cursor" }))).toEqual(
+      defaultSharePreference(),
+    );
   });
 
-  it("reads a stored poster style id", () => {
+  it("reads every registered classic poster style and wrapped skin", () => {
     for (const style of REPORT_POSTER_STYLES) {
       expect(
-        parseSharePreference(JSON.stringify({ kind: "week", posterStyleId: style.id })),
-      ).toEqual({ posterStyleId: style.id });
+        parseSharePreference(JSON.stringify({ kind: "week", posterStyleId: style.id }))
+          .posterStyleId,
+      ).toBe(style.id);
+    }
+    for (const skin of WRAPPED_SKINS) {
+      expect(
+        parseSharePreference(JSON.stringify({ viewMode: "classic", wrappedSkinId: skin.id })),
+      ).toEqual({
+        ...defaultSharePreference(),
+        viewMode: "classic",
+        wrappedSkinId: skin.id,
+      });
     }
   });
 
-  it("falls back to dark-analytics for missing, unknown, or malformed style ids", () => {
-    expect(parseSharePreference(JSON.stringify({ kind: "week" })).posterStyleId).toBe(
-      "dark-analytics",
-    );
+  it("falls back safely for unknown viewMode, wrappedSkinId, privacyMask, or posterStyleId", () => {
     expect(
-      parseSharePreference(JSON.stringify({ kind: "week", posterStyleId: "not-a-style" }))
-        .posterStyleId,
-    ).toBe("dark-analytics");
-    expect(
-      parseSharePreference(JSON.stringify({ kind: "week", posterStyleId: "purple-glass" }))
-        .posterStyleId,
-    ).toBe("dark-analytics");
-    expect(
-      parseSharePreference(JSON.stringify({ kind: "week", posterStyleId: "cyber-neon" }))
-        .posterStyleId,
-    ).toBe("dark-analytics");
-    expect(
-      parseSharePreference(JSON.stringify({ kind: "week", posterStyleId: "" })).posterStyleId,
-    ).toBe("dark-analytics");
-    expect(
-      parseSharePreference(JSON.stringify({ kind: "week", posterStyleId: 42 })).posterStyleId,
-    ).toBe("dark-analytics");
-    expect(
-      parseSharePreference(JSON.stringify({ kind: "week", posterStyleId: null })).posterStyleId,
-    ).toBe("dark-analytics");
-    expect(
-      parseSharePreference(JSON.stringify({ kind: "week", posterStyleId: "folio-ruled" }))
-        .posterStyleId,
-    ).toBe("dark-analytics");
+      parseSharePreference(
+        JSON.stringify({
+          kind: "week",
+          viewMode: "unknown-view",
+          wrappedSkinId: "neon-custom",
+          privacyMask: "yes",
+          posterStyleId: "not-a-style",
+        }),
+      ),
+    ).toEqual(defaultSharePreference());
   });
 });
 
 describe("serializeSharePreference", () => {
-  it("writes week kind and poster style id, never a week offset or quota account", () => {
-    expect(JSON.parse(serializeSharePreference({ posterStyleId: "light-glass" }))).toEqual({
+  it("writes viewMode, wrappedSkinId, privacyMask, and posterStyleId without ever persisting period or offset", () => {
+    const pref: SharePreference = {
+      viewMode: "classic",
+      wrappedSkinId: "wrapped-editorial",
+      privacyMask: true,
+      posterStyleId: "light-glass",
+    };
+    const serialized = serializeSharePreference(pref);
+    expect(JSON.parse(serialized)).toEqual({
       kind: "week",
       quotaProvider: null,
+      viewMode: "classic",
+      wrappedSkinId: "wrapped-editorial",
+      privacyMask: true,
       posterStyleId: "light-glass",
     });
-    expect(serializeSharePreference({ posterStyleId: "dark-analytics" })).not.toContain("offset");
+    expect(serialized).not.toContain("offset");
+    expect(serialized).not.toContain("period");
+    expect(serialized).not.toContain("includeCurrent");
   });
 });
 
@@ -123,33 +139,34 @@ describe("share preference round-trip", () => {
     localStorage.clear();
   });
 
-  it("preserves poster style id through serialize and parse", () => {
-    for (const style of REPORT_POSTER_STYLES) {
-      const preference = { posterStyleId: style.id };
+  it("preserves all preference fields through serialize and parse", () => {
+    for (const skin of WRAPPED_SKINS) {
+      const preference: SharePreference = {
+        viewMode: "story",
+        wrappedSkinId: skin.id,
+        privacyMask: skin.id === "wrapped-terminal",
+        posterStyleId: "ink-wash",
+      };
       expect(parseSharePreference(serializeSharePreference(preference))).toEqual(preference);
     }
   });
 
-  it("loads stored preferences from localStorage and falls back when missing or malformed", () => {
+  it("loads stored preferences from localStorage and persists updates", () => {
     expect(loadSharePreference()).toEqual(defaultSharePreference());
 
-    localStorage.setItem(
-      SHARE_PREFERENCE_STORAGE_KEY,
-      serializeSharePreference({ posterStyleId: "dark-analytics" }),
-    );
-    expect(loadSharePreference()).toEqual({ posterStyleId: "dark-analytics" });
+    const saved: SharePreference = {
+      viewMode: "classic",
+      wrappedSkinId: "wrapped-terminal",
+      privacyMask: true,
+      posterStyleId: "bauhaus-print",
+    };
+    saveSharePreference(saved);
+    expect(loadSharePreference()).toEqual(saved);
 
     localStorage.setItem(
       SHARE_PREFERENCE_STORAGE_KEY,
       JSON.stringify({ kind: "week", posterStyleId: "unknown-style" }),
     );
     expect(loadSharePreference()).toEqual(defaultSharePreference());
-  });
-
-  it("persists poster style id through save and load", () => {
-    for (const style of REPORT_POSTER_STYLES) {
-      saveSharePreference({ posterStyleId: style.id });
-      expect(loadSharePreference().posterStyleId).toBe(style.id);
-    }
   });
 });

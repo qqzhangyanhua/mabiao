@@ -3,20 +3,41 @@ import {
   resolveReportPosterStyleId,
   type ReportPosterStyleId,
 } from "../report/posterStyleRegistry";
+import {
+  DEFAULT_WRAPPED_SKIN_ID,
+  resolveWrappedSkinId,
+  type WrappedSkinId,
+} from "../report/wrapped/skinRegistry";
 
-/** 本机 webview 偏好：周报海报风格。不进备份。旧字段 kind / quotaProvider 仍可读，额度卡已从分享入口移除。 */
+/** 本机 webview 偏好：报告视图模式、Wrapped 皮肤、隐私打码开关与经典海报风格。不进备份，不记忆周期与 offset。 */
 export const SHARE_PREFERENCE_STORAGE_KEY = "mabiao:share-preference";
 
+export const REPORT_VIEW_MODES = ["story", "classic"] as const;
+export type ReportViewMode = (typeof REPORT_VIEW_MODES)[number];
+export const DEFAULT_REPORT_VIEW_MODE = "story" satisfies ReportViewMode;
+
 export type SharePreference = {
+  viewMode: ReportViewMode;
+  wrappedSkinId: WrappedSkinId;
+  privacyMask: boolean;
   posterStyleId: ReportPosterStyleId;
 };
 
 export function defaultSharePreference(): SharePreference {
-  return { posterStyleId: DEFAULT_REPORT_POSTER_STYLE_ID };
+  return {
+    viewMode: DEFAULT_REPORT_VIEW_MODE,
+    wrappedSkinId: DEFAULT_WRAPPED_SKIN_ID,
+    privacyMask: false,
+    posterStyleId: DEFAULT_REPORT_POSTER_STYLE_ID,
+  };
 }
 
 function isLegacyShareKind(value: unknown): boolean {
   return value === "week" || value === "quota";
+}
+
+export function resolveReportViewMode(value: unknown): ReportViewMode {
+  return value === "story" || value === "classic" ? value : DEFAULT_REPORT_VIEW_MODE;
 }
 
 export function parseSharePreference(raw: string | null): SharePreference {
@@ -33,7 +54,12 @@ export function parseSharePreference(raw: string | null): SharePreference {
     if ("kind" in record && !isLegacyShareKind(record.kind)) {
       return defaults;
     }
-    return { posterStyleId: resolveReportPosterStyleId(record.posterStyleId) };
+    return {
+      viewMode: resolveReportViewMode(record.viewMode),
+      wrappedSkinId: resolveWrappedSkinId(record.wrappedSkinId),
+      privacyMask: record.privacyMask === true,
+      posterStyleId: resolveReportPosterStyleId(record.posterStyleId),
+    };
   } catch {
     return defaults;
   }
@@ -43,7 +69,10 @@ export function serializeSharePreference(preference: SharePreference): string {
   return JSON.stringify({
     kind: "week",
     quotaProvider: null,
-    posterStyleId: preference.posterStyleId,
+    viewMode: resolveReportViewMode(preference.viewMode),
+    wrappedSkinId: resolveWrappedSkinId(preference.wrappedSkinId),
+    privacyMask: preference.privacyMask === true,
+    posterStyleId: resolveReportPosterStyleId(preference.posterStyleId),
   });
 }
 

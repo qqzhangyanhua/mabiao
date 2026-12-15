@@ -40,6 +40,11 @@ function dto(partial: Partial<ReportDto> & Pick<ReportDto, "has_data" | "totals"
     models: [],
     insights: [],
     cursor_account: null,
+    wrapped: {
+      top_projects: [],
+      persona: null,
+      cards_manifest: [],
+    },
     ...partial,
   };
 }

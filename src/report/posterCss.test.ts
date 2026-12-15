@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { collectPosterCssCoverage } from "./posterCssCoverage";
+import { countSourceLines, MAX_STYLE_FILE_LINES } from "../lib/cssStructure";
+import { collectPosterCssCoverage, WRAPPED_BASE_STYLESHEET } from "./posterCssCoverage";
 import {
   extractCssImports,
   findExportedComponentFile,
@@ -9,6 +10,7 @@ import {
 } from "./posterCssGuard";
 import { WORK_NOTES_POSTER_STYLES } from "../workNotes/posterStyleRegistry";
 import { REPORT_POSTER_STYLES } from "./posterStyleRegistry";
+import { WRAPPED_SKINS } from "./wrapped/skinRegistry";
 
 const APP_TOKENS = parseCssCustomPropertyNames(`
 :root {
@@ -60,6 +62,19 @@ describe("inspectPosterCss", () => {
     expect(stripCssComments(css)).not.toMatch(/@import/);
     expect(inspectPosterCss(css, APP_TOKENS)).toEqual([]);
   });
+
+  it("rejects external network URLs while allowing inline data URIs", () => {
+    const remote = `.wrapped-card { background-image: url("https://cdn.example.com/bg.png"); }`;
+    const protocolRelative = `.wrapped-card { background-image: url(//cdn.example.com/bg.png); }`;
+    const dataUri = `.wrapped-card { background-image: url("data:image/svg+xml,%3Csvg/%3E"); }`;
+    expect(inspectPosterCss(remote, APP_TOKENS).map((issue) => issue.kind)).toEqual([
+      "external_resource",
+    ]);
+    expect(inspectPosterCss(protocolRelative, APP_TOKENS).map((issue) => issue.kind)).toEqual([
+      "external_resource",
+    ]);
+    expect(inspectPosterCss(dataUri, APP_TOKENS)).toEqual([]);
+  });
 });
 
 describe("poster CSS coverage", () => {
@@ -104,7 +119,21 @@ describe("poster CSS coverage", () => {
     expect(notes.length).toBeGreaterThanOrEqual(WORK_NOTES_POSTER_STYLES.length);
   });
 
-  it("enforces isolation on every covered file", () => {
+  it("covers every registered wrapped skin and base stylesheet", () => {
+    const coverage = collectPosterCssCoverage();
+    expect(coverage.errors, JSON.stringify(coverage.errors)).toEqual([]);
+
+    const names = coverage.files.map((file) => file.name);
+    expect(names).toContain(WRAPPED_BASE_STYLESHEET);
+    for (const skin of WRAPPED_SKINS) {
+      expect(names, `missing CSS for ${skin.id}`).toContain(skin.stylesheet);
+    }
+
+    const wrapped = coverage.files.filter((file) => file.kind === "wrapped");
+    expect(wrapped.length).toBeGreaterThanOrEqual(WRAPPED_SKINS.length + 1);
+  });
+
+  it("enforces isolation and 400-line ceiling on every covered file", () => {
     const coverage = collectPosterCssCoverage();
     expect(coverage.errors).toEqual([]);
 
@@ -112,6 +141,9 @@ describe("poster CSS coverage", () => {
       expect(file.source.length, file.name).toBeGreaterThan(0);
       const issues = inspectPosterCss(file.source, coverage.appTokenNames);
       expect(issues, file.name).toEqual([]);
+      expect(countSourceLines(file.source), `${file.name} exceeds ${MAX_STYLE_FILE_LINES} lines`).toBeLessThanOrEqual(
+        MAX_STYLE_FILE_LINES,
+      );
     }
   });
 });

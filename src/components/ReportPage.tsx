@@ -18,27 +18,43 @@ import {
   reportPeriodPayload,
   weekStartFromOffset,
 } from "../lib/reportPeriod";
-import { loadSharePreference, saveSharePreference } from "../lib/sharePreference";
+import {
+  loadSharePreference,
+  saveSharePreference,
+  type ReportViewMode,
+  type SharePreference,
+} from "../lib/sharePreference";
+import { toWrappedViewModel } from "../lib/wrappedCopy";
 import { capturePoster } from "../report/capturePoster";
 import { ReportPoster } from "../report/ReportPoster";
 import type { ReportPosterStyleId } from "../report/posterStyleRegistry";
+import type { WrappedSkinId } from "../report/wrapped/skinRegistry";
 import type { ReportDto, ReportPeriodKind } from "../types";
 import { EmptyState } from "./EmptyState";
 import { ReportPeriodControls, type ReportPeriodQuery } from "./ReportPeriodControls";
 import { ReportPreviewFrame } from "./ReportPreviewFrame";
+import { ReportStoryDeck } from "./ReportStoryDeck";
 import { SharePosterStyles } from "./SharePosterStyles";
 import { Spinner } from "./Spinner";
+import { WrappedSkinPicker } from "./WrappedSkinPicker";
 import { Button } from "./ui/Button";
+import { Segmented } from "./ui/Segmented";
 import { t } from "../i18n/index";
 
 type CopyStatus = { tone: "ok" | "error"; text: string };
 
+const VIEW_MODE_OPTIONS: { value: ReportViewMode; label: string }[] = [
+  { value: "story", label: "故事流" },
+  { value: "classic", label: "经典海报" },
+];
+
 export function ReportPage() {
   const posterRef = useRef<HTMLElement>(null);
+  const storyCardRef = useRef<HTMLElement>(null);
   const copyRun = useRef(0);
   const copyingRef = useRef(false);
-  const [openedWith] = useState(loadSharePreference);
-  const [posterStyleId, setPosterStyleId] = useState<ReportPosterStyleId>(openedWith.posterStyleId);
+  const [preference, setPreference] = useState<SharePreference>(loadSharePreference);
+  const [storyIndex, setStoryIndex] = useState(0);
   const [query, setQuery] = useState<ReportPeriodQuery>(() => ({
     kind: "week",
     offset: 0,
@@ -57,11 +73,12 @@ export function ReportPage() {
     let cancelled = false;
     copyRun.current += 1;
     copyingRef.current = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 切周期时先置 loading，避免沿用上一周期海报
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 切周期时先置 loading 并重置故事流页码，避免沿用上一周期海报
     setLoading(true);
     setReportError(null);
     setImageAction(null);
     setCopyStatus(null);
+    setStoryIndex(0);
     void invoke<ReportDto>("get_report", {
       period: reportPeriodPayload(
         query.kind,
@@ -107,8 +124,23 @@ export function ReportPage() {
     ? periodRangeLabel(reportDto.start_date, reportDto.end_date)
     : t("正在解析周期…");
   const periodStatus = periodStatusCopy(query.kind);
-  const posterData = reportDto && !loading ? toPosterViewModel(reportDto) : null;
-  const canCopy = Boolean(posterData) && !copying;
+  const viewOptions = { privacyMask: preference.privacyMask };
+  const posterData = reportDto && !loading ? toPosterViewModel(reportDto, viewOptions) : null;
+  const wrappedData = reportDto && !loading ? toWrappedViewModel(reportDto, viewOptions) : null;
+  const isStoryMode = preference.viewMode === "story";
+  const canCopy = !copying && (isStoryMode ? Boolean(wrappedData) : Boolean(posterData));
+
+  function updatePreference(patch: Partial<SharePreference>) {
+    if (copyingRef.current) {
+      return;
+    }
+    setPreference((prev) => {
+      const next = { ...prev, ...patch };
+      saveSharePreference(next);
+      return next;
+    });
+    setCopyStatus(null);
+  }
 
   function updateQuery(updater: (prev: ReportPeriodQuery) => ReportPeriodQuery) {
     if (copyingRef.current) {
@@ -118,12 +150,11 @@ export function ReportPage() {
   }
 
   function selectPosterStyle(nextStyleId: ReportPosterStyleId) {
-    if (copyingRef.current) {
-      return;
-    }
-    setPosterStyleId(nextStyleId);
-    setCopyStatus(null);
-    saveSharePreference({ posterStyleId: nextStyleId });
+    updatePreference({ posterStyleId: nextStyleId });
+  }
+
+  function selectWrappedSkin(nextSkinId: WrappedSkinId) {
+    updatePreference({ wrappedSkinId: nextSkinId });
   }
 
   function handleKindChange(next: ReportPeriodKind) {
@@ -153,8 +184,8 @@ export function ReportPage() {
     }));
   }
 
-  async function sharePoster(save = false) {
-    const node = posterRef.current;
+  async function shareActiveImage(save = false) {
+    const node = isStoryMode ? storyCardRef.current : posterRef.current;
     if (!node) {
       setCopyStatus({ tone: "error", text: t("找不到海报节点") });
       return;
@@ -176,10 +207,16 @@ export function ReportPage() {
           reportDto?.period_kind === "year"
             ? reportDto.start_date.slice(0, 4)
             : (reportDto?.start_date ?? "report");
-        if (
-          (await exportImage(t("码表报告-{v0}.png", { v0: suffix }), dataUrl)) &&
-          run === copyRun.current
-        ) {
+        const activeCardId =
+          isStoryMode && wrappedData
+            ? (wrappedData.enabledCards[
+                Math.min(storyIndex, Math.max(wrappedData.enabledCards.length - 1, 0))
+              ] ?? "card")
+            : null;
+        const filename = activeCardId
+          ? t("码表报告-{v0}-{v1}.png", { v0: suffix, v1: activeCardId })
+          : t("码表报告-{v0}.png", { v0: suffix });
+        if ((await exportImage(filename, dataUrl)) && run === copyRun.current) {
           setCopyStatus({ tone: "ok", text: t("已保存 PNG") });
         }
         return;
@@ -214,21 +251,33 @@ export function ReportPage() {
           onKindChange={handleKindChange}
           onQueryChange={updateQuery}
         />
-        <SharePosterStyles
-          selectedStyleId={posterStyleId}
-          disabled={copying}
-          onSelect={selectPosterStyle}
-        />
+        {isStoryMode ? (
+          <WrappedSkinPicker
+            selectedSkinId={preference.wrappedSkinId}
+            disabled={copying}
+            onSelect={selectWrappedSkin}
+          />
+        ) : (
+          <SharePosterStyles
+            selectedStyleId={preference.posterStyleId}
+            disabled={copying}
+            onSelect={selectPosterStyle}
+          />
+        )}
         <div className="report-dialog-copy">
           <Button
             variant="accent"
-            onClick={() => void sharePoster()}
+            onClick={() => void shareActiveImage()}
             disabled={!canCopy}
           >
             <Icon name="copy" size={14} />
-            {imageAction === "copy" ? t("正在复制…") : t("复制图片")}
+            {imageAction === "copy"
+              ? t("正在复制…")
+              : isStoryMode
+                ? t("复制当前卡")
+                : t("复制图片")}
           </Button>
-          <Button disabled={!canCopy} onClick={() => void sharePoster(true)}>
+          <Button disabled={!canCopy} onClick={() => void shareActiveImage(true)}>
             {imageAction === "save" ? t("正在保存…") : t("另存 PNG")}
           </Button>
           {copyStatus ? (
@@ -243,19 +292,45 @@ export function ReportPage() {
       </aside>
       <section className="report-page-stage" aria-live="polite">
         <header className="report-page-header">
-          <div className="report-page-header-range">
-            <span className="report-dialog-range">{rangeLabel}</span>
-            {!loading && reportDto?.is_in_progress ? (
-              <span className="report-in-progress-badge">
-                {inProgressAnnotation(reportDto.end_date)}
-              </span>
+          <div className="report-page-header-left">
+            <div className="report-page-header-range">
+              <span className="report-dialog-range">{rangeLabel}</span>
+              {!loading && reportDto?.is_in_progress ? (
+                <span className="report-in-progress-badge">
+                  {inProgressAnnotation(reportDto.end_date)}
+                </span>
+              ) : null}
+            </div>
+            {yearYtdFellBack ? (
+              <p className="report-fallback-note">
+                {t("今年尚无消耗记录，已自动切至最近有记录的年份")}
+              </p>
             ) : null}
           </div>
-          {yearYtdFellBack ? (
-            <p className="report-fallback-note">
-              {t("今年尚无消耗记录，已自动切至最近有记录的年份")}
-            </p>
-          ) : null}
+          <div className="report-page-header-actions">
+            <Segmented
+              ariaLabel={t("报告视图")}
+              value={preference.viewMode}
+              options={VIEW_MODE_OPTIONS}
+              disabled={copying}
+              onChange={(next) => updatePreference({ viewMode: next })}
+            />
+            <button
+              type="button"
+              role="switch"
+              aria-checked={preference.privacyMask}
+              className={
+                preference.privacyMask
+                  ? "report-privacy-toggle is-active"
+                  : "report-privacy-toggle"
+              }
+              disabled={copying}
+              onClick={() => updatePreference({ privacyMask: !preference.privacyMask })}
+            >
+              <span className="report-privacy-dot" aria-hidden="true" />
+              <span>{t("隐私打码")}</span>
+            </button>
+          </div>
         </header>
         <div className="report-dialog-preview">
           {loading ? (
@@ -279,9 +354,23 @@ export function ReportPage() {
               hint={periodStatus.emptyHint}
             />
           ) : null}
-          {!loading && !reportError && posterData ? (
+          {!loading && !reportError && isStoryMode && wrappedData ? (
+            <ReportStoryDeck
+              data={wrappedData}
+              skinId={preference.wrappedSkinId}
+              activeIndex={storyIndex}
+              disabled={copying}
+              cardRef={storyCardRef}
+              onIndexChange={setStoryIndex}
+            />
+          ) : null}
+          {!loading && !reportError && !isStoryMode && posterData ? (
             <ReportPreviewFrame>
-              <ReportPoster data={posterData} posterRef={posterRef} styleId={posterStyleId} />
+              <ReportPoster
+                data={posterData}
+                posterRef={posterRef}
+                styleId={preference.posterStyleId}
+              />
             </ReportPreviewFrame>
           ) : null}
         </div>

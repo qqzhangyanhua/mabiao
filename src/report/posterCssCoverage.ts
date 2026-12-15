@@ -9,8 +9,11 @@ import {
   type WorkNotesPosterStyle,
 } from "../workNotes/posterStyleRegistry";
 import { REPORT_POSTER_STYLES, type ReportPosterStyle } from "./posterStyleRegistry";
+import { WRAPPED_SKINS } from "./wrapped/skinRegistry";
 
 export const SPIKE_HARNESS_STYLESHEET = "spike.css";
+export const WRAPPED_BASE_STYLESHEET = "wrapped/wrappedBase.css";
+const WRAPPED_REGISTRY_MODULE = "wrapped/skinRegistry.ts";
 
 const REPORT_DIR = new URL("./", import.meta.url);
 const WORK_NOTES_DIR = new URL("../workNotes/", import.meta.url);
@@ -18,7 +21,7 @@ const TOKENS_URL = new URL("../styles/base/tokens.css", import.meta.url);
 
 export type CoveredPosterCss = {
   name: string;
-  kind: "weekly-report" | "work-notes" | "harness";
+  kind: "weekly-report" | "work-notes" | "wrapped" | "harness";
   source: string;
 };
 
@@ -203,8 +206,64 @@ function coverExtraCss(
   }
 }
 
+function coverWrappedSkins(
+  modules: readonly SourceFile[],
+  covered: Map<string, CoveredPosterCss>,
+  errors: PosterCssCoverageError[],
+): void {
+  const registry = modules.find((file) => file.path === WRAPPED_REGISTRY_MODULE);
+  if (!registry) {
+    errors.push({
+      styleId: "wrapped",
+      reason: `cannot locate ${WRAPPED_REGISTRY_MODULE}`,
+    });
+    return;
+  }
+  const imported = extractCssImports(registry.source);
+  const importedUrls = imported.map((spec) => new URL(spec, new URL(registry.path, registry.root)));
+
+  coverNamedFile(WRAPPED_BASE_STYLESHEET, "wrapped", covered, errors);
+  const baseUrl = new URL(WRAPPED_BASE_STYLESHEET, REPORT_DIR);
+  if (!importedUrls.some((url) => url.href === baseUrl.href)) {
+    errors.push({
+      styleId: "wrapped-base",
+      reason: `${WRAPPED_REGISTRY_MODULE} does not import ${WRAPPED_BASE_STYLESHEET}`,
+    });
+  }
+
+  for (const skin of WRAPPED_SKINS) {
+    const stylesheetUrl = new URL(skin.stylesheet, REPORT_DIR);
+    if (!fileExists(stylesheetUrl)) {
+      errors.push({
+        styleId: skin.id,
+        reason: `registered wrapped stylesheet ${skin.stylesheet} is missing`,
+      });
+      continue;
+    }
+    const source = readFileSync(stylesheetUrl, "utf8");
+    if (source.trim().length === 0) {
+      errors.push({
+        styleId: skin.id,
+        reason: `registered wrapped stylesheet ${skin.stylesheet} is empty`,
+      });
+      continue;
+    }
+    if (!importedUrls.some((url) => url.href === stylesheetUrl.href)) {
+      errors.push({
+        styleId: skin.id,
+        reason: `${WRAPPED_REGISTRY_MODULE} does not import registered stylesheet ${skin.stylesheet}`,
+      });
+    }
+    covered.set(stylesheetUrl.href, {
+      name: relativeToRoot(stylesheetUrl, REPORT_DIR),
+      kind: "wrapped",
+      source,
+    });
+  }
+}
+
 /**
- * 从周报与纪要注册表推海报 CSS，并并入 spike 夹具。
+ * 从周报、纪要与 Wrapped 皮肤注册表推海报 CSS，并并入 spike 夹具。
  * 目录里多出来的海报 CSS 也会进隔离门禁，避免漏网。
  */
 export function collectPosterCssCoverage(): {
@@ -223,6 +282,7 @@ export function collectPosterCssCoverage(): {
   for (const style of WORK_NOTES_POSTER_STYLES) {
     coverStyle(style, "work-notes", WORK_NOTES_DIR, modules, covered, errors);
   }
+  coverWrappedSkins(modules, covered, errors);
 
   coverNamedFile(SPIKE_HARNESS_STYLESHEET, "harness", covered, errors);
 

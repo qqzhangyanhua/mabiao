@@ -12,8 +12,8 @@ use crate::domain::{
     ApplicationTrendPoint, BillingWindowsDto, DerivedCost, EfficiencyMetrics, Filter,
     FilterOptions, ModelLatencyAccumulator, ModelLatencyBenchmark, NamedAmount,
     OverviewCostBreakdown, OverviewCostSources, OverviewDto, PriceTable, ProjectApplicationRow,
-    SeriesPoint, SessionLatencyAccumulator, SessionRow, TurnRow, UnpricedGroupDto, UsageRecord,
-    WorkTimelineDto,
+    ProjectUsageRow, SeriesPoint, SessionLatencyAccumulator, SessionRow, TurnRow, UnpricedGroupDto,
+    UsageRecord, WorkTimelineDto,
 };
 use crate::work_timeline::assign_latest;
 
@@ -688,6 +688,43 @@ pub(crate) fn work_timeline_with_spans(
     prices: &PriceTable,
 ) -> WorkTimelineDto {
     crate::work_timeline::build(records, extra, day, prices)
+}
+
+pub(crate) fn project_usage_summary(
+    records: &[UsageRecord],
+    filter: &Filter,
+    prices: &PriceTable,
+) -> Vec<ProjectUsageRow> {
+    let filtered = apply_filter(records, filter);
+    let mut groups: BTreeMap<String, Vec<&UsageRecord>> = BTreeMap::new();
+    for record in filtered {
+        let project = crate::canonical_project::canonical_project(&record.project);
+        groups.entry(project).or_default().push(record);
+    }
+    let mut rows: Vec<ProjectUsageRow> = groups
+        .into_iter()
+        .map(|(project, group)| {
+            let total_tokens: i64 = group.iter().map(|r| r.total_tokens).sum();
+            let mut sessions = std::collections::BTreeSet::new();
+            for record in &group {
+                sessions.insert((record.source.as_str(), record.session_id.as_str()));
+            }
+            let cost = overview_costs(&group, prices).cost;
+            ProjectUsageRow {
+                project,
+                total_tokens,
+                session_count: sessions.len() as i64,
+                cost,
+            }
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        b.total_tokens
+            .cmp(&a.total_tokens)
+            .then_with(|| b.session_count.cmp(&a.session_count))
+            .then_with(|| a.project.cmp(&b.project))
+    });
+    rows
 }
 
 pub(crate) fn filter_options(records: &[UsageRecord]) -> FilterOptions {

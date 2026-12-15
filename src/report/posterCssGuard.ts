@@ -1,6 +1,6 @@
 /** 海报 CSS 隔离规则：周报风格可做玻璃/霓虹，与主样式表仍隔离。 */
 
-export type PosterCssIssueKind = "stylesheet_import" | "main_stylesheet_reuse";
+export type PosterCssIssueKind = "stylesheet_import" | "main_stylesheet_reuse" | "external_resource";
 
 export type PosterCssIssue = {
   kind: PosterCssIssueKind;
@@ -9,6 +9,7 @@ export type PosterCssIssue = {
 
 const IMPORT_RE = /@import\b/i;
 const MAIN_STYLESHEET_PATH_RE = /(?:^|[^a-zA-Z0-9_-])(?:\.\.?\/)*styles(?:\.css|\/)/i;
+const EXTERNAL_RESOURCE_RE = /url\(\s*['"]?\s*(?:https?:)?\/\//i;
 
 export function stripCssComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, " "));
@@ -55,6 +56,13 @@ export function inspectPosterCss(
         detail: `poster CSS must not reuse app tokens: ${reused.join(", ")}`,
       });
     }
+  }
+
+  if (EXTERNAL_RESOURCE_RE.test(css)) {
+    issues.push({
+      kind: "external_resource",
+      detail: "poster CSS must not reference external network resources",
+    });
   }
 
   return issues;

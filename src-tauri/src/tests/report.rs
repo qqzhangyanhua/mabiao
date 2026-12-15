@@ -1,5 +1,6 @@
 use crate::domain::{
-    CursorUsageEvent, ReportDto, ReportInsight, ReportPeriod, ReportPeriodKind, ReportTopSessionBy,
+    CursorUsageEvent, ReportCardId, ReportDto, ReportInsight, ReportPeriod, ReportPeriodKind,
+    ReportPersonaId, ReportPersonaTrait, ReportTopSessionBy,
 };
 use crate::test_support::*;
 use chrono::{DateTime, Local, NaiveDate};
@@ -424,6 +425,7 @@ fn insight_payload_has_no_natural_language_fields() {
             source: "claude".into(),
             session_id: "s1".into(),
             project: Some("/proj/a".into()),
+            project_alias: Some("Project-01".into()),
             cost: Some(1.5),
             total_tokens: 20,
         },
@@ -836,6 +838,7 @@ fn top_session_is_the_highest_cost_session_even_when_it_has_fewer_tokens() {
             source: "codex".into(),
             session_id: "dear".into(),
             project: Some("/proj/dear".into()),
+            project_alias: Some("Project-02".into()),
             cost: Some(4.2),
             total_tokens: 10,
         }
@@ -856,6 +859,7 @@ fn top_session_falls_back_to_most_tokens_when_unpriced() {
             source: "codex".into(),
             session_id: "big".into(),
             project: Some("/proj/a".into()),
+            project_alias: Some("Project-01".into()),
             cost: None,
             total_tokens: 90,
         }
@@ -948,6 +952,7 @@ fn top_session_ignores_sessions_outside_the_period() {
             source: "codex".into(),
             session_id: "in".into(),
             project: Some("/proj/in".into()),
+            project_alias: Some("Project-01".into()),
             cost: Some(1.5),
             total_tokens: 50,
         }
@@ -983,6 +988,7 @@ fn cursor_account_usage_does_not_become_top_session() {
             source: "claude".into(),
             session_id: "local".into(),
             project: Some("/proj/a".into()),
+            project_alias: Some("Project-01".into()),
             cost: Some(1.25),
             total_tokens: 100,
         }
@@ -1456,4 +1462,238 @@ fn weekly_report_on_upgraded_rollup_schema_matches_fresh_schema() {
 
     assert_eq!(upgraded_dto.totals.total_tokens, 210);
     assert_eq!(upgraded_dto, fresh_dto);
+}
+
+#[test]
+fn wrapped_projects_skip_empty_and_generic_placeholders_and_assign_deterministic_aliases() {
+    let records = vec![
+        with_project(usage(day(2026, 8, 10), 10, 0, 0, "p-empty", 900), ""),
+        with_project(usage(day(2026, 8, 10), 11, 0, 0, "p-root", 850), "/"),
+        with_project(usage(day(2026, 8, 10), 12, 0, 0, "p-tmp", 800), "/tmp"),
+        with_project(
+            usage(day(2026, 8, 10), 13, 0, 0, "p-home", 750),
+            "/Users/alice",
+        ),
+        with_project(
+            usage(day(2026, 8, 10), 14, 0, 0, "p-desktop", 700),
+            "/Users/alice/Desktop",
+        ),
+        with_project(
+            usage(day(2026, 8, 10), 15, 0, 0, "p-ws", 650),
+            "/Users/alice/workspace",
+        ),
+        with_project(
+            usage(day(2026, 8, 11), 10, 0, 0, "p-alpha-1", 300),
+            "/work/alpha",
+        ),
+        with_project(
+            usage(day(2026, 8, 11), 11, 0, 0, "p-alpha-2", 200),
+            "/work/alpha",
+        ),
+        with_cost(
+            with_project(
+                usage(day(2026, 8, 12), 14, 0, 0, "p-beta", 400),
+                "/work/beta",
+            ),
+            9.5,
+        ),
+        with_project(
+            usage(day(2026, 8, 13), 15, 0, 0, "p-gamma", 100),
+            "/work/gamma",
+        ),
+    ];
+
+    let conn = store::open_memory().unwrap();
+    store::insert_records(&conn, &records).unwrap();
+    // 注入当期 Cursor 账号用量，确认绝不进入 top_projects 或影响别名编号
+    store::upsert_cursor_account_events(
+        &conn,
+        &[CursorUsageEvent {
+            occurred_at: local_time_iso(day(2026, 8, 12), 12, 0, 0),
+            model: "claude-sonnet-5".to_string(),
+            input_tokens: 99_999,
+            output_tokens: 1,
+            cache_read_tokens: 0,
+            cache_creation_tokens: 0,
+            is_headless: false,
+        }],
+    )
+    .unwrap();
+
+    let dto = crate::report::build(&conn, &PriceTable::default(), week(0), now()).unwrap();
+    let ranked: Vec<(&str, &str, i64, i64)> = dto
+        .wrapped
+        .top_projects
+        .iter()
+        .map(|p| {
+            (
+                p.name.as_str(),
+                p.alias.as_str(),
+                p.total_tokens,
+                p.session_count,
+            )
+        })
+        .collect();
+    assert_eq!(
+        ranked,
+        vec![
+            ("/work/alpha", "Project-01", 500, 2),
+            ("/work/beta", "Project-02", 400, 1),
+            ("/work/gamma", "Project-03", 100, 1),
+        ]
+    );
+    assert!(dto.cursor_account.is_some());
+    assert_eq!(dto.cursor_account.as_ref().unwrap().total_tokens, 100_000);
+    // TopSession 是 /work/beta（最贵），其匿名代号必须与 top_projects 一致为 Project-02
+    assert!(matches!(
+        top_session(&dto),
+        ReportInsight::TopSession {
+            project: Some(project),
+            project_alias: Some(alias),
+            ..
+        } if project == "/work/beta" && alias == "Project-02"
+    ));
+}
+
+#[test]
+fn top_session_placeholder_project_still_gets_deterministic_alias_and_empty_gets_none() {
+    let placeholder_only = vec![
+        with_project(
+            usage(day(2026, 8, 11), 10, 0, 0, "valid", 100),
+            "/work/real",
+        ),
+        with_cost(
+            with_project(usage(day(2026, 8, 12), 10, 0, 0, "tmp-dear", 50), "/tmp"),
+            8.0,
+        ),
+    ];
+    let dto = build_with(&placeholder_only, week(0));
+    assert_eq!(dto.wrapped.top_projects.len(), 1);
+    assert_eq!(dto.wrapped.top_projects[0].alias, "Project-01");
+    assert!(matches!(
+        top_session(&dto),
+        ReportInsight::TopSession {
+            project: Some(project),
+            project_alias: Some(alias),
+            ..
+        } if project == "/tmp" && alias == "Project-02"
+    ));
+
+    let empty_project = vec![with_project(
+        usage(day(2026, 8, 12), 10, 0, 0, "blank", 50),
+        "   ",
+    )];
+    let empty_dto = build_with(&empty_project, week(0));
+    assert!(matches!(
+        top_session(&empty_dto),
+        ReportInsight::TopSession {
+            project: None,
+            project_alias: None,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn wrapped_persona_and_cards_manifest_follow_deterministic_rules_and_empty_period() {
+    // 1. 空周期：cards_manifest 全部禁用，persona 为 None
+    let empty = build_with(&[], week(0));
+    assert!(!empty.has_data);
+    assert!(empty.wrapped.top_projects.is_empty());
+    assert!(empty.wrapped.persona.is_none());
+    assert!(empty.wrapped.cards_manifest.iter().all(|c| !c.enabled));
+
+    // 2. 深夜架构师（night_pct >= 25）
+    let night_records = vec![
+        usage(day(2026, 8, 10), 2, 0, 0, "n1", 400),
+        usage(day(2026, 8, 11), 14, 0, 0, "d1", 600),
+    ];
+    let night_dto = build_with(&night_records, week(0));
+    let enabled_ids: Vec<ReportCardId> = night_dto
+        .wrapped
+        .cards_manifest
+        .iter()
+        .filter(|c| c.enabled)
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(
+        enabled_ids,
+        vec![
+            ReportCardId::Cover,
+            ReportCardId::Overview,
+            ReportCardId::Persona
+        ]
+    );
+    let night_persona = night_dto.wrapped.persona.as_ref().expect("persona");
+    assert_eq!(night_persona.id, ReportPersonaId::NightArchitect);
+    assert_eq!(night_persona.night_pct, 40);
+    assert_eq!(night_persona.active_days, 2);
+    assert_eq!(night_persona.total_days, 7);
+    assert_eq!(night_persona.traits.len(), 3);
+    assert!(matches!(
+        night_persona.traits[0],
+        ReportPersonaTrait::NightOwlRatio { night_pct: 40 }
+    ));
+
+    // 3. 多源编排者（>= 3 来源且主力 <= 65%）
+    let poly_records = vec![
+        usage_named(day(2026, 8, 10), 10, Source::Claude, "sonnet", "s1", 400),
+        usage_named(day(2026, 8, 11), 11, Source::Codex, "gpt-5", "s2", 350),
+        usage_named(
+            day(2026, 8, 12),
+            14,
+            Source::Gemini,
+            "gemini-2.5",
+            "s3",
+            250,
+        ),
+    ];
+    let poly_dto = build_with(&poly_records, week(0));
+    let poly_persona = poly_dto.wrapped.persona.as_ref().expect("persona");
+    assert_eq!(poly_persona.id, ReportPersonaId::PolyglotOrchestrator);
+    assert_eq!(poly_persona.source_count, 3);
+    assert_eq!(poly_persona.traits.len(), 3);
+    assert!(matches!(
+        &poly_persona.traits[0],
+        ReportPersonaTrait::SourceDiversity {
+            source_count: 3,
+            top_source,
+            top_source_pct: 40,
+        } if top_source == "claude"
+    ));
+
+    // 4. 深度潜航者（单场均值 >= 500k）
+    let deep_records = vec![usage(day(2026, 8, 12), 15, 0, 0, "deep", 800_000)];
+    let deep_dto = build_with(&deep_records, week(0));
+    assert_eq!(
+        deep_dto.wrapped.persona.as_ref().unwrap().id,
+        ReportPersonaId::DeepDiver
+    );
+
+    // 5. 缓存炼金师（cache_hit_pct >= 75 && total >= 100k）
+    let mut cache_rec = usage(day(2026, 8, 12), 15, 0, 0, "cache", 200_000);
+    cache_rec.input_tokens = 20_000;
+    cache_rec.cache_read_tokens = 180_000;
+    let cache_dto = build_with(&[cache_rec], week(0));
+    let cache_persona = cache_dto.wrapped.persona.as_ref().unwrap();
+    assert_eq!(cache_persona.id, ReportPersonaId::CacheAlchemist);
+    assert_eq!(cache_persona.cache_hit_pct, Some(90));
+
+    // 6. 节奏推进者（active_days >= 70% && session_count >= 5）
+    let sprint_records: Vec<_> = (10..=15)
+        .map(|d| usage(day(2026, 8, d), 14, 0, 0, &format!("sp-{d}"), 1_000))
+        .collect();
+    let sprint_dto = build_with(&sprint_records, week(0));
+    assert_eq!(
+        sprint_dto.wrapped.persona.as_ref().unwrap().id,
+        ReportPersonaId::SprintBuilder
+    );
+
+    // 7. 专注匠人（默认兜底）
+    let craft_records = vec![usage(day(2026, 8, 12), 15, 0, 0, "craft", 5_000)];
+    let craft_dto = build_with(&craft_records, week(0));
+    assert_eq!(
+        craft_dto.wrapped.persona.as_ref().unwrap().id,
+        ReportPersonaId::FocusedCraftsman
+    );
 }

@@ -1335,6 +1335,7 @@ export type ReportInsight =
       source: string;
       session_id: string;
       project: string | null;
+      project_alias?: string | null;
       cost: number | null;
       total_tokens: number;
     };
@@ -1356,6 +1357,68 @@ export type ReportCursorAccount = {
   models: string[];
 };
 
+export type ReportCardId =
+  | "cover"
+  | "overview"
+  | "rhythm"
+  | "circadian"
+  | "late_night"
+  | "vocabulary"
+  | "themes"
+  | "debug_story"
+  | "human_moments"
+  | "persona";
+
+export type ReportCardManifestItem = {
+  id: ReportCardId;
+  enabled: boolean;
+};
+
+export type ReportProjectRank = {
+  name: string;
+  alias: string;
+  total_tokens: number;
+  session_count: number;
+  share_pct: number;
+  cost: number | null;
+};
+
+export type ReportPersonaId =
+  | "night_architect"
+  | "polyglot_orchestrator"
+  | "deep_diver"
+  | "cache_alchemist"
+  | "sprint_builder"
+  | "focused_craftsman";
+
+export type ReportPersonaTrait =
+  | { kind: "active_cadence"; active_days: number; total_days: number }
+  | { kind: "night_owl_ratio"; night_pct: number }
+  | { kind: "peak_focus_window"; start_hour: number; end_hour: number }
+  | { kind: "source_diversity"; source_count: number; top_source: string; top_source_pct: number }
+  | { kind: "single_source_loyalty"; source: string; pct: number }
+  | { kind: "cache_efficiency"; cache_hit_pct: number }
+  | { kind: "session_depth"; avg_tokens: number; session_count: number }
+  | { kind: "project_focus"; project_count: number; top_project_pct: number };
+
+export type ReportPersona = {
+  id: ReportPersonaId;
+  traits: ReportPersonaTrait[];
+  active_days: number;
+  total_days: number;
+  avg_tokens_per_session: number;
+  cache_hit_pct: number | null;
+  source_count: number;
+  project_count: number;
+  night_pct: number;
+};
+
+export type ReportWrappedDto = {
+  top_projects: ReportProjectRank[];
+  persona: ReportPersona | null;
+  cards_manifest: ReportCardManifestItem[];
+};
+
 export type ReportDto = {
   period_kind: ReportPeriodKind;
   offset: number;
@@ -1369,6 +1432,7 @@ export type ReportDto = {
   models: string[];
   insights: ReportInsight[];
   cursor_account: ReportCursorAccount | null;
+  wrapped: ReportWrappedDto;
 };
 
 export type WorkNotesRangeKind = "today" | "this_week" | "this_month" | "custom";
