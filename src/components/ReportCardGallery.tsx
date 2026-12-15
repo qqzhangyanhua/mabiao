@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type RefObject } from "react";
 import { Icon } from "../icons";
 import { t } from "../i18n/index";
 import type { GalleryAspectRatio } from "../lib/sharePreference";
@@ -12,7 +12,7 @@ import { Segmented, type SegmentedOption } from "./ui/Segmented";
 
 export type GalleryCardAction = {
   cardId: ReportCardId;
-  action: "copy" | "save";
+  action: "copy" | "save" | "svg";
 } | null;
 
 const ASPECT_OPTIONS: readonly SegmentedOption<GalleryAspectRatio>[] = [
@@ -27,18 +27,23 @@ export function ReportCardGallery({
   aspect,
   disabled,
   activeAction,
+  cardNodesRef,
   onAspectChange,
   onShareCard,
+  onExportCardSvg,
 }: {
   data: WrappedViewModel;
   skinId: WrappedSkinId;
   aspect: GalleryAspectRatio;
   disabled: boolean;
   activeAction: GalleryCardAction;
+  cardNodesRef?: RefObject<Map<ReportCardId, HTMLElement>>;
   onAspectChange: (next: GalleryAspectRatio) => void;
   onShareCard: (cardId: ReportCardId, node: HTMLElement | null, save: boolean) => void;
+  onExportCardSvg?: (cardId: ReportCardId) => void;
 }) {
-  const cardRefs = useRef(new Map<ReportCardId, HTMLElement | null>());
+  const internalCardRefs = useRef(new Map<ReportCardId, HTMLElement>());
+  const cardRefs = cardNodesRef ?? internalCardRefs;
   const cards = data.enabledCards;
 
   if (cards.length === 0) {
@@ -71,6 +76,8 @@ export function ReportCardGallery({
               activeAction?.cardId === cardId && activeAction.action === "copy";
             const isSavingThis =
               activeAction?.cardId === cardId && activeAction.action === "save";
+            const isExportingSvgThis =
+              activeAction?.cardId === cardId && activeAction.action === "svg";
 
             return (
               <section key={cardId} className="report-gallery-tile" data-gallery-card={cardId}>
@@ -118,6 +125,15 @@ export function ReportCardGallery({
                     >
                       {isSavingThis ? t("正在保存…") : t("另存 PNG")}
                     </Button>
+                    {onExportCardSvg ? (
+                      <Button
+                        aria-label={t("导出「{card}」SVG", { card: label })}
+                        disabled={disabled}
+                        onClick={() => onExportCardSvg(cardId)}
+                      >
+                        {isExportingSvgThis ? t("正在导出…") : t("导出 SVG")}
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
               </section>

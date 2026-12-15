@@ -128,6 +128,7 @@ mod store;
 mod trae_conversation;
 mod tray;
 mod tray_popup;
+mod user_files_export;
 mod work_notes;
 mod work_timeline;
 mod workbuddy_conversation;

@@ -58,6 +58,11 @@ export async function exportCcusageDailyJson(
   return invoke<boolean>("export_json", { defaultName, content });
 }
 
+export type BatchExportResult = {
+  directory: string;
+  file_count: number;
+};
+
 /**
  * 弹出原生保存对话框，把图表截图（PNG data URL）写入用户选择的文件。
  * 返回 `false` 表示用户取消保存。
@@ -65,4 +70,30 @@ export async function exportCcusageDailyJson(
 export async function exportImage(defaultName: string, dataUrl: string): Promise<boolean> {
   const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
   return invoke<boolean>("export_image", { defaultName, base64 });
+}
+
+/**
+ * 弹出原生保存对话框，把纯矢量 SVG 文本原子写入用户选择的新文件（ADR 0010）。
+ * 返回 `false` 表示用户取消保存。
+ */
+export async function exportSvg(defaultName: string, content: string): Promise<boolean> {
+  return invoke<boolean>("export_svg", { defaultName, content });
+}
+
+/**
+ * 弹出原生目录选择器，在所选父目录下原子新建不覆盖子目录并逐张写入卡片 PNG（ADR 0010）。
+ * 返回 `null` 表示用户取消选择。
+ */
+export async function exportReportPngBatch(
+  periodTag: string,
+  files: { filename: string; dataUrl: string }[],
+): Promise<BatchExportResult | null> {
+  const payload = files.map((file) => ({
+    filename: file.filename,
+    base64: file.dataUrl.slice(file.dataUrl.indexOf(",") + 1),
+  }));
+  return invoke<BatchExportResult | null>("export_report_png_batch", {
+    periodTag,
+    files: payload,
+  });
 }

@@ -2,6 +2,7 @@ use crate::user_files;
 use crate::{backup, clipboard, litellm, store, tray};
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
 use crate::AppState;
@@ -176,6 +177,91 @@ pub async fn export_image(default_name: String, base64: String) -> Result<bool, 
             }
             None => Ok(false),
         }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BatchPngExportItem {
+    pub filename: String,
+    pub base64: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BatchExportResult {
+    pub directory: String,
+    pub file_count: usize,
+}
+
+fn sanitize_period_tag(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-' || *ch == '_')
+        .take(32)
+        .collect();
+    if cleaned.is_empty() {
+        "period".to_string()
+    } else {
+        cleaned
+    }
+}
+
+/// 弹出原生保存对话框并写入纯矢量 SVG（UTF-8）；返回 `false` 表示用户取消。
+#[tauri::command]
+pub async fn export_svg(default_name: String, content: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(path) = rfd::FileDialog::new()
+            .set_file_name(&default_name)
+            .add_filter("SVG", &["svg"])
+            .save_file()
+        else {
+            return Ok(false);
+        };
+        user_files::write_export(&path, content.as_bytes(), None)?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// 弹出原生目录选择器，在所选父目录下原子新建不覆盖子目录并逐张落盘卡片 PNG；返回 `None` 表示用户取消。
+#[tauri::command]
+pub async fn export_report_png_batch(
+    period_tag: String,
+    files: Vec<BatchPngExportItem>,
+) -> Result<Option<BatchExportResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if files.is_empty() {
+            return Err("没有可导出的卡片文件".into());
+        }
+        let mut decoded = Vec::with_capacity(files.len());
+        for item in files {
+            let bytes = BASE64
+                .decode(item.base64.as_bytes())
+                .map_err(|error| format!("解码卡片 PNG 失败（{}）：{error}", item.filename))?;
+            decoded.push((item.filename, bytes));
+        }
+        let Some(parent) = rfd::FileDialog::new()
+            .set_title("选择报告导出目录")
+            .pick_folder()
+        else {
+            return Ok(None);
+        };
+        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+        let prefix = format!(
+            "mabiao-report-{}-{stamp}-",
+            sanitize_period_tag(&period_tag)
+        );
+        let refs: Vec<(&str, &[u8])> = decoded
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+            .collect();
+        let directory = user_files::write_export_png_directory(&parent, &prefix, &refs)?;
+        Ok(Some(BatchExportResult {
+            directory: directory.to_string_lossy().into_owned(),
+            file_count: refs.len(),
+        }))
     })
     .await
     .map_err(|e| e.to_string())?

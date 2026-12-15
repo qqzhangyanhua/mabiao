@@ -537,6 +537,8 @@ pub fn run() {
             shell::check_for_update,
             shell::last_update_check,
             commands::export_image,
+            commands::export_svg,
+            commands::export_report_png_batch,
             commands::backup_data,
             commands::restore_data,
             commands::refresh_tray,

@@ -584,6 +584,22 @@ export const coreZh = {
     "实际消耗：{input} 输入 / {output} 输出 tokens",
   "部分区块生成失败，已自动回退为纯本地确定性文案：":
     "部分区块生成失败，已自动回退为纯本地确定性文案：",
+  "导出矢量 SVG": "导出矢量 SVG",
+  "导出 SVG": "导出 SVG",
+  "正在导出…": "正在导出…",
+  "导出「{card}」SVG": "导出「{card}」SVG",
+  "已保存 SVG": "已保存 SVG",
+  "码表报告-{v0}-{v1}.svg": "码表报告-{v0}-{v1}.svg",
+  "码表报告-{v0}.svg": "码表报告-{v0}.svg",
+  "码表报告-{v0}-长图.svg": "码表报告-{v0}-长图.svg",
+  "批量导出全部卡片 (PNG)": "批量导出全部卡片 (PNG)",
+  "正在导出卡片 ({done}/{total})…": "正在导出卡片 ({done}/{total})…",
+  "正在写入导出目录…": "正在写入导出目录…",
+  "已导出 {count} 张卡片 PNG 至 {dir}": "已导出 {count} 张卡片 PNG 至 {dir}",
+  找不到待导出的卡片节点: "找不到待导出的卡片节点",
+  没有可导出的报告数据: "没有可导出的报告数据",
+  "点击右侧任意卡片下方按钮，单独复制、另存 2× PNG 或导出矢量 SVG。":
+    "点击右侧任意卡片下方按钮，单独复制、另存 2× PNG 或导出矢量 SVG。",
 } as const;
 
 export const coreEn: { [K in keyof typeof coreZh]: string } = {
@@ -1177,4 +1193,20 @@ export const coreEn: { [K in keyof typeof coreZh]: string } = {
     "Actual usage: {input} in / {output} out tokens",
   "部分区块生成失败，已自动回退为纯本地确定性文案：":
     "Some calls failed and fell back to deterministic local copy:",
+  "导出矢量 SVG": "Export Vector SVG",
+  "导出 SVG": "Export SVG",
+  "正在导出…": "Exporting…",
+  "导出「{card}」SVG": "Export \"{card}\" as SVG",
+  "已保存 SVG": "Saved SVG",
+  "码表报告-{v0}-{v1}.svg": "mabiao-report-{v0}-{v1}.svg",
+  "码表报告-{v0}.svg": "mabiao-report-{v0}.svg",
+  "码表报告-{v0}-长图.svg": "mabiao-report-{v0}-long.svg",
+  "批量导出全部卡片 (PNG)": "Batch Export All Cards (PNG)",
+  "正在导出卡片 ({done}/{total})…": "Exporting cards ({done}/{total})…",
+  "正在写入导出目录…": "Writing export directory…",
+  "已导出 {count} 张卡片 PNG 至 {dir}": "Exported {count} card PNGs to {dir}",
+  找不到待导出的卡片节点: "Could not find card node to export",
+  没有可导出的报告数据: "No report data available to export",
+  "点击右侧任意卡片下方按钮，单独复制、另存 2× PNG 或导出矢量 SVG。":
+    "Use the buttons below any card on the right to copy, save 2× PNG, or export vector SVG.",
 };

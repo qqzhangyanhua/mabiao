@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons";
-import { exportImage } from "../lib/exportFile";
+import { exportImage, exportReportPngBatch, exportSvg } from "../lib/exportFile";
 import { copyReportImage } from "../lib/copyReportImage";
 import { humanStatus } from "../lib/format";
 import {
@@ -30,6 +30,7 @@ import { capturePoster } from "../report/capturePoster";
 import { ReportPoster } from "../report/ReportPoster";
 import type { ReportPosterStyleId } from "../report/posterStyleRegistry";
 import type { WrappedSkinId } from "../report/wrapped/skinRegistry";
+import { renderWrappedCardSvg, renderWrappedLongPosterSvg } from "../report/wrapped/svg";
 import { WrappedLongPoster } from "../report/wrapped/WrappedLongPoster";
 import type {
   ReportCardId,
@@ -83,11 +84,28 @@ function exportFilenameFor(suffix: string, target: ShareTarget): string {
   }
 }
 
+function exportSvgFilenameFor(
+  suffix: string,
+  target: Exclude<ShareTarget, { kind: "classic" }>,
+): string {
+  switch (target.kind) {
+    case "story_card":
+      return target.cardId
+        ? t("码表报告-{v0}-{v1}.svg", { v0: suffix, v1: target.cardId })
+        : t("码表报告-{v0}.svg", { v0: suffix });
+    case "gallery_card":
+      return t("码表报告-{v0}-{v1}.svg", { v0: suffix, v1: target.cardId });
+    case "long":
+      return t("码表报告-{v0}-长图.svg", { v0: suffix });
+  }
+}
+
 export function ReportPage() {
   const { locale } = useI18n();
   const posterRef = useRef<HTMLElement>(null);
   const storyCardRef = useRef<HTMLElement>(null);
   const longPosterRef = useRef<HTMLElement>(null);
+  const galleryCardNodesRef = useRef(new Map<ReportCardId, HTMLElement>());
   const copyRun = useRef(0);
   const copyingRef = useRef(false);
   const [preference, setPreference] = useState<SharePreference>(loadSharePreference);
@@ -110,7 +128,12 @@ export function ReportPage() {
   const [semanticDto, setSemanticDto] = useState<ReportSemanticDto | null>(null);
   const [narrativeDto, setNarrativeDto] = useState<ReportNarrativeDto | null>(null);
   const [narrativeEnabled, setNarrativeEnabled] = useState(false);
-  const [imageAction, setImageAction] = useState<"copy" | "save" | null>(null);
+  const [imageAction, setImageAction] = useState<"copy" | "save" | "svg" | "batch" | null>(null);
+  const [batchProgress, setBatchProgress] = useState<{
+    done: number;
+    total: number;
+    phase: "capturing" | "writing";
+  } | null>(null);
   const [galleryAction, setGalleryAction] = useState<GalleryCardAction>(null);
   const copying = imageAction !== null;
   const [copyStatus, setCopyStatus] = useState<CopyStatus | null>(null);
@@ -127,6 +150,7 @@ export function ReportPage() {
     setNarrativeDto(null);
     setNarrativeEnabled(false);
     setImageAction(null);
+    setBatchProgress(null);
     setGalleryAction(null);
     setCopyStatus(null);
     setStoryIndex(0);
@@ -288,6 +312,11 @@ export function ReportPage() {
     !copying &&
     !reportError &&
     (isStoryMode || isLongMode ? Boolean(wrappedData) : Boolean(posterData));
+  const canBatchExport =
+    !loading &&
+    !copying &&
+    !reportError &&
+    Boolean(wrappedData && wrappedData.enabledCards.length > 0);
 
   function updatePreference(patch: Partial<SharePreference>) {
     if (copyingRef.current) {
@@ -373,11 +402,7 @@ export function ReportPage() {
         return;
       }
       if (save) {
-        const suffix =
-          reportDto?.period_kind === "year"
-            ? reportDto.start_date.slice(0, 4)
-            : (reportDto?.start_date ?? "report");
-        const filename = exportFilenameFor(suffix, target);
+        const filename = exportFilenameFor(periodFilenameSuffix(), target);
         if ((await exportImage(filename, dataUrl)) && run === copyRun.current) {
           setCopyStatus({ tone: "ok", text: t("已保存 PNG") });
         }
@@ -422,6 +447,142 @@ export function ReportPage() {
   function shareGalleryCard(cardId: ReportCardId, node: HTMLElement | null, save: boolean) {
     void captureAndDeliverImage(node, { kind: "gallery_card", cardId }, save);
   }
+
+  function periodFilenameSuffix(): string {
+    return reportDto?.period_kind === "year"
+      ? reportDto.start_date.slice(0, 4)
+      : (reportDto?.start_date ?? "report");
+  }
+
+  async function deliverVectorSvg(
+    target: Exclude<ShareTarget, { kind: "classic" }>,
+    aspect: GalleryAspectRatio = "9:16",
+  ) {
+    if (!wrappedData) {
+      setCopyStatus({ tone: "error", text: t("没有可导出的报告数据") });
+      return;
+    }
+    if (copyingRef.current) {
+      return;
+    }
+    copyingRef.current = true;
+    const run = ++copyRun.current;
+    setImageAction("svg");
+    setGalleryAction(target.kind === "gallery_card" ? { cardId: target.cardId, action: "svg" } : null);
+    setCopyStatus(null);
+    try {
+      let svg: string;
+      if (target.kind === "long") {
+        svg = renderWrappedLongPosterSvg(wrappedData, preference.wrappedSkinId);
+      } else {
+        const cardId = target.cardId;
+        if (!cardId) {
+          throw new Error(t("没有可导出的报告数据"));
+        }
+        svg = renderWrappedCardSvg(wrappedData, cardId, preference.wrappedSkinId, aspect);
+      }
+      const filename = exportSvgFilenameFor(periodFilenameSuffix(), target);
+      if ((await exportSvg(filename, svg)) && run === copyRun.current) {
+        setCopyStatus({ tone: "ok", text: t("已保存 SVG") });
+      }
+    } catch (caught: unknown) {
+      if (run !== copyRun.current) {
+        return;
+      }
+      setCopyStatus({ tone: "error", text: humanStatus(caught) });
+    } finally {
+      if (run === copyRun.current) {
+        copyingRef.current = false;
+        setImageAction(null);
+        setGalleryAction(null);
+      }
+    }
+  }
+
+  async function exportActiveSvg() {
+    if (isLongMode) {
+      await deliverVectorSvg({ kind: "long" });
+      return;
+    }
+    if (isStoryMode && wrappedData) {
+      const activeCardId =
+        wrappedData.enabledCards[
+          Math.min(storyIndex, Math.max(wrappedData.enabledCards.length - 1, 0))
+        ];
+      await deliverVectorSvg({ kind: "story_card", cardId: activeCardId }, "9:16");
+    }
+  }
+
+  function exportGalleryCardSvg(cardId: ReportCardId) {
+    void deliverVectorSvg({ kind: "gallery_card", cardId }, preference.galleryAspect);
+  }
+
+  async function batchExportGalleryPngs() {
+    if (!wrappedData || wrappedData.enabledCards.length === 0 || copyingRef.current) {
+      return;
+    }
+    copyingRef.current = true;
+    const run = ++copyRun.current;
+    const cards = wrappedData.enabledCards;
+    setImageAction("batch");
+    setGalleryAction(null);
+    setBatchProgress({ done: 0, total: cards.length, phase: "capturing" });
+    setCopyStatus(null);
+    try {
+      const files: { filename: string; dataUrl: string }[] = [];
+      for (let index = 0; index < cards.length; index += 1) {
+        const cardId = cards[index];
+        if (!cardId) {
+          continue;
+        }
+        setBatchProgress({ done: index + 1, total: cards.length, phase: "capturing" });
+        const node = galleryCardNodesRef.current.get(cardId);
+        if (!node) {
+          throw new Error(t("找不到待导出的卡片节点"));
+        }
+        const dataUrl = await capturePoster(node);
+        if (run !== copyRun.current) {
+          return;
+        }
+        files.push({
+          filename: `${String(index + 1).padStart(2, "0")}-${cardId}.png`,
+          dataUrl,
+        });
+      }
+      setBatchProgress({ done: cards.length, total: cards.length, phase: "writing" });
+      const result = await exportReportPngBatch(periodFilenameSuffix(), files);
+      if (result && run === copyRun.current) {
+        setCopyStatus({
+          tone: "ok",
+          text: t("已导出 {count} 张卡片 PNG 至 {dir}", {
+            count: result.file_count,
+            dir: result.directory,
+          }),
+        });
+      }
+    } catch (caught: unknown) {
+      if (run !== copyRun.current) {
+        return;
+      }
+      setCopyStatus({ tone: "error", text: humanStatus(caught) });
+    } finally {
+      if (run === copyRun.current) {
+        copyingRef.current = false;
+        setImageAction(null);
+        setBatchProgress(null);
+      }
+    }
+  }
+
+  const batchButtonLabel =
+    imageAction === "batch" && batchProgress
+      ? batchProgress.phase === "writing"
+        ? t("正在写入导出目录…")
+        : t("正在导出卡片 ({done}/{total})…", {
+            done: batchProgress.done,
+            total: batchProgress.total,
+          })
+      : t("批量导出全部卡片 (PNG)");
 
   const copyButtonLabel =
     imageAction === "copy"
@@ -475,11 +636,20 @@ export function ReportPage() {
         ) : null}
         <div className="report-dialog-copy">
           {isGalleryMode ? (
-            !loading && !reportError && wrappedData ? (
-              <p className="report-gallery-sidebar-hint">
-                {t("点击右侧任意卡片下方按钮，单独复制或另存 2× PNG。")}
-              </p>
-            ) : null
+            <>
+              <Button
+                variant="accent"
+                disabled={!canBatchExport}
+                onClick={() => void batchExportGalleryPngs()}
+              >
+                {batchButtonLabel}
+              </Button>
+              {!loading && !reportError && wrappedData ? (
+                <p className="report-gallery-sidebar-hint">
+                  {t("点击右侧任意卡片下方按钮，单独复制、另存 2× PNG 或导出矢量 SVG。")}
+                </p>
+              ) : null}
+            </>
           ) : (
             <>
               <Button
@@ -493,6 +663,11 @@ export function ReportPage() {
               <Button disabled={!canCopy} onClick={() => void shareActiveImage(true)}>
                 {imageAction === "save" ? t("正在保存…") : t("另存 PNG")}
               </Button>
+              {isStoryMode || isLongMode ? (
+                <Button disabled={!canCopy} onClick={() => void exportActiveSvg()}>
+                  {imageAction === "svg" ? t("正在导出…") : t("导出矢量 SVG")}
+                </Button>
+              ) : null}
             </>
           )}
           {copyStatus ? (
@@ -607,8 +782,10 @@ export function ReportPage() {
               aspect={preference.galleryAspect}
               disabled={copying}
               activeAction={galleryAction}
+              cardNodesRef={galleryCardNodesRef}
               onAspectChange={selectGalleryAspect}
               onShareCard={shareGalleryCard}
+              onExportCardSvg={exportGalleryCardSvg}
             />
           ) : null}
           {!loading && !reportError && isLongMode && wrappedData ? (

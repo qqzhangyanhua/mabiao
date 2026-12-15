@@ -28,6 +28,22 @@ const copyReportImageMock = vi.hoisted(() =>
 const exportImageMock = vi.hoisted(() =>
   vi.fn<(filename: string, dataUrl: string) => Promise<boolean>>().mockResolvedValue(true),
 );
+const exportSvgMock = vi.hoisted(() =>
+  vi.fn<(filename: string, content: string) => Promise<boolean>>().mockResolvedValue(true),
+);
+const exportReportPngBatchMock = vi.hoisted(() =>
+  vi
+    .fn<
+      (
+        periodTag: string,
+        files: { filename: string; dataUrl: string }[],
+      ) => Promise<{ directory: string; file_count: number } | null>
+    >()
+    .mockResolvedValue({
+      directory: "/tmp/mabiao-report-2026-08-10-20261215-213000-abc123",
+      file_count: 5,
+    }),
+);
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (cmd: string, args?: Record<string, unknown>) => invokeMock(cmd, args),
@@ -43,6 +59,11 @@ vi.mock("../lib/copyReportImage", () => ({
 
 vi.mock("../lib/exportFile", () => ({
   exportImage: (filename: string, dataUrl: string) => exportImageMock(filename, dataUrl),
+  exportSvg: (filename: string, content: string) => exportSvgMock(filename, content),
+  exportReportPngBatch: (
+    periodTag: string,
+    files: { filename: string; dataUrl: string }[],
+  ) => exportReportPngBatchMock(periodTag, files),
 }));
 
 const queue = bindInvokeQueue(invokeMock);
@@ -1123,5 +1144,142 @@ describe("ReportPage", () => {
     expect(document.querySelector('[data-long-slot="highlights"]')?.textContent).not.toContain(
       "SecretPhoenix",
     );
+  });
+
+  it("exports vector SVG across Story Deck, Card Gallery, and Long Poster (not Classic) and honors privacy mask", async () => {
+    exportSvgMock.mockClear();
+    const initial = queue.enqueue<ReportDto>("get_report");
+    render(<ReportPage />);
+    await resolveAct(initial, sampleReport());
+
+    // 1) 故事流导出矢量 SVG（开启隐私打码）
+    fireEvent.click(screen.getByRole("switch", { name: "隐私打码" }));
+    fireEvent.click(screen.getByRole("tab", { name: /总览/ }));
+    fireEvent.click(screen.getByRole("button", { name: "导出矢量 SVG" }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole("status").textContent).toBe("已保存 SVG");
+    });
+    expect(exportSvgMock).toHaveBeenCalledTimes(1);
+    const [storyFilename, storySvg] = exportSvgMock.mock.calls[0];
+    expect(storyFilename).toBe("码表报告-2026-08-10-overview.svg");
+    expect(storySvg).toContain("<svg ");
+    expect(storySvg).toContain("Project-01");
+    expect(storySvg).not.toContain("secret-mabiao");
+
+    // 2) 卡片墙单卡导出矢量 SVG（承接当前画幅与皮肤）
+    fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
+    fireEvent.click(screen.getByRole("radio", { name: "1:1 方图" }));
+    fireEvent.click(screen.getByRole("radio", { name: "终端绿" }));
+    fireEvent.click(screen.getByRole("button", { name: "导出「编程人格」SVG" }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole("status").textContent).toBe("已保存 SVG");
+    });
+    expect(exportSvgMock).toHaveBeenCalledTimes(2);
+    const [galleryFilename, gallerySvg] = exportSvgMock.mock.calls[1];
+    expect(galleryFilename).toBe("码表报告-2026-08-10-persona.svg");
+    expect(gallerySvg).toContain('viewBox="0 0 720 720"');
+    expect(gallerySvg).toContain('data-wrapped-skin="wrapped-terminal"');
+
+    // 3) 浓缩长图导出矢量 SVG
+    fireEvent.click(screen.getByRole("radio", { name: "浓缩长图" }));
+    fireEvent.click(screen.getByRole("button", { name: "导出矢量 SVG" }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole("status").textContent).toBe("已保存 SVG");
+    });
+    expect(exportSvgMock).toHaveBeenCalledTimes(3);
+    const [longFilename, longSvg] = exportSvgMock.mock.calls[2];
+    expect(longFilename).toBe("码表报告-2026-08-10-长图.svg");
+    expect(longSvg).toContain('data-wrapped-long-poster="true"');
+    expect(longSvg).not.toContain("secret-mabiao");
+
+    // 4) 经典海报不提供 SVG 导出，维持 PNG 路线
+    fireEvent.click(screen.getByRole("radio", { name: "经典海报" }));
+    expect(screen.queryByRole("button", { name: /SVG/ })).toBeNull();
+  });
+
+  it("batch exports only enabled Gallery cards as sequential PNGs, locks controls while running, and disables on empty periods", async () => {
+    exportReportPngBatchMock.mockClear();
+    capturePosterMock.mockClear();
+
+    const initial = queue.enqueue<ReportDto>("get_report");
+    render(<ReportPage />);
+    await resolveAct(initial, sampleReport());
+
+    fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
+    const batchButton = screen.getByRole("button", { name: "批量导出全部卡片 (PNG)" });
+    expect(batchButton.hasAttribute("disabled")).toBe(false);
+
+    // 挂起第一次光栅化，验证导出期间锁定周期、视图、皮肤、隐私与画幅控件
+    let releaseFirst!: (value: string) => void;
+    capturePosterMock.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          releaseFirst = resolve;
+        }),
+    );
+
+    fireEvent.click(batchButton);
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("radio", { name: "故事流" }).hasAttribute("disabled")).toBe(true);
+    });
+    expect(screen.getByRole("switch", { name: "隐私打码" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("radio", { name: "终端绿" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("radio", { name: "1:1 方图" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "更早一周" }).hasAttribute("disabled")).toBe(true);
+
+    releaseFirst("data:image/png;base64,Zmlyc3Q=");
+
+    await vi.waitFor(() => {
+      expect(exportReportPngBatchMock).toHaveBeenCalledTimes(1);
+    });
+    const [periodTag, files] = exportReportPngBatchMock.mock.calls[0];
+    expect(periodTag).toBe("2026-08-10");
+    // 仅导出当前周期 cards_manifest 启用的 5 张卡，且按 01-cover.png … 顺序命名（不包含未启用的 late_night）
+    expect(files.map((f) => f.filename)).toEqual([
+      "01-cover.png",
+      "02-overview.png",
+      "03-rhythm.png",
+      "04-circadian.png",
+      "05-persona.png",
+    ]);
+
+    // 导出完成后展示目标子目录反馈并解锁控件
+    await vi.waitFor(() => {
+      expect(
+        screen.getByRole("status").textContent,
+      ).toContain("/tmp/mabiao-report-2026-08-10-20261215-213000-abc123");
+    });
+    expect(screen.getByRole("radio", { name: "故事流" }).hasAttribute("disabled")).toBe(false);
+
+    // 切到空周期后，批量导出按钮被禁用
+    const emptyReq = queue.enqueue<ReportDto>("get_report");
+    fireEvent.click(screen.getByRole("button", { name: "更早一周" }));
+    await resolveAct(
+      emptyReq,
+      sampleReport({
+        offset: 1,
+        has_data: false,
+        wrapped: {
+          top_projects: [],
+          rhythm: null,
+          circadian: null,
+          late_night: null,
+          persona: null,
+          cards_manifest: [
+            { id: "cover", enabled: false },
+            { id: "overview", enabled: false },
+            { id: "rhythm", enabled: false },
+            { id: "circadian", enabled: false },
+            { id: "late_night", enabled: false },
+            { id: "persona", enabled: false },
+          ],
+        },
+      }),
+    );
+
+    expect(
+      screen.getByRole("button", { name: "批量导出全部卡片 (PNG)" }).hasAttribute("disabled"),
+    ).toBe(true);
   });
 });

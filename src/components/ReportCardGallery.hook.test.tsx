@@ -223,4 +223,42 @@ describe("ReportCardGallery", () => {
     expect(screen.queryByText(/secret-mabiao/)).toBeNull();
     expect(screen.getAllByText("Project-01").length).toBeGreaterThanOrEqual(2);
   });
+
+  it("triggers per-card SVG export callback and disables export buttons when busy", () => {
+    const data = toWrappedViewModel(sampleWrappedDto(false))!;
+    const onExportCardSvg = vi.fn();
+
+    const { rerender } = render(
+      <ReportCardGallery
+        data={data}
+        skinId="wrapped-midnight"
+        aspect="1:1"
+        disabled={false}
+        activeAction={null}
+        onAspectChange={vi.fn()}
+        onShareCard={vi.fn()}
+        onExportCardSvg={onExportCardSvg}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "导出「总览」SVG" }));
+    expect(onExportCardSvg).toHaveBeenCalledWith("overview");
+
+    rerender(
+      <ReportCardGallery
+        data={data}
+        skinId="wrapped-midnight"
+        aspect="1:1"
+        disabled={true}
+        activeAction={{ cardId: "overview", action: "svg" }}
+        onAspectChange={vi.fn()}
+        onShareCard={vi.fn()}
+        onExportCardSvg={onExportCardSvg}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "导出「总览」SVG" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+  });
 });

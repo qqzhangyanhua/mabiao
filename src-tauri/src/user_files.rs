@@ -119,6 +119,49 @@ pub(crate) fn write_backup_directory(
     Ok(())
 }
 
+/// 原生目录对话框授权的全新报告批量 PNG 导出目录（ADR 0010、0039）。
+/// 在绝对父目录下原子新建不覆盖子目录，逐文件校验纯文件名与 `.png` 后缀后原子落盘。
+pub fn write_export_png_directory(
+    parent: &Path,
+    dir_prefix: &str,
+    files: &[(&str, &[u8])],
+) -> Result<PathBuf, String> {
+    if !parent.is_absolute()
+        || parent
+            .components()
+            .any(|component| matches!(component, std::path::Component::ParentDir))
+        || !parent.is_dir()
+        || !is_plain_name(dir_prefix)
+    {
+        return Err("导出目标必须是绝对目录路径".into());
+    }
+    if files.is_empty() {
+        return Err("没有可导出的卡片文件".into());
+    }
+    let mut seen = std::collections::HashSet::with_capacity(files.len());
+    for (name, _) in files {
+        if !is_allowed_batch_png_name(name) {
+            return Err(format!("非法导出文件名：{name}"));
+        }
+        if !seen.insert(*name) {
+            return Err(format!("导出文件名重复：{name}"));
+        }
+    }
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(dir_prefix);
+    let directory = builder
+        .tempdir_in(parent)
+        .map_err(|error| format!("创建导出目录失败：{error}"))?;
+    for (name, bytes) in files {
+        let target = directory.path().join(name);
+        if target.parent() != Some(directory.path()) {
+            return Err(format!("非法导出文件名：{name}"));
+        }
+        write_export(&target, bytes, None)?;
+    }
+    Ok(directory.keep())
+}
+
 pub fn write_export(
     path: &Path,
     content: &[u8],
@@ -358,10 +401,25 @@ fn is_backup_id(id: &str) -> bool {
 
 fn is_allowed_export(path: &Path) -> bool {
     path.is_absolute()
+        && !path
+            .components()
+            .any(|component| matches!(component, std::path::Component::ParentDir))
         && matches!(
             path.extension().and_then(|extension| extension.to_str()),
-            Some("md" | "json" | "jsonl" | "ndjson" | "csv" | "png")
+            Some("md" | "json" | "jsonl" | "ndjson" | "csv" | "png" | "svg")
         )
+}
+
+fn is_allowed_batch_png_name(name: &str) -> bool {
+    if !is_plain_name(name) || name.starts_with('.') {
+        return false;
+    }
+    let path = Path::new(name);
+    matches!(path.extension().and_then(|ext| ext.to_str()), Some("png"))
+        && path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .is_some_and(|stem| !stem.is_empty())
 }
 
 pub(crate) fn is_plain_name(name: &str) -> bool {

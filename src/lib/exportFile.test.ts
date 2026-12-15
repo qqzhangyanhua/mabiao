@@ -5,7 +5,15 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
 
-const { buildCsv, exportCsv, exportCcusageDailyJson, exportImage, exportJson } = await import("./exportFile");
+const {
+  buildCsv,
+  exportCsv,
+  exportCcusageDailyJson,
+  exportImage,
+  exportJson,
+  exportReportPngBatch,
+  exportSvg,
+} = await import("./exportFile");
 
 beforeEach(() => {
   invokeMock.mockReset();
@@ -78,6 +86,36 @@ describe("exportImage", () => {
     expect(invokeMock).toHaveBeenCalledWith("export_image", {
       defaultName: "out.png",
       base64: "AAAA",
+    });
+  });
+});
+
+describe("exportSvg", () => {
+  it("invokes export_svg with defaultName and UTF-8 SVG content", async () => {
+    invokeMock.mockResolvedValueOnce(true);
+    const result = await exportSvg("wrapped.svg", "<svg/>");
+    expect(result).toBe(true);
+    expect(invokeMock).toHaveBeenCalledWith("export_svg", {
+      defaultName: "wrapped.svg",
+      content: "<svg/>",
+    });
+  });
+});
+
+describe("exportReportPngBatch", () => {
+  it("strips data URL prefixes and invokes export_report_png_batch", async () => {
+    invokeMock.mockResolvedValueOnce({ directory: "/tmp/mabiao-report-2026-08-10", file_count: 2 });
+    const result = await exportReportPngBatch("2026-08-10", [
+      { filename: "01-cover.png", dataUrl: "data:image/png;base64,AAA=" },
+      { filename: "02-overview.png", dataUrl: "data:image/png;base64,BBB=" },
+    ]);
+    expect(result).toEqual({ directory: "/tmp/mabiao-report-2026-08-10", file_count: 2 });
+    expect(invokeMock).toHaveBeenCalledWith("export_report_png_batch", {
+      periodTag: "2026-08-10",
+      files: [
+        { filename: "01-cover.png", base64: "AAA=" },
+        { filename: "02-overview.png", base64: "BBB=" },
+      ],
     });
   });
 });
