@@ -3,7 +3,7 @@
 //! 改这部分 schema 或查询时，只看这里就能确知影响面。路径校验只是会话查询的顺手把关，
 //! 走兄弟模块 `trusted_path`，不经模块根。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -394,56 +394,61 @@ pub(super) fn row_from_sql(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conversa
     })
 }
 
-pub(crate) fn load_cached_fingerprints(
+#[derive(Default)]
+pub(super) struct CatalogFiles {
+    pub fingerprints: HashMap<String, Vec<CachedConversationFingerprint>>,
+    pub indexed_paths: HashMap<String, BTreeSet<PathBuf>>,
+}
+
+/// 文件清单还要覆盖暂时不可用的会话，以便部分文件恢复时仍能发现缺失。
+/// 只有可用会话参与指纹比对，旧库仅有代表文件时也保留它的指纹。
+pub(super) fn load_catalog_files(
     conn: &Connection,
     source: Source,
-    path: &Path,
-) -> Result<Vec<CachedConversationFingerprint>, String> {
-    let mut stmt = conn
-        .prepare(
-            r#"
-        SELECT DISTINCT session_id, source_file_mtime_ns, source_file_size, adapter_version,
-                        source_revision, indexed_byte_offset, indexed_line, has_live_generation
-        FROM (
-            SELECT files.session_id, files.source_file_mtime_ns, files.source_file_size,
-                   files.adapter_version, files.source_revision,
-                   files.indexed_byte_offset, files.indexed_line,
-                   -- 待补建会话的事件游标仍停在旧一代，不能在它后面接着追加。
-                   CASE WHEN sessions.event_index_generation IS NULL
-                          OR sessions.event_index_dirty != 0 THEN 0 ELSE 1 END
-                     AS has_live_generation
-            FROM conversation_session_files AS files
-            JOIN conversation_sessions AS sessions
-              ON sessions.source = files.source AND sessions.session_id = files.session_id
-            WHERE files.source = ?1 AND files.source_file = ?2 AND sessions.file_available = 1
-            UNION ALL
-            SELECT session_id, source_file_mtime_ns, source_file_size, adapter_version,
-                   source_revision, 0, 0, 0
-            FROM conversation_sessions
-            WHERE source = ?1 AND source_file = ?2 AND file_available = 1
-        )
-        "#,
-        )
-        .map_err(|error| error.to_string())?;
-    let rows = stmt
-        .query_map(
-            params![source.as_str(), path.to_string_lossy().to_string()],
-            |row| {
-                Ok(CachedConversationFingerprint {
-                    session_id: row.get(0)?,
-                    source_file_mtime_ns: row.get(1)?,
-                    source_file_size: row.get(2)?,
-                    adapter_version: row.get(3)?,
-                    source_revision: row.get(4)?,
-                    indexed_byte_offset: row.get(5)?,
-                    indexed_line: row.get(6)?,
-                    has_live_generation: row.get::<_, i64>(7)? != 0,
-                })
-            },
-        )
-        .map_err(|error| error.to_string())?;
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())
+) -> rusqlite::Result<CatalogFiles> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT f.source_file, f.session_id, f.source_file_mtime_ns, f.source_file_size,
+                f.adapter_version, f.source_revision, f.indexed_byte_offset, f.indexed_line,
+                s.event_index_generation IS NOT NULL AND s.event_index_dirty = 0,
+                s.file_available IS 1 AS available, 1 AS in_manifest
+         FROM conversation_session_files f
+         LEFT JOIN conversation_sessions s ON s.source = f.source AND s.session_id = f.session_id
+         WHERE f.source = ?1
+         UNION ALL
+         SELECT source_file, session_id, source_file_mtime_ns, source_file_size,
+                adapter_version, source_revision, 0, 0, 0, 1, 0
+         FROM conversation_sessions WHERE source = ?1 AND file_available = 1",
+    )?;
+    let mut files = CatalogFiles::default();
+    let mut rows = stmt.query([source.as_str()])?;
+    while let Some(row) = rows.next()? {
+        let path: String = row.get(0)?;
+        let session_id: String = row.get(1)?;
+        if row.get::<_, bool>("in_manifest")? {
+            files
+                .indexed_paths
+                .entry(session_id.clone())
+                .or_default()
+                .insert(PathBuf::from(&path));
+        }
+        if row.get::<_, bool>("available")? {
+            files
+                .fingerprints
+                .entry(path)
+                .or_default()
+                .push(CachedConversationFingerprint {
+                    session_id,
+                    source_file_mtime_ns: row.get(2)?,
+                    source_file_size: row.get(3)?,
+                    adapter_version: row.get(4)?,
+                    source_revision: row.get(5)?,
+                    indexed_byte_offset: row.get(6)?,
+                    indexed_line: row.get(7)?,
+                    has_live_generation: row.get(8)?,
+                });
+        }
+    }
+    Ok(files)
 }
 
 #[cfg(test)]

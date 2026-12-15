@@ -91,23 +91,19 @@ pub fn file_unchanged(
     source: Source,
     fingerprint: &str,
 ) -> Result<bool, String> {
-    let row: Option<(i64, i64, String, String, i64)> = conn
+    let version = conn
+        .prepare_cached(
+            "SELECT adapter_version FROM ingested_files
+             WHERE path = ?1 AND mtime_ms = ?2 AND size = ?3 AND source = ?4 AND fingerprint = ?5",
+        )
+        .map_err(|e| e.to_string())?
         .query_row(
-            "SELECT mtime_ms, size, source, fingerprint, adapter_version FROM ingested_files WHERE path = ?1",
-            params![path],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            params![path, mtime_ms, size, source.as_str(), fingerprint],
+            |row| row.get(0),
         )
         .optional()
         .map_err(|e| e.to_string())?;
-    Ok(matches!(
-        row,
-        Some((m, s, cached_source, cached_fingerprint, version))
-            if m == mtime_ms
-                && s == size
-                && cached_source == source.as_str()
-                && cached_fingerprint == fingerprint
-                && usage_adapter_version_is_current(source, version)
-    ))
+    Ok(version.is_some_and(|v| usage_adapter_version_is_current(source, v)))
 }
 
 /// 托盘心跳用的轻量对账：一次取出比对所需字段，避免扫盘时再逐条查库。
@@ -258,18 +254,24 @@ pub fn remove_unknown_sources(conn: &Connection) -> Result<u64, String> {
         .map(|source| format!("'{}'", source.as_str()))
         .collect::<Vec<_>>()
         .join(",");
-    let removed = conn
-        .execute(
-            &format!("DELETE FROM usage_records WHERE source NOT IN ({known})"),
-            [],
-        )
-        .map_err(|e| e.to_string())? as u64;
-    conn.execute(
-        &format!("DELETE FROM ingested_files WHERE source NOT IN ({known})"),
-        [],
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(removed)
+    // 直接 DELETE ... NOT IN 会在每次同步时扫描全部历史。沿 source 索引
+    // 跳到下一个不同的值，仅对未知来源按等值删除。两张表可能各有孤立数据。
+    let remove = |table: &str| {
+        let sql = format!(
+            "WITH RECURSIVE sources(name) AS (
+                SELECT MIN(source) FROM {table}
+                UNION ALL
+                SELECT (SELECT MIN(source) FROM {table} WHERE source > sources.name)
+                FROM sources WHERE name IS NOT NULL
+             )
+             DELETE FROM {table}
+             WHERE source IN (SELECT name FROM sources WHERE name NOT IN ({known}))"
+        );
+        conn.execute(&sql, []).map_err(|e| e.to_string())
+    };
+    let removed = remove("usage_records")?;
+    remove("ingested_files")?;
+    Ok(removed as u64)
 }
 
 /// 返回 (缓存文件数, 记录总数（含已归档）, Token 总数（含已归档）, 已归档记录数)。

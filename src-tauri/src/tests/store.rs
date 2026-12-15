@@ -1,6 +1,30 @@
 use crate::test_support::*;
 
 #[test]
+fn ingest_removes_unknown_sources_from_records_and_file_cache_independently() {
+    let conn = store::open_memory().unwrap();
+    conn.execute_batch(
+        "INSERT INTO usage_records (
+            occurred_at, source, model, provider, project, session_id, source_file,
+            input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+            reasoning_tokens, total_tokens
+         )
+         SELECT '2026-01-01T00:00:00Z', column1, '', '', '', 's', '/one',
+                1, 0, 0, 0, 0, 1
+         FROM (VALUES (''), ('claude'), ('cn'), ('cn'), ('codex'), ('zzz'));
+         INSERT INTO ingested_files(path, mtime_ms, size, source) VALUES
+            ('/empty', 1, 1, ''), ('/known', 1, 1, 'codex'), ('/extra', 1, 1, 'other');",
+    )
+    .unwrap();
+    assert_eq!(store::remove_unknown_sources(&conn).unwrap(), 4);
+    assert_eq!(store::remove_unknown_sources(&conn).unwrap(), 0);
+    assert_eq!(store::load_all(&conn).unwrap().len(), 2);
+    let files = store::cached_ingested_files(&conn).unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].path, "/known");
+}
+
+#[test]
 fn opening_legacy_cache_adds_trusted_ingest_metadata() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("legacy.sqlite");

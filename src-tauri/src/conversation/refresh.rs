@@ -15,8 +15,8 @@ use super::event_store::{
 };
 use super::normalize::FileIndexCursor;
 use super::session_store::{
-    failed_session_paths, load_cached_fingerprints, load_session_files, mark_session_unavailable,
-    tombstone_missing_sessions, update_session_files,
+    failed_session_paths, load_catalog_files, mark_session_unavailable, tombstone_missing_sessions,
+    update_session_files,
 };
 use super::trusted_path::modified_nanos;
 use super::{
@@ -93,10 +93,17 @@ fn refresh_with_mode(
     // 存摘要而不是 `ParsedConversation`：扫描期间只有当前文件的事件活着，
     // 而不是整个来源的全部事件。
     let mut stager = SessionEventStager::default();
-    let mut unchanged_paths: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+    let mut unchanged_paths: BTreeMap<String, BTreeSet<PathBuf>> = BTreeMap::new();
     let mut incremental_paths: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
     let mut pending_incrementals: Vec<PendingIncremental> = Vec::new();
-    for path in conversation_source_paths(source, roots)? {
+    let paths = conversation_source_paths(source, roots)?;
+    // 同一来源的文件在一个事务中对账，按来源一次读出指纹，保留一个文件对应多场会话的情况。
+    let mut files = if paths.is_empty() {
+        Default::default()
+    } else {
+        load_catalog_files(conn, source).map_err(|error| error.to_string())?
+    };
+    for path in paths {
         let metadata = match fs::metadata(&path) {
             Ok(metadata) => metadata,
             Err(error) => {
@@ -127,7 +134,11 @@ fn refresh_with_mode(
                 continue;
             }
         };
-        let cached = load_cached_fingerprints(conn, source, &path)?;
+        let cached = files
+            .fingerprints
+            .get(path.to_string_lossy().as_ref())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
         if !cached.is_empty()
             && cached.iter().all(|cached| {
                 cached.source_file_mtime_ns == mtime_ns
@@ -138,9 +149,9 @@ fn refresh_with_mode(
         {
             for cached in cached {
                 unchanged_paths
-                    .entry(cached.session_id)
+                    .entry(cached.session_id.clone())
                     .or_default()
-                    .push(path.clone());
+                    .insert(path.clone());
             }
             continue;
         }
@@ -216,15 +227,22 @@ fn refresh_with_mode(
         }
     }
 
+    drop(files.fingerprints);
     let failed_paths_by_session = failed_session_paths(conn, source, &blocking_issues)?;
     let mut blocked_session_ids = failed_paths_by_session
         .keys()
         .cloned()
         .collect::<BTreeSet<_>>();
-    let mut scanned_paths_by_session: BTreeMap<String, BTreeSet<PathBuf>> = unchanged_paths
-        .iter()
-        .map(|(session_id, paths)| (session_id.clone(), paths.iter().cloned().collect()))
-        .collect();
+    // 文件清单完全吻合且没有整份重解析的会话，直接记为已见，避免复制全部历史路径。
+    let mut seen_session_ids = BTreeSet::new();
+    unchanged_paths.retain(|id, paths| {
+        if stager.grouped.contains_key(id) || files.indexed_paths.get(id) != Some(paths) {
+            return true;
+        }
+        seen_session_ids.insert(id.clone());
+        false
+    });
+    let mut scanned_paths_by_session = unchanged_paths.clone();
     for (session_id, indexed_files) in &stager.grouped {
         scanned_paths_by_session
             .entry(session_id.clone())
@@ -249,56 +267,46 @@ fn refresh_with_mode(
     }
     let mut incomplete_session_ids = BTreeSet::new();
     for (session_id, scanned_paths) in &scanned_paths_by_session {
-        let indexed_paths = load_session_files(conn, source.as_str(), session_id)?
-            .into_iter()
-            .collect::<BTreeSet<_>>();
+        let indexed_paths = files.indexed_paths.remove(session_id).unwrap_or_default();
         // 同目录明文已扫到时，压缩孪生是故意跳过，不是源文件丢失。
         let lost_real_file = indexed_paths.iter().any(|path| {
             !scanned_paths.contains(path)
                 && !crate::adapters::codex::skipped_compressed_twin(path, scanned_paths)
         });
-        if !indexed_paths.is_empty() && lost_real_file {
+        if lost_real_file {
             let scanned_paths = scanned_paths.iter().cloned().collect::<Vec<_>>();
             update_session_files(conn, source, session_id, &scanned_paths, false)?;
             mark_session_unavailable(conn, source, session_id)?;
             incomplete_session_ids.insert(session_id.clone());
         }
     }
+    drop(files.indexed_paths);
     for session_id in &incomplete_session_ids {
         stager.grouped.remove(session_id);
         unchanged_paths.remove(session_id);
     }
 
-    for (session_id, paths) in std::mem::take(&mut unchanged_paths) {
-        let indexed_paths = load_session_files(conn, source.as_str(), &session_id)?;
-        let scanned = paths.iter().cloned().collect::<BTreeSet<_>>();
-        let indexed = indexed_paths.into_iter().collect::<BTreeSet<_>>();
-        if stager.grouped.contains_key(&session_id) || scanned != indexed {
-            for path in paths {
-                match (adapter.index)(&path) {
-                    Ok(batch) => {
-                        issues.extend(batch.diagnostics);
-                        for parsed in batch.conversations {
-                            if parsed.session.session_id != session_id {
-                                continue;
-                            }
-                            match mode {
-                                RefreshMode::Full => {
-                                    stager.stage_full_parse(conn, source, parsed)?
-                                }
-                                RefreshMode::CatalogOnly => stager.stage_catalog_parse(parsed),
-                            }
+    for (session_id, paths) in unchanged_paths {
+        for path in paths {
+            match (adapter.index)(&path) {
+                Ok(batch) => {
+                    issues.extend(batch.diagnostics);
+                    for parsed in batch.conversations {
+                        if parsed.session.session_id != session_id {
+                            continue;
+                        }
+                        match mode {
+                            RefreshMode::Full => stager.stage_full_parse(conn, source, parsed)?,
+                            RefreshMode::CatalogOnly => stager.stage_catalog_parse(parsed),
                         }
                     }
-                    Err(issue) => {
-                        blocked_session_ids.insert(session_id.clone());
-                        blocking_issues.push(issue.clone());
-                        issues.push(issue);
-                    }
+                }
+                Err(issue) => {
+                    blocked_session_ids.insert(session_id.clone());
+                    blocking_issues.push(issue.clone());
+                    issues.push(issue);
                 }
             }
-        } else {
-            unchanged_paths.insert(session_id, scanned.into_iter().collect());
         }
     }
 
@@ -326,13 +334,9 @@ fn refresh_with_mode(
         }
     }
 
-    let seen_session_ids = unchanged_paths
-        .keys()
-        .chain(stager.grouped.keys())
-        .chain(incremental_paths.keys())
-        .chain(incomplete_session_ids.iter())
-        .cloned()
-        .collect::<BTreeSet<_>>();
+    seen_session_ids.extend(stager.grouped.keys().cloned());
+    seen_session_ids.extend(incremental_paths.keys().cloned());
+    seen_session_ids.extend(incomplete_session_ids.iter().cloned());
     let associated_failed_paths = failed_paths_by_session
         .values()
         .flatten()
@@ -369,7 +373,7 @@ fn refresh_with_mode(
         )?;
     }
     let mut persist_skip = blocked_session_ids;
-    persist_skip.extend(incomplete_session_ids.iter().cloned());
+    persist_skip.extend(incomplete_session_ids);
     context_cache::persist_seen_sessions(
         conn,
         source,

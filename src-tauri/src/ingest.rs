@@ -406,7 +406,7 @@ pub fn scan_is_stale_with_env(cache: &ScanCache, env: &ScanEnv) -> Result<bool, 
             Ok(meta) => meta,
             Err(_) => return Ok(true),
         };
-        let key = cache_key(&input.path, &input.extra_fingerprint);
+        let key = cache_key(&meta, &input.extra_fingerprint);
         let Some(row) = cache.ingested.get(&loc) else {
             return Ok(true);
         };
@@ -457,10 +457,10 @@ struct WatchedInput {
     extra_fingerprint: String,
 }
 
-fn cache_key(path: &Path, extra_fingerprint: &str) -> String {
+fn cache_key(meta: &fs::Metadata, extra_fingerprint: &str) -> String {
     format!(
         "{}|{extra_fingerprint}",
-        crate::session_files::metadata_fingerprint(path)
+        crate::session_files::fingerprint_from_metadata(meta)
     )
 }
 
@@ -791,7 +791,7 @@ fn ingest_one_prepared(
     };
     let size = meta.len() as i64;
     let mtime_ms = modified_millis(&meta);
-    let cache_fingerprint = cache_key(path, fingerprint);
+    let cache_fingerprint = cache_key(&meta, fingerprint);
     if store::file_unchanged(conn, &loc, mtime_ms, size, source, &cache_fingerprint)? {
         increment(report, source, |source_report| {
             source_report.files_skipped += 1

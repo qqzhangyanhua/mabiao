@@ -382,3 +382,114 @@ fn deferred_catalog_mode_publishes_the_same_catalog_rows_but_leaves_events_unrea
     };
     assert_eq!(strip(full_rows), strip(deferred_rows));
 }
+
+#[test]
+fn catalog_refresh_skips_only_sessions_with_a_complete_unchanged_manifest() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let conn = store::open_memory().unwrap();
+    let template = fixture("codex-conversation.jsonl");
+    let write = |id: &str, content: &str| {
+        let path = format!(".codex/sessions/rollout-{id}.jsonl");
+        seed(home, &path, &content.replace("conv-1", id))
+    };
+    for id in ["stable", "legacy", "changed"] {
+        write(id, &template);
+    }
+    let (issues, _) = refresh_catalogs(&conn, home, CatalogMode::Full);
+    assert!(issues.is_empty());
+    conn.execute_batch(
+        "UPDATE conversation_sessions SET title = 'cached';
+         DELETE FROM conversation_session_files WHERE session_id = 'legacy';",
+    )
+    .unwrap();
+    write("changed", &template.replace("发布 Tray", "更新新版 Tray"));
+    let (issues, _) = refresh_catalogs(&conn, home, CatalogMode::Deferred);
+    assert!(issues.is_empty());
+    let rows = catalog(&conn);
+    assert_eq!(rows.len(), 3);
+    let row = |id: &str| rows.iter().find(|r| r.session_id == id).unwrap();
+    assert_eq!(row("stable").title, "cached");
+    assert!(row("stable").event_index_ready);
+    assert!(row("legacy").title.starts_with("发布 Tray"));
+    assert!(row("changed").title.starts_with("更新新版 Tray"));
+}
+
+/// cargo test --release --lib bench_ingest_refresh -- --ignored --nocapture
+#[test]
+#[ignore = "百万行磁盘库，手动对比同步耗时"]
+fn bench_ingest_refresh() {
+    use std::io::Write;
+    use std::time::Instant;
+
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let env = crate::scan_paths::ScanEnv::new(home);
+    let conn = store::open_db(home.join("usage.sqlite").to_str().unwrap()).unwrap();
+    conn.execute_batch(
+        "WITH RECURSIVE history(n) AS (
+            VALUES(0) UNION ALL SELECT n + 1 FROM history WHERE n < 999999
+         )
+         INSERT INTO usage_records (
+            occurred_at, source, model, provider, project, session_id, source_file,
+            input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+            reasoning_tokens, total_tokens, archived_at
+         )
+         SELECT '2026-01-01T00:00:00Z', CASE WHEN n < 500000 THEN 'claude' ELSE 'codex' END,
+                'model', '', '/project', n / 100, '/old/' || (n / 100),
+                1, 0, 0, 0, 0, 1, '2026-02-01T00:00:00Z' FROM history",
+    )
+    .unwrap();
+    let template = fixture("codex-conversation.jsonl");
+    for i in 0..1000 {
+        seed(
+            home,
+            &format!(".codex/sessions/rollout-bench-{i}.jsonl"),
+            &template.replace("conv-1", &format!("bench-{i}")),
+        );
+    }
+    let initial = ingest::ingest_all_with_env(&conn, &env).unwrap();
+    assert!(!initial.partial_success);
+    assert_eq!(initial.files_parsed, 1000);
+    store::backfill_rollup(&conn).unwrap();
+
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(home.join(".codex/sessions/rollout-bench-0.jsonl"))
+        .unwrap();
+    let token = fixture("codex.jsonl").lines().nth(2).unwrap().to_owned();
+    for changed in [false, true] {
+        let mut usage = Vec::new();
+        let mut total = Vec::new();
+        for round in 0..9 {
+            if changed {
+                let line = token
+                    .replace("8904", &(8904 + round).to_string())
+                    .replace("9496", &(9496 + round).to_string())
+                    .replace("2025-11-18", "2026-08-20");
+                writeln!(file, "\n{line}").unwrap();
+            }
+            let start = Instant::now();
+            let report = ingest::ingest_usage_with_env(&conn, &env).unwrap();
+            usage.push(start.elapsed());
+            let issues = ingest::refresh_conversation_catalogs_with_env(
+                || Ok(&conn),
+                &env,
+                CatalogMode::Deferred,
+                |_| {},
+            )
+            .unwrap();
+            total.push(start.elapsed());
+            assert!(issues.is_empty() && !report.partial_success);
+            assert_eq!(report.files_parsed, u64::from(changed));
+            assert_eq!(report.files_skipped, 1000 - report.files_parsed);
+            assert_eq!(report.records_written, if changed { round + 1 } else { 0 });
+        }
+        usage.sort_unstable();
+        total.sort_unstable();
+        println!(
+            "changed={changed} median usage={:?} total={:?}",
+            usage[4], total[4]
+        );
+    }
+}

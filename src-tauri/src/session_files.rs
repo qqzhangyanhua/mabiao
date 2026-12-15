@@ -54,6 +54,10 @@ pub fn metadata_fingerprint(path: &Path) -> String {
     let Ok(meta) = fs::metadata(path) else {
         return "missing".to_string();
     };
+    fingerprint_from_metadata(&meta)
+}
+
+pub(crate) fn fingerprint_from_metadata(meta: &fs::Metadata) -> String {
     let modified = meta
         .modified()
         .ok()
@@ -103,44 +107,38 @@ pub fn walk_suffix(root: &Path, suffix: &str) -> Result<Vec<PathBuf>, String> {
     })
 }
 
-fn walk_matching(root: &Path, matches: impl Fn(&Path) -> bool) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn walk_matching(
+    root: &Path,
+    matches: impl Fn(&Path) -> bool,
+) -> Result<Vec<PathBuf>, String> {
     if !root.exists() {
         return Ok(Vec::new());
     }
-    let entries =
-        fs::read_dir(root).map_err(|error| format!("扫描目录 {} 失败：{error}", root.display()))?;
     let mut output = Vec::new();
-    let mut stack = entries
-        .map(|entry| {
-            entry
-                .map(|entry| entry.path())
-                .map_err(|error| format!("扫描目录 {} 失败：{error}", root.display()))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    while let Some(path) = stack.pop() {
-        let file_type = fs::symlink_metadata(&path)
-            .map_err(|error| format!("扫描目录 {} 失败：{error}", path.display()))?
-            .file_type();
-        if file_type.is_symlink() {
-            continue;
-        }
+    let mut stack = Vec::new();
+    push_entries(root, &mut stack)?;
+    while let Some((path, file_type)) = stack.pop() {
         if file_type.is_dir() {
-            let entries = fs::read_dir(&path)
-                .map_err(|error| format!("扫描目录 {} 失败：{error}", path.display()))?;
-            stack.extend(
-                entries
-                    .map(|entry| {
-                        entry
-                            .map(|entry| entry.path())
-                            .map_err(|error| format!("扫描目录 {} 失败：{error}", path.display()))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
-            );
+            push_entries(&path, &mut stack)?;
         } else if file_type.is_file() && matches(&path) {
             output.push(path);
         }
     }
     Ok(output)
+}
+
+fn push_entries(dir: &Path, stack: &mut Vec<(PathBuf, fs::FileType)>) -> Result<(), String> {
+    let scan_error = |error| format!("扫描目录 {} 失败：{error}", dir.display());
+    for entry in fs::read_dir(dir).map_err(scan_error)? {
+        let entry = entry.map_err(scan_error)?;
+        // 复用目录项的类型信息，不跟随符号链接，也不在栈中保留目录句柄。
+        let path = entry.path();
+        let file_type = entry
+            .file_type()
+            .map_err(|error| format!("扫描目录 {} 失败：{error}", path.display()))?;
+        stack.push((path, file_type));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

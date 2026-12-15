@@ -1,5 +1,4 @@
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::Value;
 
@@ -8,36 +7,9 @@ use crate::adapters::{
     parse_streaming_jsonl, text_field, LineFactory,
 };
 use crate::domain::{Source, UsageRecord};
-use crate::session_files;
 
-/// 同目录明文 `.jsonl` 已在 `present` 中时，这个路径是被跳过的 `.jsonl.zst`。
-pub(crate) fn skipped_compressed_twin(path: &Path, present: &BTreeSet<PathBuf>) -> bool {
-    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-        return false;
-    };
-    let Some(plain_name) = name.strip_suffix(".zst") else {
-        return false;
-    };
-    plain_name.ends_with(".jsonl") && present.contains(&path.with_file_name(plain_name))
-}
-
-pub(crate) fn discover(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
-    let mut paths = Vec::new();
-    for root in roots {
-        let mut plain = BTreeSet::new();
-        for path in session_files::walk_files(root, "jsonl")? {
-            plain.insert(path.clone());
-            paths.push(path);
-        }
-        for path in session_files::walk_suffix(root, ".jsonl.zst")? {
-            if skipped_compressed_twin(&path, &plain) {
-                continue;
-            }
-            paths.push(path);
-        }
-    }
-    Ok(paths)
-}
+mod discovery;
+pub(crate) use discovery::{discover, skipped_compressed_twin};
 
 pub fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, String> {
     let is_zst = path.extension().and_then(|ext| ext.to_str()) == Some("zst");
