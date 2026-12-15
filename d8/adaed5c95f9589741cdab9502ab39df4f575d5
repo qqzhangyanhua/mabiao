@@ -1,0 +1,29 @@
+src-tauri/src/commands/report.rs
+  s_278ef4629990d7::t_d6690f45958d17 3-7,9-10,58-119
+src-tauri/src/report/narrative/orchestrate.rs
+  s_278ef4629990d7::t_8abf5eb57d18f2 1-364
+src-tauri/src/tests/report_narrative.rs
+  s_278ef4629990d7::t_d19d3a3fa54057 1-999
+src/components/ReportNarrativeBody.tsx
+  s_278ef4629990d7::t_713898e24d7c03 1-237
+src/components/ReportNarrativePanel.tsx
+  s_278ef4629990d7::t_4894ff0ce71413 1-367
+src/components/ReportPage.tsx
+  s_278ef4629990d7::t_92bead8e6fffba 2,37,44,53-54,87,111-112,127-128,256-257,260-276,460-475
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "d8adaed5c95f9589741cdab9502ab39df4f575d5",
+  "prompts": {},
+  "sessions": {
+    "s_278ef4629990d7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27990-559a-7643-b055-2fe9e1a58909",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
