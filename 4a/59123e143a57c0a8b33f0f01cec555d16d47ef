@@ -1,0 +1,52 @@
+src-tauri/src/commands/io.rs
+  h_4132837b09b7e7 5,185-269
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 540-541
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 131
+src-tauri/src/tests/user_files_export.rs
+  h_4132837b09b7e7 1-160
+src-tauri/src/user_files.rs
+  h_4132837b09b7e7 122-164,404-406,409,413-424
+src/components/ReportCardGallery.hook.test.tsx
+  h_4132837b09b7e7 226-263
+src/components/ReportCardGallery.tsx
+  h_4132837b09b7e7 1,15,30,33,40,43,45-46,79-80,128-136
+src/components/ReportPage.hook.test.tsx
+  h_4132837b09b7e7 31-46,62-66,1148-1284
+src/components/ReportPage.tsx
+  h_4132837b09b7e7 4,33,87-102,108,131-136,153,315-319,405,451-586,639-652,666-670,785,788
+src/i18n/messages/core.ts
+  h_4132837b09b7e7 587-602,1196-1211
+src/lib/exportFile.test.ts
+  h_4132837b09b7e7 8-16,92-121
+src/lib/exportFile.ts
+  h_4132837b09b7e7 61-65,74-99
+src/report/wrapped/svg/index.ts
+  h_4132837b09b7e7 1-222
+src/report/wrapped/svg/palette.ts
+  h_4132837b09b7e7 1-170
+src/report/wrapped/svg/primitives.ts
+  h_4132837b09b7e7 1-611
+src/report/wrapped/svg/renderCoreCards.ts
+  h_4132837b09b7e7 1-1217
+src/report/wrapped/svg/renderLongPoster.ts
+  h_4132837b09b7e7 1-368
+src/report/wrapped/svg/renderSemanticCards.ts
+  h_4132837b09b7e7 1-616
+src/report/wrapped/svg/wrappedSvg.test.ts
+  h_4132837b09b7e7 1-608
+src/styles/views/report-page.css
+  h_4132837b09b7e7 258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "4a59123e143a57c0a8b33f0f01cec555d16d47ef",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
