@@ -1,12 +1,16 @@
 use super::overview::OverviewDto;
 use serde::{Deserialize, Serialize};
 
-/// 报告要取的周期。`week` / `month` 用 `offset`（0 是最近一个已经结束的完整周期）。
-/// `custom` 用闭区间 `from` / `to`（`YYYY-MM-DD`，含当天）。
+/// 报告要取的周期。`week` / `month` / `year` 用 `offset`（`include_current = false` 时 0 是最近一个
+/// 已结束完整周期；`include_current = true` 且 `offset = 0` 是当前进行中自然周期）。
+/// `custom` 用闭区间 `from` / `to`（`YYYY-MM-DD`，含当天，最长 366 天）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportPeriod {
     pub kind: ReportPeriodKind,
+    #[serde(default)]
     pub offset: u32,
+    #[serde(default)]
+    pub include_current: bool,
     #[serde(default)]
     pub from: Option<String>,
     #[serde(default)]
@@ -18,6 +22,7 @@ pub struct ReportPeriod {
 pub enum ReportPeriodKind {
     Week,
     Month,
+    Year,
     Custom,
 }
 
@@ -27,6 +32,8 @@ pub enum ReportPeriodKind {
 pub struct ReportDto {
     pub period_kind: ReportPeriodKind,
     pub offset: u32,
+    /// 周期结束日是否为本地今天（即进行中周期，如本周/本月/今年至今或包含今天的区间）。
+    pub is_in_progress: bool,
     /// 周期第一天（本地日历日，含）。
     pub start_date: String,
     /// 周期最后一天（本地日历日，含）。

@@ -25,7 +25,7 @@ import {
   LazyProviderAnalytics,
   LazySettings,
   LazyTrend,
-  LazyReportDialog,
+  LazyReportPage,
   LazyWorkTimeline,
   LazyWorkNotes,
 } from "./views/lazyViews";
@@ -40,7 +40,6 @@ export default function App() {
   const onboarding = useOnboardingChecklist();
   const filterPresets = useFilterPresets();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [reportShareOpen, setReportShareOpen] = useState(false);
   const { view } = data;
   const detectedSources = data.diagnostics.filter((row) => row.detected).map((row) => row.source);
   useOfficialQuotaUpdates(data.setOfficialQuota);
@@ -97,6 +96,7 @@ export default function App() {
               view !== "cursor-sessions" &&
               view !== "instructions" &&
               view !== "worktime" &&
+              view !== "report" &&
               view !== "work-notes"
             }
           >
@@ -128,6 +128,7 @@ export default function App() {
                     onOpenOfficialQuotaSettings={data.openOfficialQuotaSettings}
                     onOpenSettingsAnchor={data.openSettingsAnchor}
                     onOpenCursor={() => data.navigate("cursor")}
+                    onOpenReport={() => data.navigate("report")}
                     budgetStatus={data.budgetStatus}
                     onboardingDismissed={onboarding.dismissed}
                     onDismissOnboarding={onboarding.dismiss}
@@ -247,6 +248,7 @@ export default function App() {
                     onError={data.reportError}
                   />
                 ) : null}
+                {view === "report" ? <LazyReportPage /> : null}
                 {view === "work-notes" ? <LazyWorkNotes /> : null}
                 {view === "worktime" ? (
                   <LazyWorkTimeline
@@ -343,13 +345,8 @@ export default function App() {
         onRefreshOfficialQuota={() => {
           void data.refreshOfficialQuota().catch(data.reportError);
         }}
-        onOpenReportShare={() => setReportShareOpen(true)}
+        onOpenReportShare={() => data.navigate("report")}
       />
-      {reportShareOpen ? (
-        <Suspense fallback={null}>
-          <LazyReportDialog onClose={() => setReportShareOpen(false)} />
-        </Suspense>
-      ) : null}
     </div>
   );
 }

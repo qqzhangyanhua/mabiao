@@ -245,13 +245,14 @@
 }
 
 @media (max-width: 840px) {
-  .report-dialog {
+  .report-page {
     grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
-    height: min(920px, calc(100vh - 24px));
+    grid-template-rows: auto minmax(480px, 1fr);
+    height: auto;
+    min-height: 0;
   }
 
-  .report-dialog-params {
+  .report-page-params {
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }

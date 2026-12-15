@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clampCustomRange,
+  currentPeriodStart,
   CUSTOM_PERIOD_MAX_DAYS,
   customPickerBounds,
   inclusiveDayCount,
@@ -8,16 +9,22 @@ import {
   lastCompletedMonthStart,
   lastCompletedWeekEnd,
   lastCompletedWeekMonday,
+  lastCompletedYearEnd,
+  lastCompletedYearStart,
   latestSelectableDate,
   mondayOf,
   monthOffsetFromDate,
   monthStartFromOffset,
   periodEndFromOffset,
   periodOffsetFromDate,
+  periodSelectionFromDate,
+  periodStartFromOffset,
   reportPeriodPayload,
   shiftDateValue,
   weekOffsetFromDate,
   weekStartFromOffset,
+  yearOffsetFromDate,
+  yearStartFromOffset,
 } from "./reportPeriod";
 import { toDateValue } from "./calendar";
 
@@ -102,23 +109,76 @@ describe("month period", () => {
   });
 });
 
+describe("year period", () => {
+  it("uses the calendar year before the current year for completed offsets", () => {
+    expect(toDateValue(lastCompletedYearStart(TODAY))).toBe("2025-01-01");
+    expect(lastCompletedYearEnd(TODAY)).toBe("2025-12-31");
+    expect(yearStartFromOffset(0, TODAY)).toBe("2025-01-01");
+    expect(yearStartFromOffset(1, TODAY)).toBe("2024-01-01");
+    expect(yearOffsetFromDate("2025-06-15", TODAY)).toBe(0);
+    expect(yearOffsetFromDate("2023-02-01", TODAY)).toBe(2);
+    expect(yearOffsetFromDate("2026-03-01", TODAY)).toBe(0);
+  });
+
+  it("maps dates in the current period to includeCurrent and past dates to completed offsets", () => {
+    expect(currentPeriodStart("week", TODAY)).toBe("2026-08-31");
+    expect(currentPeriodStart("month", TODAY)).toBe("2026-09-01");
+    expect(currentPeriodStart("year", TODAY)).toBe("2026-01-01");
+    expect(periodSelectionFromDate("week", "2026-09-02", TODAY)).toEqual({
+      offset: 0,
+      includeCurrent: true,
+    });
+    expect(periodSelectionFromDate("week", "2026-08-26", TODAY)).toEqual({
+      offset: 0,
+      includeCurrent: false,
+    });
+    expect(periodSelectionFromDate("month", "2026-09-04", TODAY)).toEqual({
+      offset: 0,
+      includeCurrent: true,
+    });
+    expect(periodSelectionFromDate("month", "2026-07-10", TODAY)).toEqual({
+      offset: 1,
+      includeCurrent: false,
+    });
+    expect(periodSelectionFromDate("year", "2026-02-14", TODAY)).toEqual({
+      offset: 0,
+      includeCurrent: true,
+    });
+    expect(periodSelectionFromDate("year", "2024-11-20", TODAY)).toEqual({
+      offset: 1,
+      includeCurrent: false,
+    });
+  });
+});
+
 describe("periodOffsetFromDate", () => {
-  it("dispatches week and month", () => {
+  it("dispatches week, month, and year", () => {
     expect(periodOffsetFromDate("week", "2026-08-10", TODAY)).toBe(2);
     expect(periodOffsetFromDate("month", "2026-07-04", TODAY)).toBe(1);
+    expect(periodOffsetFromDate("year", "2024-05-01", TODAY)).toBe(1);
     expect(periodOffsetFromDate("custom", "2026-09-01", TODAY)).toBe(0);
     expect(latestSelectableDate("week", TODAY)).toBe("2026-08-30");
     expect(latestSelectableDate("month", TODAY)).toBe("2026-08-31");
+    expect(latestSelectableDate("year", TODAY)).toBe("2025-12-31");
+    expect(latestSelectableDate("year", TODAY, true)).toBe("2026-09-04");
     expect(latestSelectableDate("custom", TODAY)).toBe("2026-09-04");
   });
 });
 
-describe("periodEndFromOffset", () => {
-  it("returns the last day of the addressed completed week or month", () => {
+describe("periodStartFromOffset / periodEndFromOffset", () => {
+  it("returns start and end for completed and in-progress periods", () => {
+    expect(periodStartFromOffset("year", 0, TODAY)).toBe("2025-01-01");
+    expect(periodStartFromOffset("year", 0, TODAY, true)).toBe("2026-01-01");
+    expect(periodStartFromOffset("week", 0, TODAY, true)).toBe("2026-08-31");
+    expect(periodStartFromOffset("month", 0, TODAY, true)).toBe("2026-09-01");
     expect(periodEndFromOffset("week", 0, TODAY)).toBe("2026-08-30");
     expect(periodEndFromOffset("week", 1, TODAY)).toBe("2026-08-23");
+    expect(periodEndFromOffset("week", 0, TODAY, true)).toBe("2026-09-04");
     expect(periodEndFromOffset("month", 0, TODAY)).toBe("2026-08-31");
     expect(periodEndFromOffset("month", 1, TODAY)).toBe("2026-07-31");
+    expect(periodEndFromOffset("year", 0, TODAY)).toBe("2025-12-31");
+    expect(periodEndFromOffset("year", 1, TODAY)).toBe("2024-12-31");
+    expect(periodEndFromOffset("year", 0, TODAY, true)).toBe("2026-09-04");
     expect(periodEndFromOffset("custom", 0, TODAY)).toBe("2026-09-04");
   });
 });
@@ -143,12 +203,17 @@ describe("clampCustomRange", () => {
     });
   });
 
-  it("caps the span at 93 days from the edited bound", () => {
-    expect(clampCustomRange("2026-05-01", "2026-09-04", TODAY, "to")).toEqual({
-      from: "2026-05-01",
-      to: shiftDateValue("2026-05-01", CUSTOM_PERIOD_MAX_DAYS - 1),
+  it("caps the span at 366 days from the edited bound", () => {
+    expect(CUSTOM_PERIOD_MAX_DAYS).toBe(366);
+    expect(clampCustomRange("2025-09-04", "2026-09-04", TODAY, "to")).toEqual({
+      from: "2025-09-04",
+      to: "2026-09-04",
     });
-    expect(clampCustomRange("2026-05-01", "2026-09-04", TODAY, "from")).toEqual({
+    expect(clampCustomRange("2025-01-01", "2026-09-04", TODAY, "to")).toEqual({
+      from: "2025-01-01",
+      to: shiftDateValue("2025-01-01", CUSTOM_PERIOD_MAX_DAYS - 1),
+    });
+    expect(clampCustomRange("2025-01-01", "2026-09-04", TODAY, "from")).toEqual({
       from: shiftDateValue("2026-09-04", -(CUSTOM_PERIOD_MAX_DAYS - 1)),
       to: "2026-09-04",
     });
@@ -156,9 +221,9 @@ describe("clampCustomRange", () => {
 });
 
 describe("customPickerBounds", () => {
-  it("keeps both pickers inside today and the 93-day window", () => {
+  it("keeps both pickers inside today and the 366-day window", () => {
     expect(customPickerBounds("2026-08-01", "2026-08-13", TODAY)).toEqual({
-      fromMin: "2026-05-13",
+      fromMin: "2025-08-13",
       fromMax: "2026-08-13",
       toMin: "2026-08-01",
       toMax: "2026-09-04",
@@ -167,10 +232,20 @@ describe("customPickerBounds", () => {
 });
 
 describe("reportPeriodPayload", () => {
-  it("sends from/to only for custom", () => {
+  it("sends from/to only for custom and include_current when active", () => {
     expect(reportPeriodPayload("week", 2, "2026-08-01", "2026-08-13")).toEqual({
       kind: "week",
       offset: 2,
+    });
+    expect(reportPeriodPayload("week", 3, "2026-08-01", "2026-08-13", true)).toEqual({
+      kind: "week",
+      offset: 0,
+      include_current: true,
+    });
+    expect(reportPeriodPayload("year", 0, "2026-08-01", "2026-08-13", true)).toEqual({
+      kind: "year",
+      offset: 0,
+      include_current: true,
     });
     expect(reportPeriodPayload("custom", 9, "2026-08-01", "2026-08-13")).toEqual({
       kind: "custom",

@@ -1,5 +1,5 @@
-//! 报告：已结束自然周期或用户选定的闭区间内、以消耗记录为主的可分享汇总。
-//! 七个槽位只读消耗记录；Cursor 账号用量另开分区（ADR 0015 / 0023）。
+//! 报告：已结束自然周期、当前进行中自然周期或用户选定的闭区间内、以消耗记录为主的可分享汇总。
+//! 七个槽位只读消耗记录；Cursor 账号用量另开分区（ADR 0015 / 0023 / 0039）。
 //! 洞察规则在本模块；前端只做措辞与排版。
 
 use std::collections::BTreeMap;
@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Datelike, Duration, Local, Months, NaiveDate};
 use rusqlite::{params_from_iter, Connection};
 
+use crate::billing_window;
 use crate::cost::sum_cursor_event_costs;
 use crate::domain::{
     CursorUsageEvent, Filter, NamedAmount, PriceTable, ReportCursorAccount, ReportDayPoint,
@@ -26,14 +27,34 @@ pub fn build(
     period: ReportPeriod,
     now: DateTime<Local>,
 ) -> Result<ReportDto, String> {
-    let (start, end_exclusive) = resolve_period(&period, now.date_naive())?;
-    let end_inclusive = end_exclusive - Duration::days(1);
-    let filter = period_filter(start, end_exclusive);
+    let today = now.date_naive();
+    let mut resolved = resolve_period(&period, today)?;
+    let mut filter = period_filter(resolved.start, resolved.end_exclusive);
+    let mut record_count = usage_record_count(conn, &filter)?;
+    if period.kind == ReportPeriodKind::Year
+        && period.include_current
+        && period.offset == 0
+        && record_count == 0
+    {
+        if let Some(fallback_year) = latest_usage_year_before(conn, resolved.start)? {
+            let fallback_offset = u32::try_from(today.year() - 1 - fallback_year)
+                .map_err(|_| "年周期超出范围".to_string())?;
+            let (start, end_exclusive) = calendar_year_bounds(fallback_year)?;
+            resolved = ResolvedPeriod {
+                start,
+                end_exclusive,
+                offset: fallback_offset,
+                is_in_progress: false,
+            };
+            filter = period_filter(resolved.start, resolved.end_exclusive);
+            record_count = usage_record_count(conn, &filter)?;
+        }
+    }
+    let end_inclusive = resolved.end_exclusive - Duration::days(1);
     let totals = query::overview(conn, &filter, prices)?;
-    let record_count = usage_record_count(conn, &filter)?;
     let has_data = record_count > 0;
     let days = complete_days(
-        start,
+        resolved.start,
         end_inclusive,
         &query::tokens_by_local_day(conn, &filter)?,
     );
@@ -44,7 +65,12 @@ pub fn build(
             prices,
             usize::try_from(totals.session_count.max(1)).unwrap_or(usize::MAX),
         )?;
-        period_insights(&query::hour_of_day(conn, &filter)?, start, &days, &sessions)
+        period_insights(
+            &query::hour_of_day(conn, &filter)?,
+            resolved.start,
+            &days,
+            &sessions,
+        )
     } else {
         Vec::new()
     };
@@ -53,8 +79,9 @@ pub fn build(
     let cursor_account = cursor_account_slice(conn, &filter, prices)?;
     Ok(ReportDto {
         period_kind: period.kind,
-        offset: period.offset,
-        start_date: start.format("%Y-%m-%d").to_string(),
+        offset: resolved.offset,
+        is_in_progress: resolved.is_in_progress,
+        start_date: resolved.start.format("%Y-%m-%d").to_string(),
         end_date: end_inclusive.format("%Y-%m-%d").to_string(),
         has_data,
         totals,
@@ -296,34 +323,114 @@ fn peak_start_hour(hours: &[i64; 24]) -> u8 {
     best_start
 }
 
-const CUSTOM_PERIOD_MAX_DAYS: i64 = 93;
+const CUSTOM_PERIOD_MAX_DAYS: i64 = 366;
 
-fn resolve_period(
-    period: &ReportPeriod,
+struct ResolvedPeriod {
+    start: NaiveDate,
+    end_exclusive: NaiveDate,
+    offset: u32,
+    is_in_progress: bool,
+}
+
+fn next_day(date: NaiveDate, err: &str) -> Result<NaiveDate, String> {
+    date.checked_add_signed(Duration::days(1))
+        .ok_or_else(|| err.to_string())
+}
+
+fn calendar_year_bounds(year: i32) -> Result<(NaiveDate, NaiveDate), String> {
+    let start = NaiveDate::from_ymd_opt(year, 1, 1).ok_or_else(|| "年周期超出范围".to_string())?;
+    let end = year
+        .checked_add(1)
+        .and_then(|next| NaiveDate::from_ymd_opt(next, 1, 1))
+        .ok_or_else(|| "年周期超出范围".to_string())?;
+    Ok((start, end))
+}
+
+fn resolve_in_progress(
+    start: NaiveDate,
     today: NaiveDate,
-) -> Result<(NaiveDate, NaiveDate), String> {
+    err: &str,
+) -> Result<ResolvedPeriod, String> {
+    Ok(ResolvedPeriod {
+        start,
+        end_exclusive: next_day(today, err)?,
+        offset: 0,
+        is_in_progress: true,
+    })
+}
+
+fn completed_offset(period: &ReportPeriod) -> u32 {
+    if period.include_current {
+        period.offset - 1
+    } else {
+        period.offset
+    }
+}
+
+fn resolve_period(period: &ReportPeriod, today: NaiveDate) -> Result<ResolvedPeriod, String> {
     match period.kind {
         ReportPeriodKind::Week => {
             let weekday = i64::from(today.weekday().num_days_from_monday());
             let current_week_start = today - Duration::days(weekday);
+            if period.include_current && period.offset == 0 {
+                return resolve_in_progress(current_week_start, today, "周周期超出范围");
+            }
+            let offset = completed_offset(period);
             let start = current_week_start
-                .checked_sub_signed(Duration::days(7 * (i64::from(period.offset) + 1)))
+                .checked_sub_signed(Duration::days(7 * (i64::from(offset) + 1)))
                 .ok_or_else(|| "周周期超出范围".to_string())?;
             let end = start
                 .checked_add_signed(Duration::days(7))
                 .ok_or_else(|| "周周期超出范围".to_string())?;
-            Ok((start, end))
+            Ok(ResolvedPeriod {
+                start,
+                end_exclusive: end,
+                offset,
+                is_in_progress: false,
+            })
         }
         ReportPeriodKind::Month => {
             let current_month_start = NaiveDate::from_ymd_opt(today.year(), today.month(), 1)
                 .ok_or_else(|| "无法解析当前月".to_string())?;
+            if period.include_current && period.offset == 0 {
+                return resolve_in_progress(current_month_start, today, "月周期超出范围");
+            }
+            let offset = completed_offset(period);
             let start = current_month_start
-                .checked_sub_months(Months::new(period.offset + 1))
+                .checked_sub_months(Months::new(offset + 1))
                 .ok_or_else(|| "月周期超出范围".to_string())?;
             let end = current_month_start
-                .checked_sub_months(Months::new(period.offset))
+                .checked_sub_months(Months::new(offset))
                 .ok_or_else(|| "月周期超出范围".to_string())?;
-            Ok((start, end))
+            Ok(ResolvedPeriod {
+                start,
+                end_exclusive: end,
+                offset,
+                is_in_progress: false,
+            })
+        }
+        ReportPeriodKind::Year => {
+            if period.include_current && period.offset == 0 {
+                let start = NaiveDate::from_ymd_opt(today.year(), 1, 1)
+                    .ok_or_else(|| "无法解析当前年".to_string())?;
+                return resolve_in_progress(start, today, "年周期超出范围");
+            }
+            let offset = completed_offset(period);
+            let delta = i32::try_from(offset)
+                .ok()
+                .and_then(|value| value.checked_add(1))
+                .ok_or_else(|| "年周期超出范围".to_string())?;
+            let target_year = today
+                .year()
+                .checked_sub(delta)
+                .ok_or_else(|| "年周期超出范围".to_string())?;
+            let (start, end) = calendar_year_bounds(target_year)?;
+            Ok(ResolvedPeriod {
+                start,
+                end_exclusive: end,
+                offset,
+                is_in_progress: false,
+            })
         }
         ReportPeriodKind::Custom => {
             resolve_custom_period(period.from.as_deref(), period.to.as_deref(), today)
@@ -335,7 +442,7 @@ fn resolve_custom_period(
     from: Option<&str>,
     to: Option<&str>,
     today: NaiveDate,
-) -> Result<(NaiveDate, NaiveDate), String> {
+) -> Result<ResolvedPeriod, String> {
     let start = parse_iso_date(from.ok_or("区间缺少起始日")?)?;
     let end_inclusive = parse_iso_date(to.ok_or("区间缺少结束日")?)?;
     if start > today {
@@ -351,10 +458,50 @@ fn resolve_custom_period(
     if days > CUSTOM_PERIOD_MAX_DAYS {
         return Err(format!("区间最多 {CUSTOM_PERIOD_MAX_DAYS} 天"));
     }
-    let end_exclusive = end_inclusive
-        .checked_add_signed(Duration::days(1))
-        .ok_or_else(|| "区间超出范围".to_string())?;
-    Ok((start, end_exclusive))
+    let end_exclusive = next_day(end_inclusive, "区间超出范围")?;
+    Ok(ResolvedPeriod {
+        start,
+        end_exclusive,
+        offset: 0,
+        is_in_progress: end_inclusive == today,
+    })
+}
+
+fn latest_usage_year_before(
+    conn: &Connection,
+    before_local_date: NaiveDate,
+) -> Result<Option<i32>, String> {
+    let to = work_timeline::local_midnight_utc(before_local_date) - Duration::milliseconds(1);
+    let filter = Filter {
+        from: None,
+        to: Some(work_timeline::rfc3339_millis(to)),
+        sources: Vec::new(),
+        models: Vec::new(),
+        projects: Vec::new(),
+        providers: Vec::new(),
+    };
+    let inner = rollup_source(
+        &rollup_plan(
+            filter.from.as_deref(),
+            filter.to.as_deref(),
+            store::rollup_is_ready(conn),
+            None,
+        ),
+        &filter,
+    );
+    let sql = format!("SELECT MAX(d.last_at) FROM ({}) d", inner.sql);
+    let latest: Option<String> = conn
+        .query_row(&sql, params_from_iter(inner.params.iter()), |row| {
+            row.get(0)
+        })
+        .map_err(|e| e.to_string())?;
+    let Some(ts) = latest else {
+        return Ok(None);
+    };
+    let year = billing_window::parse_occurred_at(&ts)
+        .map(|dt| dt.with_timezone(&Local).date_naive().year())
+        .filter(|year| *year < before_local_date.year());
+    Ok(year)
 }
 
 fn parse_iso_date(value: &str) -> Result<NaiveDate, String> {

@@ -31,6 +31,7 @@ export type ViewFreshnessMap = Partial<Record<View, ViewFreshnessEntry>>;
 export const DEFAULT_RANGE_PRESET = "7";
 
 export const LOCAL_ONLY_VIEWS: ReadonlySet<View> = new Set([
+  "report",
   "conversations",
   "work-notes",
   "cursor",
@@ -50,6 +51,7 @@ export const VIEW_DEPENDENCIES: Record<View, ViewDependency> = {
   model: { grain: false, pricing: true, cursor: false },
   provider: { grain: true, pricing: true, cursor: false },
   project: { grain: false, pricing: true, cursor: true },
+  report: { grain: false, pricing: false, cursor: false },
   conversations: { grain: false, pricing: false, cursor: false },
   "work-notes": { grain: false, pricing: false, cursor: false },
   cursor: { grain: false, pricing: true, cursor: true },

@@ -51,7 +51,7 @@ export const LazyWorkNotes = namedLazy(
   () => import("../components/WorkNotesPanel"),
   "WorkNotesPanel",
 );
-export const LazyReportDialog = namedLazy(
-  () => import("../components/ReportDialog"),
-  "ReportDialog",
+export const LazyReportPage = namedLazy(
+  () => import("../components/ReportPage"),
+  "ReportPage",
 );

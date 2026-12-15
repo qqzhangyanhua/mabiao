@@ -1,4 +1,4 @@
-import type { PosterViewModel } from "./posterTypes";
+import { shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
 import { framePosterLayout, sizePosterCanvas } from "./posterFrame";
 import {
   CONTENT_W,
@@ -98,13 +98,15 @@ function drawLineChart(
   ctx.font = ticketFont(600, 13);
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(t("按天节奏"), PAD_X, y);
+  ctx.fillText(data.barsTitle ?? t("按天节奏"), PAD_X, y);
   const plotY = y + 22;
   const plotH = Math.max(24, chartH - 40);
   const plotW = CONTENT_W;
   const max = Math.max(1, ...data.days.map((day) => day.tokens));
   const n = data.days.length;
   const step = n > 1 ? plotW / (n - 1) : plotW;
+  const dotRadius = n > 20 ? 1.8 : 2.6;
+  const labelSize = n > 14 ? 10 : n > 7 ? 11 : 12;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.6;
   ctx.beginPath();
@@ -123,11 +125,13 @@ function drawLineChart(
     const x = PAD_X + index * step;
     const py = plotY + plotH - (day.tokens / max) * plotH;
     ctx.beginPath();
-    ctx.arc(x, py, 2.6, 0, Math.PI * 2);
+    ctx.arc(x, py, dotRadius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.font = ticketFont(500, 12);
-    ctx.textAlign = "center";
-    ctx.fillText(t(day.label), x, plotY + plotH + 8);
+    if (shouldShowBarLabel(index, n)) {
+      ctx.font = ticketFont(500, labelSize);
+      ctx.textAlign = "center";
+      ctx.fillText(t(day.label), x, plotY + plotH + 8);
+    }
   }
   ctx.textAlign = "left";
 }
@@ -181,7 +185,7 @@ function drawContent(
   }
 
   ctx.font = ticketFont(500, 14);
-  ctx.fillText(data.rangeLabel, PAD_X, layout.y.date);
+  ctx.fillText(data.rangeLabel, PAD_X, layout.y.date, CONTENT_W);
 
   ctx.font = ticketFont(700, layout.numberSize);
   ctx.fillText(data.totalTokensLabel, PAD_X, layout.y.number);
@@ -234,7 +238,7 @@ function drawContent(
   dashRule(ctx, layout.y.footer - 8);
   ctx.font = ticketFont(500, 12);
   ctx.fillStyle = RULE;
-  ctx.fillText(t("{v0} TOKEN · 码表周报", { v0: data.totalTokensLabel }), PAD_X, layout.y.footer);
+  ctx.fillText(`${data.totalTokensLabel} TOKEN · ${t(data.kicker)}`, PAD_X, layout.y.footer, CONTENT_W - 110);
   drawStamp(ctx, TICKET_WIDTH - 108, layout.height - 78);
 }
 

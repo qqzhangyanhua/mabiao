@@ -23,6 +23,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { id: "application", icon: "source" },
       { id: "provider", icon: "provider" },
       { id: "worktime", icon: "clock" },
+      { id: "report", icon: "share" },
     ],
   },
   {

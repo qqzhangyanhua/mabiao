@@ -35,6 +35,7 @@ export function extremeReportDto(overrides: Partial<ReportDto> = {}): ReportDto 
   return {
     period_kind: "week",
     offset: 0,
+    is_in_progress: false,
     start_date: "2026-08-10",
     end_date: "2026-08-16",
     has_data: true,

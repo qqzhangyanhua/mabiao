@@ -130,7 +130,7 @@ export function buildActionItems(
       id: "action:open-report-share",
       category: "actions",
       label: t("打开报告分享"),
-      subtitle: t("打开现有报告分享对话框"),
+      subtitle: t("前往报告页查看并分享海报"),
       badge: t("操作"),
       icon: "share",
       keywords: [t("报告"), t("分享"), "report", "share"],

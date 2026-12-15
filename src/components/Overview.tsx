@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo } from "react";
 import { heatmapGrid } from "../lib/calendar";
 import { chartPalette } from "../lib/chartTheme";
 import type { ResolvedTheme } from "../hooks/useTheme";
@@ -13,7 +13,6 @@ import {
 } from "../lib/overviewLayout";
 import { Icon } from "../icons";
 import { Button } from "./ui/Button";
-import { ReportDialog } from "./ReportDialog";
 import { EmptyState } from "./EmptyState";
 import { OverviewBudgetStrip } from "./OverviewBudgetStrip";
 import { OverviewOnboardingCard } from "./OverviewOnboardingCard";
@@ -95,6 +94,7 @@ export const Overview = memo(function Overview({
   onGrain,
   onOpenConversations,
   onOpenCursor,
+  onOpenReport,
   onProjectClick,
   onSessionClick,
   onOpenWorktime,
@@ -139,6 +139,7 @@ export const Overview = memo(function Overview({
   onGrain: (grain: Grain) => void;
   onOpenConversations: () => void;
   onOpenCursor: () => void;
+  onOpenReport?: () => void;
   onProjectClick?: (project: string) => void;
   onSessionClick?: (session: { id: string; source: string }) => void;
   onOpenWorktime?: (day: string) => void;
@@ -225,7 +226,6 @@ export const Overview = memo(function Overview({
   const weeklyDays = visibleBilling?.weekly_window_days ?? 7;
   const weeklyCount = visibleBilling?.weekly.length ?? 0;
   const heatmapWeeks = heatmapGrid(heatmapRange.from, heatmapRange.to).length;
-  const [reportOpen, setReportOpen] = useState(false);
   const presence = useSourcePresence(presenceRevision);
 
   const guidanceMode = resolveOnboardingGuidanceMode(presence, onboardingDismissed);
@@ -286,12 +286,11 @@ export const Overview = memo(function Overview({
           onHiddenOfficialProvidersChange={onHiddenOfficialProvidersChange}
         />
         <div className="overview-report-entry">
-          <Button variant="text" className="overview-share-btn" onClick={() => setReportOpen(true)}>
+          <Button variant="text" className="overview-share-btn" onClick={() => onOpenReport?.()}>
             <Icon name="share" size={13} />
             {t("分享")}</Button>
         </div>
       </div>
-      {reportOpen ? <ReportDialog onClose={() => setReportOpen(false)} /> : null}
       {guidanceMode === "source-presence" && presence && onOpenScanPaths ? (
         <OverviewSourcePresence data={presence} onOpenScanPaths={onOpenScanPaths} />
       ) : null}

@@ -27,8 +27,8 @@ export function DarkAnalyticsPoster({
       ) : null}
       {data.days.length > 0 ? (
         <section className="rp-panel">
-          <h2 className="rp-panel-title">{t("按天节奏")}</h2>
-          <DailyBarChart days={data.days} />
+          <h2 className="rp-panel-title">{data.barsTitle ?? t("按天节奏")}</h2>
+          <DailyBarChart days={data.days} ariaLabel={data.barsAriaLabel} />
         </section>
       ) : null}
       {data.sources.length > 0 ? (

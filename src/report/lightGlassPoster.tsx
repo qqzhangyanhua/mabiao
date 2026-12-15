@@ -60,8 +60,8 @@ export function LightGlassPoster({
       ) : null}
       {data.days.length > 0 ? (
         <section className="lg-card">
-          <h2 className="lg-card-title">{t("按天节奏")}</h2>
-          <DailyBarChart days={data.days} />
+          <h2 className="lg-card-title">{data.barsTitle ?? t("按天节奏")}</h2>
+          <DailyBarChart days={data.days} ariaLabel={data.barsAriaLabel} />
         </section>
       ) : null}
       {data.sources.length > 0 ? (

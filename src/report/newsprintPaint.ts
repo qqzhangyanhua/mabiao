@@ -1,4 +1,4 @@
-import type { PosterViewModel } from "./posterTypes";
+import { shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
 import { framePosterLayout, sizePosterCanvas } from "./posterFrame";
 import {
   BODY,
@@ -170,7 +170,7 @@ function drawBars(
   const plotH = h - 22;
   ctx.fillStyle = INK;
   ctx.font = newsprintFont(600, 13);
-  ctx.fillText(t("按天节奏"), x, y - 22);
+  ctx.fillText(data.barsTitle ?? t("按天节奏"), x, y - 22);
   ctx.font = newsprintFont(500, 11);
   ctx.textAlign = "right";
   for (const tick of [0, 25, 50, 75, 100]) {
@@ -179,8 +179,10 @@ function drawBars(
   }
   ctx.textAlign = "left";
   const n = data.days.length;
-  const gap = 12;
-  const barW = Math.min(30, (plotW - gap * Math.max(n - 1, 0)) / Math.max(n, 1));
+  const gap =
+    n <= 7 ? 12 : n <= 14 ? 5 : Math.max(1, Math.min(3, Math.floor((plotW * 0.2) / Math.max(n, 1))));
+  const barW = Math.max(2, Math.min(30, (plotW - gap * Math.max(n - 1, 0)) / Math.max(n, 1)));
+  const labelSize = n > 14 ? 9 : n > 7 ? 10 : 13;
   const pattern = HATCH[0];
   for (const [index, day] of data.days.entries()) {
     const bh = (day.tokens / layout.barMax) * plotH;
@@ -193,11 +195,13 @@ function drawBars(
       by + bh / 2,
       pattern,
     );
-    ctx.fillStyle = INK;
-    ctx.font = newsprintFont(600, 13);
-    ctx.textAlign = "center";
-    ctx.fillText(t(day.label), bx + barW / 2, y + plotH + 6);
-    ctx.textAlign = "left";
+    if (shouldShowBarLabel(index, n, 7)) {
+      ctx.fillStyle = INK;
+      ctx.font = newsprintFont(600, labelSize);
+      ctx.textAlign = "center";
+      ctx.fillText(t(day.label), bx + barW / 2, y + plotH + 6);
+      ctx.textAlign = "left";
+    }
   }
 }
 
@@ -292,7 +296,7 @@ function drawContent(
 
   ctx.font = newsprintFont(500, 15);
   ctx.textAlign = "center";
-  ctx.fillText(data.rangeLabel, PAD + CONTENT_W / 2, layout.y.date);
+  ctx.fillText(data.rangeLabel, PAD + CONTENT_W / 2, layout.y.date, CONTENT_W);
   ctx.textAlign = "left";
 
   ctx.lineWidth = 1.4;
@@ -363,7 +367,12 @@ function drawContent(
 
   ctx.font = newsprintFont(500, 11);
   ctx.fillStyle = INK;
-  ctx.fillText(t("{v0} · 码表周报 · 每周一期 · 数据为准", { v0: data.totalTokensLabel }), PAD, layout.y.footer);
+  ctx.fillText(
+    t("{v0} · {v1} · 数据为准", { v0: data.totalTokensLabel, v1: t(data.kicker) }),
+    PAD,
+    layout.y.footer,
+    CONTENT_W,
+  );
   ctx.restore();
 }
 

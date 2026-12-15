@@ -13,7 +13,7 @@ export function mondayOf(date: Date): Date {
   return day;
 }
 
-/** offset=0 对应的已结束自然周周一。当前进行中的一周不可寻址。 */
+/** offset=0 对应的已结束自然周周一。 */
 export function lastCompletedWeekMonday(today = new Date()): Date {
   const monday = mondayOf(today);
   monday.setDate(monday.getDate() - 7);
@@ -33,7 +33,7 @@ export function weekStartFromOffset(offset: number, today = new Date()): string 
 }
 
 /**
- * 把日历日映射到 `get_report` 的周 offset。
+ * 把日历日映射到 `get_report` 的已完成周 offset。
  * 选中日所在周若尚未结束或在未来，落到最近一个已结束周（offset 0）。
  */
 export function weekOffsetFromDate(value: string, today = new Date()): number {
@@ -82,10 +82,76 @@ export function monthOffsetFromDate(value: string, today = new Date()): number {
   return months <= 0 ? 0 : months;
 }
 
-export const CUSTOM_PERIOD_MAX_DAYS = 93;
+export function lastCompletedYearStart(today = new Date()): Date {
+  return new Date(today.getFullYear() - 1, 0, 1);
+}
+
+export function lastCompletedYearEnd(today = new Date()): string {
+  return toDateValue(new Date(today.getFullYear() - 1, 11, 31));
+}
+
+export function yearStartFromOffset(offset: number, today = new Date()): string {
+  return toDateValue(new Date(today.getFullYear() - 1 - Math.max(0, offset), 0, 1));
+}
+
+export function yearOffsetFromDate(value: string, today = new Date()): number {
+  const date = parseDateValue(value);
+  if (!date) {
+    return 0;
+  }
+  const diff = today.getFullYear() - 1 - date.getFullYear();
+  return diff <= 0 ? 0 : diff;
+}
+
+export const CUSTOM_PERIOD_MAX_DAYS = 366;
 
 export function todayDateValue(today = new Date()): string {
   return toDateValue(startOfDay(today));
+}
+
+export function currentPeriodStart(
+  kind: Exclude<ReportPeriodKind, "custom">,
+  today = new Date(),
+): string {
+  if (kind === "week") {
+    return toDateValue(mondayOf(today));
+  }
+  if (kind === "month") {
+    return toDateValue(firstOfMonth(today));
+  }
+  return toDateValue(new Date(today.getFullYear(), 0, 1));
+}
+
+export function isDateInCurrentPeriod(
+  kind: Exclude<ReportPeriodKind, "custom">,
+  value: string,
+  today = new Date(),
+): boolean {
+  const date = parseDateValue(value);
+  if (!date) {
+    return false;
+  }
+  if (kind === "week") {
+    return toDateValue(mondayOf(date)) >= toDateValue(mondayOf(today));
+  }
+  if (kind === "month") {
+    return (
+      date.getFullYear() > today.getFullYear() ||
+      (date.getFullYear() === today.getFullYear() && date.getMonth() >= today.getMonth())
+    );
+  }
+  return date.getFullYear() >= today.getFullYear();
+}
+
+export function periodSelectionFromDate(
+  kind: Exclude<ReportPeriodKind, "custom">,
+  value: string,
+  today = new Date(),
+): { offset: number; includeCurrent: boolean } {
+  if (isDateInCurrentPeriod(kind, value, today)) {
+    return { offset: 0, includeCurrent: true };
+  }
+  return { offset: periodOffsetFromDate(kind, value, today), includeCurrent: false };
 }
 
 export function shiftDateValue(value: string, days: number): string | null {
@@ -114,6 +180,9 @@ export function periodOffsetFromDate(
   if (kind === "month") {
     return monthOffsetFromDate(value, today);
   }
+  if (kind === "year") {
+    return yearOffsetFromDate(value, today);
+  }
   if (kind === "week") {
     return weekOffsetFromDate(value, today);
   }
@@ -124,9 +193,16 @@ export function periodStartFromOffset(
   kind: ReportPeriodKind,
   offset: number,
   today = new Date(),
+  includeCurrent = false,
 ): string {
+  if (includeCurrent && offset === 0 && kind !== "custom") {
+    return currentPeriodStart(kind, today);
+  }
   if (kind === "month") {
     return monthStartFromOffset(offset, today);
+  }
+  if (kind === "year") {
+    return yearStartFromOffset(offset, today);
   }
   if (kind === "week") {
     return weekStartFromOffset(offset, today);
@@ -138,12 +214,19 @@ export function periodEndFromOffset(
   kind: ReportPeriodKind,
   offset: number,
   today = new Date(),
+  includeCurrent = false,
 ): string {
+  if (includeCurrent && offset === 0 && kind !== "custom") {
+    return todayDateValue(today);
+  }
   if (kind === "month") {
     const start = lastCompletedMonthStart(today);
     return toDateValue(
       new Date(start.getFullYear(), start.getMonth() - Math.max(0, offset) + 1, 0),
     );
+  }
+  if (kind === "year") {
+    return toDateValue(new Date(today.getFullYear() - 1 - Math.max(0, offset), 11, 31));
   }
   if (kind === "custom") {
     return todayDateValue(today);
@@ -153,12 +236,19 @@ export function periodEndFromOffset(
   return toDateValue(monday);
 }
 
-export function latestSelectableDate(kind: ReportPeriodKind, today = new Date()): string {
+export function latestSelectableDate(
+  kind: ReportPeriodKind,
+  today = new Date(),
+  includeCurrent = false,
+): string {
+  if (includeCurrent || kind === "custom") {
+    return todayDateValue(today);
+  }
   if (kind === "month") {
     return lastCompletedMonthEnd(today);
   }
-  if (kind === "custom") {
-    return todayDateValue(today);
+  if (kind === "year") {
+    return lastCompletedYearEnd(today);
   }
   return lastCompletedWeekEnd(today);
 }
@@ -224,9 +314,13 @@ export function reportPeriodPayload(
   offset: number,
   customFrom: string,
   customTo: string,
+  includeCurrent = false,
 ): ReportPeriod {
   if (kind === "custom") {
     return { kind, offset: 0, from: customFrom, to: customTo };
+  }
+  if (includeCurrent) {
+    return { kind, offset: 0, include_current: true };
   }
   return { kind, offset };
 }

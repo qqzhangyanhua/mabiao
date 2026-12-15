@@ -56,7 +56,7 @@ function makeMemoryStorage(initial: Record<string, string> = {}): Storage {
 }
 
 describe("viewHasSharedFilters", () => {
-  it("returns true for the 7 views with shared topbar filters and false for the other 6 views", () => {
+  it("returns true for the 7 views with shared topbar filters and false for the other 7 views", () => {
     const shown = views.filter((view) => viewHasSharedFilters(view));
     const hidden = views.filter((view) => !viewHasSharedFilters(view));
     expect(shown).toEqual([
@@ -69,6 +69,7 @@ describe("viewHasSharedFilters", () => {
       "conversations",
     ]);
     expect(hidden).toEqual([
+      "report",
       "work-notes",
       "cursor",
       "cursor-sessions",

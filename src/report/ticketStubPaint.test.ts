@@ -25,6 +25,10 @@ describe("ticketSerial", () => {
     expect(ticketSerial("2026年12月30日 – 2027年1月5日")).toBe("No. 1230-0105");
     expect(ticketSerial("Aug 10 – Aug 16, 2026")).toBe("No. 0810-0816");
     expect(ticketSerial("Dec 29, 2025 – Jan 4, 2026")).toBe("No. 1229-0104");
+    expect(ticketSerial("2026年1月1日 – 8月19日 · 截至 2026-08-19（进行中）")).toBe("No. 0101-0819");
+    expect(ticketSerial("Jan 1 – Aug 19, 2026 · Through 2026-08-19 (In progress)")).toBe(
+      "No. 0101-0819",
+    );
   });
 
   it("returns null when the range has no two calendar days", () => {

@@ -21,6 +21,7 @@ describe("NAV_VIEWS", () => {
       "application",
       "provider",
       "worktime",
+      "report",
       "conversations",
       "work-notes",
       "cursor",
@@ -45,12 +46,13 @@ describe("digit shortcuts", () => {
     expect(viewForShortcutKey("5")).toBe("application");
     expect(viewForShortcutKey("6")).toBe("provider");
     expect(viewForShortcutKey("7")).toBe("worktime");
-    expect(viewForShortcutKey("8")).toBe("conversations");
-    expect(viewForShortcutKey("9")).toBe("work-notes");
-    expect(viewForShortcutKey("0")).toBe("cursor");
+    expect(viewForShortcutKey("8")).toBe("report");
+    expect(viewForShortcutKey("9")).toBe("conversations");
+    expect(viewForShortcutKey("0")).toBe("work-notes");
   });
 
   it("leaves items past the first 10 without a digit", () => {
+    expect(shortcutKeyForView("cursor")).toBeNull();
     expect(shortcutKeyForView("cursor-sessions")).toBeNull();
     expect(shortcutKeyForView("instructions")).toBeNull();
     expect(shortcutKeyForView("settings")).toBeNull();
@@ -69,7 +71,7 @@ describe("shortcut footer", () => {
   it("follows the flattened table for the visible range and title legend", () => {
     expect(shortcutRangeLabel()).toBe("1-0");
     expect(shortcutLegend()).toBe(
-      "1 概览 · 2 使用统计 · 3 模型统计 · 4 项目统计 · 5 来源统计 · 6 接口统计 · 7 工作时间线 · 8 对话记录 · 9 工作纪要 · 0 代码量",
+      "1 概览 · 2 使用统计 · 3 模型统计 · 4 项目统计 · 5 来源统计 · 6 接口统计 · 7 工作时间线 · 8 报告 · 9 对话记录 · 0 工作纪要",
     );
   });
 });

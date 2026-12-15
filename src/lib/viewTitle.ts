@@ -9,6 +9,7 @@ const NAV_LABELS: Partial<Record<View, string>> = {
   application: "来源统计",
   provider: "接口统计",
   worktime: "工作时间线",
+  report: "报告",
   conversations: "对话记录",
   "work-notes": "工作纪要",
   cursor: "代码量",
@@ -45,6 +46,11 @@ export function viewTitle(view: View): { title: string; subtitle: string } {
       return { title: t("接口统计"), subtitle: t("按实际调用的 API 拆分，区分官方与中转") };
     case "worktime":
       return { title: t("工作时间线"), subtitle: t("单日会话区间；点横条打开同一条对话记录") };
+    case "report":
+      return {
+        title: t("报告"),
+        subtitle: t("周报、月报、年报与自定义区间回顾，支持海报复制与导出"),
+      };
     case "cursor":
       return { title: t("Cursor 代码量"), subtitle: t("独立口径，不计入 Token") };
     case "cursor-sessions":

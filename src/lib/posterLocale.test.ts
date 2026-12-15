@@ -109,6 +109,30 @@ describe("poster copy in English", () => {
     );
     expect(mid?.totalTokensLabel).toBe("1.5K");
     expect(mid?.comments[0]).toBe("You used 1.5K tokens this week.");
+
+    const yearly = toPosterViewModel(
+      extremeReportDto({
+        period_kind: "year",
+        is_in_progress: true,
+        start_date: "2026-01-01",
+        end_date: "2026-08-19",
+        totals: { ...emptyReportTotals, total_tokens: 2_500_000, session_count: 10, cost: null },
+        days: [
+          { date: "2026-01-02", total_tokens: 500_000 },
+          { date: "2026-08-19", total_tokens: 2_000_000 },
+        ],
+      }),
+    );
+    expect(yearly).not.toBeNull();
+    expect(yearly?.kicker).toBe("Mabiao · Yearly");
+    expect(yearly?.rangeLabel).toBe("Jan 1 – Aug 19, 2026 · Through 2026-08-19 (In progress)");
+    expect(yearly?.totalUnit).toBe("Tokens this year");
+    expect(yearly?.barsTitle).toBe("Monthly pace");
+    expect(yearly?.comments[0]).toBe("You used 2.5M tokens this year.");
+    expect(yearly?.days.map((d) => d.label)).toEqual([
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]);
+    expect([yearly?.kicker, yearly?.rangeLabel, yearly?.totalUnit, yearly?.barsTitle, ...(yearly?.comments ?? [])].join("\n")).not.toMatch(HAN);
   });
 
   it("translates work-notes chrome and leaves the model text alone", () => {

@@ -37,6 +37,8 @@ export type PosterViewModel = {
   totalCostLabel: string | null;
   comments: string[];
   days: PosterDayBar[];
+  barsTitle?: string;
+  barsAriaLabel?: string;
   sources: PosterSourceSlice[];
   stats: PosterStat[];
   cursorAccount: PosterCursorAccount | null;
@@ -48,4 +50,16 @@ export function posterNarrativeLines(data: PosterViewModel): string[] {
     return data.comments;
   }
   return [...data.comments, data.cursorAccount.line];
+}
+
+/** 柱子超过 14 根时稀疏展示横轴刻度，避免窄画布重叠；首尾刻度始终保留。 */
+export function shouldShowBarLabel(index: number, total: number, maxLabels = 8): boolean {
+  if (total <= 14 || index === 0 || index === total - 1) {
+    return true;
+  }
+  const step = Math.ceil((total - 1) / Math.max(2, maxLabels - 1));
+  if (index % step !== 0) {
+    return false;
+  }
+  return total - 1 - index >= Math.ceil(step * 0.6);
 }

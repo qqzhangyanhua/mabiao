@@ -26,6 +26,8 @@ describe("viewTitle — three session entry points", () => {
 
 describe("navLabel — sidebar disambiguation", () => {
   it("keeps domain labels; Cursor entry is 会话 not 行为统计", () => {
+    expect(navLabel("report")).toBe("报告");
+    expect(viewTitle("report").title).toBe("报告");
     expect(navLabel("conversations")).toBe("对话记录");
     expect(navLabel("cursor-sessions")).toBe("会话");
     expect(navLabel("worktime")).toBe("工作时间线");

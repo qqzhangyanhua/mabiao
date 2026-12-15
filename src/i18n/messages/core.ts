@@ -39,15 +39,42 @@ export const coreZh = {
   "本周 token": "本周 token",
   "码表 · 月报": "码表 · 月报",
   "本月 token": "本月 token",
+  "码表 · 年报": "码表 · 年报",
+  "本年 token": "本年 token",
   "码表 · 区间": "码表 · 区间",
   "区间 token": "区间 token",
+  "截至 {date}（进行中）": "截至 {date}（进行中）",
+  按月节奏: "按月节奏",
+  按月消耗: "按月消耗",
+  月报: "月报",
+  年报: "年报",
+  本周至今: "本周至今",
+  本月至今: "本月至今",
+  今年至今: "今年至今",
+  更早一年: "更早一年",
+  更近一年: "更近一年",
+  选择年报日期: "选择年报日期",
+  "今年尚无消耗记录，已自动切至最近有记录的年份": "今年尚无消耗记录，已自动切至最近有记录的年份",
+  "周报、月报、年报与自定义区间回顾，支持海报复制与导出":
+    "周报、月报、年报与自定义区间回顾，支持海报复制与导出",
+  "前往报告页查看并分享海报": "前往报告页查看并分享海报",
+  "{v0} · {v1} · 数据为准": "{v0} · {v1} · 数据为准",
   "你这周烧掉了 {tokens} token。": "你这周烧掉了 {tokens} token。",
   "你这月烧掉了 {tokens} token。": "你这月烧掉了 {tokens} token。",
+  "你这一年烧掉了 {tokens} token。": "你这一年烧掉了 {tokens} token。",
   "你这段时间烧掉了 {tokens} token。": "你这段时间烧掉了 {tokens} token。",
   "正在生成月报…": "正在生成月报…",
   月报加载失败: "月报加载失败",
+  "默认打开最近已结束的自然月，也可切到「本月至今」或选任意历史月。":
+    "默认打开最近已结束的自然月，也可切到「本月至今」或选任意历史月。",
   "选已经结束的自然月。点一天即取该月；进行中的一个月不可选。":
     "选已经结束的自然月。点一天即取该月；进行中的一个月不可选。",
+  "正在生成年报…": "正在生成年报…",
+  年报加载失败: "年报加载失败",
+  "默认打开今年至今（无数据时自动回退最近有数据年份），也可切到任意历史自然年。":
+    "默认打开今年至今（无数据时自动回退最近有数据年份），也可切到任意历史自然年。",
+  "不会生成空海报。可以切到其他年份，或改选周期。":
+    "不会生成空海报。可以切到其他年份，或改选周期。",
   "不会生成空海报。可以改日期，或往前切到更早的周期。":
     "不会生成空海报。可以改日期，或往前切到更早的周期。",
   "正在生成区间报告…": "正在生成区间报告…",
@@ -56,6 +83,8 @@ export const coreZh = {
   "不会生成空海报。可以改起止日期。": "不会生成空海报。可以改起止日期。",
   "正在生成周报…": "正在生成周报…",
   周报加载失败: "周报加载失败",
+  "默认打开最近已结束的自然周，也可切到「本周至今」或选任意历史周。":
+    "默认打开最近已结束的自然周，也可切到「本周至今」或选任意历史周。",
   "选已经结束的自然周。点一天即取该周；进行中的一周不可选。":
     "选已经结束的自然周。点一天即取该周；进行中的一周不可选。",
   "这个周期没有在凌晨烧过 token。": "这个周期没有在凌晨烧过 token。",
@@ -284,15 +313,43 @@ export const coreEn: { [K in keyof typeof coreZh]: string } = {
   "本周 token": "Tokens this week",
   "码表 · 月报": "Mabiao · Monthly",
   "本月 token": "Tokens this month",
+  "码表 · 年报": "Mabiao · Yearly",
+  "本年 token": "Tokens this year",
   "码表 · 区间": "Mabiao · Range",
   "区间 token": "Tokens in range",
+  "截至 {date}（进行中）": "Through {date} (In progress)",
+  按月节奏: "Monthly pace",
+  按月消耗: "Monthly tokens",
+  月报: "Monthly",
+  年报: "Yearly",
+  本周至今: "Week to date",
+  本月至今: "Month to date",
+  今年至今: "Year to date",
+  更早一年: "Previous year",
+  更近一年: "Next year",
+  选择年报日期: "Pick yearly report date",
+  "今年尚无消耗记录，已自动切至最近有记录的年份":
+    "No usage records this year yet; showing the latest year with data",
+  "周报、月报、年报与自定义区间回顾，支持海报复制与导出":
+    "Weekly, monthly, yearly, and custom range recaps with poster copy and export",
+  "前往报告页查看并分享海报": "Open the Report page to preview and share posters",
+  "{v0} · {v1} · 数据为准": "{v0} · {v1} · figures as recorded",
   "你这周烧掉了 {tokens} token。": "You used {tokens} tokens this week.",
   "你这月烧掉了 {tokens} token。": "You used {tokens} tokens this month.",
+  "你这一年烧掉了 {tokens} token。": "You used {tokens} tokens this year.",
   "你这段时间烧掉了 {tokens} token。": "You used {tokens} tokens in this period.",
   "正在生成月报…": "Building the monthly report…",
   月报加载失败: "Could not load the monthly report",
+  "默认打开最近已结束的自然月，也可切到「本月至今」或选任意历史月。":
+    "Opens the latest finished calendar month by default, or switch to Month to date or any earlier month.",
   "选已经结束的自然月。点一天即取该月；进行中的一个月不可选。":
     "Pick a finished calendar month. One day selects that month. The current month is not available.",
+  "正在生成年报…": "Building the yearly report…",
+  年报加载失败: "Could not load the yearly report",
+  "默认打开今年至今（无数据时自动回退最近有数据年份），也可切到任意历史自然年。":
+    "Opens year to date by default (falling back to the latest year with data if empty), or switch to any past calendar year.",
+  "不会生成空海报。可以切到其他年份，或改选周期。":
+    "An empty poster is not generated. Switch to another year or period.",
   "不会生成空海报。可以改日期，或往前切到更早的周期。":
     "An empty poster is not generated. Change the date, or move to an earlier period.",
   "正在生成区间报告…": "Building the range report…",
@@ -302,6 +359,8 @@ export const coreEn: { [K in keyof typeof coreZh]: string } = {
   "不会生成空海报。可以改起止日期。": "An empty poster is not generated. Change the start or end date.",
   "正在生成周报…": "Building the weekly report…",
   周报加载失败: "Could not load the weekly report",
+  "默认打开最近已结束的自然周，也可切到「本周至今」或选任意历史周。":
+    "Opens the latest finished calendar week by default, or switch to Week to date or any earlier week.",
   "选已经结束的自然周。点一天即取该周；进行中的一周不可选。":
     "Pick a finished calendar week. One day selects that week. The current week is not available.",
   "这个周期没有在凌晨烧过 token。": "No tokens were used after midnight in this period.",

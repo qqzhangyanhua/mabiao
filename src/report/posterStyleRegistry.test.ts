@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
+import { toPosterViewModel } from "../lib/reportCopy";
+import { emptyReportTotals, extremeReportDto } from "../lib/reportExtremeFixtures";
+import { layoutBauhausPoster } from "./bauhausPaint";
 import { BauhausPoster } from "./bauhausPoster";
+import { layoutCastConcretePoster } from "./castConcretePaint";
 import { CastConcretePoster } from "./castConcretePoster";
 import { DarkAnalyticsPoster } from "./darkAnalyticsPoster";
+import { layoutFuseBeadPoster } from "./fuseBeadLayout";
 import { FuseBeadPoster } from "./fuseBeadPoster";
+import { layoutInkWashPoster } from "./inkWashPaint";
 import { InkWashPoster } from "./inkWashPoster";
 import { LightGlassPoster } from "./lightGlassPoster";
+import { layoutNewsprintPoster } from "./newsprintPaint";
 import { NewsprintPoster } from "./newsprintPoster";
+import { layoutTicketStubPoster } from "./ticketStubPaint";
 import { TicketStubPoster } from "./ticketStubPoster";
 import {
   DEFAULT_REPORT_POSTER_STYLE_ID,
@@ -142,5 +150,75 @@ describe("report poster style registry", () => {
     expect(isReportPosterStyleId(42)).toBe(false);
     expect(resolveReportPosterStyle("not-a-style").id).toBe("dark-analytics");
     expect(resolveReportPosterStyle("not-a-style").Component).toBe(DarkAnalyticsPoster);
+  });
+
+  it("lays out all 6 canvas styles cleanly for 12-month yearly and 366-day in-progress custom periods", () => {
+    const measure = (font: string, text: string) => {
+      const match = /(\d+)px/.exec(font);
+      const px = match ? Number(match[1]) : 16;
+      return [...text].length * px * 0.58;
+    };
+
+    const yearlyVm = toPosterViewModel(
+      extremeReportDto({
+        period_kind: "year",
+        is_in_progress: true,
+        start_date: "2026-01-01",
+        end_date: "2026-08-19",
+        totals: { ...emptyReportTotals, total_tokens: 12_500_000, session_count: 42, cost: 88.5 },
+        days: [
+          { date: "2026-01-15", total_tokens: 4_000_000 },
+          { date: "2026-08-19", total_tokens: 8_500_000 },
+        ],
+      }),
+    );
+    const custom366Days = Array.from({ length: 366 }, (_, index) => {
+      const date = new Date(2025, 7, 19 + index);
+      const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      return { date: iso, total_tokens: index % 30 === 0 ? 500_000 : 0 };
+    });
+    const custom366Vm = toPosterViewModel(
+      extremeReportDto({
+        period_kind: "custom",
+        is_in_progress: true,
+        start_date: "2025-08-19",
+        end_date: "2026-08-19",
+        totals: { ...emptyReportTotals, total_tokens: 6_500_000, session_count: 13, cost: 42 },
+        days: custom366Days,
+      }),
+    );
+
+    expect(yearlyVm?.days).toHaveLength(12);
+    expect(custom366Vm?.days).toHaveLength(13);
+    for (const vm of [yearlyVm!, custom366Vm!]) {
+      expect(vm.barsTitle).toBe("按月节奏");
+      expect(vm.barsAriaLabel).toBe("按月消耗");
+      expect(vm.rangeLabel).toContain("截至 2026-08-19（进行中）");
+
+      const bauhaus = layoutBauhausPoster(vm, measure);
+      expect(bauhaus.barW).toBeGreaterThan(15);
+      expect(bauhaus.height).toBeGreaterThan(800);
+
+      const concrete = layoutCastConcretePoster(vm, measure);
+      expect(concrete.y.bars).not.toBeNull();
+      expect(concrete.height).toBeGreaterThanOrEqual(1053);
+
+      const fuse = layoutFuseBeadPoster(vm);
+      expect(fuse.barH).toBeGreaterThan(100);
+      expect(fuse.height).toBeGreaterThan(fuse.y.footer);
+
+      const ink = layoutInkWashPoster(vm, measure);
+      expect(ink.barH).toBeGreaterThan(100);
+      expect(ink.height).toBeGreaterThanOrEqual(1053);
+
+      const news = layoutNewsprintPoster(vm, measure);
+      expect(news.y.charts).not.toBeNull();
+      expect(news.height).toBeGreaterThanOrEqual(1053);
+
+      const ticket = layoutTicketStubPoster(vm, measure);
+      expect(ticket.y.chart).not.toBeNull();
+      expect(ticket.serial).not.toBeNull();
+      expect(ticket.height).toBeGreaterThanOrEqual(1053);
+    }
   });
 });

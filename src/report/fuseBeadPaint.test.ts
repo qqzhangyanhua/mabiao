@@ -99,6 +99,7 @@ describe("fuseBeadCostTitle", () => {
     expect(fuseBeadCostTitle("你这周烧掉了 12.4M token。", "token")).toBe("你这周烧掉了");
     expect(fuseBeadCostTitle("You used 80 tokens this week.", "tokens")).toBe("You used");
     expect(fuseBeadCostTitle("You used 2M tokens this month.", "tokens")).toBe("You used");
+    expect(fuseBeadCostTitle("You used 2.5M tokens this year.", "tokens")).toBe("You used");
     expect(fuseBeadCostTitle("You used 80 tokens in this period.", "tokens")).toBe("You used");
     expect(fuseBeadCostTitle("still the whole sentence", "tokens")).toBe("still the whole sentence");
     expect(fuseBeadCostTitle(undefined, "tokens")).toBe("tokens");

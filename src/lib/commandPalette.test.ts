@@ -56,7 +56,7 @@ function makeConversation(
 }
 
 describe("commandPalette empty-query defaults", () => {
-  it("lists all 13 main views, all 16 settings sub-anchors, common actions, saved presets, and up to 5 openable recent conversations", () => {
+  it("lists all 14 main views, all 16 settings sub-anchors, common actions, saved presets, and up to 5 openable recent conversations", () => {
     const bodylessSource = BODYLESS_CONVERSATION_SOURCES[0] ?? "aider";
     const recentRows: ConversationSessionRow[] = [
       makeConversation({ source: "codex", session_id: "s1", title: "修复导航快捷键" }),
@@ -97,7 +97,7 @@ describe("commandPalette empty-query defaults", () => {
     expect(navGroup).toBeDefined();
 
     const viewActions = navGroup!.items.filter((item) => item.action.kind === "view");
-    expect(viewActions).toHaveLength(13);
+    expect(viewActions).toHaveLength(14);
     expect(viewActions.map((item) => item.action.kind === "view" && item.action.view)).toEqual([
       ...NAV_VIEWS,
     ]);
@@ -341,6 +341,7 @@ describe("resolveDimensionQuickFilter & stepCommandIndex", () => {
     for (const nonFilterView of [
       "settings",
       "worktime",
+      "report",
       "cursor",
       "cursor-sessions",
       "work-notes",

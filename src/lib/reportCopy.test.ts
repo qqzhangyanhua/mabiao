@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { OverviewDto, ReportDto, ReportInsight } from "../types";
 import {
   hourLabel,
+  inProgressAnnotation,
   insightCopy,
   periodRangeLabel,
   periodStatusCopy,
@@ -31,6 +32,7 @@ function dto(partial: Partial<ReportDto> & Pick<ReportDto, "has_data" | "totals"
   return {
     period_kind: "week",
     offset: 0,
+    is_in_progress: false,
     start_date: "2026-08-10",
     end_date: "2026-08-16",
     days: [],
@@ -46,12 +48,16 @@ describe("periodStatusCopy", () => {
   it("labels loading and failure by period kind", () => {
     expect(periodStatusCopy("week").loading).toBe("正在生成周报…");
     expect(periodStatusCopy("month").failed).toBe("月报加载失败");
+    expect(periodStatusCopy("year")).toMatchObject({
+      loading: "正在生成年报…",
+      failed: "年报加载失败",
+    });
     expect(periodStatusCopy("custom")).toMatchObject({
       loading: "正在生成区间报告…",
       failed: "区间报告加载失败",
       emptyHint: "不会生成空海报。可以改起止日期。",
     });
-    expect(periodStatusCopy("custom").help).toContain("93");
+    expect(periodStatusCopy("custom").help).toContain("366");
   });
 });
 
@@ -63,6 +69,13 @@ describe("periodRangeLabel", () => {
   it("keeps both years when the range crosses New Year", () => {
     expect(periodRangeLabel("2025-12-29", "2026-01-04")).toBe("2025年12月29日 – 2026年1月4日");
   });
+
+  it("appends in-progress annotation with end date when the period is in progress", () => {
+    expect(inProgressAnnotation("2026-08-19")).toBe("截至 2026-08-19（进行中）");
+    expect(periodRangeLabel("2026-01-01", "2026-08-19", true)).toBe(
+      "2026年1月1日 – 8月19日 · 截至 2026-08-19（进行中）",
+    );
+  });
 });
 
 describe("totalsComment", () => {
@@ -70,8 +83,9 @@ describe("totalsComment", () => {
     expect(totalsComment(12_400_000)).toBe("你这周烧掉了 12.4M token。");
   });
 
-  it("names the span for month and custom periods", () => {
+  it("names the span for month, year, and custom periods", () => {
     expect(totalsComment(2_000_000, "month")).toBe("你这月烧掉了 2M token。");
+    expect(totalsComment(50_000_000, "year")).toBe("你这一年烧掉了 50M token。");
     expect(totalsComment(80, "custom")).toBe("你这段时间烧掉了 80 token。");
   });
 });
@@ -610,6 +624,79 @@ describe("toPosterViewModel", () => {
       note: "云端账号，不并入上方本机总量",
       line: "Cursor 账号另有 1.2M token（$3.20），云端口径，未并入上方。",
     });
+  });
+
+  it("maps a year period to 12 monthly bars, 年报 copy, and in-progress range label", () => {
+    const poster = toPosterViewModel(
+      dto({
+        period_kind: "year",
+        is_in_progress: true,
+        start_date: "2026-01-01",
+        end_date: "2026-08-19",
+        has_data: true,
+        totals: { ...emptyTotals, total_tokens: 150, session_count: 3 },
+        days: [
+          { date: "2026-01-05", total_tokens: 40 },
+          { date: "2026-01-20", total_tokens: 10 },
+          { date: "2026-08-19", total_tokens: 100 },
+        ],
+      }),
+    );
+    expect(poster).toMatchObject({
+      kicker: "码表 · 年报",
+      rangeLabel: "2026年1月1日 – 8月19日 · 截至 2026-08-19（进行中）",
+      totalUnit: "本年 token",
+      barsTitle: "按月节奏",
+      comments: ["你这一年烧掉了 150 token。"],
+    });
+    expect(poster?.days).toEqual([
+      { label: "1月", tokens: 50 },
+      { label: "2月", tokens: 0 },
+      { label: "3月", tokens: 0 },
+      { label: "4月", tokens: 0 },
+      { label: "5月", tokens: 0 },
+      { label: "6月", tokens: 0 },
+      { label: "7月", tokens: 0 },
+      { label: "8月", tokens: 100 },
+      { label: "9月", tokens: 0 },
+      { label: "10月", tokens: 0 },
+      { label: "11月", tokens: 0 },
+      { label: "12月", tokens: 0 },
+    ]);
+  });
+
+  it("aggregates long custom ranges (>62 days, up to 366 days) into monthly bars", () => {
+    const longDays = [];
+    const cursor = new Date(2025, 7, 19);
+    const end = new Date(2026, 7, 19);
+    while (cursor <= end) {
+      const y = cursor.getFullYear();
+      const m = String(cursor.getMonth() + 1).padStart(2, "0");
+      const d = String(cursor.getDate()).padStart(2, "0");
+      const date = `${y}-${m}-${d}`;
+      longDays.push({
+        date,
+        total_tokens: date === "2025-08-19" ? 20 : date === "2026-01-01" ? 50 : date === "2026-08-19" ? 30 : 0,
+      });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    expect(longDays).toHaveLength(366);
+    const poster = toPosterViewModel(
+      dto({
+        period_kind: "custom",
+        is_in_progress: true,
+        start_date: "2025-08-19",
+        end_date: "2026-08-19",
+        has_data: true,
+        totals: { ...emptyTotals, total_tokens: 100, session_count: 3 },
+        days: longDays,
+      }),
+    );
+    expect(poster?.barsTitle).toBe("按月节奏");
+    expect(poster?.days).toHaveLength(13);
+    expect(poster?.days[0]).toEqual({ label: "25/8", tokens: 20 });
+    expect(poster?.days[5]).toEqual({ label: "26/1", tokens: 50 });
+    expect(poster?.days[12]).toEqual({ label: "8月", tokens: 30 });
   });
 
   it("omits the Cursor slot when the period has no account tokens", () => {

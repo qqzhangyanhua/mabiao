@@ -1,4 +1,4 @@
-import { posterNarrativeLines, type PosterViewModel } from "./posterTypes";
+import { posterNarrativeLines, shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
 import { framePosterLayout, sizePosterCanvas } from "./posterFrame";
 import { t } from "../i18n/index";
 
@@ -183,10 +183,18 @@ export function layoutBauhausPoster(data: PosterViewModel, measure: TextMeasure)
     cursor += 22;
   }
 
-  const barGap = 16;
   const barCount = Math.max(data.days.length, 1);
+  const chartPlotW = CHART_RIGHT - PAD_L;
+  const barGap =
+    barCount <= 7
+      ? 16
+      : barCount <= 14
+        ? 8
+        : Math.max(1, Math.min(4, Math.floor((chartPlotW * 0.2) / barCount)));
   const barW =
-    data.days.length === 0 ? 0 : (CHART_RIGHT - PAD_L - barGap * (barCount - 1)) / barCount;
+    data.days.length === 0
+      ? 0
+      : Math.max(2, (chartPlotW - barGap * (barCount - 1)) / barCount);
   const barMax = Math.max(1, ...data.days.map((day) => day.tokens));
 
   if (data.days.length > 0) {
@@ -338,7 +346,7 @@ function drawBauhausPoster(
   fillTracked(ctx, t(data.kicker), PAD_L, layout.y.kicker, -1.4);
 
   ctx.font = bauhausFont(700, RANGE);
-  ctx.fillText(data.rangeLabel, PAD_L, layout.y.range);
+  ctx.fillText(data.rangeLabel, PAD_L, layout.y.range, CONTENT_RIGHT - PAD_L);
 
   ctx.font = bauhausFont(900, TOTAL);
   fillTracked(ctx, data.totalTokensLabel, PAD_L, layout.y.total, -2.6);
@@ -368,17 +376,21 @@ function drawBauhausPoster(
   if (layout.y.daysTitle != null && layout.y.bars != null && data.days.length > 0) {
     fillRect(ctx, PAD_L, layout.y.daysTitle + 2, 14, 14, BLUE);
     ctx.font = bauhausFont(800, LABEL);
-    ctx.fillText(t("按天节奏"), PAD_L + 22, layout.y.daysTitle);
+    ctx.fillText(data.barsTitle ?? t("按天节奏"), PAD_L + 22, layout.y.daysTitle);
+    const barCount = data.days.length;
+    const labelSize = barCount > 14 ? 11 : barCount > 7 ? 12 : 15;
     for (const [index, day] of data.days.entries()) {
       const h = (day.tokens / layout.barMax) * BAR_H;
       const x = PAD_L + index * (layout.barW + layout.barGap);
       const y = layout.y.bars + BAR_H - h;
       fillRect(ctx, x, y, layout.barW, Math.max(h, 0), colorAt(DAY_FILLS, index));
-      ctx.fillStyle = INK;
-      ctx.font = bauhausFont(700, 15);
-      ctx.textAlign = "center";
-      ctx.fillText(t(day.label), x + layout.barW / 2, layout.y.bars + BAR_H + 8);
-      ctx.textAlign = "left";
+      if (shouldShowBarLabel(index, barCount)) {
+        ctx.fillStyle = INK;
+        ctx.font = bauhausFont(700, labelSize);
+        ctx.textAlign = "center";
+        ctx.fillText(t(day.label), x + layout.barW / 2, layout.y.bars + BAR_H + 8);
+        ctx.textAlign = "left";
+      }
     }
     if (layout.y.daysRule != null) {
       fillRect(ctx, PAD_L, layout.y.daysRule, CONTENT_RIGHT - PAD_L, 2, BLUE);

@@ -147,6 +147,8 @@ describe("useKeyboardShortcuts", () => {
 
     fireEvent.keyDown(window, { key: "1" });
     fireEvent.keyDown(window, { key: "7" });
+    fireEvent.keyDown(window, { key: "8" });
+    fireEvent.keyDown(window, { key: "9" });
     fireEvent.keyDown(window, { key: "0" });
     fireEvent.keyDown(window, { key: "r" });
     fireEvent.keyDown(window, { key: "R" });
@@ -154,7 +156,9 @@ describe("useKeyboardShortcuts", () => {
 
     expect(onNavigate).toHaveBeenNthCalledWith(1, "overview");
     expect(onNavigate).toHaveBeenNthCalledWith(2, "worktime");
-    expect(onNavigate).toHaveBeenNthCalledWith(3, "cursor");
+    expect(onNavigate).toHaveBeenNthCalledWith(3, "report");
+    expect(onNavigate).toHaveBeenNthCalledWith(4, "conversations");
+    expect(onNavigate).toHaveBeenNthCalledWith(5, "work-notes");
     expect(onRefresh).toHaveBeenCalledTimes(2);
     expect(onClearFilters).toHaveBeenCalledTimes(1);
 
@@ -165,7 +169,7 @@ describe("useKeyboardShortcuts", () => {
     fireEvent.keyDown(input, { key: "r" });
     fireEvent.keyDown(input, { key: "Escape" });
 
-    expect(onNavigate).toHaveBeenCalledTimes(3);
+    expect(onNavigate).toHaveBeenCalledTimes(5);
     expect(onRefresh).toHaveBeenCalledTimes(2);
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });

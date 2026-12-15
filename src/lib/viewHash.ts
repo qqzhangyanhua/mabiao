@@ -8,6 +8,7 @@ export const views: View[] = [
   "model",
   "provider",
   "project",
+  "report",
   "conversations",
   "work-notes",
   "cursor",

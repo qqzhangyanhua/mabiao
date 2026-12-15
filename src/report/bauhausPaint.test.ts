@@ -73,4 +73,25 @@ describe("layoutBauhausPoster", () => {
     expect(layout.statRows[1]?.left?.label).toBe("最贵的一次");
     expect(layout.statRows[1]?.right).toBeNull();
   });
+
+  it("keeps positive bar width for 12-month yearly and 31-day monthly posters", () => {
+    const yearly = layoutBauhausPoster(
+      poster({
+        kicker: "码表 · 年报",
+        barsTitle: "按月节奏",
+        days: Array.from({ length: 12 }, (_, i) => ({ label: `${i + 1}月`, tokens: (i + 1) * 100 })),
+      }),
+      measure,
+    );
+    expect(yearly.barW).toBeGreaterThan(20);
+
+    const monthly = layoutBauhausPoster(
+      poster({
+        kicker: "码表 · 月报",
+        days: Array.from({ length: 31 }, (_, i) => ({ label: String(i + 1), tokens: i * 10 })),
+      }),
+      measure,
+    );
+    expect(monthly.barW).toBeGreaterThan(5);
+  });
 });

@@ -1,4 +1,4 @@
-import type { PosterViewModel } from "./posterTypes";
+import { shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
 import { framePosterLayout, sizePosterCanvas } from "./posterFrame";
 import {
   CONCRETE_SCALE,
@@ -267,18 +267,22 @@ function drawBars(
   y: number,
   barH: number,
 ): void {
-  carveText(ctx, scratch, t("按天节奏"), PAD_X, y, concreteFont(600, 16));
+  carveText(ctx, scratch, data.barsTitle ?? t("按天节奏"), PAD_X, y, concreteFont(600, 16));
   const max = Math.max(1, ...data.days.map((day) => day.tokens));
   const n = data.days.length;
   const slot = CONTENT_W / n;
-  const barW = Math.min(24, slot * 0.34);
+  const barW = Math.max(2, Math.min(24, slot * 0.34));
+  const labelSize = n > 14 ? 11 : n > 7 ? 12 : 16;
   const top = y + 26;
   const plotH = Math.max(14, barH - 8);
   for (const [index, day] of data.days.entries()) {
     const cx = PAD_X + index * slot + slot / 2;
-    ctx.font = concreteFont(600, 16);
-    const lw = ctx.measureText(t(day.label)).width;
-    carveText(ctx, scratch, t(day.label), cx - lw / 2, top, concreteFont(600, 16));
+    if (shouldShowBarLabel(index, n)) {
+      const font = concreteFont(600, labelSize);
+      ctx.font = font;
+      const lw = ctx.measureText(t(day.label)).width;
+      carveText(ctx, scratch, t(day.label), cx - lw / 2, top, font);
+    }
     const h = Math.max(14, (day.tokens / max) * plotH);
     carveRect(ctx, cx - barW / 2, top + 24 + (plotH - h), barW, h);
   }
@@ -291,7 +295,15 @@ function drawContent(
   layout: CastConcreteLayout,
 ): void {
   carveText(ctx, scratch, t(data.kicker), PAD_X, layout.y.title, concreteFont(800, 70));
-  carveText(ctx, scratch, data.rangeLabel, PAD_X, layout.y.date, concreteFont(500, 18));
+  let dateSize = 18;
+  while (dateSize > 11) {
+    ctx.font = concreteFont(500, dateSize);
+    if (ctx.measureText(data.rangeLabel).width <= CONTENT_W) {
+      break;
+    }
+    dateSize -= 1;
+  }
+  carveText(ctx, scratch, data.rangeLabel, PAD_X, layout.y.date, concreteFont(500, dateSize));
   carveRect(ctx, PAD_X, layout.y.rule, 176, 3);
   carveText(ctx, scratch, `Cast-in ${data.totalTokensLabel}`, PAD_X, layout.y.cast, concreteFont(700, 30));
   const unitLine =

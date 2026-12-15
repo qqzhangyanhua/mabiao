@@ -1,4 +1,4 @@
-import { findPosterStat, type PosterViewModel } from "./posterTypes";
+import { findPosterStat, shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
 import { POSTER_FRAME_HEIGHT, POSTER_FRAME_WIDTH, framePosterLayout } from "./posterFrame";
 import {
   BEAD,
@@ -127,19 +127,30 @@ function drawTitle(ctx: CanvasRenderingContext2D, kicker: string, y: number): vo
 
 function drawDate(ctx: CanvasRenderingContext2D, rangeLabel: string, y: number): void {
   ctx.font = `800 ${FONT_DATE}px ${FACE}`;
-  const w = Math.max(280, ctx.measureText(rangeLabel).width + 36);
+  const maxPillW = 610;
+  const w = Math.min(maxPillW, Math.max(280, ctx.measureText(rangeLabel).width + 36));
   const x0 = FUSE_W / 2 - w / 2;
   pill(ctx, x0, y, w, DATE_PILL_H, CARD);
-  fillLabel(ctx, rangeLabel, FUSE_W / 2, y + DATE_PILL_H / 2, FONT_DATE, WHITE, "center");
+  fillLabel(
+    ctx,
+    rangeLabel,
+    FUSE_W / 2,
+    y + DATE_PILL_H / 2,
+    FONT_DATE,
+    WHITE,
+    "center",
+    w - 24,
+  );
   const beadY = y + DATE_PILL_H / 2 - 5;
-  for (let i = 0; i < 5; i += 1) {
+  const beadCount = Math.max(0, Math.min(5, Math.floor((x0 - 46) / 12)));
+  for (let i = 0; i < beadCount; i += 1) {
     drawBead(ctx, x0 - 18 - i * 12, beadY, PURPLE, true, 8);
     drawBead(ctx, x0 + w + 10 + i * 12, beadY, PURPLE, true, 8);
   }
 }
 
 const CHINESE_COST_TAIL = /\s+\S+\s+token。$/;
-const ENGLISH_COST_TAIL = /\s+\S+\s+tokens (?:this week|this month|in this period)\.$/;
+const ENGLISH_COST_TAIL = /\s+\S+\s+tokens (?:this week|this month|this year|in this period)\.$/;
 
 /** 费用胶囊只留动作。中文句尾是「token。」，英文是「tokens this week.」一类。 */
 export function fuseBeadCostTitle(comment: string | undefined, fallback: string): string {
@@ -230,11 +241,13 @@ function drawBars(
   const h = layout.barH;
   drawCard(ctx, x, y, w, h);
   pill(ctx, x + 16, y + 14, 92, 24, PURPLE);
-  fillLabel(ctx, t("按天节奏"), x + 62, y + 26, FONT_STAT, WHITE, "center");
+  fillLabel(ctx, data.barsTitle ?? t("按天节奏"), x + 62, y + 26, FONT_STAT, WHITE, "center");
   const max = Math.max(1, ...data.days.map((day) => day.tokens));
   const maxBeads = 13;
-  const cols = 6;
-  const slot = (w - 50) / data.days.length;
+  const count = data.days.length;
+  const slot = (w - 50) / count;
+  const cols = count <= 7 ? 6 : Math.max(1, Math.min(5, Math.floor((slot - BEAD) / BEAD)));
+  const labelSize = count > 14 ? 11 : count > 7 ? 12 : 15;
   const base = y + h - 36;
   for (const [index, day] of data.days.entries()) {
     const n = Math.max(1, Math.round((day.tokens / max) * maxBeads));
@@ -245,7 +258,9 @@ function drawBars(
         drawBead(ctx, gx + c * BEAD, base - (r + 1) * BEAD, color);
       }
     }
-    fillLabel(ctx, t(day.label), gx + (cols * BEAD) / 2, base + 14, 15, WHITE, "center");
+    if (shouldShowBarLabel(index, count)) {
+      fillLabel(ctx, t(day.label), gx + (cols * BEAD) / 2, base + 14, labelSize, WHITE, "center");
+    }
   }
 }
 

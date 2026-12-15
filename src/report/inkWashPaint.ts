@@ -1,4 +1,4 @@
-import type { PosterViewModel } from "./posterTypes";
+import { shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
 import { framePosterLayout, sizePosterCanvas } from "./posterFrame";
 import {
   CONTENT_W,
@@ -213,12 +213,17 @@ function centerText(
   y: number,
   font: string,
   color: string,
+  maxWidth?: number,
 ): void {
   ctx.font = font;
   ctx.fillStyle = color;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  ctx.fillText(text, INK_WASH_WIDTH / 2, y);
+  if (maxWidth != null) {
+    ctx.fillText(text, INK_WASH_WIDTH / 2, y, maxWidth);
+  } else {
+    ctx.fillText(text, INK_WASH_WIDTH / 2, y);
+  }
 }
 
 function drawContent(
@@ -229,7 +234,7 @@ function drawContent(
   ctx.textBaseline = "top";
   drawSplash(ctx);
   centerText(ctx, t(data.kicker), layout.y.kicker, inkKai(600, 22), INK);
-  centerText(ctx, data.rangeLabel, layout.y.date, inkKai(500, 15), "rgba(40,36,32,0.72)");
+  centerText(ctx, data.rangeLabel, layout.y.date, inkKai(500, 15), "rgba(40,36,32,0.72)", CONTENT_W);
   drawBrushNumber(ctx, data.totalTokensLabel, layout.y.number, layout.numberSize);
 
   ctx.font = inkKai(600, 22);
@@ -257,18 +262,22 @@ function drawContent(
   }
 
   if (data.days.length > 0) {
-    const slot = CONTENT_W / data.days.length;
-    const maxW = Math.min(38, slot * 0.55);
+    const count = data.days.length;
+    const slot = CONTENT_W / count;
+    const maxW = Math.max(2, Math.min(38, slot * 0.55));
+    const labelSize = count > 14 ? 10 : count > 7 ? 11 : 14;
     const max = Math.max(1, ...data.days.map((day) => day.tokens));
     for (const [index, day] of data.days.entries()) {
       const cx = PAD_X + slot * index + slot / 2;
       const h = (day.tokens / max) * layout.barH;
       const top = layout.y.bars + layout.barH - h;
       drawBrushBar(ctx, cx, top, layout.y.bars + layout.barH, maxW, 1200 + index * 17);
-      ctx.textAlign = "center";
-      ctx.fillStyle = INK;
-      ctx.font = inkKai(500, 14);
-      ctx.fillText(t(day.label), cx, layout.y.barLabels);
+      if (shouldShowBarLabel(index, count)) {
+        ctx.textAlign = "center";
+        ctx.fillStyle = INK;
+        ctx.font = inkKai(500, labelSize);
+        ctx.fillText(t(day.label), cx, layout.y.barLabels);
+      }
     }
   }
 

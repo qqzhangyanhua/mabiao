@@ -18,6 +18,7 @@ describe("parseViewHash", () => {
     expect(parseViewHash("#conversations")).toBe("conversations");
     expect(parseViewHash("source")).toBe("application");
     expect(parseViewHash("#instructions")).toBe("instructions");
+    expect(parseViewHash("#report")).toBe("report");
     expect(stripLocationHash("#overview")).toBe("overview");
   });
 
@@ -36,9 +37,9 @@ describe("parseViewHash", () => {
     expect(parseViewHash("worktime/2026-08-22")).toBe("worktime");
   });
 
-  it("falls back to overview for unknown hashes and registers all 13 views", () => {
+  it("falls back to overview for unknown hashes and registers all 14 views", () => {
     expect(parseViewHash("#nope")).toBe("overview");
-    expect(views).toHaveLength(13);
+    expect(views).toHaveLength(14);
   });
 });
 

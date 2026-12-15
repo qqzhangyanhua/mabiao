@@ -274,12 +274,17 @@ export function fillLabel(
   fontPx: number,
   color: string,
   align: CanvasTextAlign = "left",
+  maxWidth?: number,
 ): void {
   ctx.font = `900 ${fontPx}px ${FACE}`;
   ctx.fillStyle = color;
   ctx.textAlign = align;
   ctx.textBaseline = "middle";
-  ctx.fillText(text, x, y);
+  if (maxWidth != null) {
+    ctx.fillText(text, x, y, maxWidth);
+  } else {
+    ctx.fillText(text, x, y);
+  }
 }
 
 export function pill(

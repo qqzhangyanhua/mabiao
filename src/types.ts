@@ -390,11 +390,12 @@ export type View =
   | "model"
   | "provider"
   | "project"
+  | "worktime"
+  | "report"
   | "conversations"
   | "work-notes"
   | "cursor"
   | "cursor-sessions"
-  | "worktime"
   | "instructions"
   | "settings";
 
@@ -1312,11 +1313,12 @@ export type SourceDiagnostic = {
   archived_record_count: number;
 };
 
-export type ReportPeriodKind = "week" | "month" | "custom";
+export type ReportPeriodKind = "week" | "month" | "year" | "custom";
 
 export type ReportPeriod = {
   kind: ReportPeriodKind;
   offset: number;
+  include_current?: boolean;
   from?: string | null;
   to?: string | null;
 };
@@ -1357,6 +1359,7 @@ export type ReportCursorAccount = {
 export type ReportDto = {
   period_kind: ReportPeriodKind;
   offset: number;
+  is_in_progress: boolean;
   start_date: string;
   end_date: string;
   has_data: boolean;

@@ -21,6 +21,17 @@ fn week(offset: u32) -> ReportPeriod {
     ReportPeriod {
         kind: ReportPeriodKind::Week,
         offset,
+        include_current: false,
+        from: None,
+        to: None,
+    }
+}
+
+fn week_current() -> ReportPeriod {
+    ReportPeriod {
+        kind: ReportPeriodKind::Week,
+        offset: 0,
+        include_current: true,
         from: None,
         to: None,
     }
@@ -30,6 +41,37 @@ fn month(offset: u32) -> ReportPeriod {
     ReportPeriod {
         kind: ReportPeriodKind::Month,
         offset,
+        include_current: false,
+        from: None,
+        to: None,
+    }
+}
+
+fn month_current() -> ReportPeriod {
+    ReportPeriod {
+        kind: ReportPeriodKind::Month,
+        offset: 0,
+        include_current: true,
+        from: None,
+        to: None,
+    }
+}
+
+fn year(offset: u32) -> ReportPeriod {
+    ReportPeriod {
+        kind: ReportPeriodKind::Year,
+        offset,
+        include_current: false,
+        from: None,
+        to: None,
+    }
+}
+
+fn year_current() -> ReportPeriod {
+    ReportPeriod {
+        kind: ReportPeriodKind::Year,
+        offset: 0,
+        include_current: true,
         from: None,
         to: None,
     }
@@ -39,6 +81,7 @@ fn custom(from: &str, to: &str) -> ReportPeriod {
     ReportPeriod {
         kind: ReportPeriodKind::Custom,
         offset: 0,
+        include_current: false,
         from: Some(from.to_string()),
         to: Some(to.to_string()),
     }
@@ -1182,13 +1225,15 @@ fn custom_rejects_missing_inverted_future_and_overlong_ranges() {
     assert!(build_err(ReportPeriod {
         kind: ReportPeriodKind::Custom,
         offset: 0,
+        include_current: false,
         from: None,
         to: Some("2026-08-13".into()),
     })
     .contains("起始日"));
     assert!(build_err(custom("2026-08-13", "2026-08-01")).contains("起始日不能晚于结束日"));
     assert!(build_err(custom("2026-08-01", "2026-08-20")).contains("结束日不能晚于今天"));
-    assert!(build_err(custom("2026-05-01", "2026-08-19")).contains("区间最多 93 天"));
+    assert!(build_err(custom("2026-08-20", "2026-08-20")).contains("起始日不能晚于今天"));
+    assert!(build_err(custom("2025-08-18", "2026-08-19")).contains("区间最多 366 天"));
     assert!(build_err(custom("2026-08-99", "2026-08-13")).contains("无法解析日期"));
 }
 
@@ -1198,8 +1243,15 @@ fn report_period_deserializes_without_from_to() {
         serde_json::from_str(r#"{"kind":"week","offset":0}"#).expect("legacy payload");
     assert_eq!(period.kind, ReportPeriodKind::Week);
     assert_eq!(period.offset, 0);
+    assert!(!period.include_current);
     assert_eq!(period.from, None);
     assert_eq!(period.to, None);
+
+    let ytd: ReportPeriod =
+        serde_json::from_str(r#"{"kind":"year","include_current":true}"#).expect("year ytd");
+    assert_eq!(ytd.kind, ReportPeriodKind::Year);
+    assert_eq!(ytd.offset, 0);
+    assert!(ytd.include_current);
 }
 
 #[test]
@@ -1209,12 +1261,179 @@ fn week_ignores_custom_from_to_fields() {
         ReportPeriod {
             kind: ReportPeriodKind::Week,
             offset: 0,
+            include_current: false,
             from: Some("2026-08-01".into()),
             to: Some("2026-08-13".into()),
         },
     );
     assert_eq!(dto.start_date, "2026-08-10");
     assert_eq!(dto.end_date, "2026-08-16");
+    assert!(!dto.is_in_progress);
+}
+
+#[test]
+fn current_week_and_month_periods_span_from_period_start_through_today() {
+    let records = vec![
+        usage(day(2026, 8, 16), 23, 59, 59, "prev-week", 500),
+        usage(day(2026, 8, 17), 0, 0, 0, "this-week-start", 10),
+        usage(day(2026, 8, 19), 23, 59, 59, "today-end", 20),
+        usage(day(2026, 8, 20), 0, 0, 0, "future", 999),
+        usage(day(2026, 8, 1), 0, 0, 0, "this-month-start", 30),
+        usage(day(2026, 7, 31), 23, 59, 59, "prev-month", 800),
+    ];
+
+    let week_dto = build_with(&records, week_current());
+    assert_eq!(week_dto.period_kind, ReportPeriodKind::Week);
+    assert_eq!(week_dto.offset, 0);
+    assert!(week_dto.is_in_progress);
+    assert_eq!(week_dto.start_date, "2026-08-17");
+    assert_eq!(week_dto.end_date, "2026-08-19");
+    assert_eq!(week_dto.days.len(), 3);
+    assert!(week_dto.has_data);
+    assert_eq!(week_dto.totals.total_tokens, 30);
+
+    let month_dto = build_with(&records, month_current());
+    assert_eq!(month_dto.period_kind, ReportPeriodKind::Month);
+    assert_eq!(month_dto.offset, 0);
+    assert!(month_dto.is_in_progress);
+    assert_eq!(month_dto.start_date, "2026-08-01");
+    assert_eq!(month_dto.end_date, "2026-08-19");
+    assert_eq!(month_dto.days.len(), 19);
+    assert!(month_dto.has_data);
+    assert_eq!(month_dto.totals.total_tokens, 560);
+}
+
+#[test]
+fn include_current_with_nonzero_offset_resolves_to_completed_period() {
+    let dto = build_with(
+        &[],
+        ReportPeriod {
+            kind: ReportPeriodKind::Week,
+            offset: 1,
+            include_current: true,
+            from: None,
+            to: None,
+        },
+    );
+    assert!(!dto.is_in_progress);
+    assert_eq!(dto.offset, 0);
+    assert_eq!(dto.start_date, "2026-08-10");
+    assert_eq!(dto.end_date, "2026-08-16");
+}
+
+#[test]
+fn year_completed_and_ytd_periods_and_leap_year_bounds() {
+    let records = vec![
+        usage(day(2024, 2, 29), 12, 0, 0, "leap-day", 40),
+        usage(day(2025, 1, 1), 0, 0, 0, "y2025-start", 10),
+        usage(day(2025, 12, 31), 23, 59, 59, "y2025-end", 20),
+        usage(day(2026, 1, 1), 0, 0, 0, "y2026-start", 70),
+        usage(day(2026, 8, 19), 2, 0, 0, "y2026-night", 30),
+        usage(day(2026, 8, 20), 0, 0, 0, "y2026-future", 999),
+    ];
+
+    let ytd = build_with(&records, year_current());
+    assert_eq!(ytd.period_kind, ReportPeriodKind::Year);
+    assert_eq!(ytd.offset, 0);
+    assert!(ytd.is_in_progress);
+    assert!(ytd.has_data);
+    assert_eq!(ytd.start_date, "2026-01-01");
+    assert_eq!(ytd.end_date, "2026-08-19");
+    assert_eq!(ytd.days.len(), 231);
+    assert_eq!(ytd.totals.total_tokens, 100);
+    assert_eq!(night_share(&ytd), (100, 100, 100));
+
+    let last_year = build_with(&records, year(0));
+    assert_eq!(last_year.period_kind, ReportPeriodKind::Year);
+    assert_eq!(last_year.offset, 0);
+    assert!(!last_year.is_in_progress);
+    assert!(last_year.has_data);
+    assert_eq!(last_year.start_date, "2025-01-01");
+    assert_eq!(last_year.end_date, "2025-12-31");
+    assert_eq!(last_year.days.len(), 365);
+    assert_eq!(last_year.totals.total_tokens, 30);
+
+    let leap_year = build_with(&records, year(1));
+    assert_eq!(leap_year.offset, 1);
+    assert!(!leap_year.is_in_progress);
+    assert_eq!(leap_year.start_date, "2024-01-01");
+    assert_eq!(leap_year.end_date, "2024-12-31");
+    assert_eq!(leap_year.days.len(), 366);
+    assert_eq!(leap_year.totals.total_tokens, 40);
+}
+
+#[test]
+fn year_ytd_falls_back_to_latest_calendar_year_with_usage_records() {
+    let records = vec![
+        usage(day(2023, 6, 1), 10, 0, 0, "y2023", 15),
+        usage(day(2024, 11, 10), 14, 0, 0, "y2024", 85),
+    ];
+    let conn = store::open_memory().unwrap();
+    store::insert_records(&conn, &records).unwrap();
+    // 2026 只有 Cursor 云端账号用量、没有消耗记录时，仍回退至最近有消耗记录的自然年 2024。
+    store::upsert_cursor_account_events(
+        &conn,
+        &[CursorUsageEvent {
+            occurred_at: local_time_iso(day(2026, 5, 1), 10, 0, 0),
+            model: "gpt-5".into(),
+            input_tokens: 500,
+            output_tokens: 0,
+            cache_read_tokens: 0,
+            cache_creation_tokens: 0,
+            is_headless: false,
+        }],
+    )
+    .unwrap();
+
+    let dto = crate::report::build(&conn, &PriceTable::default(), year_current(), now()).unwrap();
+    assert_eq!(dto.period_kind, ReportPeriodKind::Year);
+    assert!(!dto.is_in_progress);
+    assert_eq!(dto.offset, 1);
+    assert!(dto.has_data);
+    assert_eq!(dto.start_date, "2024-01-01");
+    assert_eq!(dto.end_date, "2024-12-31");
+    assert_eq!(dto.days.len(), 366);
+    assert_eq!(dto.totals.total_tokens, 85);
+    assert!(dto.cursor_account.is_none());
+
+    // 显式请求空的已完成自然年 2025（include_current = false）不触发回退。
+    let explicit_empty =
+        crate::report::build(&conn, &PriceTable::default(), year(0), now()).unwrap();
+    assert!(!explicit_empty.is_in_progress);
+    assert_eq!(explicit_empty.offset, 0);
+    assert!(!explicit_empty.has_data);
+    assert_eq!(explicit_empty.start_date, "2025-01-01");
+    assert_eq!(explicit_empty.end_date, "2025-12-31");
+}
+
+#[test]
+fn year_ytd_stays_empty_when_no_prior_usage_exists_and_ignores_future_records() {
+    let records = vec![usage(day(2027, 1, 2), 10, 0, 0, "future-year", 500)];
+    let dto = build_with(&records, year_current());
+    assert_eq!(dto.period_kind, ReportPeriodKind::Year);
+    assert!(dto.is_in_progress);
+    assert_eq!(dto.offset, 0);
+    assert!(!dto.has_data);
+    assert_eq!(dto.start_date, "2026-01-01");
+    assert_eq!(dto.end_date, "2026-08-19");
+}
+
+#[test]
+fn custom_accepts_366_days_and_marks_in_progress_only_when_ending_today() {
+    let records = vec![
+        usage(day(2025, 8, 19), 9, 0, 0, "start", 25),
+        usage(day(2026, 8, 19), 12, 0, 0, "end", 75),
+    ];
+    let through_today = build_with(&records, custom("2025-08-19", "2026-08-19"));
+    assert_eq!(through_today.days.len(), 366);
+    assert!(through_today.is_in_progress);
+    assert!(through_today.has_data);
+    assert_eq!(through_today.totals.total_tokens, 100);
+
+    let leap_completed = build_with(&records, custom("2024-01-01", "2024-12-31"));
+    assert_eq!(leap_completed.days.len(), 366);
+    assert!(!leap_completed.is_in_progress);
+    assert!(!leap_completed.has_data);
 }
 
 #[test]

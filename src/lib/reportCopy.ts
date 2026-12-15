@@ -31,27 +31,54 @@ function englishDate(parts: { year: number; month: number; day: number }, withYe
   return withYear ? `${month} ${parts.day}, ${parts.year}` : `${month} ${parts.day}`;
 }
 
-export function periodRangeLabel(startDate: string, endDate: string): string {
+export function inProgressAnnotation(endDate: string): string {
+  return t("截至 {date}（进行中）", { date: endDate });
+}
+
+export function periodRangeLabel(
+  startDate: string,
+  endDate: string,
+  isInProgress = false,
+): string {
   const start = parseDateParts(startDate);
   const end = parseDateParts(endDate);
   if (!start || !end) {
     return "";
   }
+  let base: string;
   if (activeLocale() === "en") {
-    if (start.year === end.year) {
-      return `${englishDate(start, false)} – ${englishDate(end, false)}, ${start.year}`;
-    }
-    return `${englishDate(start, true)} – ${englishDate(end, true)}`;
+    base =
+      start.year === end.year
+        ? `${englishDate(start, false)} – ${englishDate(end, false)}, ${start.year}`
+        : `${englishDate(start, true)} – ${englishDate(end, true)}`;
+  } else {
+    base =
+      start.year === end.year
+        ? t("{v0}年{v1}月{v2}日 – {v3}月{v4}日", {
+            v0: start.year,
+            v1: start.month,
+            v2: start.day,
+            v3: end.month,
+            v4: end.day,
+          })
+        : t("{v0}年{v1}月{v2}日 – {v3}年{v4}月{v5}日", {
+            v0: start.year,
+            v1: start.month,
+            v2: start.day,
+            v3: end.year,
+            v4: end.month,
+            v5: end.day,
+          });
   }
-  if (start.year === end.year) {
-    return t("{v0}年{v1}月{v2}日 – {v3}月{v4}日", { v0: start.year, v1: start.month, v2: start.day, v3: end.month, v4: end.day });
-  }
-  return t("{v0}年{v1}月{v2}日 – {v3}年{v4}月{v5}日", { v0: start.year, v1: start.month, v2: start.day, v3: end.year, v4: end.month, v5: end.day });
+  return isInProgress ? `${base} · ${inProgressAnnotation(endDate)}` : base;
 }
 
 function periodPhrases(periodKind: ReportPeriodKind): { kicker: string; totalUnit: string } {
   if (periodKind === "month") {
     return { kicker: t("码表 · 月报"), totalUnit: t("本月 token") };
+  }
+  if (periodKind === "year") {
+    return { kicker: t("码表 · 年报"), totalUnit: t("本年 token") };
   }
   if (periodKind === "custom") {
     return { kicker: t("码表 · 区间"), totalUnit: t("区间 token") };
@@ -66,6 +93,9 @@ export function totalsComment(
   const tokens = formatCompact(totalTokens);
   if (periodKind === "month") {
     return t("你这月烧掉了 {tokens} token。", { tokens });
+  }
+  if (periodKind === "year") {
+    return t("你这一年烧掉了 {tokens} token。", { tokens });
   }
   if (periodKind === "custom") {
     return t("你这段时间烧掉了 {tokens} token。", { tokens });
@@ -83,8 +113,16 @@ export function periodStatusCopy(periodKind: ReportPeriodKind): {
     return {
       loading: t("正在生成月报…"),
       failed: t("月报加载失败"),
-      help: t("选已经结束的自然月。点一天即取该月；进行中的一个月不可选。"),
+      help: t("默认打开最近已结束的自然月，也可切到「本月至今」或选任意历史月。"),
       emptyHint: t("不会生成空海报。可以改日期，或往前切到更早的周期。"),
+    };
+  }
+  if (periodKind === "year") {
+    return {
+      loading: t("正在生成年报…"),
+      failed: t("年报加载失败"),
+      help: t("默认打开今年至今（无数据时自动回退最近有数据年份），也可切到任意历史自然年。"),
+      emptyHint: t("不会生成空海报。可以切到其他年份，或改选周期。"),
     };
   }
   if (periodKind === "custom") {
@@ -98,7 +136,7 @@ export function periodStatusCopy(periodKind: ReportPeriodKind): {
   return {
     loading: t("正在生成周报…"),
     failed: t("周报加载失败"),
-    help: t("选已经结束的自然周。点一天即取该周；进行中的一周不可选。"),
+    help: t("默认打开最近已结束的自然周，也可切到「本周至今」或选任意历史周。"),
     emptyHint: t("不会生成空海报。可以改日期，或往前切到更早的周期。"),
   };
 }
@@ -196,18 +234,18 @@ export function toPosterViewModel(dto: ReportDto): PosterViewModel | null {
     });
   }
   const phrases = periodPhrases(dto.period_kind);
+  const { days, barsTitle, barsAriaLabel } = posterBars(dto);
   return {
     kicker: phrases.kicker,
-    rangeLabel: periodRangeLabel(dto.start_date, dto.end_date),
+    rangeLabel: periodRangeLabel(dto.start_date, dto.end_date, dto.is_in_progress),
     totalTokensLabel: formatCompact(dto.totals.total_tokens),
     totalUnit: phrases.totalUnit,
     totalCostLabel:
       dto.totals.cost != null && dto.totals.cost > 0 ? formatUsdAmount(dto.totals.cost) : null,
     comments,
-    days: dto.days.map((day, index) => ({
-      label: barLabel(dto, day.date, index),
-      tokens: day.total_tokens,
-    })),
+    days,
+    barsTitle,
+    barsAriaLabel,
     sources: dto.sources.map((slice, index) => ({
       label: sourceLabel(slice.name),
       pct: slice.pct,
@@ -259,6 +297,88 @@ function modelRankLabel(count: number): string {
     return t("模型");
   }
   return t("模型 Top {count}", { count });
+}
+
+const CUSTOM_MONTHLY_BAR_THRESHOLD_DAYS = 62;
+
+function monthBarLabel(year: number, month: number, includeYear: boolean): string {
+  const shortYear = String(year).slice(-2);
+  if (activeLocale() === "en") {
+    const mon = EN_MONTHS[month - 1] ?? String(month);
+    return includeYear ? `${mon} '${shortYear}` : mon;
+  }
+  return includeYear ? `${shortYear}/${month}` : `${month}月`;
+}
+
+function yearMonthlyBars(dto: ReportDto): PosterViewModel["days"] {
+  const totals = new Array<number>(12).fill(0);
+  for (const day of dto.days) {
+    const parts = parseDateParts(day.date);
+    if (parts && parts.month >= 1 && parts.month <= 12) {
+      totals[parts.month - 1] += day.total_tokens;
+    }
+  }
+  return totals.map((tokens, index) => ({
+    label: monthBarLabel(0, index + 1, false),
+    tokens,
+  }));
+}
+
+function customMonthlyBars(dto: ReportDto): PosterViewModel["days"] {
+  const buckets = new Map<string, { year: number; month: number; tokens: number }>();
+  for (const day of dto.days) {
+    const parts = parseDateParts(day.date);
+    if (!parts) {
+      continue;
+    }
+    const key = `${parts.year}-${String(parts.month).padStart(2, "0")}`;
+    const existing = buckets.get(key);
+    if (existing) {
+      existing.tokens += day.total_tokens;
+    } else {
+      buckets.set(key, { year: parts.year, month: parts.month, tokens: day.total_tokens });
+    }
+  }
+  const entries = [...buckets.values()];
+  const spansMultipleYears =
+    entries.length > 0 && entries[0].year !== entries[entries.length - 1].year;
+  return entries.map((entry, index) => ({
+    label: monthBarLabel(
+      entry.year,
+      entry.month,
+      spansMultipleYears && (index === 0 || entry.month === 1),
+    ),
+    tokens: entry.tokens,
+  }));
+}
+
+function posterBars(dto: ReportDto): {
+  days: PosterViewModel["days"];
+  barsTitle: string;
+  barsAriaLabel: string;
+} {
+  if (dto.period_kind === "year") {
+    return {
+      days: dto.days.length > 0 ? yearMonthlyBars(dto) : [],
+      barsTitle: t("按月节奏"),
+      barsAriaLabel: t("按月消耗"),
+    };
+  }
+  if (dto.period_kind === "custom" && dto.days.length > CUSTOM_MONTHLY_BAR_THRESHOLD_DAYS) {
+    return {
+      days: customMonthlyBars(dto),
+      barsTitle: t("按月节奏"),
+      barsAriaLabel: t("按月消耗"),
+    };
+  }
+  return {
+    days: dto.days.map((day, index) => ({
+      label: barLabel(dto, day.date, index),
+      tokens: day.total_tokens,
+    })),
+    barsTitle: t("按天节奏"),
+    barsAriaLabel: t("按天消耗"),
+  };
 }
 
 function barLabel(dto: ReportDto, date: string, index: number): string {
