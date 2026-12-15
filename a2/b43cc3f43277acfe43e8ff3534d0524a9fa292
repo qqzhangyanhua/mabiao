@@ -1,0 +1,106 @@
+src-tauri/src/domain/report.rs
+  h_4132837b09b7e7 4-6,10,13-14,25,35-36
+src-tauri/src/report.rs
+  h_4132837b09b7e7 1-2,10,30-53,57,68-73,82-84,326-347,349-350,352-370,375-378,380,385-390,395-398,400,403,405-433,445,461-504
+src-tauri/src/tests/report.rs
+  h_4132837b09b7e7 24-34,44-74,84,1228,1235-1236,1246,1249-1254,1264,1271-1436
+src/App.tsx
+  h_4132837b09b7e7 28,99,131,251,348
+src/components/CommandPalette.hook.test.tsx
+  h_4132837b09b7e7 111,168,170,172
+src/components/Overview.tsx
+  h_4132837b09b7e7 1,97,142,289
+src/components/ReportPage.hook.test.tsx
+  h_4132837b09b7e7 1-130
+src/components/ReportPage.tsx
+  h_4132837b09b7e7 7-12,27,36,42-51,60-62,66-72,76,81,86,92,94-104,106-107,109-111,113-117,126-153,175-182,206-237,239-251,254-261,267,272,275,279,282,284,287-288
+src/components/ReportPeriodControls.tsx
+  h_4132837b09b7e7 1-198
+src/hooks/usage/viewFreshness.ts
+  h_4132837b09b7e7 34,54
+src/hooks/useKeyboardShortcuts.hook.test.tsx
+  h_4132837b09b7e7 150-151,159-161,172
+src/i18n/messages/core.ts
+  h_4132837b09b7e7 42-43,46-61,64,68-69,72-77,86-87,316-317,320-336,339,343-344,347-352,362-363
+src/lib/commandPalette.test.ts
+  h_4132837b09b7e7 59,100,344
+src/lib/commandPaletteCommands.ts
+  h_4132837b09b7e7 133
+src/lib/filterPresets.test.ts
+  h_4132837b09b7e7 59,72
+src/lib/nav.test.ts
+  h_4132837b09b7e7 24,49-51,55,74
+src/lib/nav.ts
+  h_4132837b09b7e7 26
+src/lib/posterLocale.test.ts
+  h_4132837b09b7e7 112-135
+src/lib/reportCopy.test.ts
+  h_4132837b09b7e7 5,35,51-54,60,72-78,86,88,629-701
+src/lib/reportCopy.ts
+  h_4132837b09b7e7 34-42,48,50-71,73,80-82,97-99,116,120-127,139,237,240,246-248,302-383
+src/lib/reportExtremeFixtures.ts
+  h_4132837b09b7e7 38
+src/lib/reportPeriod.test.ts
+  h_4132837b09b7e7 4,12-13,20-21,26-27,112-153,155,158,162-163,168-173,176,179-181,206-214,216,224,226,235,240-249
+src/lib/reportPeriod.ts
+  h_4132837b09b7e7 16,36,85-106,112-156,183-185,196,198-200,204-206,217,219-221,228-230,239-246,250-251,317,322-324
+src/lib/viewHash.test.ts
+  h_4132837b09b7e7 21,40,42
+src/lib/viewHash.ts
+  h_4132837b09b7e7 11
+src/lib/viewTitle.test.ts
+  h_4132837b09b7e7 29-30
+src/lib/viewTitle.ts
+  h_4132837b09b7e7 12,49-53
+src/report/DailyBarChart.tsx
+  h_4132837b09b7e7 1,5,7-23,25,31,36,44,47-58
+src/report/bauhausPaint.test.ts
+  h_4132837b09b7e7 76-96
+src/report/bauhausPaint.ts
+  h_4132837b09b7e7 1,187-193,195-197,349,379-381,387-393
+src/report/castConcretePaint.ts
+  h_4132837b09b7e7 1,270,274-275,280-285,298-306
+src/report/darkAnalyticsPoster.tsx
+  h_4132837b09b7e7 30-31
+src/report/fuseBeadDraw.ts
+  h_4132837b09b7e7 277,283-287
+src/report/fuseBeadPaint.test.ts
+  h_4132837b09b7e7 102
+src/report/fuseBeadPaint.ts
+  h_4132837b09b7e7 1,130-131,134-143,145-146,153,244,247-250,261-263
+src/report/inkWashPaint.ts
+  h_4132837b09b7e7 1,216,222-226,237,265-268,275-280
+src/report/lightGlassPoster.tsx
+  h_4132837b09b7e7 63-64
+src/report/newsprintPaint.ts
+  h_4132837b09b7e7 1,173,182-185,198-204,299,370-375
+src/report/posterStyleRegistry.test.ts
+  h_4132837b09b7e7 2-4,6,9,11,14,16,154-223
+src/report/posterTypes.ts
+  h_4132837b09b7e7 40-41,54-65
+src/report/ticketStubPaint.test.ts
+  h_4132837b09b7e7 28-31
+src/report/ticketStubPaint.ts
+  h_4132837b09b7e7 1,101,108-109,128,130-134,188,241
+src/styles.css
+  h_4132837b09b7e7 49
+src/styles/layout/responsive.css
+  h_4132837b09b7e7 248,250-252,255
+src/styles/views/report-page.css
+  h_4132837b09b7e7 1-314
+src/types.ts
+  h_4132837b09b7e7 393-394,1316,1321,1362
+src/views/lazyViews.tsx
+  h_4132837b09b7e7 54-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "a2b43cc3f43277acfe43e8ff3534d0524a9fa292",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
