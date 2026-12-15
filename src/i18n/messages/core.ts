@@ -411,6 +411,49 @@ export const coreZh = {
   核心指标: "核心指标",
   "口径说明：深夜最晚时刻仅本区块按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。":
     "口径说明：深夜最晚时刻仅本区块按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。",
+  高频词与口头禅: "高频词与口头禅",
+  "只读本机已索引用户提问，提炼你的高频技术语汇与表达习惯。":
+    "只读本机已索引用户提问，提炼你的高频技术语汇与表达习惯。",
+  高频技术词: "高频技术词",
+  "提及 {count} 次 · 跨 {sessions} 场会话": "提及 {count} 次 · 跨 {sessions} 场会话",
+  "AI 口头禅": "AI 口头禅",
+  提及编程语言: "提及编程语言",
+  提问风格画像: "提问风格画像",
+  简短指令型: "简短指令型",
+  "直击要害、言简意赅，习惯用高密度短指令驱动 AI 快速落地。":
+    "直击要害、言简意赅，习惯用高密度短指令驱动 AI 快速落地。",
+  详尽架构型: "详尽架构型",
+  "乐于一次交代完整背景与约束条件，用结构化说明减少返工。":
+    "乐于一次交代完整背景与约束条件，用结构化说明减少返工。",
+  追问探索型: "追问探索型",
+  "高频追问「为什么」与实现机制，在对话中一边构建一边刨根问底。":
+    "高频追问「为什么」与实现机制，在对话中一边构建一边刨根问底。",
+  礼貌协作型: "礼貌协作型",
+  "习惯像结对伙伴一样沟通，用清晰礼貌的协作语气推进每一步。":
+    "习惯像结对伙伴一样沟通，用清晰礼貌的协作语气推进每一步。",
+  渐进打磨型: "渐进打磨型",
+  "节奏均衡、小步快跑，围绕反馈持续微调直到细节达标。":
+    "节奏均衡、小步快跑，围绕反馈持续微调直到细节达标。",
+  均句长度: "均句长度",
+  "{chars} 字": "{chars} 字",
+  追问比例: "追问比例",
+  有效轮次: "有效轮次",
+  "从 {ready} 场已索引会话分层抽样 {sampled} 场":
+    "从 {ready} 场已索引会话分层抽样 {sampled} 场",
+  "基于本机 {sampled} 场已索引对话": "基于本机 {sampled} 场已索引对话",
+  "已过滤 {count} 条常规命令与机械轮次": "已过滤 {count} 条常规命令与机械轮次",
+  "已从 {ready} 场已索引会话分层抽样 {sampled} 场":
+    "已从 {ready} 场已索引会话分层抽样 {sampled} 场",
+  "{count} 场会话尚未完成正文索引，已自动跳过":
+    "{count} 场会话尚未完成正文索引，已自动跳过",
+  "{sources} 本机不存对话正文，仅计入消耗指标":
+    "{sources} 本机不存对话正文，仅计入消耗指标",
+  "当前周期暂无已索引对话正文，已自动隐藏对话语义卡片":
+    "当前周期暂无已索引对话正文，已自动隐藏对话语义卡片",
+  "当前周期有效对话样本较少，已自动隐藏高频词卡片":
+    "当前周期有效对话样本较少，已自动隐藏高频词卡片",
+  "正在分析本机对话语义…": "正在分析本机对话语义…",
+  "正在分析本机对话语义 ({done}/{total})…": "正在分析本机对话语义 ({done}/{total})…",
 } as const;
 
 export const coreEn: { [K in keyof typeof coreZh]: string } = {
@@ -830,4 +873,48 @@ export const coreEn: { [K in keyof typeof coreZh]: string } = {
   核心指标: "Core metrics",
   "口径说明：深夜最晚时刻仅本区块按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。":
     "Note: 05:00 cutoff applies only to this late-night section; core 00:00 daily totals and classic 00:00–06:00 night share stay unchanged.",
+  高频词与口头禅: "Vocabulary & Catchphrases",
+  "只读本机已索引用户提问，提炼你的高频技术语汇与表达习惯。":
+    "Distilled offline from indexed local user prompts to surface your top technical vocabulary and habits.",
+  高频技术词: "Top technical terms",
+  "提及 {count} 次 · 跨 {sessions} 场会话": "{count} mentions · across {sessions} sessions",
+  "AI 口头禅": "AI catchphrases",
+  提及编程语言: "Mentioned languages",
+  提问风格画像: "Prompt style profile",
+  简短指令型: "Concise Commander",
+  "直击要害、言简意赅，习惯用高密度短指令驱动 AI 快速落地。":
+    "Direct and crisp, steering AI with tight, high-signal instructions.",
+  详尽架构型: "Detailed Architect",
+  "乐于一次交代完整背景与约束条件，用结构化说明减少返工。":
+    "Prefers laying out full context and constraints up front to minimize rework.",
+  追问探索型: "Curious Explorer",
+  "高频追问「为什么」与实现机制，在对话中一边构建一边刨根问底。":
+    "Frequently asks why and digs into internals while building side by side.",
+  礼貌协作型: "Polite Collaborator",
+  "习惯像结对伙伴一样沟通，用清晰礼貌的协作语气推进每一步。":
+    "Communicates like a pair-programming partner with clear, collaborative cues.",
+  渐进打磨型: "Iterative Refiner",
+  "节奏均衡、小步快跑，围绕反馈持续微调直到细节达标。":
+    "Moves in steady increments, refining details continuously through feedback.",
+  均句长度: "Avg length",
+  "{chars} 字": "{chars} chars",
+  追问比例: "Question rate",
+  有效轮次: "Kept turns",
+  "从 {ready} 场已索引会话分层抽样 {sampled} 场":
+    "Stratified sample of {sampled} from {ready} indexed sessions",
+  "基于本机 {sampled} 场已索引对话": "Based on {sampled} indexed local sessions",
+  "已过滤 {count} 条常规命令与机械轮次": "Filtered {count} routine commands & mechanical turns",
+  "已从 {ready} 场已索引会话分层抽样 {sampled} 场":
+    "Stratified sample of {sampled} from {ready} indexed sessions",
+  "{count} 场会话尚未完成正文索引，已自动跳过":
+    "{count} sessions not yet indexed and skipped automatically",
+  "{sources} 本机不存对话正文，仅计入消耗指标":
+    "{sources} store no local conversation bodies (counted in usage metrics only)",
+  "当前周期暂无已索引对话正文，已自动隐藏对话语义卡片":
+    "No indexed conversation bodies in this period; semantic cards are hidden",
+  "当前周期有效对话样本较少，已自动隐藏高频词卡片":
+    "Too few qualifying conversation turns in this period; vocabulary card is hidden",
+  "正在分析本机对话语义…": "Analyzing local conversation semantics…",
+  "正在分析本机对话语义 ({done}/{total})…":
+    "Analyzing local conversation semantics ({done}/{total})…",
 };

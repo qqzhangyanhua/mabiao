@@ -131,6 +131,28 @@ pub(in crate::conversation) fn hydrate_event_rows(
     hydrated(source, session_id, rows)
 }
 
+/// 仅供语义分析只读路径：在 SQL 侧直接跳过 `content_status = 'deferred'` 且仅取 `user` 消息事件。
+pub(super) fn query_live_user_events_non_deferred(
+    conn: &Connection,
+    source: &str,
+    session_id: &str,
+    generation: i64,
+) -> Result<Vec<(ConversationEvent, Option<TextRef>)>, String> {
+    query_events(
+        conn,
+        EventQuery {
+            source,
+            session_id,
+            generation,
+            category: ConversationEventCategory::User,
+            extra_predicate: "e.content_status != 'deferred'",
+            bound: None,
+            order_by: "e.sequence ASC",
+            limit: None,
+        },
+    )
+}
+
 /// 按事件类别读取已发布代次事件并回水 ADR-0025 外置正文；回水失配时返回 `Ok(None)` 触发整份回退解析。
 pub(super) fn query_live_indexed_events_by_category(
     conn: &Connection,

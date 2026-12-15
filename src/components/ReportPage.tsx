@@ -25,13 +25,19 @@ import {
   type ReportViewMode,
   type SharePreference,
 } from "../lib/sharePreference";
-import { toWrappedViewModel } from "../lib/wrappedCopy";
+import { semanticCoverageHint, toWrappedViewModel } from "../lib/wrappedCopy";
 import { capturePoster } from "../report/capturePoster";
 import { ReportPoster } from "../report/ReportPoster";
 import type { ReportPosterStyleId } from "../report/posterStyleRegistry";
 import type { WrappedSkinId } from "../report/wrapped/skinRegistry";
 import { WrappedLongPoster } from "../report/wrapped/WrappedLongPoster";
-import type { ReportCardId, ReportDto, ReportPeriodKind } from "../types";
+import type {
+  ReportCardId,
+  ReportDto,
+  ReportPeriodKind,
+  ReportSemanticDto,
+  ReportSemanticProgressDto,
+} from "../types";
 import { EmptyState } from "./EmptyState";
 import { ReportCardGallery, type GalleryCardAction } from "./ReportCardGallery";
 import { ReportPeriodControls, type ReportPeriodQuery } from "./ReportPeriodControls";
@@ -89,9 +95,15 @@ export function ReportPage() {
     customFrom: weekStartFromOffset(0),
     customTo: lastCompletedWeekEnd(),
   }));
-  const [reportDto, setReportDto] = useState<ReportDto | null>(null);
+  const [loadedReport, setLoadedReport] = useState<{
+    query: ReportPeriodQuery;
+    dto: ReportDto;
+  } | null>(null);
+  const reportDto = loadedReport?.dto ?? null;
   const [reportError, setReportError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [semanticProgress, setSemanticProgress] = useState<ReportSemanticProgressDto | null>(null);
+  const [semanticDto, setSemanticDto] = useState<ReportSemanticDto | null>(null);
   const [imageAction, setImageAction] = useState<"copy" | "save" | null>(null);
   const [galleryAction, setGalleryAction] = useState<GalleryCardAction>(null);
   const copying = imageAction !== null;
@@ -104,6 +116,8 @@ export function ReportPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 切周期时先置 loading 并重置故事流页码，避免沿用上一周期海报
     setLoading(true);
     setReportError(null);
+    setSemanticProgress(null);
+    setSemanticDto(null);
     setImageAction(null);
     setGalleryAction(null);
     setCopyStatus(null);
@@ -119,7 +133,7 @@ export function ReportPage() {
     })
       .then((next) => {
         if (!cancelled) {
-          setReportDto(next);
+          setLoadedReport({ query, dto: next });
         }
       })
       .catch((caught: unknown) => {
@@ -136,6 +150,83 @@ export function ReportPage() {
       cancelled = true;
     };
   }, [query]);
+
+  // Stage 2 独立异步对话语义分析：仅在当前周期的 Stage 1 返回有数据后后台启动与轮询，绝不阻塞 Stage 1 首屏秒开。
+  useEffect(() => {
+    if (loading || reportError || !loadedReport || loadedReport.query !== query || !loadedReport.dto.has_data) {
+      return;
+    }
+    let cancelled = false;
+    let inFlight = false;
+    let pollTimer: number | null = null;
+    const period = reportPeriodPayload(
+      query.kind,
+      query.offset,
+      query.customFrom,
+      query.customTo,
+      query.includeCurrent,
+    );
+
+    const schedulePoll = (expectedRunId: number) => {
+      if (cancelled) {
+        return;
+      }
+      pollTimer = window.setTimeout(() => {
+        void invoke<ReportSemanticProgressDto>("get_report_semantic_progress")
+          .then((progress) => {
+            if (cancelled || progress.run_id !== expectedRunId) {
+              return;
+            }
+            setSemanticProgress(progress);
+            if (progress.status === "done" && progress.result) {
+              inFlight = false;
+              setSemanticDto(progress.result);
+              return;
+            }
+            if (progress.status === "running") {
+              schedulePoll(expectedRunId);
+            } else {
+              inFlight = false;
+            }
+          })
+          .catch(() => {
+            inFlight = false;
+            // Stage 2 轮询异常静默降级，不干扰 Stage 1 报告浏览。
+          });
+      }, 220);
+    };
+
+    void invoke<ReportSemanticProgressDto>("start_report_semantic", { period })
+      .then((initial) => {
+        if (cancelled) {
+          return;
+        }
+        setSemanticProgress(initial);
+        if (initial.status === "done" && initial.result) {
+          inFlight = false;
+          setSemanticDto(initial.result);
+          return;
+        }
+        if (initial.status === "running") {
+          inFlight = true;
+          schedulePoll(initial.run_id);
+        }
+      })
+      .catch(() => {
+        inFlight = false;
+        // Stage 2 启动失败不阻塞 Stage 1。
+      });
+
+    return () => {
+      cancelled = true;
+      if (pollTimer !== null) {
+        window.clearTimeout(pollTimer);
+      }
+      if (inFlight) {
+        void invoke("cancel_report_semantic").catch(() => undefined);
+      }
+    };
+  }, [loadedReport, loading, query, reportError]);
 
   const syncedDto = reportDto && reportDto.period_kind === query.kind ? reportDto : null;
   const effectiveOffset = syncedDto ? syncedDto.offset : query.offset;
@@ -155,7 +246,14 @@ export function ReportPage() {
   const periodStatus = periodStatusCopy(query.kind);
   const viewOptions = { privacyMask: preference.privacyMask };
   const posterData = reportDto && !loading ? toPosterViewModel(reportDto, viewOptions) : null;
-  const wrappedData = reportDto && !loading ? toWrappedViewModel(reportDto, viewOptions) : null;
+  const wrappedData =
+    reportDto && !loading ? toWrappedViewModel(reportDto, viewOptions, semanticDto) : null;
+  const semanticRunning =
+    !loading && !reportError && Boolean(reportDto?.has_data) && semanticProgress?.status === "running";
+  const semanticHint =
+    !loading && !reportError && Boolean(reportDto?.has_data)
+      ? semanticCoverageHint(semanticDto)
+      : null;
   const isStoryMode = preference.viewMode === "story";
   const isGalleryMode = preference.viewMode === "gallery";
   const isLongMode = preference.viewMode === "long";
@@ -407,6 +505,27 @@ export function ReportPage() {
             </button>
           </div>
         </header>
+        {semanticRunning || semanticHint ? (
+          <div className="report-semantic-bar" role="status" data-semantic-bar="true">
+            {semanticRunning ? (
+              <span className="report-semantic-progress" data-semantic-progress="true">
+                <Spinner size={12} />
+                <span>
+                  {semanticProgress && semanticProgress.total > 0
+                    ? t("正在分析本机对话语义 ({done}/{total})…", {
+                        done: semanticProgress.done,
+                        total: semanticProgress.total,
+                      })
+                    : t("正在分析本机对话语义…")}
+                </span>
+              </span>
+            ) : (
+              <span className="report-semantic-hint" data-semantic-hint="true">
+                {semanticHint}
+              </span>
+            )}
+          </div>
+        ) : null}
         <div className="report-dialog-preview">
           {loading ? (
             <div className="report-dialog-status">

@@ -1,0 +1,180 @@
+/* Wrapped「高频词与口头禅」卡片样式表：与应用主样式表完全隔离，仅使用 --wc-* 局部令牌。 */
+
+.wc-vocab-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.wc-vocab-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--wc-chip-bg);
+  border: 1px solid var(--wc-line);
+  color: var(--wc-fg);
+  font-family: var(--wc-font-body);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  max-width: 100%;
+}
+
+.wc-vocab-chip.is-tier-3 {
+  padding: 6px 12px;
+  font-size: 14px;
+  font-weight: 750;
+  border-color: var(--wc-pill-border);
+  background: var(--wc-pill-bg);
+  color: var(--wc-accent-fg);
+}
+
+.wc-vocab-chip.is-tier-2 {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.wc-vocab-chip.is-selected {
+  border-color: var(--wc-accent);
+  background: var(--wc-pill-bg);
+  color: var(--wc-fg);
+}
+
+.wc-vocab-chip-count {
+  font-size: 10px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--wc-muted);
+}
+
+.wc-vocab-detail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--wc-chip-bg);
+  border: 1px solid var(--wc-pill-border);
+  font-size: 12px;
+}
+
+.wc-vocab-detail-term {
+  font-weight: 700;
+  color: var(--wc-accent-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wc-vocab-detail-meta {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--wc-soft);
+}
+
+.wc-catchphrase-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wc-catchphrase-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--wc-chip-bg);
+  border: 1px solid var(--wc-line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wc-soft);
+}
+
+.wc-catchphrase-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--wc-accent-fg);
+}
+
+.wc-lang-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wc-lang-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wc-lang-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.wc-lang-name {
+  font-weight: 650;
+  color: var(--wc-fg);
+}
+
+.wc-lang-val {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--wc-muted);
+}
+
+.wc-vocab-style-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--wc-soft);
+}
+
+.wc-vocab-foot-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--wc-muted);
+}
+
+.wrapped-card--1-1[data-wrapped-card="vocabulary"] .wc-body,
+.wrapped-card--16-9[data-wrapped-card="vocabulary"] .wc-body {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  align-content: start;
+  gap: 10px 12px;
+}
+
+.wrapped-card--1-1[data-wrapped-card="vocabulary"] .wc-card-head-block,
+.wrapped-card--16-9[data-wrapped-card="vocabulary"] .wc-card-head-block,
+.wrapped-card--1-1[data-wrapped-card="vocabulary"] .wc-vocab-foot-note,
+.wrapped-card--16-9[data-wrapped-card="vocabulary"] .wc-vocab-foot-note {
+  grid-column: 1 / -1;
+}
+
+.wrapped-card--16-9[data-wrapped-card="vocabulary"] .wc-vocab-chip {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.wrapped-card--16-9[data-wrapped-card="vocabulary"] .wc-vocab-chip.is-tier-3 {
+  padding: 4px 9px;
+  font-size: 12px;
+}

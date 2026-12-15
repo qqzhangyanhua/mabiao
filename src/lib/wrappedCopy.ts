@@ -6,6 +6,7 @@ import type {
   ReportPeriodKind,
   ReportPersonaId,
   ReportPersonaTrait,
+  ReportSemanticDto,
 } from "../types";
 import { formatCompact, formatUsdAmount, projectLabel, sourceLabel } from "./format";
 import {
@@ -42,6 +43,21 @@ export {
   type WrappedRhythmLayout,
   type WrappedRhythmViewModel,
 } from "./wrappedTemporalCopy";
+
+import {
+  buildVocabularyViewModel,
+  type WrappedVocabularyViewModel,
+} from "./wrappedVocabularyCopy";
+
+export {
+  buildVocabularyViewModel,
+  promptStyleCopy,
+  semanticCoverageHint,
+  type WrappedCatchphraseItem,
+  type WrappedLanguageItem,
+  type WrappedVocabularyTermItem,
+  type WrappedVocabularyViewModel,
+} from "./wrappedVocabularyCopy";
 
 const CONSUMPTION_STORY_CARDS = new Set<ReportCardId>([
   "cover",
@@ -93,6 +109,7 @@ export type WrappedViewModel = {
   rhythm: WrappedRhythmViewModel | null;
   circadian: WrappedCircadianViewModel | null;
   lateNight: WrappedLateNightViewModel | null;
+  vocabulary: WrappedVocabularyViewModel | null;
   persona: {
     id: ReportPersonaId;
     title: string;
@@ -238,6 +255,7 @@ export function personaTraitCopy(trait: ReportPersonaTrait): string {
 export function toWrappedViewModel(
   dto: ReportDto,
   options: ReportViewOptions = {},
+  semantic: ReportSemanticDto | null = null,
 ): WrappedViewModel | null {
   if (!dto.has_data || !dto.wrapped?.persona) {
     return null;
@@ -246,6 +264,7 @@ export function toWrappedViewModel(
   const rhythm = buildRhythmViewModel(dto, dto.wrapped.rhythm);
   const circadian = buildCircadianViewModel(dto.wrapped.circadian);
   const lateNight = buildLateNightViewModel(dto.wrapped.late_night, privacyMask);
+  const vocabulary = buildVocabularyViewModel(semantic, privacyMask);
 
   const enabledCards = dto.wrapped.cards_manifest
     .filter((item) => {
@@ -258,6 +277,14 @@ export function toWrappedViewModel(
       return true;
     })
     .map((item) => item.id);
+  if (vocabulary) {
+    const personaIdx = enabledCards.indexOf("persona");
+    if (personaIdx >= 0) {
+      enabledCards.splice(personaIdx, 0, "vocabulary");
+    } else {
+      enabledCards.push("vocabulary");
+    }
+  }
   if (enabledCards.length === 0) {
     return null;
   }
@@ -351,6 +378,7 @@ export function toWrappedViewModel(
     rhythm,
     circadian,
     lateNight,
+    vocabulary,
     persona: {
       id: personaData.id,
       title: personaText.title,

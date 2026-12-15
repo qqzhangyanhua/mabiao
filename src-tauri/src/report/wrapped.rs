@@ -59,14 +59,17 @@ const GENERIC_PLACEHOLDER_BASENAMES: &[&str] = &[
     "untitled folder",
 ];
 
-pub(super) struct RankedProjects {
+pub(in crate::report) struct RankedProjects {
     pub top_projects: Vec<ReportProjectRank>,
     pub valid_project_count: u32,
     pub aliases: BTreeMap<String, String>,
 }
 
 /// 过滤空名称与通用占位目录名，为周期内所有有效规范项目分配确定性 `Project-01`… 代号。
-pub(super) fn rank_projects(rows: &[ProjectUsageRow], period_total_tokens: i64) -> RankedProjects {
+pub(in crate::report) fn rank_projects(
+    rows: &[ProjectUsageRow],
+    period_total_tokens: i64,
+) -> RankedProjects {
     let mut valid: Vec<&ProjectUsageRow> = rows
         .iter()
         .filter(|row| row.total_tokens > 0 && !is_placeholder_project(&row.project))
@@ -102,7 +105,7 @@ pub(super) fn rank_projects(rows: &[ProjectUsageRow], period_total_tokens: i64) 
     }
 }
 
-pub(super) fn format_project_alias(one_based_rank: usize) -> String {
+pub(in crate::report) fn format_project_alias(one_based_rank: usize) -> String {
     format!("Project-{one_based_rank:02}")
 }
 
@@ -126,7 +129,7 @@ pub(super) fn project_alias_for(
     Some(format_project_alias(aliases.len() + 1))
 }
 
-pub(super) fn is_placeholder_project(raw: &str) -> bool {
+pub(in crate::report) fn is_placeholder_project(raw: &str) -> bool {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return true;
@@ -176,7 +179,7 @@ fn is_home_root_segments(segments: &[&str]) -> bool {
     }
 }
 
-pub(super) fn share_pct(part: i64, total: i64) -> i64 {
+pub(in crate::report) fn share_pct(part: i64, total: i64) -> i64 {
     if part <= 0 || total <= 0 {
         return 0;
     }

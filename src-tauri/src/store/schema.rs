@@ -441,6 +441,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
     ensure_conversation_events_fts(conn)?;
     ensure_work_notes_tables(conn)?;
     ensure_conversation_context_metrics(conn)?;
+    ensure_report_semantic_tables(conn)?;
     migrate_lowercase_model(conn)?;
     migrate_fts_maintenance_to_rebuild(conn)?;
     // 必须晚于上面两次 user_version 记账。本迁移把版本写成 3；若提前执行，
@@ -646,6 +647,25 @@ fn ensure_conversation_context_metrics(conn: &Connection) -> Result<(), String> 
             incomplete_keys_json TEXT,
             PRIMARY KEY (source, session_id)
         );
+        "#,
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// 报告 Stage 2 对话语义派生缓存表：纯派生、可删除重建，备份时由 `backup.rs` 剔除（ADR 0039）。
+fn ensure_report_semantic_tables(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS report_semantic_cache (
+            period_key TEXT NOT NULL,
+            session_set_fingerprint TEXT NOT NULL,
+            analyzer_version INTEGER NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (period_key, session_set_fingerprint, analyzer_version)
+        );
+        CREATE INDEX IF NOT EXISTS idx_report_semantic_cache_period
+            ON report_semantic_cache(period_key);
         "#,
     )
     .map_err(|error| error.to_string())

@@ -140,6 +140,7 @@ pub struct AppState {
     pub read_pool: ReadPool,
     pub snapshot: Mutex<PriceSnapshot>,
     pub work_notes: work_notes::WorkNotesJob,
+    pub report_semantic: report::ReportSemanticJob,
     pub(crate) staged: staged::StagedState,
     pub pending_tray_navigation: tray::PendingTrayNavigation,
 }
@@ -342,6 +343,7 @@ pub fn run() {
                 read_pool,
                 snapshot: Mutex::new(snapshot),
                 work_notes: work_notes::WorkNotesJob::new(),
+                report_semantic: report::ReportSemanticJob::new(),
                 staged: staged::StagedState::default(),
                 pending_tray_navigation: tray::PendingTrayNavigation::default(),
             });
@@ -383,6 +385,9 @@ pub fn run() {
             commands::get_overview_bundle,
             commands::get_overview,
             commands::get_report,
+            commands::start_report_semantic,
+            commands::get_report_semantic_progress,
+            commands::cancel_report_semantic,
             commands::preview_work_notes,
             commands::start_work_notes,
             commands::summarize_conversation_session,

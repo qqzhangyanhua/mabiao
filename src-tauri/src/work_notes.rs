@@ -40,6 +40,7 @@ pub use engines::{
     SchemaKind, ScriptedRunner,
 };
 pub use engines::{detect_engines, EngineRunner, ProcessRunner};
+pub(crate) use identity::GeneratedIdentity;
 #[cfg(test)]
 pub(crate) use identity::{gemini_project_hash, project_matches_work_dir};
 pub use job::WorkNotesJob;

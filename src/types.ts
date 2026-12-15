@@ -1517,6 +1517,109 @@ export type ReportDto = {
   wrapped: ReportWrappedDto;
 };
 
+export type ReportSemanticStatus = "idle" | "running" | "done" | "cancelled" | "error";
+
+export type ReportRedactedText = {
+  baseline: string;
+  privacy: string;
+};
+
+export type ReportSemanticFilterSummary = {
+  total_user_turns: number;
+  kept_user_turns: number;
+  filtered_slash_commands: number;
+  filtered_template_turns: number;
+  filtered_mechanical_turns: number;
+};
+
+export type ReportSemanticCoverage = {
+  total_sessions: number;
+  ready_sessions: number;
+  sampled_sessions: number;
+  unready_sessions: number;
+  excluded_generated_sessions: number;
+  bodyless_sources: string[];
+  bodyless_source_count: number;
+  is_sampled: boolean;
+  sample_cap: number;
+  filter_summary: ReportSemanticFilterSummary;
+};
+
+export type ReportVocabularyTerm = {
+  key: string;
+  text: ReportRedactedText;
+  count: number;
+  session_count: number;
+  weight_tier: number;
+};
+
+export type ReportCatchphrase = {
+  id: string;
+  text: ReportRedactedText;
+  count: number;
+  session_count: number;
+};
+
+export type ReportMentionedLanguage = {
+  name: string;
+  count: number;
+  session_count: number;
+  share_pct: number;
+};
+
+export type ReportPromptStyleId =
+  | "concise_commander"
+  | "detailed_architect"
+  | "curious_explorer"
+  | "polite_collaborator"
+  | "iterative_refiner";
+
+export type ReportPromptStyleProfile = {
+  id: ReportPromptStyleId;
+  avg_prompt_chars: number;
+  median_prompt_chars: number;
+  question_pct: number;
+  polite_pct: number;
+  code_block_pct: number;
+  kept_turn_count: number;
+  avg_turns_per_session: number;
+};
+
+export type ReportToolCount = {
+  name: ReportRedactedText;
+  count: number;
+  session_count: number;
+};
+
+export type ReportVocabularyDto = {
+  top_terms: ReportVocabularyTerm[];
+  catchphrases: ReportCatchphrase[];
+  languages: ReportMentionedLanguage[];
+  prompt_style: ReportPromptStyleProfile;
+};
+
+export type ReportSemanticDto = {
+  period_key: string;
+  start_date: string;
+  end_date: string;
+  analyzer_version: number;
+  from_cache: boolean;
+  coverage: ReportSemanticCoverage;
+  top_tools: ReportToolCount[];
+  vocabulary: ReportVocabularyDto | null;
+  cards_manifest: ReportCardManifestItem[];
+};
+
+export type ReportSemanticProgressDto = {
+  run_id: number;
+  period_key: string;
+  status: ReportSemanticStatus;
+  done: number;
+  total: number;
+  error: string;
+  result: ReportSemanticDto | null;
+};
+
 export type WorkNotesRangeKind = "today" | "this_week" | "this_month" | "custom";
 
 export type WorkNotesRange = {

@@ -10,6 +10,7 @@ import {
   LateNightCardBody,
   RhythmCardBody,
 } from "./WrappedTemporalCards";
+import { VocabularyCardBody } from "./WrappedVocabularyCard";
 
 type WrappedCardProps = {
   data: WrappedViewModel;
@@ -266,6 +267,7 @@ const CARD_BODIES: Partial<Record<ReportCardId, ComponentType<{ data: WrappedVie
   rhythm: RhythmCardBody,
   circadian: CircadianCardBody,
   late_night: LateNightCardBody,
+  vocabulary: VocabularyCardBody,
   persona: PersonaCardBody,
 };
 

@@ -8,6 +8,7 @@ import {
   LateNightAttributionPanel,
   RhythmVisualPanels,
 } from "./WrappedTemporalCards";
+import { VocabularyLongSection } from "./WrappedVocabularyCard";
 
 /** 浓缩长图预留的对话语义扩展插槽（供后续 Stage 2 高频词/口头禅与高光区块接入）。 */
 export type WrappedLongPosterSlots = {
@@ -277,10 +278,14 @@ export function WrappedLongPoster({
           </section>
         ) : null}
 
-        {/* 7. 预留后续对话语义高频词/口头禅与高光区块插槽 */}
+        {/* 7. 对话语义高频词/口头禅与预留高光区块插槽 */}
         {slots?.vocabulary ? (
           <section className="wlp-section wlp-slot" data-long-slot="vocabulary">
             {slots.vocabulary}
+          </section>
+        ) : data.vocabulary ? (
+          <section className="wlp-section wlp-slot" data-long-slot="vocabulary">
+            <VocabularyLongSection vocabulary={data.vocabulary} />
           </section>
         ) : null}
         {slots?.highlights ? (

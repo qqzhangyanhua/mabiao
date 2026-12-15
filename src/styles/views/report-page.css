@@ -312,3 +312,26 @@
   min-height: 240px;
   color: var(--muted);
 }
+
+.report-semantic-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-panel);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.report-semantic-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-soft);
+}
+
+.report-semantic-hint {
+  color: var(--muted);
+}

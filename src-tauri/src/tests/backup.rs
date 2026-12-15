@@ -398,6 +398,52 @@ fn backup_omits_context_metrics_cache() {
 }
 
 #[test]
+fn backup_strips_report_semantic_cache() {
+    const SENTINEL: &str = "REPORT_SEMANTIC_DERIVED_PAYLOAD_SENTINEL_7391";
+    let root = tempfile::tempdir().unwrap();
+    let live = root.path().join("live");
+    let dest = root.path().join("backup");
+    std::fs::create_dir_all(&live).unwrap();
+    let paths = backup_paths(&live);
+    let conn = store::open_db(paths.db_path.to_str().unwrap()).unwrap();
+    conn.execute(
+        r#"
+        INSERT INTO report_semantic_cache(
+            period_key, session_set_fingerprint, analyzer_version, payload_json, created_at
+        )
+        VALUES('week:2026-08-03:2026-08-09', 'fp-1', 1, ?1, '2026-08-10T00:00:00Z')
+        "#,
+        rusqlite::params![format!("{{\"sentinel\":\"{SENTINEL}\"}}")],
+    )
+    .unwrap();
+    let cached: i64 = conn
+        .query_row("SELECT COUNT(*) FROM report_semantic_cache", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(cached, 1);
+
+    backup::backup_to(&conn, &dest, &paths).unwrap();
+    drop(conn);
+
+    let backup_db = rusqlite::Connection::open(dest.join(backup::DB_NAME)).unwrap();
+    let has_table: bool = backup_db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'report_semantic_cache')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(!has_table, "备份产物不得包含报告对话语义派生缓存表");
+    let raw = std::fs::read(dest.join(backup::DB_NAME)).unwrap();
+    let raw = String::from_utf8_lossy(&raw);
+    assert!(
+        !raw.contains(SENTINEL),
+        "VACUUM 后备份文件不得残留任何报告对话语义派生缓存内容"
+    );
+}
+
+#[test]
 fn restore_accepts_legacy_backup_without_conversation_events_table() {
     let root = tempfile::tempdir().unwrap();
     let live = root.path().join("live");

@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { bindInvokeQueue, resolveAct } from "../lib/conversationHookTestSupport";
 import { emptyReportTotals, weekDays } from "../lib/reportExtremeFixtures";
 import { loadSharePreference } from "../lib/sharePreference";
-import type { ReportDto } from "../types";
+import type { ReportDto, ReportSemanticDto, ReportSemanticProgressDto } from "../types";
 import { ReportPage } from "./ReportPage";
 
 beforeAll(() => {
@@ -555,5 +555,248 @@ describe("ReportPage", () => {
     expect(document.querySelector("[data-wrapped-card]")).toBeNull();
     expect(screen.queryByRole("button", { name: /复制/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /另存/ })).toBeNull();
+  });
+
+  it("enriches Story Deck, Gallery, and Long Poster with vocabulary card asynchronously and supports interactive term details + privacy mask", async () => {
+    const sampleSemantic: ReportSemanticDto = {
+      period_key: "week:2026-08-10:2026-08-16",
+      start_date: "2026-08-10",
+      end_date: "2026-08-16",
+      analyzer_version: 1,
+      from_cache: false,
+      coverage: {
+        total_sessions: 8,
+        ready_sessions: 7,
+        sampled_sessions: 7,
+        unready_sessions: 1,
+        excluded_generated_sessions: 1,
+        bodyless_sources: ["aider"],
+        bodyless_source_count: 1,
+        is_sampled: false,
+        sample_cap: 3000,
+        filter_summary: {
+          total_user_turns: 30,
+          kept_user_turns: 22,
+          filtered_slash_commands: 3,
+          filtered_template_turns: 1,
+          filtered_mechanical_turns: 4,
+        },
+      },
+      top_tools: [{ name: { baseline: "Read", privacy: "Read" }, count: 12, session_count: 6 }],
+      vocabulary: {
+        top_terms: [
+          {
+            key: "rust",
+            text: { baseline: "Rust", privacy: "Rust" },
+            count: 15,
+            session_count: 6,
+            weight_tier: 3,
+          },
+          {
+            key: "secret-mabiao",
+            text: { baseline: "secret-mabiao", privacy: "Project-01" },
+            count: 9,
+            session_count: 4,
+            weight_tier: 2,
+          },
+          {
+            key: "sqlite",
+            text: { baseline: "SQLite", privacy: "SQLite" },
+            count: 7,
+            session_count: 3,
+            weight_tier: 1,
+          },
+        ],
+        catchphrases: [
+          {
+            id: "zh_help_look",
+            text: { baseline: "帮我看看", privacy: "帮我看看" },
+            count: 6,
+            session_count: 4,
+          },
+        ],
+        languages: [{ name: "Rust", count: 15, session_count: 6, share_pct: 100 }],
+        prompt_style: {
+          id: "curious_explorer",
+          avg_prompt_chars: 68,
+          median_prompt_chars: 54,
+          question_pct: 55,
+          polite_pct: 30,
+          code_block_pct: 10,
+          kept_turn_count: 22,
+          avg_turns_per_session: 3.1,
+        },
+      },
+      cards_manifest: [{ id: "vocabulary", enabled: true }],
+    };
+
+    const reportReq = queue.enqueue<ReportDto>("get_report");
+    const semanticStartReq = queue.enqueue<ReportSemanticProgressDto>("start_report_semantic");
+    render(<ReportPage />);
+
+    // Stage 1 秒开，不等待 Stage 2
+    await resolveAct(reportReq, sampleReport());
+    expect(document.querySelector("[data-wrapped-card]")?.getAttribute("data-wrapped-card")).toBe(
+      "cover",
+    );
+
+    // Stage 2 完成后启用 vocabulary 卡片并展示非阻塞覆盖率轻提示
+    await resolveAct(semanticStartReq, {
+      run_id: 1,
+      period_key: sampleSemantic.period_key,
+      status: "done",
+      done: 7,
+      total: 7,
+      error: "",
+      result: sampleSemantic,
+    });
+    expect(document.querySelector("[data-semantic-hint]")?.textContent).toContain("Aider");
+    expect(document.querySelector("[data-semantic-hint]")?.textContent).toContain("1 场会话尚未完成正文索引");
+
+    // 切到故事流「高频词」卡，点击技术词查看频次与跨会话数
+    fireEvent.click(screen.getByRole("tab", { name: /高频词/ }));
+    expect(document.querySelector("[data-wrapped-card]")?.getAttribute("data-wrapped-card")).toBe(
+      "vocabulary",
+    );
+    expect(document.querySelector("[data-vocab-term-detail]")?.textContent).toContain(
+      "提及 15 次 · 跨 6 场会话",
+    );
+
+    const projectTermBtn = document.querySelector<HTMLButtonElement>(
+      '[data-vocab-term="secret-mabiao"]',
+    );
+    expect(projectTermBtn?.textContent).toContain("secret-mabiao");
+    fireEvent.click(projectTermBtn!);
+    expect(document.querySelector("[data-vocab-term-detail]")?.textContent).toContain(
+      "提及 9 次 · 跨 4 场会话",
+    );
+
+    // 开启隐私打码：0ms 切换为 Project-01，无真实项目名泄漏
+    fireEvent.click(screen.getByRole("switch", { name: "隐私打码" }));
+    expect(document.querySelector('[data-vocab-term="secret-mabiao"]')?.textContent).toContain(
+      "Project-01",
+    );
+    expect(document.querySelector("[data-vocab-term-detail]")?.textContent).toContain("Project-01");
+    expect(document.querySelector("[data-vocab-term-detail]")?.textContent).not.toContain(
+      "secret-mabiao",
+    );
+
+    // 卡片墙包含 vocabulary 卡片
+    fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
+    expect(document.querySelector('[data-gallery-card="vocabulary"]')).not.toBeNull();
+
+    // 浓缩长图包含 vocabulary 区块
+    fireEvent.click(screen.getByRole("radio", { name: "浓缩长图" }));
+    expect(document.querySelector('[data-long-slot="vocabulary"]')).not.toBeNull();
+    expect(document.querySelector('[data-long-vocabulary="true"]')).not.toBeNull();
+  });
+
+  it("gracefully hides vocabulary card across Story Deck, Gallery, and Long Poster when bodyless or insufficient", async () => {
+    const emptySemantic: ReportSemanticDto = {
+      period_key: "week:2026-08-10:2026-08-16",
+      start_date: "2026-08-10",
+      end_date: "2026-08-16",
+      analyzer_version: 1,
+      from_cache: false,
+      coverage: {
+        total_sessions: 0,
+        ready_sessions: 0,
+        sampled_sessions: 0,
+        unready_sessions: 0,
+        excluded_generated_sessions: 0,
+        bodyless_sources: ["warp"],
+        bodyless_source_count: 1,
+        is_sampled: false,
+        sample_cap: 3000,
+        filter_summary: {
+          total_user_turns: 0,
+          kept_user_turns: 0,
+          filtered_slash_commands: 0,
+          filtered_template_turns: 0,
+          filtered_mechanical_turns: 0,
+        },
+      },
+      top_tools: [],
+      vocabulary: null,
+      cards_manifest: [{ id: "vocabulary", enabled: false }],
+    };
+
+    const reportReq = queue.enqueue<ReportDto>("get_report");
+    const semanticStartReq = queue.enqueue<ReportSemanticProgressDto>("start_report_semantic");
+    render(<ReportPage />);
+
+    await resolveAct(reportReq, sampleReport());
+    await resolveAct(semanticStartReq, {
+      run_id: 2,
+      period_key: emptySemantic.period_key,
+      status: "done",
+      done: 0,
+      total: 0,
+      error: "",
+      result: emptySemantic,
+    });
+
+    expect(document.querySelector("[data-semantic-hint]")?.textContent).toContain("Warp");
+    expect(screen.queryByRole("tab", { name: /高频词/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
+    expect(document.querySelector('[data-gallery-card="vocabulary"]')).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: "浓缩长图" }));
+    expect(document.querySelector('[data-long-slot="vocabulary"]')).toBeNull();
+  });
+
+  it("polls get_report_semantic_progress while running and calls cancel_report_semantic when switching period mid-scan", async () => {
+    vi.useFakeTimers();
+    try {
+      const reportReq = queue.enqueue<ReportDto>("get_report");
+      const semanticStartReq = queue.enqueue<ReportSemanticProgressDto>("start_report_semantic");
+      render(<ReportPage />);
+
+      await resolveAct(reportReq, sampleReport());
+      await resolveAct(semanticStartReq, {
+        run_id: 7,
+        period_key: "week:2026-08-10:2026-08-16",
+        status: "running",
+        done: 3,
+        total: 10,
+        error: "",
+        result: null,
+      });
+
+      expect(document.querySelector("[data-semantic-progress]")?.textContent).toContain("(3/10)");
+
+      // 定时触发轮询进度更新
+      const pollReq = queue.enqueue<ReportSemanticProgressDto>("get_report_semantic_progress");
+      await vi.advanceTimersByTimeAsync(250);
+      await resolveAct(pollReq, {
+        run_id: 7,
+        period_key: "week:2026-08-10:2026-08-16",
+        status: "running",
+        done: 6,
+        total: 10,
+        error: "",
+        result: null,
+      });
+      expect(document.querySelector("[data-semantic-progress]")?.textContent).toContain("(6/10)");
+
+      // 扫描未完成时切换周期：应立即调用 cancel_report_semantic 中断旧周期扫描
+      const nextReportReq = queue.enqueue<ReportDto>("get_report");
+      const cancelReq = queue.enqueue<ReportSemanticProgressDto>("cancel_report_semantic");
+      fireEvent.click(screen.getByRole("button", { name: "更早一周" }));
+      await resolveAct(cancelReq, {
+        run_id: 7,
+        period_key: "week:2026-08-10:2026-08-16",
+        status: "cancelled",
+        done: 6,
+        total: 10,
+        error: "",
+        result: null,
+      });
+      expect(queue.calls.some((call) => call.cmd === "cancel_report_semantic")).toBe(true);
+      await resolveAct(nextReportReq, sampleReport({ offset: 1, has_data: false }));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

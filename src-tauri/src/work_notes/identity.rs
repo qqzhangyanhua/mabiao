@@ -21,10 +21,10 @@ struct GeneratedSession {
 }
 
 /// 全部落痕的快照。一次查表，按行反复问。
-pub(super) struct GeneratedIdentity(Vec<GeneratedSession>);
+pub(crate) struct GeneratedIdentity(Vec<GeneratedSession>);
 
 impl GeneratedIdentity {
-    pub(super) fn load(conn: &Connection) -> Result<Self, String> {
+    pub(crate) fn load(conn: &Connection) -> Result<Self, String> {
         let mut stmt = conn
             .prepare("SELECT engine, session_id, work_dir FROM work_notes_generated_sessions")
             .map_err(|error| error.to_string())?;
@@ -42,7 +42,7 @@ impl GeneratedIdentity {
         Ok(Self(rows))
     }
 
-    pub(super) fn contains(&self, source: &str, session_id: &str, project: &str) -> bool {
+    pub(crate) fn contains(&self, source: &str, session_id: &str, project: &str) -> bool {
         self.0.iter().any(|row| {
             if !row.session_id.is_empty()
                 && row.session_id == session_id

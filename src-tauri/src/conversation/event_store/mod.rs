@@ -11,6 +11,7 @@ mod query;
 mod read;
 mod readiness;
 mod search;
+mod semantic;
 mod storage;
 mod tables;
 mod write;
@@ -27,6 +28,10 @@ pub use read::{indexed_events, load_events, load_events_with_category};
 pub(in crate::conversation) use search::excerpt_span;
 pub use search::search_session_events;
 pub(crate) use search::{finish_prepared_session_search, prepare_session_search};
+pub(crate) use semantic::{
+    is_bodyless_conversation_source, list_period_semantic_sessions,
+    read_ready_session_semantic_input, SemanticSessionMeta,
+};
 
 pub(in crate::conversation) use query::{hydrate_event_rows, indexed_event_rows};
 pub(in crate::conversation) use read::events_from_paths;

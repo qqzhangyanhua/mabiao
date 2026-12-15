@@ -16,6 +16,7 @@ export const WRAPPED_BASE_STYLESHEET = "wrapped/wrappedBase.css";
 export const WRAPPED_VISUALS_STYLESHEET = "wrapped/wrappedVisuals.css";
 export const WRAPPED_ASPECTS_STYLESHEET = "wrapped/wrappedAspects.css";
 export const WRAPPED_LONG_POSTER_STYLESHEET = "wrapped/wrappedLongPoster.css";
+export const WRAPPED_VOCABULARY_STYLESHEET = "wrapped/wrappedVocabulary.css";
 const WRAPPED_REGISTRY_MODULE = "wrapped/skinRegistry.ts";
 
 const REPORT_DIR = new URL("./", import.meta.url);
@@ -230,6 +231,7 @@ function coverWrappedSkins(
     WRAPPED_VISUALS_STYLESHEET,
     WRAPPED_ASPECTS_STYLESHEET,
     WRAPPED_LONG_POSTER_STYLESHEET,
+    WRAPPED_VOCABULARY_STYLESHEET,
   ]) {
     coverNamedFile(sharedSheet, "wrapped", covered, errors);
     const sheetUrl = new URL(sharedSheet, REPORT_DIR);

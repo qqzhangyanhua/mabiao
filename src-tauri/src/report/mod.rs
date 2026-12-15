@@ -2,8 +2,11 @@
 //! 七个槽位与 Wrapped 消耗记录底座只读消耗记录；Cursor 账号用量另开分区（ADR 0015 / 0023 / 0039）。
 //! 洞察与人格规则在本模块；前端只做措辞与排版。
 
+pub mod semantic;
 mod temporal;
 mod wrapped;
+
+pub use semantic::job::ReportSemanticJob;
 
 use std::collections::BTreeMap;
 
@@ -26,6 +29,32 @@ use crate::work_timeline;
 use self::temporal::{build_circadian, build_late_night, build_rhythm, hourly_from_matrix};
 use self::wrapped::{build_wrapped, project_alias_for, rank_projects, share_pct, WrappedInput};
 
+pub(super) fn resolve_period_with_fallback(
+    conn: &Connection,
+    period: &ReportPeriod,
+    now: DateTime<Local>,
+) -> Result<ResolvedPeriod, String> {
+    let today = now.date_naive();
+    let mut resolved = resolve_period(period, today)?;
+    if period.kind == ReportPeriodKind::Year && period.include_current && period.offset == 0 {
+        let filter = period_filter(resolved.start, resolved.end_exclusive);
+        if usage_record_count(conn, &filter)? == 0 {
+            if let Some(fallback_year) = latest_usage_year_before(conn, resolved.start)? {
+                let fallback_offset = u32::try_from(today.year() - 1 - fallback_year)
+                    .map_err(|_| "年周期超出范围".to_string())?;
+                let (start, end_exclusive) = calendar_year_bounds(fallback_year)?;
+                resolved = ResolvedPeriod {
+                    start,
+                    end_exclusive,
+                    offset: fallback_offset,
+                    is_in_progress: false,
+                };
+            }
+        }
+    }
+    Ok(resolved)
+}
+
 /// 报告模块的单一入口。`now` 由调用方注入，便于用例固定本地时刻。
 pub fn build(
     conn: &Connection,
@@ -33,29 +62,9 @@ pub fn build(
     period: ReportPeriod,
     now: DateTime<Local>,
 ) -> Result<ReportDto, String> {
-    let today = now.date_naive();
-    let mut resolved = resolve_period(&period, today)?;
-    let mut filter = period_filter(resolved.start, resolved.end_exclusive);
-    let mut record_count = usage_record_count(conn, &filter)?;
-    if period.kind == ReportPeriodKind::Year
-        && period.include_current
-        && period.offset == 0
-        && record_count == 0
-    {
-        if let Some(fallback_year) = latest_usage_year_before(conn, resolved.start)? {
-            let fallback_offset = u32::try_from(today.year() - 1 - fallback_year)
-                .map_err(|_| "年周期超出范围".to_string())?;
-            let (start, end_exclusive) = calendar_year_bounds(fallback_year)?;
-            resolved = ResolvedPeriod {
-                start,
-                end_exclusive,
-                offset: fallback_offset,
-                is_in_progress: false,
-            };
-            filter = period_filter(resolved.start, resolved.end_exclusive);
-            record_count = usage_record_count(conn, &filter)?;
-        }
-    }
+    let resolved = resolve_period_with_fallback(conn, &period, now)?;
+    let filter = period_filter(resolved.start, resolved.end_exclusive);
+    let record_count = usage_record_count(conn, &filter)?;
     let end_inclusive = resolved.end_exclusive - Duration::days(1);
     let totals = query::overview(conn, &filter, prices)?;
     let has_data = record_count > 0;
@@ -387,11 +396,11 @@ fn peak_start_hour(hours: &[i64; 24]) -> u8 {
 
 const CUSTOM_PERIOD_MAX_DAYS: i64 = 366;
 
-struct ResolvedPeriod {
-    start: NaiveDate,
-    end_exclusive: NaiveDate,
-    offset: u32,
-    is_in_progress: bool,
+pub(super) struct ResolvedPeriod {
+    pub(super) start: NaiveDate,
+    pub(super) end_exclusive: NaiveDate,
+    pub(super) offset: u32,
+    pub(super) is_in_progress: bool,
 }
 
 fn next_day(date: NaiveDate, err: &str) -> Result<NaiveDate, String> {
@@ -591,7 +600,7 @@ fn usage_record_count(conn: &Connection, filter: &Filter) -> Result<i64, String>
 }
 
 /// 本地半开区间 `[start, end)`，转换成 Filter 的闭区间（`to` 含最后一毫秒）。
-fn period_filter(start: NaiveDate, end_exclusive: NaiveDate) -> Filter {
+pub(super) fn period_filter(start: NaiveDate, end_exclusive: NaiveDate) -> Filter {
     let from = work_timeline::local_midnight_utc(start);
     let to = work_timeline::local_midnight_utc(end_exclusive) - Duration::milliseconds(1);
     Filter {
