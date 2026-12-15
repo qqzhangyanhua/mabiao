@@ -1,0 +1,66 @@
+src-tauri/src/aggregate.rs
+  h_4132837b09b7e7 6-10
+src-tauri/src/aggregate_report.rs
+  h_4132837b09b7e7 1-152
+src-tauri/src/domain/report.rs
+  h_4132837b09b7e7 102-208,217-222,259-260,272-274,288-311
+src-tauri/src/query.rs
+  h_4132837b09b7e7 16,30
+src-tauri/src/query/report_series.rs
+  h_4132837b09b7e7 1-278
+src-tauri/src/report/mod.rs
+  h_4132837b09b7e7 5,26-27,62-67,76-78,93-114,116,127-129,318
+src-tauri/src/report/temporal.rs
+  h_4132837b09b7e7 1-364
+src-tauri/src/report/wrapped.rs
+  h_4132837b09b7e7 8-10,109,111,199-201,205,215-226,235-237,246-248,258-259,276-305,327-328,357-358,452-456,480-482
+src-tauri/src/tests/parity.rs
+  h_4132837b09b7e7 65-94,234-242,2092-2256
+src-tauri/src/tests/report.rs
+  h_4132837b09b7e7 2-4,1625-1628,1636-1637,1644,1658-1675,1724-1949
+src/components/ReportPage.hook.test.tsx
+  h_4132837b09b7e7 30,39,74-115,125-126,136-138,189,191-202,208,330-332,337-339,350-416
+src/i18n/messages/core.ts
+  h_4132837b09b7e7 338-396,738-798
+src/lib/reportCopy.test.ts
+  h_4132837b09b7e7 45-47
+src/lib/reportExtremeFixtures.ts
+  h_4132837b09b7e7 73-127,137-138,148-150
+src/lib/wrappedCopy.test.ts
+  h_4132837b09b7e7 3,6-30,33-37,46,92-144,149-150,152-155,165-167,187-189,194-196,205,209-216,226-279,281-283,291-293,295,299-404,424,432-433,447-455,457-461,464-465,468,477-482,485-486,503-507,512-513
+src/lib/wrappedCopy.ts
+  h_4132837b09b7e7 21-44,46-53,92-94,99,196-199,244-248,250-258,288,291,306,342-344,349
+src/lib/wrappedTemporalCopy.ts
+  h_4132837b09b7e7 1-557
+src/report/posterCss.test.ts
+  h_4132837b09b7e7 3-7,132,138
+src/report/posterCssCoverage.ts
+  h_4132837b09b7e7 16,226-234
+src/report/wrapped/WrappedCard.tsx
+  h_4132837b09b7e7 7-11,217,219,258-260
+src/report/wrapped/WrappedTemporalCards.tsx
+  h_4132837b09b7e7 1-505
+src/report/wrapped/skinRegistry.ts
+  h_4132837b09b7e7 2
+src/report/wrapped/wrappedEditorial.css
+  h_4132837b09b7e7 25-33
+src/report/wrapped/wrappedMidnight.css
+  h_4132837b09b7e7 26-34
+src/report/wrapped/wrappedTerminal.css
+  h_4132837b09b7e7 25-33
+src/report/wrapped/wrappedVisuals.css
+  h_4132837b09b7e7 1-363
+src/types.ts
+  h_4132837b09b7e7 1394-1468,1471-1472,1486-1487,1497-1499
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "16f5889c6f5a4f2fb97a68311ff606f9531eea9b",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
