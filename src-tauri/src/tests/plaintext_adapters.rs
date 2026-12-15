@@ -55,7 +55,7 @@ fn cline_ide_adapter_reuses_extension_task_token_split() {
     let summed: i64 = records.iter().map(|row| row.total_tokens).sum();
     assert_eq!(summed, 1820);
     assert_ne!(summed, 1500 + 80 + 400 + 100 + 200 + 40);
-    assert_eq!(crate::store::ADAPTER_VERSION, 45);
+    assert_eq!(crate::store::ADAPTER_VERSION, 46);
 }
 
 #[test]

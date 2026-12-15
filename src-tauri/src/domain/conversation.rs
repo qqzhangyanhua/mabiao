@@ -35,6 +35,9 @@ pub struct ConversationQuery {
     /// `asc` | `desc`。缺省倒序。空值始终排在有效值之后。
     #[serde(default)]
     pub sort_dir: Option<String>,
+    /// `with_cache` | `without_cache`。只在按 Token 排序时改变分页顺序。
+    #[serde(default)]
+    pub token_basis: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,6 +68,8 @@ pub struct ConversationSessionRow {
     #[serde(default)]
     pub total_tokens: i64,
     #[serde(default)]
+    pub non_cache_tokens: i64,
+    #[serde(default)]
     pub cost: Option<f64>,
     #[serde(default)]
     pub unpriced: bool,
@@ -87,6 +92,12 @@ pub struct ConversationSessionRow {
     /// 工作纪要 map 阶段为该会话写下的一句话摘要。只挂当前指纹仍匹配的缓存。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub work_notes_summaries: Vec<WorkNotesSessionSummary>,
+    /// 从这场会话分叉出去、仍单列在目录里的分支数（纯前缀副本已折叠，不算）。
+    #[serde(default)]
+    pub branch_count: u32,
+    /// 由这场会话派出、仍在库里的 subagent 数。
+    #[serde(default)]
+    pub subagent_count: u32,
 }
 
 /// 某次纪要引擎给单会话写出的摘要。同一会话可有多引擎/多模型各一条。
@@ -160,6 +171,8 @@ pub struct ConversationUsageRow {
     pub native_cost: Option<f64>,
     pub ttft_ms: Option<i64>,
     pub tokens_per_second: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_absent_reason: Option<super::SpeedAbsentReason>,
     pub cost: Option<f64>,
     pub unpriced: bool,
     pub cost_source: CostSource,
@@ -194,6 +207,7 @@ impl From<UsageRecord> for ConversationUsageRow {
             native_cost: record.native_cost,
             ttft_ms: metrics.ttft_ms,
             tokens_per_second: metrics.tokens_per_second,
+            speed_absent_reason: metrics.speed_absent_reason,
             cost: None,
             unpriced: true,
             cost_source: CostSource::None,
@@ -320,6 +334,25 @@ pub struct ConversationEvent {
     pub attachments: Vec<ConversationAttachment>,
     pub capability_status: ConversationEventCapabilityStatus,
     pub content_status: ConversationEventContentStatus,
+    /// 用户侧输入不是人敲的时标明来由（`meta`、`system_reminder`、`task_notification`、
+    /// `command_output`），只凭事件本身的证据；人写的提示为空。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_origin: Option<String>,
+}
+
+impl ConversationEvent {
+    /// 是否属于人类提问轮次：用户消息且未标非人工来源（复用 #514 `prompt_origin`）。
+    pub fn is_human_turn(&self) -> bool {
+        self.kind == ConversationEventKind::Message
+            && !matches!(
+                self.actor,
+                Some(ConversationEventActor::Assistant | ConversationEventActor::Tool)
+            )
+            && self
+                .prompt_origin
+                .as_deref()
+                .is_none_or(|origin| origin.trim().is_empty())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -339,6 +372,7 @@ pub struct ConversationAttachmentContentDto {
 #[serde(rename_all = "snake_case")]
 pub enum ConversationExportFormat {
     Markdown,
+    MarkdownMessages,
     Json,
 }
 
@@ -366,9 +400,21 @@ pub enum ConversationAgentCapabilityStatus {
     Unavailable,
 }
 
+/// 两场会话为什么连在一起：派出的 subagent，或同一段历史分叉出的分支（branch）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationAgentLinkKind {
+    #[default]
+    Subagent,
+    Branch,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConversationAgentLink {
     pub relationship_id: String,
+    /// 老版本序列化的关系没有这个字段，一律按 subagent 读。
+    #[serde(default)]
+    pub kind: ConversationAgentLinkKind,
     pub session_id: Option<String>,
     pub launch_event_id: Option<String>,
     pub status: ConversationAgentLinkStatus,
@@ -380,6 +426,9 @@ pub struct ConversationAgentRelations {
     pub capability_status: ConversationAgentCapabilityStatus,
     pub parent: Option<ConversationAgentLink>,
     pub children: Vec<ConversationAgentLink>,
+    /// 当前会话是纯前缀副本时，它折进去的那场会话（目录只列那一条）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folded_into: Option<ConversationSessionRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -461,6 +510,12 @@ pub struct ConversationParsedDetail {
     pub cursor_behavior: Option<CursorSessionDetailDto>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConversationTurnAnchor {
+    pub event_id: String,
+    pub sequence: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConversationDetailDto {
     pub raw_export_unavailable: Option<String>,
@@ -475,6 +530,12 @@ pub struct ConversationDetailDto {
     /// 会话上下文清单。Cursor、Grok、Claude Code、Codex、OpenCode 共用同一形状。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_manifest: Option<ConversationContextManifest>,
+    /// 整场会话的人类提问轮次锚点（按 sequence 升序，排除非人类提示与工具结果影子消息）。
+    #[serde(default)]
+    pub turn_anchors: Vec<ConversationTurnAnchor>,
+    /// 统一解析后的恢复命令与 Codex 供应商状态，保持复制与一键终端打开参数一致。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<super::terminal::SessionResumeDto>,
 }
 
 /// 证据层级。`injected` 层可表述为已注入；`on_disk_possible` 不得。
@@ -658,6 +719,10 @@ pub struct ConversationCatalogProgressDto {
     pub source: Option<String>,
     pub finished: bool,
     pub issue_count: u32,
+    #[serde(default)]
+    pub bytes_done: u64,
+    #[serde(default)]
+    pub bytes_total: u64,
 }
 
 /// 对话事件索引补建进度：已就绪会话数 / 应索引会话数。
@@ -668,4 +733,8 @@ pub struct ConversationIndexProgressDto {
     /// 事件表 + FTS 占用；dbstat 不可用时回落为正文字节数，补建中可能为 0。
     #[serde(default)]
     pub index_bytes: u64,
+    #[serde(default)]
+    pub bytes_done: u64,
+    #[serde(default)]
+    pub bytes_total: u64,
 }

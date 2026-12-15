@@ -18,9 +18,6 @@ use crate::source_sqlite::{
 pub(super) fn read_snapshot(path: &Path) -> Result<DatabaseSnapshot, String> {
     let mut source_db = open_plain_readonly(path)
         .map_err(|error| format!("只读打开 OpenCode 数据库失败：{error}"))?;
-    source_db
-        .busy_timeout(std::time::Duration::from_millis(250))
-        .map_err(|error| error.to_string())?;
     let transaction = source_db
         .transaction()
         .map_err(|error| format!("开始 OpenCode 只读快照失败：{error}"))?;

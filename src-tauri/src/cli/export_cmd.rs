@@ -67,9 +67,12 @@ fn session(raw: &[String], io: &mut Io, env: &Env) -> Result<(), CommandError> {
     let format = match args::one(&args, "format").map_err(usage_error)? {
         None | Some("json") => ConversationExportFormat::Json,
         Some("markdown") => ConversationExportFormat::Markdown,
+        Some("markdown-messages" | "markdown_messages") => {
+            ConversationExportFormat::MarkdownMessages
+        }
         Some(other) => {
             return Err(usage_error(format!(
-                "未知格式：{other}（可用：json、markdown）"
+                "未知格式：{other}（可用：json、markdown、markdown-messages）"
             )))
         }
     };

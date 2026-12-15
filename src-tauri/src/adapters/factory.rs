@@ -163,7 +163,7 @@ fn jsonl_sibling(settings_path: &Path) -> PathBuf {
 
 fn scan_jsonl(path: &Path) -> JsonlScan {
     let mut scan = JsonlScan::default();
-    for value in parse_jsonl_value_lines(session_files::open_jsonl_lines(path)) {
+    for value in parse_jsonl_value_lines(crate::usage_json::open_usage_jsonl_lines(path)) {
         if scan.calling_session_id.is_none()
             && value.get("type").and_then(Value::as_str) == Some("session_start")
         {

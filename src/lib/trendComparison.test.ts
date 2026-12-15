@@ -97,11 +97,15 @@ describe("alignPreviousTrendPoints and dashed comparison series", () => {
 
     const option = metricTrendOption(current, "total", "dark", aligned);
     const series = option.series as LineSeriesOption[];
-    expect(series).toHaveLength(2);
-    expect(series[0]?.name).toBe("总量");
-    expect(series[1]?.name).toBe("上一周期");
-    expect(series[1]?.lineStyle?.type).toBe("dashed");
-    expect(series[1]?.data).toEqual([120, 0, 90]);
+    const primary = series.filter((item) => !item.silent);
+    const splines = series.filter((item) => item.silent);
+    expect(primary).toHaveLength(2);
+    expect(primary[0]?.name).toBe("总量");
+    expect(primary[1]?.name).toBe("上一周期");
+    expect(primary[1]?.lineStyle?.type).toBe("dashed");
+    expect(primary[1]?.data).toEqual([120, 0, 90]);
+    expect(splines).toHaveLength(2);
+    expect(splines[1]?.lineStyle?.type).toBe("dashed");
   });
 
   it("retains sparse previous-period buckets and aligns sub-grain windows on month grain", () => {

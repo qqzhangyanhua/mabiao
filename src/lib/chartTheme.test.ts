@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderRow, ProviderTrendPoint } from "../types";
+import { openDimensionColor } from "./chartColors";
 import {
   areaTrendOption,
   donutOption,
@@ -136,10 +137,12 @@ describe("provider trend and donut charts", () => {
     makeProviderRow({ provider: "", channel: "unlabeled", total_tokens: 100, share: 0.1, cost: null, unpriced: true }),
   ];
 
-  it("shares colors between trend series and donut slices, with neutral gray for unlabeled", () => {
+  it("shares hash-locked colors between trend series and donut slices", () => {
     const series = providerTrendSeries(providers);
     const tokenSlices = providerDonutSlices(providers, "tokens");
-    expect(series.map((item) => item.color)).toEqual(["#8b6cff", "#22d3ee", "#94a3b8"]);
+    expect(series.map((item) => item.color)).toEqual(
+      providers.map((row) => openDimensionColor("provider", row.provider || row.display_name)),
+    );
     expect(tokenSlices.map((item) => item.color)).toEqual(series.map((item) => item.color));
     expect(tokenSlices.map((item) => Number(item.share.toFixed(2)))).toEqual([0.6, 0.3, 0.1]);
 

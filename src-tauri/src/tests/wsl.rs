@@ -227,6 +227,126 @@ fn cursor_agent_conversation_roots_also_cover_wsl_homes() {
 }
 
 #[test]
+fn running_distros_are_cached_for_thirty_seconds_including_failure() {
+    let now = std::time::Instant::now();
+    let ttl = Duration::from_secs(30);
+    let mut calls = 0;
+    let mut cache = None;
+    let first = wsl::cached_running_distros(&mut cache, now, ttl, || {
+        calls += 1;
+        Ok(vec!["Ubuntu".to_string()])
+    });
+    let second =
+        wsl::cached_running_distros(&mut cache, now + Duration::from_secs(29), ttl, || {
+            calls += 1;
+            Err(())
+        });
+    assert_eq!(calls, 1);
+    assert_eq!(first.unwrap(), second.unwrap());
+
+    let mut cache = None;
+    let failed = wsl::cached_running_distros(&mut cache, now, ttl, || Err(()));
+    let still = wsl::cached_running_distros(&mut cache, now + Duration::from_secs(29), ttl, || {
+        Ok(vec!["Ubuntu".to_string()])
+    });
+    assert!(failed.is_err());
+    assert!(still.is_err());
+    let refreshed =
+        wsl::cached_running_distros(&mut cache, now + Duration::from_secs(30), ttl, || {
+            Ok(vec!["Debian".to_string()])
+        });
+    assert_eq!(refreshed.unwrap(), vec!["Debian".to_string()]);
+}
+
+#[test]
+fn running_distro_filter_lists_only_that_home_and_fail_closed_reads_nothing() {
+    let temp = tempfile::tempdir().unwrap();
+    let share = temp.path().join("wsl.localhost");
+    write_dir(&share.join("Ubuntu/home/alice"));
+    write_dir(&share.join("Debian/home/carol"));
+    write_dir(&share.join("Ubuntu-22.04/home/dave"));
+
+    let _ = wsl::take_read_dir_paths();
+    let homes = wsl::homes_when_running_known(
+        std::slice::from_ref(&share),
+        Ok(vec!["Ubuntu".to_string(), "Ubuntu-22.04".to_string()]),
+        None,
+    );
+    let mut names: Vec<String> = homes
+        .iter()
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["alice", "dave"]);
+    let logged = wsl::take_read_dir_paths();
+    assert!(logged.iter().any(|path| path.ends_with("Ubuntu/home")));
+    assert!(logged
+        .iter()
+        .any(|path| path.ends_with("Ubuntu-22.04/home")));
+    assert!(logged.iter().all(|path| path != &share));
+    assert!(logged.iter().all(|path| !path.ends_with("Debian/home")));
+
+    let _ = wsl::take_read_dir_paths();
+    assert!(wsl::homes_when_running_known(std::slice::from_ref(&share), Err(()), None).is_empty());
+    assert!(
+        wsl::homes_when_running_known(std::slice::from_ref(&share), Ok(vec![]), None).is_empty()
+    );
+    assert!(wsl::homes_when_running_known(
+        &[share],
+        Ok(vec![
+            String::new(),
+            ".".to_string(),
+            "..".to_string(),
+            "a/b".to_string(),
+            r"a\b".to_string()
+        ]),
+        None,
+    )
+    .is_empty());
+    assert!(wsl::take_read_dir_paths().is_empty());
+}
+
+#[test]
+fn wsl_list_decodes_utf16le_and_utf8() {
+    let mut utf16 = Vec::new();
+    for unit in "Ubuntu\nDebian".encode_utf16() {
+        utf16.extend(unit.to_le_bytes());
+    }
+    assert_eq!(
+        wsl::decode_wsl_list(&utf16).unwrap(),
+        vec!["Ubuntu".to_string(), "Debian".to_string()]
+    );
+    let mut bom = vec![0xFF, 0xFE];
+    bom.extend(utf16);
+    assert_eq!(
+        wsl::decode_wsl_list(&bom).unwrap(),
+        vec!["Ubuntu".to_string(), "Debian".to_string()]
+    );
+    assert_eq!(
+        wsl::decode_wsl_list(b"Ubuntu\n\nDebian\n").unwrap(),
+        vec!["Ubuntu".to_string(), "Debian".to_string()]
+    );
+    assert!(wsl::decode_wsl_list(b"").unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn command_timeout_kills_a_slow_process_without_waiting_it_out() {
+    let started = std::time::Instant::now();
+    let mut sleep = std::process::Command::new("/bin/sleep");
+    sleep.arg("5");
+    let timed_out = wsl::command_output_with_timeout(sleep, Duration::from_millis(200));
+    assert!(timed_out.is_err(), "{timed_out:?}");
+    assert!(started.elapsed() < Duration::from_secs(2));
+
+    let mut echo = std::process::Command::new("/bin/echo");
+    echo.arg("hi");
+    let echoed = wsl::command_output_with_timeout(echo, Duration::from_secs(2)).unwrap();
+    assert!(echoed.status.success());
+    assert!(String::from_utf8_lossy(&echoed.stdout).contains("hi"));
+}
+
+#[test]
 fn wsl_unc_share_candidates_are_windows_only() {
     let roots = wsl::unc_share_candidates();
     if cfg!(windows) {

@@ -29,6 +29,7 @@ export function OfficialQuotaList({
   compactReset = false,
   arrangeable = false,
   summarize = false,
+  showLocalEstimate = true,
   busyProvider,
   busyProviders,
   onRefresh,
@@ -47,6 +48,7 @@ export function OfficialQuotaList({
         row={row}
         staleAfterMinutes={staleAfterMinutes}
         compactReset={compactReset}
+        showLocalEstimate={showLocalEstimate}
         nowMs={nowMs}
         busy={busyProviders?.has(row.provider) === true || busyProvider === row.provider}
         disabled={busyProviders?.has(row.provider) === true || busyProvider === row.provider}
@@ -124,6 +126,7 @@ function QuotaRow({
   row,
   staleAfterMinutes,
   compactReset,
+  showLocalEstimate,
   nowMs,
   busy,
   disabled,
@@ -140,6 +143,7 @@ function QuotaRow({
   row: OfficialQuotaRow;
   staleAfterMinutes: number;
   compactReset: boolean;
+  showLocalEstimate: boolean;
   nowMs: number;
   busy: boolean;
   disabled: boolean;
@@ -219,6 +223,7 @@ function QuotaRow({
         <QuotaRowBody
           row={row}
           compactReset={compactReset}
+          showLocalEstimate={showLocalEstimate}
           busy={busy}
           disabled={disabled}
           onRefresh={onRefresh}
@@ -289,6 +294,7 @@ function QuotaRowTitle({
 function QuotaRowBody({
   row,
   compactReset,
+  showLocalEstimate,
   busy,
   disabled,
   onRefresh,
@@ -297,6 +303,7 @@ function QuotaRowBody({
 }: {
   row: OfficialQuotaRow;
   compactReset: boolean;
+  showLocalEstimate: boolean;
   busy: boolean;
   disabled: boolean;
   onRefresh?: () => void;
@@ -324,6 +331,7 @@ function QuotaRowBody({
         provider={officialQuotaAttributionId(row)}
         windows={row.windows}
         compactReset={compactReset}
+        showLocalEstimate={showLocalEstimate}
       />
       {notice ? (
         <QuotaNotice

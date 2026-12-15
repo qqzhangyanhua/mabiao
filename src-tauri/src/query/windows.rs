@@ -114,7 +114,34 @@ pub fn work_timeline(
     }
     add_day_timing(conn, &mut sessions, &day_start, &day_end)?;
     let extra = work_session_spans(conn, &from, &to)?;
-    Ok(crate::work_timeline::assemble(sessions, &extra, day))
+    let active_minutes = active_minutes_for_day(conn, &from, &to_end, day)?;
+    Ok(crate::work_timeline::assemble(
+        sessions,
+        &extra,
+        day,
+        active_minutes,
+    ))
+}
+
+fn active_minutes_for_day(
+    conn: &Connection,
+    from: &str,
+    to_end: &str,
+    day: &str,
+) -> Result<f64, String> {
+    let Some((start, end)) = crate::work_timeline::local_day_instants(day) else {
+        return Ok(0.0);
+    };
+    let clauses = vec![
+        "r.occurred_at >= ?".to_string(),
+        "r.occurred_at < ?".to_string(),
+    ];
+    let params = vec![
+        rusqlite::types::Value::Text(from.to_string()),
+        rusqlite::types::Value::Text(to_end.to_string()),
+    ];
+    let samples = super::behavior::load_activity_samples(conn, &clauses, &params)?;
+    Ok(crate::activity::minutes_in_range(&samples, start, end))
 }
 
 fn add_day_timing(
@@ -123,13 +150,12 @@ fn add_day_timing(
     day_start: &str,
     day_end: &str,
 ) -> Result<(), String> {
-    // 只扫当天带计时字段的记录，复用逐条调用的估算规则。
+    // 当天每条调用都分类。没有速度的调用只贡献缺值原因，不改变平均速度。
     let mut stmt = conn
         .prepare(
             "SELECT source, session_id, ttft_ms, decode_ms, output_tokens, reasoning_tokens
              FROM usage_records
-             WHERE occurred_at >= ?1 AND occurred_at < ?2
-               AND (ttft_ms IS NOT NULL OR decode_ms IS NOT NULL)",
+             WHERE occurred_at >= ?1 AND occurred_at < ?2",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt

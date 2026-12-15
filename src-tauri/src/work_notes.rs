@@ -36,9 +36,8 @@ use crate::domain::{
 #[cfg(test)]
 pub use engines::{
     claude_command, codex_command, codex_profile, cursor_agent_command, detect_with,
-    ensure_work_dir, extra_bin_dirs, gemini_command, grok_command, merge_search_dirs,
-    opencode_command, qwen_command, version_manager_bin_dirs, which_in_dirs, write_schemas,
-    SchemaKind, ScriptedRunner,
+    ensure_work_dir, gemini_command, grok_command, opencode_command, qwen_command,
+    version_manager_bin_dirs, write_schemas, SchemaKind, ScriptedRunner,
 };
 pub(crate) use engines::{
     codex_profile as default_engine_profile, command as build_engine_command,
@@ -46,8 +45,10 @@ pub(crate) use engines::{
     write_narrative_schemas as write_report_narrative_schemas, writes_session_dir, EngineError,
     SchemaKind as EngineSchemaKind,
 };
-pub use engines::{detect_engines, EngineRunner, ProcessRunner};
-pub(crate) use estimate::{chars_to_tokens, price_tokens};
+pub use engines::{
+    detect_engines, extra_bin_dirs, merge_search_dirs, which_in_dirs, EngineRunner, ProcessRunner,
+};
+pub(crate) use estimate::{chars_to_tokens, price_tokens, CHARS_PER_TOKEN};
 pub(crate) use identity::GeneratedIdentity;
 #[cfg(test)]
 pub(crate) use identity::{gemini_project_hash, project_matches_work_dir};

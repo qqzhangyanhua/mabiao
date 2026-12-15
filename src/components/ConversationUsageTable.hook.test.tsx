@@ -93,6 +93,7 @@ describe("ConversationUsageTable", () => {
           speed_tier_unmet: false,
           ttft_ms: null,
           tokens_per_second: null,
+          speed_absent_reason: "missing_stream_anchors",
         },
       ],
     };
@@ -122,6 +123,9 @@ describe("ConversationUsageTable", () => {
 
     const cells2 = within(rows[2]).getAllByRole("cell");
     expect(cells2[10].textContent).toBe("—");
+    expect(cells2[10].getAttribute("title")).toBe(
+      "这次调用没有首字或流式锚点，无法拆出出字速度",
+    );
     expect(cells2[11].textContent).toBe("—");
   });
 

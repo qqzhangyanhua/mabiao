@@ -206,6 +206,28 @@
   overflow-wrap: anywhere;
 }
 
+.conn-progress {
+  margin-top: 6px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  overflow: hidden;
+}
+
+.conn-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cyan);
+  transition: width 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conn-progress-fill {
+    transition: none;
+  }
+}
+
 .version {
   color: var(--text-faint-2);
   font-size: 11px;

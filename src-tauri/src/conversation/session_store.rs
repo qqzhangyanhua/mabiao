@@ -366,6 +366,31 @@ pub(crate) fn mark_session_unavailable(
     Ok(())
 }
 
+/// 将用户显式移入回收站的会话从对话派生目录表中移除（不动 `usage_records`，历史用量按 ADR 0004 保留）。
+pub(crate) fn remove_trashed_session_from_catalog(
+    conn: &Connection,
+    source: Source,
+    session_id: &str,
+) -> Result<(), String> {
+    event_store::clear_session_events(conn, source, session_id)?;
+    conn.execute(
+        "DELETE FROM conversation_session_files WHERE source = ?1 AND session_id = ?2",
+        params![source.as_str(), session_id],
+    )
+    .map_err(|error| error.to_string())?;
+    conn.execute(
+        "DELETE FROM conversation_context_metrics WHERE source = ?1 AND session_id = ?2",
+        params![source.as_str(), session_id],
+    )
+    .map_err(|error| error.to_string())?;
+    conn.execute(
+        "DELETE FROM conversation_sessions WHERE source = ?1 AND session_id = ?2",
+        params![source.as_str(), session_id],
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 pub(super) fn row_from_sql(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConversationSessionRow> {
     let capabilities_json: String = row.get(8)?;
     let source_file: String = row.get(7)?;

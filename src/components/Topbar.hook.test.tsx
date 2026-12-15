@@ -2,8 +2,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useFilterPresets } from "../hooks/useFilterPresets";
+import { usePinnedRanges } from "../hooks/usePinnedRanges";
 import { SHARED_FILTER_VIEWS, type FilterPreset } from "../lib/filterPresets";
-import { customRangeFilter } from "../lib/format";
+import { customRangeFilter, rangeFromPreset } from "../lib/format";
+import type { LentFilterState } from "../lib/lentFilters";
 import { views } from "../lib/viewHash";
 import type { Filter, FilterOptions } from "../types";
 import { Topbar } from "./Topbar";
@@ -95,6 +97,7 @@ function StatefulTopbarHarness({
   const [preset, setPreset] = useState(initialPreset);
   const [filter, setFilter] = useState(initialFilter);
   const { presets, savePreset, removePreset } = useFilterPresets();
+  const { pinnedRanges, togglePin, unpin } = usePinnedRanges();
 
   return (
     <Topbar
@@ -109,13 +112,19 @@ function StatefulTopbarHarness({
       }}
       disabled={false}
       filterPresets={presets}
+      pinnedRanges={pinnedRanges}
       onPreset={(next, range) => {
         setPreset(next);
         if (range) {
           setFilter((prev) => ({ ...prev, from: range.from, to: range.to }));
+        } else {
+          const resolved = rangeFromPreset(next);
+          setFilter((prev) => ({ ...prev, from: resolved.from, to: resolved.to }));
         }
       }}
       onChange={setFilter}
+      onTogglePinRange={togglePin}
+      onUnpinRange={unpin}
       onRefresh={() => {}}
       onApplyFilterPreset={(item) => {
         onApplyPresetSpy?.(item);
@@ -297,5 +306,124 @@ describe("Topbar filter presets", () => {
 
     expect(screen.getByRole("alert").textContent).toContain("自定义起止日期");
     expect(screen.getByText("暂无已保存预设")).toBeTruthy();
+  });
+});
+
+describe("Topbar rolling hours, pinned range shortcuts, and Lent Filters UI", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    window.localStorage.clear();
+  });
+
+  it("applies quick and custom rolling last:Nh windows and pins/unpins presets persistently", () => {
+    const { unmount } = render(<StatefulTopbarHarness initialPreset="7" />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^时间范围：/ }));
+    expect(screen.getByRole("option", { name: "近 90 天" })).toBeTruthy();
+
+    // Quick rolling 6h button applies last:6h
+    fireEvent.click(screen.getByRole("button", { name: "最近 6 小时" }));
+    expect(screen.getByRole("button", { name: "时间范围：最近 6 小时" })).toBeTruthy();
+
+    // Custom rolling hours input applies last:36h
+    fireEvent.click(screen.getByRole("button", { name: /^时间范围：/ }));
+    const hoursInput = screen.getByLabelText("自定义滚动小时数");
+    fireEvent.change(hoursInput, { target: { value: "36" } });
+    fireEvent.click(screen.getByRole("button", { name: "应用" }));
+    expect(screen.getByRole("button", { name: "时间范围：最近 36 小时" })).toBeTruthy();
+
+    // Pin 昨天, 近 90 天, and last:36h into topbar quick strip
+    fireEvent.click(screen.getByRole("button", { name: /^时间范围：/ }));
+    fireEvent.click(screen.getByRole("button", { name: "固定到快捷栏 昨天" }));
+    fireEvent.click(screen.getByRole("button", { name: "固定到快捷栏 近 90 天" }));
+    fireEvent.click(screen.getByRole("button", { name: "固定滚动小时到快捷栏" }));
+    // Close dropdown via Escape
+    fireEvent.keyDown(hoursInput, { key: "Escape" });
+
+    const pinnedBar = screen.getByRole("group", { name: "已固定时间预设" });
+    expect(pinnedBar.textContent).toContain("昨天");
+    expect(pinnedBar.textContent).toContain("近 90 天");
+    expect(pinnedBar.textContent).toContain("最近 36 小时");
+
+    // Clicking pinned shortcut applies it directly
+    fireEvent.click(screen.getByRole("button", { name: "昨天" }));
+    expect(screen.getByRole("button", { name: "时间范围：昨天" })).toBeTruthy();
+
+    // Unmount and remount -> pinned presets persist via localStorage
+    unmount();
+    render(<StatefulTopbarHarness initialPreset="7" />);
+    expect(screen.getByRole("group", { name: "已固定时间预设" }).textContent).toContain("近 90 天");
+
+    // Unpin 昨天 from the topbar shortcut strip
+    fireEvent.click(screen.getByRole("button", { name: "取消固定 昨天" }));
+    expect(screen.getByRole("group", { name: "已固定时间预设" }).textContent).not.toContain("昨天");
+  });
+
+  it("renders temporary lent badges and one-click clear alongside persistent explicit chips", () => {
+    const onClearLent = vi.fn();
+    const onClearLentRange = vi.fn();
+    const onRemoveChip = vi.fn();
+    const lentFilter: LentFilterState = {
+      view: "overview",
+      origin: "chart",
+      patch: {
+        models: ["claude-opus-4"],
+        range: {
+          preset: "custom",
+          from: "2026-08-15T00:00:00.000Z",
+          to: "2026-08-15T23:59:59.999Z",
+        },
+      },
+    };
+
+    render(
+      <Topbar
+        view="overview"
+        filter={{
+          from: "2026-08-15T00:00:00.000Z",
+          to: "2026-08-15T23:59:59.999Z",
+          sources: ["claude"],
+          models: ["claude-opus-4"],
+          projects: [],
+          providers: [],
+        }}
+        preset="custom"
+        lentFilter={lentFilter}
+        options={EMPTY_OPTIONS}
+        disabled={false}
+        onPreset={() => {}}
+        onChange={() => {}}
+        onRemoveChip={onRemoveChip}
+        onClearLentFilters={onClearLent}
+        onClearLentRange={onClearLentRange}
+        onRefresh={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole("status").textContent).toContain("临时借用筛选");
+    // Lent range chip & lent model chip are marked temporary; explicit source chip is not
+    const modelChip = screen.getByRole("button", { name: /临时.*claude-opus-4/ });
+    expect(modelChip.dataset.lent).toBe("true");
+    const sourceChip = screen.getByRole("button", { name: "Claude Code" });
+    expect(sourceChip.dataset.lent).toBe("false");
+
+    // Clicking lent model chip notifies remove with lent=true
+    fireEvent.click(modelChip);
+    expect(onRemoveChip).toHaveBeenCalledWith(
+      { id: "model:claude-opus-4", kind: "model", value: "claude-opus-4" },
+      true,
+    );
+
+    // Clicking lent range chip clears lent range
+    fireEvent.click(screen.getByRole("button", { name: /临时.*2026-08-15 ~ 2026-08-15/ }));
+    expect(onClearLentRange).toHaveBeenCalledTimes(1);
+
+    // One-click clear clears all lent filters
+    fireEvent.click(screen.getByRole("button", { name: "清除临时筛选" }));
+    expect(onClearLent).toHaveBeenCalledTimes(1);
   });
 });

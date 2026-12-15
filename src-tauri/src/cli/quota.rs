@@ -1,13 +1,15 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+
 use crate::domain::{
-    OfficialQuotaDto, OfficialQuotaProvider, OfficialQuotaRow, OfficialQuotaWindow,
+    Brand, OfficialQuotaDto, OfficialQuotaProvider, OfficialQuotaRow, OfficialQuotaWindow,
 };
 use crate::official_quota::lifecycle::overlay_claude_capture;
-use crate::official_quota::{self, STALE_AFTER_MINUTES};
-use crate::store;
+use crate::official_quota::{self, local_estimate, STALE_AFTER_MINUTES};
+use crate::store::{self, StoredQuotaLocalEstimate};
 
 use super::args;
 use super::format::{self, fmt_num};
-use super::readonly::with_readonly;
+use super::readonly::{prices, with_readonly};
 use super::{fail, usage_error, CommandError, Env, Io};
 
 const HELP: &str = "\
@@ -91,7 +93,11 @@ pub(crate) fn cached(env: &Env, providers: &[String]) -> Result<OfficialQuotaDto
             dto_with_config(rows, &config)
         },
         |conn| {
-            let mut ids = provider_ids(conn)?;
+            let all_ids = provider_ids(conn)?;
+            let account_configs = official_quota::accounts::load_configs(
+                &env.app_data.join(official_quota::accounts::CONFIG_NAME),
+            );
+            let mut ids = all_ids.clone();
             if !providers.is_empty() {
                 ids.retain(|id| providers.iter().any(|want| want == id));
             }
@@ -99,23 +105,105 @@ pub(crate) fn cached(env: &Env, providers: &[String]) -> Result<OfficialQuotaDto
                 ids.push(claude.to_string());
             }
             let mut rows = Vec::new();
+            let mut saved_estimates: HashMap<String, BTreeMap<String, StoredQuotaLocalEstimate>> =
+                HashMap::new();
+            let mut claude_overlay_present = false;
             for id in ids {
                 let mut stored = store::load_official_quota_row(conn, &id)?;
                 if id == claude {
                     stored = overlay_claude_capture(stored, &capture);
+                    if stored.is_some() {
+                        claude_overlay_present = true;
+                    }
                 }
                 let Some(stored) = stored else {
                     continue;
                 };
+                if !stored.local_estimates.is_empty() {
+                    saved_estimates.insert(id.clone(), stored.local_estimates.clone());
+                }
                 let name = match OfficialQuotaProvider::parse(&id) {
                     Some(provider) => provider.display_name(),
                     None => id.as_str(),
                 };
                 rows.push(official_quota::row_from_stored(&id, name, stored, env.now));
             }
+            let disabled: HashSet<&str> = account_configs
+                .iter()
+                .filter(|account| !account.enabled)
+                .map(|account| account.id.as_str())
+                .collect();
+            let brand_counts = readonly_brand_enabled_counts(
+                &all_ids,
+                &account_configs,
+                &disabled,
+                claude_overlay_present,
+            );
+            local_estimate::attach_to_rows(
+                conn,
+                &mut rows,
+                &saved_estimates,
+                &brand_counts,
+                || prices(env),
+            );
+            if !disabled.is_empty() {
+                for row in &mut rows {
+                    if disabled.contains(row.provider.as_str()) {
+                        for window in &mut row.windows {
+                            window.local_estimate = None;
+                        }
+                    }
+                }
+            }
             Ok(dto_with_config(rows, &config))
         },
     )
+}
+
+fn readonly_brand_enabled_counts(
+    db_ids: &[String],
+    accounts: &[official_quota::accounts::QuotaAccountConfig],
+    disabled: &HashSet<&str>,
+    claude_overlay_present: bool,
+) -> HashMap<Brand, usize> {
+    let mut active_by_brand: HashMap<Brand, HashSet<String>> = HashMap::new();
+    for id in db_ids {
+        if disabled.contains(id.as_str()) {
+            continue;
+        }
+        let Some(provider) = official_quota::acct_provider_slug(id)
+            .and_then(OfficialQuotaProvider::parse)
+            .or_else(|| OfficialQuotaProvider::parse(id))
+        else {
+            continue;
+        };
+        let Some(brand) = local_estimate::eligible_brand(provider) else {
+            continue;
+        };
+        active_by_brand.entry(brand).or_default().insert(id.clone());
+    }
+    if claude_overlay_present {
+        active_by_brand
+            .entry(Brand::Claude)
+            .or_default()
+            .insert(OfficialQuotaProvider::Claude.as_str().to_string());
+    }
+    for account in accounts.iter().filter(|account| account.enabled) {
+        let Some(provider) = OfficialQuotaProvider::parse(&account.provider) else {
+            continue;
+        };
+        let Some(brand) = local_estimate::eligible_brand(provider) else {
+            continue;
+        };
+        active_by_brand
+            .entry(brand)
+            .or_default()
+            .insert(account.id.clone());
+    }
+    active_by_brand
+        .into_iter()
+        .map(|(brand, ids)| (brand, ids.len()))
+        .collect()
 }
 
 fn provider_selected(providers: &[String], id: &str) -> bool {

@@ -1,7 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "../icons";
 import { chatStepCount, type ChatPart, type ChatToolStep, type ChatTurn } from "../lib/conversationChat";
-import { actorLabel, compactionBoundaryLabel } from "../lib/conversationEventDisplay";
+import {
+  actorLabel,
+  compactionBoundaryLabel,
+  promptOriginLabel,
+} from "../lib/conversationEventDisplay";
 import { conversationSourceLabel } from "../lib/conversationDisplay";
 import { formatClock } from "../lib/format";
 import { HighlightedSnippet } from "../lib/highlightMatch";
@@ -224,6 +228,11 @@ export function ConversationChatTurn({
         ? t("压缩边界")
         : conversationSourceLabel(source);
   const highlighted = turn.eventIds.includes(highlightEventId ?? "");
+  const firstProse = turn.parts.find((part) => part.type === "prose");
+  const originLabel =
+    turn.role === "user" && firstProse?.type === "prose"
+      ? promptOriginLabel(firstProse.event.prompt_origin)
+      : null;
   const boundary = turn.role === "system" ? turn.parts.find((part) => part.type === "boundary") : null;
 
   if (boundary?.type === "boundary") {
@@ -258,6 +267,14 @@ export function ConversationChatTurn({
       <div className="conversation-chat-main">
         <header className="conversation-chat-speaker">
           <strong>{speaker}</strong>
+          {originLabel ? (
+            <span
+              className="conversation-prompt-origin"
+              title={t("非人工输入：{v0}", { v0: originLabel })}
+            >
+              {originLabel}
+            </span>
+          ) : null}
           <time dateTime={turn.occurredAt ?? undefined} title={formatClock(turn.occurredAt)}>
             {clockLabel(turn.occurredAt)}
           </time>

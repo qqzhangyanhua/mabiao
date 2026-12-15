@@ -18,26 +18,30 @@ import {
   type ProviderChannelFilter,
   type ProviderSortKey,
 } from "../lib/providerAnalytics";
+import { foldLongTail, summarizeProviderOther } from "../lib/longTail";
 import { unpricedKpiLink } from "../lib/unpricedKpi";
+import { displayedShare, displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
+import type { InlinePriceTarget } from "../lib/inlinePrice";
 import type {
   Filter,
   Grain,
   ProviderAnalyticsDto,
   ProviderChannelSummary,
+  ProviderRow,
   SortDir,
 } from "../types";
-import { EmptyState } from "./EmptyState";
 import { ExportButton } from "./ExportButton";
 import { KpiCard } from "./Kpi";
 import {
   ProviderChannelStrip,
   ProviderDonutPanel,
   ProviderTableHead,
-  ProviderTableRow,
   ProviderTrendPanel,
   ProviderUnpricedCard,
 } from "./ProviderAnalyticsParts";
 import { ProviderDetailDrawer } from "./ProviderDetailDrawer";
+import { ProviderTableBody } from "./ProviderOtherRow";
 import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
 import { useI18n, t } from "../i18n/index";
 
@@ -70,6 +74,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
   onApplyGlobalProvider,
   onOpenConversation,
   onOpenUnpricedDiagnosis,
+  onSetPrice,
   onError,
 }: {
   analytics: ProviderAnalyticsDto | null;
@@ -81,9 +86,11 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
   onApplyGlobalProvider?: (provider: string) => void;
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onOpenUnpricedDiagnosis?: () => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
   onError?: (error: unknown) => void;
 }) {
   const { locale } = useI18n();
+  const basis = useTokenDisplayBasis();
   const data = analytics ?? EMPTY_ANALYTICS;
   const [trendMetric, setTrendMetric] = useState<ProviderTrendMetric>("tokens");
   const [channelFilter, setChannelFilter] = useState<ProviderChannelFilter>("all");
@@ -91,6 +98,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
   const [sortBy, setSortBy] = useState<ProviderSortKey>("total_tokens");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
+  const [otherExpanded, setOtherExpanded] = useState(false);
   const drawerBodyRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   const pendingFocusRef = useRef<string | null>(null);
@@ -111,13 +119,22 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
         search,
         sortBy,
         sortDir,
+        basis,
       ),
-    [data.by_provider, effectiveChannelFilter, search, sortBy, sortDir],
+    [data.by_provider, effectiveChannelFilter, search, sortBy, sortDir, basis],
   );
-
-  const maxRowTokens = useMemo(
-    () => visibleRows.reduce((max, row) => Math.max(max, row.total_tokens), 0),
-    [visibleRows],
+  const canFoldTail =
+    search.trim().length === 0 && sortBy === "total_tokens" && sortDir === "desc";
+  const folded = useMemo(
+    () =>
+      canFoldTail
+        ? foldLongTail(visibleRows, (row) => displayedShare(row, basis))
+        : { head: visibleRows, tail: [] as ProviderRow[] },
+    [canFoldTail, visibleRows, basis],
+  );
+  const otherSummary = useMemo(
+    () => (folded.tail.length > 0 ? summarizeProviderOther(folded.tail, basis) : null),
+    [folded.tail, basis],
   );
 
   const sparks = useMemo(() => providerKpiSparks(data.trend), [data.trend]);
@@ -140,6 +157,9 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
 
   function openDrawer(provider: string) {
     pendingFocusRef.current = null;
+    if (folded.tail.some((row) => row.provider === provider)) {
+      setOtherExpanded(true);
+    }
     if (provider !== selectedRow?.provider && drawerBodyRef.current) {
       drawerBodyRef.current.scrollTop = 0;
     }
@@ -198,8 +218,8 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
           icon="tokens"
           tone="cyan"
           label={t("合计 Token")}
-          value={formatCompact(data.summary.total_tokens)}
-          title={formatTokens(data.summary.total_tokens)}
+          value={formatCompact(displayedTokens(data.summary, basis))}
+          title={formatTokens(displayedTokens(data.summary, basis))}
           hint={t("{v0} 次调用 · {v1} 个会话", {
             v0: formatTokens(data.summary.call_count),
             v1: formatTokens(data.summary.session_count),
@@ -268,7 +288,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
         />
         <ProviderDonutPanel
           providers={data.by_provider}
-          totalTokens={data.summary.total_tokens}
+          totalTokens={displayedTokens(data.summary, basis)}
           totalCost={data.summary.cost}
           metric={trendMetric}
           theme={theme}
@@ -316,39 +336,23 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
         <div className="table-scroll">
           <table className="provider-table">
             <ProviderTableHead sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} />
-            <tbody>
-              {visibleRows.map((row, index) => (
-                <ProviderTableRow
-                  key={row.provider}
-                  rank={index + 1}
-                  row={row}
-                  maxTokens={maxRowTokens}
-                  selected={selectedRow?.provider === row.provider}
-                  rowRef={(node) => {
-                    if (node) {
-                      rowRefs.current.set(row.provider, node);
-                    } else {
-                      rowRefs.current.delete(row.provider);
-                    }
-                  }}
-                  onSelect={() => openDrawer(row.provider)}
-                />
-              ))}
-              {visibleRows.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="analytics-empty">
-                    <EmptyState
-                      icon="provider"
-                      title={
-                        data.by_provider.length > 0
-                          ? t("没有匹配的接口")
-                          : t("当前筛选条件下暂无接口数据")
-                      }
-                    />
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
+            <ProviderTableBody
+              head={folded.head}
+              tail={folded.tail}
+              otherSummary={otherSummary}
+              otherExpanded={otherExpanded}
+              onToggleOther={() => setOtherExpanded((current) => !current)}
+              hasAnyProviders={data.by_provider.length > 0}
+              selectedProvider={selectedRow?.provider ?? null}
+              onRowRef={(provider, node) => {
+                if (node) {
+                  rowRefs.current.set(provider, node);
+                } else {
+                  rowRefs.current.delete(provider);
+                }
+              }}
+              onSelectProvider={openDrawer}
+            />
           </table>
         </div>
       </section>
@@ -394,6 +398,7 @@ export const ProviderAnalytics = memo(function ProviderAnalytics({
             revision={revision}
             onApplyGlobalProvider={onApplyGlobalProvider}
             onOpenConversation={onOpenConversation}
+            onSetPrice={onSetPrice}
             onError={onError}
           />
         </SideDrawer>

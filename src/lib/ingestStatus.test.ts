@@ -11,6 +11,7 @@ import {
   isCatalogManagedStatus,
   isCatalogSyncing,
   purgeRunningStatus,
+  usageProgressStatus,
   usageRunningStatus,
   usageStageStatus,
 } from "./ingestStatus";
@@ -129,5 +130,27 @@ describe("ingestStatus", () => {
     );
     expect(cacheRebuildRunningStatus(null)).toBe("Rebuilding all caches…");
     expect(purgeRunningStatus(null)).toBe("Cleaning archived records for all sources…");
+  });
+
+  it("appends ETA to usage and catalog progress only when remaining > 3s", () => {
+    expect(
+      usageProgressStatus("刷新", { source: "codex", done: 1, total: 10 }, 2.9),
+    ).toBe("刷新中… 2/10 · Codex");
+    expect(
+      usageProgressStatus("刷新", { source: "codex", done: 1, total: 10 }, 11.2),
+    ).toBe("刷新中… 2/10 · Codex · 预计剩余 12 秒");
+    expect(catalogProgressStatus(progress({ done: 2, total: 7 }), 3)).toBe("对话目录同步中 2/7");
+    expect(catalogProgressStatus(progress({ done: 2, total: 7 }), 12.1)).toBe(
+      "对话目录同步中 2/7 · 预计剩余 13 秒",
+    );
+    expect(isCatalogManagedStatus("对话目录同步中 2/7 · 预计剩余 13 秒", "")).toBe(true);
+
+    setActiveLocale("en");
+    expect(
+      usageProgressStatus("刷新", { source: "codex", done: 1, total: 10 }, 11.2),
+    ).toBe("Refresh in progress… 2/10 · Codex · Est. 12s left");
+    expect(catalogProgressStatus(progress({ done: 2, total: 7 }), 12.1)).toBe(
+      "Syncing conversation catalog 2/7 · Est. 13s left",
+    );
   });
 });

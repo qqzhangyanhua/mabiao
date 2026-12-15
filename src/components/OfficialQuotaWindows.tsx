@@ -1,8 +1,10 @@
 import { useTickingNow } from "../hooks/useTickingNow";
 import {
   OFFICIAL_QUOTA_EXHAUST_TITLE,
+  OFFICIAL_QUOTA_LOCAL_ESTIMATE_NOTE,
   officialQuotaAmountLabel,
   officialQuotaExhaustLabel,
+  officialQuotaLocalEstimateLabel,
   officialQuotaResetLabel,
   officialQuotaShowsReset,
 } from "../lib/officialQuotaDisplay";
@@ -20,13 +22,19 @@ export function OfficialQuotaWindows({
   provider = "",
   windows,
   compactReset = false,
+  showLocalEstimate = true,
 }: {
   provider?: string;
   windows: OfficialQuotaWindow[];
   compactReset?: boolean;
+  showLocalEstimate?: boolean;
 }) {
   const nowMs = useTickingNow();
   const mode = useQuotaDisplayMode();
+  const estimates = showLocalEstimate
+    ? windows.map((window) => officialQuotaLocalEstimateLabel(window.local_estimate))
+    : [];
+  const hasLocalEstimate = estimates.some((item) => item != null);
   return (
     <div className="official-quota-windows">
       {windows.map((window, index) => {
@@ -48,6 +56,7 @@ export function OfficialQuotaWindows({
         const reset = officialQuotaShowsReset(window)
           ? officialQuotaResetLabel(provider, window.resets_at, compactReset)
           : null;
+        const estimate = estimates[index] ?? null;
         return (
           <div
             className={exhaust ? "official-quota-window has-exhaust" : "official-quota-window"}
@@ -86,9 +95,27 @@ export function OfficialQuotaWindows({
                 {exhaust}
               </span>
             ) : null}
+            {estimate ? (
+              <span
+                className={
+                  estimate.period === "previous"
+                    ? "muted official-quota-estimate is-previous"
+                    : "muted official-quota-estimate"
+                }
+                data-quota-local-estimate={estimate.period}
+                title={estimate.title}
+              >
+                {estimate.text}
+              </span>
+            ) : null}
           </div>
         );
       })}
+      {hasLocalEstimate ? (
+        <span className="muted official-quota-estimate-note">
+          {t(OFFICIAL_QUOTA_LOCAL_ESTIMATE_NOTE)}
+        </span>
+      ) : null}
     </div>
   );
 }

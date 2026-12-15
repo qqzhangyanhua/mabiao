@@ -20,6 +20,7 @@ pub(crate) mod grok_grpc;
 pub mod hook;
 pub mod identity;
 pub mod lifecycle;
+pub(crate) mod local_estimate;
 pub mod notify;
 pub mod opencode;
 
@@ -227,6 +228,12 @@ pub fn load_dto_with_accounts(
         now,
         None,
         detect::has_local_credentials,
+        || {
+            crate::litellm::merge(
+                &crate::domain::PriceTable::default(),
+                &crate::litellm::bundled_snapshot(),
+            )
+        },
     )
 }
 
@@ -264,7 +271,7 @@ fn quota_visibility_id(row: &OfficialQuotaRow) -> &str {
 }
 
 /// `acct:<slug>:<hex>` 里的内置 slug。不是这个形状就不是额度账号。
-fn acct_provider_slug(id: &str) -> Option<&str> {
+pub(crate) fn acct_provider_slug(id: &str) -> Option<&str> {
     let rest = id.strip_prefix("acct:")?;
     let (slug, hex) = rest.split_once(':')?;
     if slug.is_empty()
@@ -309,18 +316,21 @@ pub(crate) fn load_account_row(
     account: &accounts::ResolvedQuotaAccount,
     active_local: bool,
     now: DateTime<Utc>,
-) -> OfficialQuotaRow {
+) -> (
+    OfficialQuotaRow,
+    std::collections::BTreeMap<String, store::StoredQuotaLocalEstimate>,
+) {
     let provider = OfficialQuotaProvider::parse(&account.config.provider);
     let display = provider
         .map(OfficialQuotaProvider::display_name)
         .unwrap_or(account.config.provider.as_str());
     let title = quota_row_application(display, Some(&account.config.name));
-    let mut row = load_row_by_id(conn, &account.config.id, &title, now);
+    let (mut row, saved_estimates) = load_row_with_estimates(conn, &account.config.id, &title, now);
     row.base_provider = provider.map(|item| item.as_str().to_string());
     row.account_label = Some(account.config.name.clone());
     row.is_active_local = active_local;
     attach_account_missing_secret(&mut row, account.access_token_missing());
-    row
+    (row, saved_estimates)
 }
 
 /// 缺凭证是待办，不是取数失败。sqlite 里可能残留任意上一轮的 `error`；
@@ -372,17 +382,32 @@ fn attach_missing_secret_todo(row: &mut OfficialQuotaRow, missing: Option<&str>)
     }
 }
 
+fn load_row_with_estimates(
+    conn: &Connection,
+    id: &str,
+    display_name: &str,
+    now: DateTime<Utc>,
+) -> (
+    OfficialQuotaRow,
+    std::collections::BTreeMap<String, store::StoredQuotaLocalEstimate>,
+) {
+    match store::load_official_quota_row(conn, id) {
+        Ok(Some(stored)) => {
+            let saved = stored.local_estimates.clone();
+            (row_from_stored(id, display_name, stored, now), saved)
+        }
+        Ok(None) => (empty_row(id, display_name, None), Default::default()),
+        Err(error) => (empty_row(id, display_name, Some(error)), Default::default()),
+    }
+}
+
 fn load_row_by_id(
     conn: &Connection,
     id: &str,
     display_name: &str,
     now: DateTime<Utc>,
 ) -> OfficialQuotaRow {
-    match store::load_official_quota_row(conn, id) {
-        Ok(Some(stored)) => row_from_stored(id, display_name, stored, now),
-        Ok(None) => empty_row(id, display_name, None),
-        Err(error) => empty_row(id, display_name, Some(error)),
-    }
+    load_row_with_estimates(conn, id, display_name, now).0
 }
 
 pub(crate) fn row_from_stored(

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { openDimensionColor } from "../lib/chartColors";
 import { chartPalette, donutOption } from "../lib/chartTheme";
 import { costComposition } from "../lib/costComposition";
 import { sourceLabel, formatCompact, formatUsdAmount, projectLabel, relativeTime } from "../lib/format";
@@ -12,6 +13,8 @@ import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
 import { ModelLabel } from "./VendorIcon";
 import { useI18n, t } from "../i18n/index";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
 
 const COST_MIX_OPTIONS = [
   { value: "tokens", label: "Token" },
@@ -36,6 +39,7 @@ export function OverviewDetail({
   onSessionClick?: (session: { id: string; source: string }) => void;
 }) {
   const { locale } = useI18n();
+  const basis = useTokenDisplayBasis();
   const [mix, setMix] = useState<"tokens" | "cost">("tokens");
   const palette = chartPalette(theme);
   const tokenItems = useMemo(
@@ -65,8 +69,10 @@ export function OverviewDetail({
     () => [...sessions].sort((a, b) => b.ended_at.localeCompare(a.ended_at)).slice(0, 8),
     [sessions],
   );
-  const topProjects = projects.slice(0, 5);
-  const maxProject = topProjects[0]?.total_tokens ?? 1;
+  const topProjects = [...projects]
+    .sort((a, b) => displayedTokens(b, basis) - displayedTokens(a, basis))
+    .slice(0, 5);
+  const maxProject = topProjects[0] ? displayedTokens(topProjects[0], basis) : 1;
   const tokenTotal = formatCompact(data.total_tokens);
   const sliceTotal = tokenItems.reduce((sum, item) => sum + item.value, 0);
   const sliceShare = (value: number) =>
@@ -121,9 +127,14 @@ export function OverviewDetail({
                 {projectLabel(row.name)}
               </button>
               <span className="rank-bar">
-                <i style={{ width: `${(row.total_tokens / maxProject) * 100}%` }} />
+                <i
+                  style={{
+                    width: `${(displayedTokens(row, basis) / Math.max(maxProject, 1)) * 100}%`,
+                    background: openDimensionColor("project", row.name),
+                  }}
+                />
               </span>
-              <span className="rank-val">{formatCompact(row.total_tokens)}</span>
+              <span className="rank-val">{formatCompact(displayedTokens(row, basis))}</span>
             </li>
           ))}
           {topProjects.length === 0 ? (
@@ -159,7 +170,7 @@ export function OverviewDetail({
                   </div>
                 </div>
                 <span className="sess-time">{relativeTime(row.ended_at)}</span>
-                <span className="sess-tokens">{formatCompact(row.total_tokens)}</span>
+                <span className="sess-tokens">{formatCompact(displayedTokens(row, basis))}</span>
               </button>
             </li>
           ))}

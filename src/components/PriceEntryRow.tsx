@@ -151,7 +151,7 @@ export function PriceEntryRow({
   userRows: PriceEntry[];
   catalog: PriceEntry[] | null;
   onPatch: (patch: Partial<PriceEntry>) => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }) {
   const alias = row.alias_of != null;
   const inspection = alias ? inspectAlias(row, userRows, catalog) : null;
@@ -205,9 +205,11 @@ export function PriceEntryRow({
           >
             {t("映射为别名")}
           </Button>
-          <Button variant="danger" className="price-row-delete" onClick={onDelete}>
-            {t("删除")}
-          </Button>
+          {onDelete ? (
+            <Button variant="danger" className="price-row-delete" onClick={onDelete}>
+              {t("删除")}
+            </Button>
+          ) : null}
         </div>
       </div>
       {alias ? (

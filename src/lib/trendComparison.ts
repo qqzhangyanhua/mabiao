@@ -1,6 +1,7 @@
 import { bucketToDateRange, pad2 } from "./calendar";
 import { formatCacheHitRate, overviewCacheHitRate } from "./format";
 import { metricValue, type TrendMetric } from "./trendMetric";
+import type { TokenDisplayBasis } from "./tokenDisplayBasis";
 import type { Filter, Grain, SeriesPoint } from "../types";
 
 export type AlignedPreviousPoint = {
@@ -118,6 +119,7 @@ export function buildMergedTrendComparison(
   previousFilter: Filter,
   grain: Grain,
   metric: TrendMetric,
+  basis: TokenDisplayBasis = "with_cache",
 ): MergedTrendComparison {
   const fromMs = filter.from ? Date.parse(filter.from) : NaN;
   const prevFromMs = previousFilter.from ? Date.parse(previousFilter.from) : NaN;
@@ -134,7 +136,7 @@ export function buildMergedTrendComparison(
   const prevByTarget = new Map<string, { labels: string[]; sum: number; hasKnown: boolean }>();
   for (const prev of previousPoints) {
     const targetBucket = shiftPreviousBucketToCurrent(prev.bucket, prevFromMs, shiftMs, grain);
-    const val = metricValue(prev, metric);
+    const val = metricValue(prev, metric, basis);
     const entry = prevByTarget.get(targetBucket) ?? { labels: [], sum: 0, hasKnown: false };
     if (!entry.labels.includes(prev.bucket)) {
       entry.labels.push(prev.bucket);

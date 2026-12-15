@@ -247,3 +247,36 @@
   margin-top: 8px;
 }
 
+.terminal-detect-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.terminal-detect-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--overlay-1);
+}
+
+.terminal-detect-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.terminal-detect-copy strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.terminal-detect-copy small {
+  color: var(--muted);
+  font-size: 11px;
+}
+

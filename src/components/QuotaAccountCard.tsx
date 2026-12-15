@@ -1,9 +1,11 @@
 import { Icon } from "../icons";
 import {
+  OFFICIAL_QUOTA_LOCAL_ESTIMATE_NOTE,
   officialQuotaAgeLabel,
   officialQuotaAmountLabel,
   officialQuotaExhaustLabel,
   officialQuotaFreshnessTitle,
+  officialQuotaLocalEstimateLabel,
   officialQuotaResetLabel,
   officialQuotaStatusLabel,
 } from "../lib/officialQuotaDisplay";
@@ -89,6 +91,8 @@ export function QuotaAccountCard({
   const mode = useQuotaDisplayMode();
   const row = card.row;
   const windows = row?.windows ?? [];
+  const windowEstimates = windows.map((window) => officialQuotaLocalEstimateLabel(window.local_estimate));
+  const hasLocalEstimate = windowEstimates.some((item) => item != null);
   const age = row ? officialQuotaAgeLabel(row.captured_at, nowMs) : null;
   const statusLabel = row ? officialQuotaStatusLabel(row) : card.enabled ? t("等待拉取") : t("已停用");
   const freshnessTitle = row
@@ -261,11 +265,12 @@ export function QuotaAccountCard({
             windows.length === 1 ? "quota-card-windows is-single" : "quota-card-windows"
           }
         >
-          {windows.map((window) => {
+          {windows.map((window, index) => {
             const percent = window.used_percent;
             const amount = officialQuotaAmountLabel(window);
             const reset = officialQuotaResetLabel(card.provider, window.resets_at, true);
             const exhaust = officialQuotaExhaustLabel(window.exhaust, nowMs, true);
+            const estimate = windowEstimates[index] ?? null;
             const tone = percent != null ? quotaBarTone(percent) : "ok";
             const pace =
               percent == null
@@ -315,6 +320,19 @@ export function QuotaAccountCard({
                   <span title={reset.title}>{reset.text}</span>
                   {exhaust ? <span>{exhaust}</span> : amount && percent != null ? <span>{amount}</span> : null}
                 </div>
+                {estimate ? (
+                  <div
+                    className={
+                      estimate.period === "previous"
+                        ? "quota-card-estimate is-previous"
+                        : "quota-card-estimate"
+                    }
+                    data-quota-local-estimate={estimate.period}
+                    title={estimate.title}
+                  >
+                    {estimate.text}
+                  </div>
+                ) : null}
               </div>
             );
           })}
@@ -324,6 +342,9 @@ export function QuotaAccountCard({
           {!card.enabled ? t("已停用，暂不拉取额度") : t("暂无配额数据")}
         </div>
       )}
+      {hasLocalEstimate ? (
+        <p className="quota-card-estimate-note">{t(OFFICIAL_QUOTA_LOCAL_ESTIMATE_NOTE)}</p>
+      ) : null}
 
       {pendingDelete && card.account ? (
         <div className="quota-card-delete-confirm">

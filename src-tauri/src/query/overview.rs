@@ -4,7 +4,8 @@ use rusqlite::{params_from_iter, Connection};
 
 use crate::cost::{finish_unpriced_groups, UnpricedGroupAcc};
 use crate::domain::{
-    Filter, OverviewCostBreakdown, OverviewCostSources, OverviewDto, PriceTable, UnpricedGroupDto,
+    non_cache_tokens, Filter, OverviewCostBreakdown, OverviewCostSources, OverviewDto, PriceTable,
+    UnpricedGroupDto,
 };
 use crate::rollup_source::rollup_source;
 use crate::rollup_split::rollup_plan;
@@ -59,14 +60,22 @@ pub(super) fn overview_installed(
         inner.sql,
     );
     conn.query_row(&sql, params_from_iter(inner.params.iter()), |row| {
+        let total_tokens: i64 = row.get(0)?;
+        let cache_read_tokens: i64 = row.get(3)?;
+        let cache_creation_tokens: i64 = row.get(4)?;
         let unpriced_records: i64 = row.get(8)?;
         Ok(OverviewDto {
-            total_tokens: row.get(0)?,
+            total_tokens,
             input_tokens: row.get(1)?,
             output_tokens: row.get(2)?,
-            cache_read_tokens: row.get(3)?,
-            cache_creation_tokens: row.get(4)?,
+            cache_read_tokens,
+            cache_creation_tokens,
             reasoning_tokens: row.get(5)?,
+            non_cache_tokens: non_cache_tokens(
+                total_tokens,
+                cache_read_tokens,
+                cache_creation_tokens,
+            ),
             session_count: row.get(6)?,
             cost: row.get(7)?,
             cache_savings_usd: row.get(16)?,

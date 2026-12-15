@@ -9,7 +9,7 @@ use crate::official_quota;
 use crate::AppState;
 
 fn live_quota_env(state: &AppState) -> official_quota::QuotaEnv {
-    official_quota::QuotaEnv::live(state.quota_paths.clone())
+    official_quota::QuotaEnv::live(state.quota_paths.clone()).with_prices(state.effective_prices())
 }
 
 fn emit_quota_updated(app: &tauri::AppHandle, dto: &OfficialQuotaDto) {

@@ -14,6 +14,7 @@ import {
   formatAttachmentBytes,
   hasEventDetails,
   prettyDetails,
+  promptOriginLabel,
 } from "../lib/conversationEventDisplay";
 import { formatClock } from "../lib/format";
 import { HighlightedSnippet } from "../lib/highlightMatch";
@@ -188,6 +189,7 @@ export function ConversationEventItem({
     event.kind === "unadapted" ||
     ((event.kind === "plan" || event.kind === "tool_call" || event.kind === "tool_result") &&
       hasEventDetails(event.details));
+  const originLabel = promptOriginLabel(event.prompt_origin);
   const showCapabilityStatus =
     event.capability_status !== "complete" &&
     event.kind !== "unadapted" &&
@@ -237,6 +239,14 @@ export function ConversationEventItem({
           {chrome === "full" && (event.actor || event.name) ? (
             <div className="conversation-event-identity">
               {event.actor ? <span>{actorLabel(event.actor)}</span> : null}
+              {originLabel ? (
+                <span
+                  className="conversation-prompt-origin"
+                  title={t("非人工输入：{v0}", { v0: originLabel })}
+                >
+                  {originLabel}
+                </span>
+              ) : null}
               {event.name ? (
                 <code>
                   {highlighted && highlightQuery ? (

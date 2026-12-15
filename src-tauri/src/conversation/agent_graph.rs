@@ -5,14 +5,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::domain::{
     ConversationAgentCapabilityStatus as AgentCapabilityStatus, ConversationAgentLink,
-    ConversationAgentLinkStatus as AgentLinkStatus, ConversationAgentRelations, ConversationEvent,
-    ConversationSessionRow, Source,
+    ConversationAgentLinkKind as AgentLinkKind, ConversationAgentLinkStatus as AgentLinkStatus,
+    ConversationAgentRelations, ConversationEvent, ConversationSessionRow, Source,
 };
 
+use super::lineage::folded_copies;
 use super::merge::{extract_agent_metadata, IndexedAgentMetadata};
 use super::session_store::row_from_sql;
 
@@ -29,20 +30,23 @@ pub(crate) fn load_agent_relations(
             .and_modify(|(_, metadata)| *metadata = extract_agent_metadata(current_events));
     }
 
+    // 纯前缀副本折进了更长的那场会话：副本上派出的子会话也归后者，免得同一个子会话被两边认领成冲突。
+    let folded = folded_copies(conn, source.as_str())?;
+    let keeper_of = |session_id: &String| folded.get(session_id).unwrap_or(session_id).clone();
     let mut parent_claims = BTreeMap::<String, BTreeSet<String>>::new();
     for (session_id, (_, metadata)) in &catalog {
         for parent_id in &metadata.parent_session_ids {
             parent_claims
                 .entry(session_id.clone())
                 .or_default()
-                .insert(parent_id.clone());
+                .insert(keeper_of(parent_id));
         }
         for attempt in &metadata.spawn_attempts {
             if let Some(child_id) = &attempt.child_session_id {
                 parent_claims
                     .entry(child_id.clone())
                     .or_default()
-                    .insert(session_id.clone());
+                    .insert(keeper_of(session_id));
             }
         }
     }
@@ -51,8 +55,13 @@ pub(crate) fn load_agent_relations(
         .get(current_session_id)
         .ok_or_else(|| "未找到该对话记录".to_string())?
         .1;
+    let copy_attempts = folded
+        .iter()
+        .filter(|(_, keeper)| keeper.as_str() == current_session_id)
+        .filter_map(|(copy, _)| catalog.get(copy))
+        .flat_map(|(_, metadata)| metadata.spawn_attempts.iter());
     let mut child_launches = BTreeMap::<String, Option<String>>::new();
-    for attempt in &current_metadata.spawn_attempts {
+    for attempt in current_metadata.spawn_attempts.iter().chain(copy_attempts) {
         if let Some(child_id) = &attempt.child_session_id {
             child_launches
                 .entry(child_id.clone())
@@ -73,6 +82,7 @@ pub(crate) fn load_agent_relations(
                 .then(|| catalog.get(&child_id).map(|(session, _)| session.clone()))
                 .flatten();
             ConversationAgentLink {
+                kind: AgentLinkKind::Subagent,
                 relationship_id: launch_event_id
                     .clone()
                     .unwrap_or_else(|| format!("metadata:{current_session_id}:{child_id}")),
@@ -89,6 +99,7 @@ pub(crate) fn load_agent_relations(
             .iter()
             .filter(|attempt| attempt.child_session_id.is_none())
             .map(|attempt| ConversationAgentLink {
+                kind: AgentLinkKind::Subagent,
                 relationship_id: attempt.launch_event_id.clone(),
                 session_id: None,
                 launch_event_id: Some(attempt.launch_event_id.clone()),
@@ -98,9 +109,19 @@ pub(crate) fn load_agent_relations(
     );
     children.sort_by(|left, right| left.relationship_id.cmp(&right.relationship_id));
 
-    let mut parent = build_parent_link(current_session_id, &catalog, &parent_claims);
+    let (branch_parent, branches) = load_branch_links(conn, source, current_session_id)?;
+    children.extend(branches);
+    let mut parent =
+        build_parent_link(current_session_id, &catalog, &parent_claims).or(branch_parent);
     let links = parent.iter_mut().chain(children.iter_mut());
     hydrate_linked_sessions(conn, links)?;
+    let mut folded_into = folded
+        .get(current_session_id)
+        .and_then(|keeper| catalog.get(keeper))
+        .map(|(session, _)| session.clone())
+        .into_iter()
+        .collect::<Vec<_>>();
+    super::hydrate::sessions(conn, None, &mut folded_into)?;
     let statuses = parent
         .iter()
         .map(|link| link.status)
@@ -120,6 +141,7 @@ pub(crate) fn load_agent_relations(
         capability_status,
         parent,
         children,
+        folded_into: folded_into.pop(),
     })
 }
 
@@ -140,6 +162,64 @@ fn hydrate_linked_sessions<'a>(
         *target = Some(session);
     }
     Ok(())
+}
+
+/// 会话族谱里的分支关系（见 `lineage`）：库里记着它从哪场会话分出、又有哪些分支从它分出。
+/// 只在刷新时对两端都在、都单列的会话写下，所以读出来一律是 `Linked`。
+fn load_branch_links(
+    conn: &Connection,
+    source: Source,
+    session_id: &str,
+) -> Result<(Option<ConversationAgentLink>, Vec<ConversationAgentLink>), String> {
+    let branch_link =
+        |parent_id: &str, child_id: &str, session: ConversationSessionRow| ConversationAgentLink {
+            kind: AgentLinkKind::Branch,
+            relationship_id: format!("branch:{parent_id}:{child_id}"),
+            session_id: Some(session.session_id.clone()),
+            launch_event_id: None,
+            status: AgentLinkStatus::Linked,
+            session: Some(session),
+        };
+    let select = "SELECT source, session_id, title, project, model, started_at, ended_at,
+                         source_file, capabilities_json, support_status, file_available,
+                         0, -1, canonical_project
+                  FROM conversation_sessions";
+    let parent = conn
+        .query_row(
+            &format!(
+                "{select} WHERE source = ?1 AND session_id = (
+                     SELECT branch_parent FROM conversation_sessions
+                     WHERE source = ?1 AND session_id = ?2 AND branch_parent != ''
+                 )"
+            ),
+            params![source.as_str(), session_id],
+            row_from_sql,
+        )
+        .optional()
+        .map_err(|error| error.to_string())?
+        .map(|session| {
+            let parent_id = session.session_id.clone();
+            branch_link(&parent_id, session_id, session)
+        });
+    let mut statement = conn
+        .prepare(&format!(
+            "{select} WHERE source = ?1 AND branch_parent != '' AND branch_parent = ?2
+               AND folded_into = ''
+             ORDER BY started_at, session_id"
+        ))
+        .map_err(|error| error.to_string())?;
+    let children = statement
+        .query_map(params![source.as_str(), session_id], row_from_sql)
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .map(|session| {
+            let child_id = session.session_id.clone();
+            branch_link(session_id, &child_id, session)
+        })
+        .collect();
+    Ok((parent, children))
 }
 
 pub(crate) fn load_agent_catalog(
@@ -174,6 +254,7 @@ pub(crate) fn build_parent_link(
     let claims = parent_claims.get(child_id)?;
     if claims.len() != 1 {
         return Some(ConversationAgentLink {
+            kind: AgentLinkKind::Subagent,
             relationship_id: format!("conflict:{child_id}"),
             session_id: None,
             launch_event_id: None,
@@ -194,6 +275,7 @@ pub(crate) fn build_parent_link(
         .then(|| catalog.get(&parent_id).map(|(session, _)| session.clone()))
         .flatten();
     Some(ConversationAgentLink {
+        kind: AgentLinkKind::Subagent,
         relationship_id: launch_event_id
             .clone()
             .unwrap_or_else(|| format!("metadata:{parent_id}:{child_id}")),

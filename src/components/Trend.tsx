@@ -23,6 +23,7 @@ import {
 } from "../lib/trendMetric";
 import { clearTrendSessionReturn, peekTrendSessionReturn } from "../lib/trendSessionReturn";
 import { summarizeTrend } from "../lib/trendStats";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 import { useTrendSessionSeed } from "../lib/useTrendSessionReturn";
 import type { Filter, Grain, SeriesPoint } from "../types";
 import { EmptyState } from "./EmptyState";
@@ -80,6 +81,7 @@ export const Trend = memo(function Trend({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) { const { locale } = useI18n();
+  const basis = useTokenDisplayBasis();
   const scopeKey = trendScopeKey(grain, filter);
   const endsKey = `${points[0]?.bucket ?? ""}:${points[points.length - 1]?.bucket ?? ""}`;
   const [seenScope, setSeenScope] = useState(scopeKey);
@@ -182,18 +184,22 @@ export const Trend = memo(function Trend({
       previousRangeFilter,
       grain,
       metric,
+      basis,
     );
-  }, [compareActive, previousRangeFilter, previousPoints, points, filter, grain, metric]);
+  }, [compareActive, previousRangeFilter, previousPoints, points, filter, grain, metric, basis]);
 
   const chartPoints = comparison ? comparison.chartPoints : points;
   const option = useMemo(
-    () => metricTrendOption(chartPoints, metric, theme, comparison?.previousSeries),
-    [chartPoints, metric, theme, comparison, locale],
+    () => metricTrendOption(chartPoints, metric, theme, comparison?.previousSeries, basis),
+    [chartPoints, metric, theme, comparison, basis, locale],
   );
-  const stats = useMemo(() => summarizeTrend(points), [points]);
-  const mean = useMemo(() => metricMean(points, metric), [points, metric]);
-  const peak = useMemo(() => metricPeak(points, metric), [points, metric]);
-  const tableRows = useMemo(() => metricTableRowsNewestFirst(points, metric), [points, metric]);
+  const stats = useMemo(() => summarizeTrend(points, basis), [points, basis]);
+  const mean = useMemo(() => metricMean(points, metric, basis), [points, metric, basis]);
+  const peak = useMemo(() => metricPeak(points, metric, basis), [points, metric, basis]);
+  const tableRows = useMemo(
+    () => metricTableRowsNewestFirst(points, metric, basis),
+    [points, metric, basis],
+  );
   const exportTable = useMemo(() => trendSeriesTable(points), [points, locale]);
 
   const pageCount = Math.max(1, Math.ceil(tableRows.length / PAGE_SIZE));

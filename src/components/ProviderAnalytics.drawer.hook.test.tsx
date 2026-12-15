@@ -225,11 +225,14 @@ describe("接口统计独立视图与右侧抽屉", () => {
     fireEvent.click(unpricedBtn);
     expect(onOpenUnpricedDiagnosis).toHaveBeenCalledTimes(1);
 
-    // 明细表包含序号、精确 Token 用量与会话数
+    // 明细表包含调用数、Token 用量、缓存命中、速度、首字与费用
     const anthropicTr = providerRow("anthropic");
-    expect(within(anthropicTr).getByText("1")).toBeTruthy();
+    expect(within(anthropicTr).getByText("10")).toBeTruthy();
     expect(within(anthropicTr).getByText("7,000")).toBeTruthy();
-    expect(within(anthropicTr).getByText("3")).toBeTruthy();
+    expect(within(anthropicTr).getByText("66.7%")).toBeTruthy();
+    expect(within(anthropicTr).getByText("≈88 tok/s")).toBeTruthy();
+    expect(within(anthropicTr).getByText("≈820ms")).toBeTruthy();
+    expect(within(anthropicTr).getByText("$5.00")).toBeTruthy();
 
     // 点击中转占比卡片，联动过滤下方接口表
     const relayCard = screen.getByRole("button", { name: /中转.*30\.0%/ });
@@ -325,5 +328,25 @@ describe("接口统计独立视图与右侧抽屉", () => {
     fireEvent.click(screen.getByTestId("provider-detail-backdrop"));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(providerRow("openrouter"));
+  });
+
+  it("opens inline price settings from model breakdown rows inside the provider drawer", () => {
+    const onSetPrice = vi.fn();
+    render(
+      <ProviderAnalytics
+        analytics={ANALYTICS}
+        grain="day"
+        setGrain={vi.fn()}
+        theme="dark"
+        filter={BASE_FILTER}
+        revision="r1"
+        onSetPrice={onSetPrice}
+      />,
+    );
+
+    fireEvent.click(providerRow("openrouter"));
+    const drawer = screen.getByRole("dialog", { name: "openrouter" });
+    fireEvent.click(within(drawer).getByRole("button", { name: "设置单价…" }));
+    expect(onSetPrice).toHaveBeenCalledWith({ model: "gpt-5", provider: "openrouter" });
   });
 });

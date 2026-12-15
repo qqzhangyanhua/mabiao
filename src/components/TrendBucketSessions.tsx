@@ -28,6 +28,8 @@ import { SourceLabel } from "./SourceIcon";
 import { SearchField } from "./ui/Field";
 import { ModelLabel } from "./VendorIcon";
 import { t } from "../i18n/index";
+import { displayedTokens } from "../lib/tokenDisplayBasis";
+import { useTokenDisplayBasis } from "./TokenDisplayBasis";
 
 const PAGE_SIZE = 20;
 const TABLE_COLUMNS = 9;
@@ -82,6 +84,7 @@ export function TrendBucketSessions({
   onOpenConversation?: (session: { id: string; source: string }) => void;
   onError?: (error: unknown) => void;
 }) {
+  const basis = useTokenDisplayBasis();
   const sessionQuery = useMemo(
     () => (bucket ? trendBucketSessionFilter(filter, grain, bucket) : null),
     [bucket, filter, grain],
@@ -168,7 +171,7 @@ export function TrendBucketSessions({
   const heading = t("{v0} 的本机会话", { v0: bucketHeading(grain, bucket) });
   const searching = search.trim().length > 0;
   const settled = !loading && !error;
-  const scope = sessionScopeCopy(searching, data.total, data.total_tokens);
+  const scope = sessionScopeCopy(searching, data.total, displayedTokens(data, basis));
   const note =
     searching && !settled
       ? t("按当前搜索匹配本机会话。按最近活动倒序。Cursor 账号用量不在此列。点行打开对话记录。")
@@ -273,6 +276,7 @@ function TrendSessionRow({
   row: SessionRow;
   onOpenConversation?: (session: { id: string; source: string }) => void;
 }) {
+  const basis = useTokenDisplayBasis();
   const canOpen = Boolean(row.session_id && onOpenConversation);
   const open = () => {
     if (canOpen) {
@@ -321,7 +325,7 @@ function TrendSessionRow({
         )}
       </td>
       <td>
-        <strong>{formatTokens(row.total_tokens)}</strong>
+        <strong>{formatTokens(displayedTokens(row, basis))}</strong>
       </td>
       <td>
         {costCell}

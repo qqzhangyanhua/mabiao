@@ -314,3 +314,41 @@ td.row-actions {
   white-space: nowrap;
 }
 
+.color-swatch-dot {
+  display: inline-block;
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.tail-other-row {
+  background: var(--overlay-1);
+}
+
+.tail-other-row:hover {
+  background: rgba(139, 108, 255, 0.1);
+}
+
+.tail-caret {
+  transition: transform 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tail-caret {
+    transition: none;
+  }
+}
+
+.tail-caret.is-open {
+  transform: rotate(90deg);
+}
+
+.tail-child-row td:first-child {
+  padding-left: 28px;
+}
+
+.tail-child-row {
+  background: var(--overlay-recessed);
+}
+

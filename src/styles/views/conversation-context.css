@@ -124,17 +124,28 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 8px 10px;
   align-items: start;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+
+.conversation-context-layer li.is-linkable {
+  cursor: pointer;
 }
 
 .conversation-context-layer li.is-noise {
-  border-radius: 6px;
   outline: 1px solid rgba(251, 113, 133, 0.45);
   background: rgba(251, 113, 133, 0.08);
 }
 
-.conversation-context-layer li.is-focus {
-  outline: 1px solid var(--cyan-fg);
+.conversation-context-layer li.is-linked-hover {
+  outline: 1px solid rgba(103, 232, 249, 0.55);
   background: rgba(34, 211, 238, 0.08);
+}
+
+.conversation-context-layer li.is-focus,
+.conversation-context-layer li.is-selected {
+  outline: 1px solid var(--cyan-fg);
+  background: rgba(34, 211, 238, 0.12);
 }
 
 .conversation-context-layer li.is-noise strong {

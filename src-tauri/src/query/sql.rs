@@ -278,6 +278,7 @@ pub(crate) fn filter_clauses(filter: &Filter) -> (Vec<String>, Vec<Value>) {
 
 pub(crate) struct SessionUsageTotals {
     pub total_tokens: i64,
+    pub non_cache_tokens: i64,
     pub cost: Option<f64>,
     pub unpriced: bool,
 }
@@ -304,7 +305,9 @@ pub(crate) fn usage_rollups_for_sessions(
         "SELECT r.source, r.session_id,
             COALESCE(SUM(r.total_tokens), 0),
             SUM({COST_EXPR}),
-            COALESCE(SUM({UNPRICED_EXPR}), 0)
+            COALESCE(SUM({UNPRICED_EXPR}), 0),
+            COALESCE(SUM(r.cache_read_tokens), 0),
+            COALESCE(SUM(r.cache_creation_tokens), 0)
          FROM usage_records r
          {PRICE_JOINS}
          WHERE {}
@@ -320,16 +323,24 @@ pub(crate) fn usage_rollups_for_sessions(
                 row.get::<_, i64>(2)?,
                 row.get::<_, Option<f64>>(3)?,
                 row.get::<_, i64>(4)?,
+                row.get::<_, i64>(5)?,
+                row.get::<_, i64>(6)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
-    for (source, session_id, total_tokens, cost, unpriced_count) in rows {
+    for (source, session_id, total_tokens, cost, unpriced_count, cache_read, cache_creation) in rows
+    {
         totals.insert(
             (source, session_id),
             SessionUsageTotals {
                 total_tokens,
+                non_cache_tokens: crate::domain::non_cache_tokens(
+                    total_tokens,
+                    cache_read,
+                    cache_creation,
+                ),
                 cost,
                 unpriced: unpriced_count > 0,
             },
@@ -613,7 +624,19 @@ pub(crate) fn unwrap_latest_key_sql(alias: &str) -> String {
     format!("COALESCE(substr({alias}, instr({alias}, char(31)) + 1), '')")
 }
 
-pub(crate) fn session_rollup_sql(inner_sql: &str, include_cost: bool, limit_top: bool) -> String {
+/// 分组或单行的不含缓存 Token。负缓存按 0，结果不为负，也不超过非负总量。
+pub(crate) fn non_cache_sum_sql(total: &str, cache_read: &str, cache_creation: &str) -> String {
+    format!(
+        "MAX(0, MAX(COALESCE({total}, 0), 0) - MAX(COALESCE({cache_read}, 0), 0) - MAX(COALESCE({cache_creation}, 0), 0))"
+    )
+}
+
+pub(crate) fn session_rollup_sql(
+    inner_sql: &str,
+    include_cost: bool,
+    limit_top: bool,
+    basis: crate::domain::TokenDisplayBasis,
+) -> String {
     let project = unwrap_latest_key_sql("project_key");
     let model = unwrap_latest_key_sql("model_key");
     let source_file = unwrap_latest_key_sql("file_key");
@@ -630,17 +653,26 @@ pub(crate) fn session_rollup_sql(inner_sql: &str, include_cost: bool, limit_top:
             "",
         )
     };
-    let order_limit = if limit_top {
-        "ORDER BY total_tokens DESC, source ASC, session_id ASC\n            LIMIT ?"
-    } else {
-        ""
+    let rank = match basis {
+        crate::domain::TokenDisplayBasis::WithoutCache => "non_cache_tokens",
+        crate::domain::TokenDisplayBasis::WithCache => "total_tokens",
     };
+    let order_limit = if limit_top {
+        format!("ORDER BY {rank} DESC, source ASC, session_id ASC\n            LIMIT ?")
+    } else {
+        String::new()
+    };
+    let non_cache = non_cache_sum_sql(
+        "SUM(d.total_tokens)",
+        "SUM(d.cache_read_tokens)",
+        "SUM(d.cache_creation_tokens)",
+    );
     format!(
         "SELECT source, session_id, total_tokens, started_at, ended_at,
             {project} AS project,
             {model} AS model,
             {source_file} AS source_file,
-            cost, unpriced_count
+            cost, unpriced_count, non_cache_tokens
          FROM (
             SELECT d.source AS source, d.session_id AS session_id,
                 SUM(d.total_tokens) AS total_tokens,
@@ -649,7 +681,8 @@ pub(crate) fn session_rollup_sql(inner_sql: &str, include_cost: bool, limit_top:
                 MAX(CASE WHEN d.project != '' THEN d.last_at || char(31) || d.project END) AS project_key,
                 MAX(CASE WHEN d.model != '' THEN d.last_at || char(31) || d.model END) AS model_key,
                 MAX(d.file_key) AS file_key,
-                {cost_select}
+                {cost_select},
+                {non_cache} AS non_cache_tokens
             FROM ({inner_sql}) d
             {joins}
             GROUP BY d.source, d.session_id

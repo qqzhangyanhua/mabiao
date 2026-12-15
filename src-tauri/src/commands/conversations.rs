@@ -7,7 +7,7 @@ use crate::domain::{
     ConversationDetailStateDto, ConversationEventAnchor, ConversationEventCategory,
     ConversationEventContentDto, ConversationEventPage, ConversationEventSearchHit,
     ConversationExportFormat, ConversationIndexProgressDto, ConversationPage, ConversationQuery,
-    ConversationUsagePage, SessionCheckupReport,
+    ConversationUsagePage, ParameterTuningReport, SessionCheckupReport,
 };
 use crate::AppState;
 
@@ -52,6 +52,24 @@ pub async fn get_session_checkup(
         let conn = state.lock_read()?;
         let prices = state.effective_prices();
         conversation::run_session_checkup(&conn, &home, &prices, &query)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_parameter_tuning_replay(
+    app: tauri::AppHandle,
+    query: ConversationQuery,
+) -> Result<ParameterTuningReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.lock_read()?;
+        let prices = state.effective_prices();
+        let snapshot = state
+            .snapshot
+            .with_snapshot(|snapshot| snapshot.entries.clone());
+        conversation::run_parameter_tuning(&conn, &prices, &snapshot, &query)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -196,12 +214,7 @@ pub async fn get_conversation_context_series(
         let state = app.state::<AppState>();
         let conn = state.lock_read()?;
         let prices = state.effective_prices();
-        let snapshot = state
-            .snapshot
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .entries
-            .clone();
+        let snapshot = state.snapshot_entries();
         conversation::context_series(
             &conn,
             &ingest::default_home(),

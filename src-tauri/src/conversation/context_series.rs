@@ -33,7 +33,7 @@ pub(crate) fn context_series(
 }
 
 /// 用户别名（含空目标）在前，快照副本在后。非别名的用户单价整行排除，避免盖住快照上限。
-fn window_table(prices: &PriceTable, snapshot: &[PriceEntry]) -> PriceTable {
+pub(crate) fn window_table(prices: &PriceTable, snapshot: &[PriceEntry]) -> PriceTable {
     let mut rows = Vec::new();
     for entry in &prices.prices {
         if entry.alias_of.is_some() {
@@ -65,7 +65,7 @@ fn context_turn(record: &UsageRecord, windows: &PriceTable) -> ConversationConte
     }
 }
 
-fn input_window(model: &str, provider: &str, windows: &PriceTable) -> Option<i64> {
+pub(crate) fn input_window(model: &str, provider: &str, windows: &PriceTable) -> Option<i64> {
     let max = find_price(model, provider, windows)?.max_input_tokens?;
     let max = i64::try_from(max).ok()?;
     (max > 0).then_some(max)

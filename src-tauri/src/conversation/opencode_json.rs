@@ -32,16 +32,12 @@ pub(super) fn detail(
         .ok_or_else(|| "OpenCode 会话文件中未找到该会话".to_string())
 }
 
-fn load(
-    path: &Path,
-    session_filter: Option<&str>,
-    include_deferred_content: bool,
-) -> Result<(Vec<ParsedConversation>, Vec<ConversationIndexIssue>), String> {
+pub(super) fn read_snapshot(path: &Path) -> Result<DatabaseSnapshot, String> {
     let session = read_session(path)?;
     let mut diagnostics = Vec::new();
     let messages = read_messages(path, &session.id, &mut diagnostics)?;
     let parts = read_parts(path, &messages, &mut diagnostics)?;
-    let snapshot = DatabaseSnapshot {
+    Ok(DatabaseSnapshot {
         sessions: vec![session],
         messages,
         parts,
@@ -50,8 +46,17 @@ fn load(
             CAPABILITY_EVENTS.to_string(),
             CAPABILITY_USAGE.to_string(),
         ],
-        diagnostics: diagnostics.clone(),
-    };
+        diagnostics,
+    })
+}
+
+fn load(
+    path: &Path,
+    session_filter: Option<&str>,
+    include_deferred_content: bool,
+) -> Result<(Vec<ParsedConversation>, Vec<ConversationIndexIssue>), String> {
+    let snapshot = read_snapshot(path)?;
+    let diagnostics = snapshot.diagnostics.clone();
     let conversations = project_snapshot(path, snapshot, session_filter, include_deferred_content)?;
     Ok((conversations, diagnostics))
 }

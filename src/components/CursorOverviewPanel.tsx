@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { formatClock, formatCompact } from "../lib/format";
+import { canInlinePriceModel, type InlinePriceTarget } from "../lib/inlinePrice";
 import type { CursorAccountUsageDto } from "../types";
 import { EmptyState } from "./EmptyState";
 import { Button } from "./ui/Button";
@@ -24,10 +25,12 @@ export const CursorOverviewPanel = memo(function CursorOverviewPanel({
   data,
   onOpenCursor,
   onModelClick,
+  onSetPrice,
 }: {
   data: CursorAccountUsageDto | null;
   onOpenCursor: () => void;
   onModelClick?: (model: string) => void;
+  onSetPrice?: (target: InlinePriceTarget) => void;
 }) { useI18n();
   const usage = data ?? emptyUsage;
   const neverFetched = usage.as_of == null && usage.event_count === 0 && usage.total_tokens === 0;
@@ -92,6 +95,15 @@ export const CursorOverviewPanel = memo(function CursorOverviewPanel({
                     <i style={{ width: `${(row.total_tokens / maxModel) * 100}%` }} />
                   </span>
                   <span className="rank-val">{formatCompact(row.total_tokens)}</span>
+                  {onSetPrice && canInlinePriceModel(row.name) ? (
+                    <button
+                      type="button"
+                      className={row.unpriced ? "inline-price-btn is-unpriced" : "inline-price-btn"}
+                      onClick={() => onSetPrice({ model: row.name })}
+                    >
+                      {t("设置单价…")}
+                    </button>
+                  ) : null}
                 </li>
               ))}
             </ol>

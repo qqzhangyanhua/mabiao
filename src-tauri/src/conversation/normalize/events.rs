@@ -106,6 +106,7 @@ pub(crate) fn semantic_event(
             EventStatus::Complete
         },
         content_status: ContentStatus::Complete,
+        prompt_origin: None,
     }
 }
 

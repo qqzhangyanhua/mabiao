@@ -55,6 +55,9 @@ pub struct OverviewDto {
     /// 有记录带规范档位，但价目没有该档单价。
     #[serde(default)]
     pub speed_tier_unmet: bool,
+    /// 桌面不含缓存展示。费用、缓存省钱和报告仍用含缓存总量。
+    #[serde(default)]
+    pub non_cache_tokens: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -67,6 +70,9 @@ pub struct OverviewBundleRequest {
     pub top_sessions_limit: Option<usize>,
     #[serde(default)]
     pub include_options: bool,
+    /// `with_cache` | `without_cache`。缺省含缓存。只改排行与 Top 会话顺序。
+    #[serde(default)]
+    pub token_basis: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

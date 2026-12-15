@@ -212,7 +212,7 @@ export function contextCompletenessNote(manifest: ConversationContextManifest): 
   return note ? appCopy(note) : null;
 }
 
-function volumeText(chars: number, estimated: boolean): string {
+export function formatContextVolume(chars: number, estimated = false): string {
   const body = t("约 {v0} tok", { v0: formatTokens(charsToTokens(chars)) });
   return estimated ? t("估算{v0}", { v0: body }) : body;
 }
@@ -246,7 +246,7 @@ export function contextItemMetaText(
   }
   const charCount = readFiniteNumber(item.char_count);
   if (charCount !== null) {
-    parts.push(volumeText(charCount, options?.volumeIsEstimate === true));
+    parts.push(formatContextVolume(charCount, options?.volumeIsEstimate === true));
   } else {
     const byteSize = meta ? readFiniteNumber(meta.byte_size) : null;
     if (byteSize !== null) {
@@ -330,7 +330,7 @@ export function contextItemsTokenSummary(
   if (chars <= 0) {
     return null;
   }
-  return volumeText(chars, volumeIsEstimate);
+  return formatContextVolume(chars, volumeIsEstimate);
 }
 
 export function partitionContextItems(items: ConversationContextItem[]): {

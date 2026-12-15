@@ -601,23 +601,75 @@ describe("UsageViewController — grain switches, concurrency, ingest, and range
     });
     backend.failMethod.refreshTray = new Error("tray offline");
 
-    const first = controller.runIngest("刷新");
-    const second = controller.runIngest("刷新");
-    expect(backend.count("ingest")).toBe(1);
-    const [publishProgress] = invokeIngest.mock.calls[0];
-    publishProgress({ source: "grok", done: 2, total: 39 });
-    expect(controller.getSnapshot().status).toBe("刷新中… 3/39 · Grok CLI");
-    publishProgress({ source: null, done: 39, total: 39 });
-    expect(controller.getSnapshot().status).toBe("正在更新用量统计…");
+    vi.useFakeTimers();
+    try {
+      const statusBefore = controller.getSnapshot().status;
+      const first = controller.runIngest("刷新");
+      const second = controller.runIngest("刷新");
+      expect(backend.count("ingest")).toBe(1);
+      const [publishProgress] = invokeIngest.mock.calls[0];
+      // 700ms 阈值前不得闪烁进度卡片或覆盖原状态。
+      publishProgress({ source: "grok", done: 2, total: 39, bytes_done: 1_000, bytes_total: 20_000 });
+      expect(controller.getSnapshot().ingestProgressVisible).toBe(false);
+      expect(controller.getSnapshot().status).toBe(statusBefore);
 
-    ingestGate.resolve();
-    await Promise.all([first, second]);
+      // 到达 700ms 后显示进度与按 EWMA 字节速率估算的剩余时长（剩余 > 3s）。
+      vi.advanceTimersByTime(700);
+      publishProgress({ source: "grok", done: 2, total: 39, bytes_done: 2_000, bytes_total: 22_000 });
+      expect(controller.getSnapshot().ingestProgressVisible).toBe(true);
+      expect(controller.getSnapshot().status).toContain("刷新中… 3/39 · Grok CLI");
+      expect(controller.getSnapshot().status).toContain("预计剩余");
 
-    expect(detailCleared).toBe(1);
-    expect(controller.getSnapshot().sessionsRevision).toBe(sessionsBefore + 1);
-    expect(controller.getSnapshot().overview?.total_tokens).toBe(1_750_000);
-    expect(controller.getSnapshot().options.sources).toContain("pi");
-    expect(controller.getSnapshot().busy).toBe(false);
+      publishProgress({ source: null, done: 39, total: 39, bytes_done: 22_000, bytes_total: 22_000 });
+      expect(controller.getSnapshot().status).toBe("正在更新用量统计…");
+
+      ingestGate.resolve();
+      await Promise.all([first, second]);
+
+      expect(detailCleared).toBe(1);
+      expect(controller.getSnapshot().sessionsRevision).toBe(sessionsBefore + 1);
+      expect(controller.getSnapshot().overview?.total_tokens).toBe(1_750_000);
+      expect(controller.getSnapshot().options.sources).toContain("pi");
+      expect(controller.getSnapshot().busy).toBe(false);
+      expect(controller.getSnapshot().ingestProgressVisible).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not flash ingest progress when refresh completes within 700ms and forwards background flag", async () => {
+    vi.useFakeTimers();
+    try {
+      const backend = new StatefulUsageBackendFake();
+      const controller = makeController(backend, "overview");
+      await controller.refreshActiveView();
+      controller.setStatus("上次完成状态");
+
+      const ingestGate = backend.gateNext("ingest");
+      const usageBackend: UsageBackend = backend;
+      const invokeIngest = vi.spyOn(usageBackend, "ingest");
+      const visibleTransitions: boolean[] = [];
+      const unsub = controller.subscribe(() => {
+        visibleTransitions.push(controller.getSnapshot().ingestProgressVisible);
+      });
+
+      const run = controller.runIngest("定时刷新", { background: true });
+      const [publishProgress, options] = invokeIngest.mock.calls[0];
+      expect(options).toEqual({ background: true });
+      vi.advanceTimersByTime(300);
+      publishProgress({ source: "codex", done: 0, total: 39, bytes_done: 500, bytes_total: 1_000 });
+      expect(controller.getSnapshot().ingestProgressVisible).toBe(false);
+      expect(controller.getSnapshot().status).toBe("上次完成状态");
+
+      ingestGate.resolve();
+      await run;
+      unsub();
+
+      expect(visibleTransitions.some(Boolean)).toBe(false);
+      expect(controller.getSnapshot().busy).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("tracks drill-down range history and pops back cleanly, clearing on applyPreset", async () => {
@@ -1074,6 +1126,90 @@ describe("UsageViewController — tray navigation consumption", () => {
   });
 });
 
+describe("UsageViewController — idle and hidden transient cache reclamation", () => {
+  it("evicts off-screen view caches when idle while visible and rebuilds them on navigation", async () => {
+    const backend = new StatefulUsageBackendFake();
+    let clearedDetailCache = 0;
+    const controller = new UsageViewController({
+      backend,
+      initialView: "overview",
+      initialPreset: "all",
+      onClearSessionDetailCache: () => {
+        clearedDetailCache += 1;
+      },
+    });
+    await controller.refreshActiveView();
+    await controller.navigate("application");
+    await controller.navigate("overview");
+    expect(controller.getSnapshot().overview?.total_tokens).toBe(1_500_000);
+    expect(controller.getSnapshot().applicationAnalytics).not.toBeNull();
+    backend.resetCounts();
+
+    const reclaimed = controller.reclaimIdleCaches({ includeActiveView: false });
+    expect(reclaimed).toBe(true);
+    expect(clearedDetailCache).toBe(1);
+    expect(backend.count("reclaimIdleMemory")).toBe(1);
+    // 可见闲置不得清空当前正在展示的概览视图，但应释放离屏视图派生缓存。
+    expect(controller.getSnapshot().overview?.total_tokens).toBe(1_500_000);
+    expect(controller.getSnapshot().applicationAnalytics).toBeNull();
+
+    // 切回已回收的离屏视图时按需重新查询并恢复正常。
+    await controller.navigate("application");
+    expect(backend.count("getApplicationAnalytics")).toBe(1);
+    expect(controller.getSnapshot().applicationAnalytics).not.toBeNull();
+  });
+
+  it("evicts all transient derived caches while hidden (preserving user prices) and rebuilds on resume", async () => {
+    const backend = new StatefulUsageBackendFake();
+    let clearedDetailCache = 0;
+    const controller = new UsageViewController({
+      backend,
+      initialView: "overview",
+      initialPreset: "all",
+      onClearSessionDetailCache: () => {
+        clearedDetailCache += 1;
+      },
+    });
+    await controller.connectAndStart();
+    controller.setPrices({
+      prices: [
+        {
+          model: "unsaved-draft-model",
+          provider: null,
+          input: 1e-6,
+          output: 2e-6,
+          cache_read: 0,
+          cache_creation: 0,
+          origin: "user",
+        },
+      ],
+    });
+    expect(controller.getSnapshot().overview?.total_tokens).toBe(1_500_000);
+    backend.resetCounts();
+
+    const reclaimed = controller.reclaimIdleCaches({ includeActiveView: true });
+    expect(reclaimed).toBe(true);
+    expect(clearedDetailCache).toBeGreaterThanOrEqual(1);
+    expect(backend.count("reclaimIdleMemory")).toBe(1);
+    expect(controller.getSnapshot().overview).toBeNull();
+    expect(controller.getSnapshot().trend).toEqual([]);
+    expect(controller.getSnapshot().models).toEqual([]);
+    expect(controller.getSnapshot().projects).toEqual([]);
+    // 用户未保存的单价编辑不得被瞬态回收清除。
+    expect(controller.getSnapshot().prices.prices[0]?.model).toBe("unsaved-draft-model");
+
+    const resumed = await controller.resumeFromIdleReclaim();
+    expect(resumed).toBe(true);
+    expect(backend.count("getOverviewBundle")).toBe(1);
+    expect(controller.getSnapshot().overview?.total_tokens).toBe(1_500_000);
+    expect(controller.getSnapshot().trend.length).toBeGreaterThan(0);
+
+    // 再次调用 resume 应为幂等空操作。
+    expect(await controller.resumeFromIdleReclaim()).toBe(false);
+    expect(backend.count("getOverviewBundle")).toBe(1);
+  });
+});
+
 describe("UsageViewController — atomic filter scope application", () => {
   it("applies preset, range, and all four dimensions in a single refresh, clears rangeHistory, and leaves no stale dimensions", async () => {
     const snapshot = makeDefaultFakeSnapshot();
@@ -1196,5 +1332,106 @@ describe("UsageViewController — trend filter survives the conversation view", 
       projects: ["mabiao"],
       providers: ["openai"],
     });
+  });
+});
+
+describe("UsageViewController — Lent Filters lifecycle", () => {
+  it("applies lent filters temporarily on the active view, clears them on view switch, and keeps explicit filters persistent", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const controller = makeController(backend, "overview");
+    await controller.refreshActiveView();
+
+    // User sets an explicit persistent filter from Topbar
+    await controller.applyExplicitDimension("source", ["claude"]);
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+    expect(controller.getSnapshot().lentFilter).toBeNull();
+
+    // User clicks a model slice -> temporary lent filter on overview
+    await controller.applyLentFilter({ models: ["claude-opus-4"] }, { origin: "chart" });
+    expect(controller.getSnapshot().lentFilter).toEqual({
+      view: "overview",
+      patch: { models: ["claude-opus-4"] },
+      origin: "chart",
+    });
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+    expect(controller.getSnapshot().filter.models).toEqual(["claude-opus-4"]);
+    expect(controller.getSnapshot().explicitFilter.models).toEqual([]);
+
+    // Updating another explicit dimension must NOT promote lent models into explicit filters
+    await controller.applyExplicitDimension("project", ["/app"]);
+    expect(controller.getSnapshot().lentFilter?.patch.models).toEqual(["claude-opus-4"]);
+    expect(controller.getSnapshot().explicitFilter.projects).toEqual(["/app"]);
+    expect(controller.getSnapshot().explicitFilter.models).toEqual([]);
+
+    // Leaving overview auto-clears lent filters while keeping explicit filters intact
+    await controller.navigate("model");
+    expect(controller.getSnapshot().lentFilter).toBeNull();
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+    expect(controller.getSnapshot().filter.projects).toEqual(["/app"]);
+    expect(controller.getSnapshot().filter.models).toEqual([]);
+
+    // Returning to overview also sees clean explicit filters and refreshes stale overview cache
+    backend.resetCounts();
+    await controller.navigate("overview");
+    expect(controller.getSnapshot().filter.models).toEqual([]);
+    expect(backend.count("getOverviewBundle")).toBe(1);
+  });
+
+  it("supports one-click clearLentFilters, chip removal, chart drillRange auto-reset on navigate, and cross-view deeplink lent filters", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const controller = makeController(backend, "overview");
+    await controller.refreshActiveView();
+
+    await controller.applyExplicitDimension("source", ["claude"]);
+    await controller.drillRange("2026-08-15", "2026-08-15");
+    expect(controller.getSnapshot().lentFilter?.patch.range?.preset).toBe("custom");
+    expect(controller.getSnapshot().canGoBack).toBe(true);
+
+    // Leaving overview clears the lent drilled range and restores explicit preset ("all")
+    await controller.navigate("trend");
+    expect(controller.getSnapshot().lentFilter).toBeNull();
+    expect(controller.getSnapshot().canGoBack).toBe(false);
+    expect(controller.getSnapshot().preset).toBe("all");
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+
+    // Cross-view deep link enters model view with a lent filter, clearable in one click
+    await controller.applyLentFilter(
+      { models: ["gpt-5"] },
+      { targetView: "model", origin: "deeplink" },
+    );
+    expect(controller.getSnapshot().view).toBe("model");
+    expect(controller.getSnapshot().lentFilter).toEqual({
+      view: "model",
+      patch: { models: ["gpt-5"] },
+      origin: "deeplink",
+    });
+    expect(controller.getSnapshot().filter.models).toEqual(["gpt-5"]);
+
+    await controller.clearLentFilters();
+    expect(controller.getSnapshot().lentFilter).toBeNull();
+    expect(controller.getSnapshot().filter.models).toEqual([]);
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+
+    // Removing a single lent chip clears only that lent dimension
+    await controller.applyLentFilter({ models: ["claude-opus-4"] }, { origin: "rank" });
+    await controller.removeFilterChip(
+      { id: "model:claude-opus-4", kind: "model", value: "claude-opus-4" },
+      true,
+    );
+    expect(controller.getSnapshot().lentFilter).toBeNull();
+    expect(controller.getSnapshot().filter.models).toEqual([]);
+    expect(controller.getSnapshot().filter.sources).toEqual(["claude"]);
+  });
+
+  it("loads persisted prices on demand via loadPrices so inline pricing never clobbers existing prices", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const controller = makeController(backend, "model");
+    await controller.refreshActiveView();
+
+    // Model view didn't fetch settings prices yet
+    expect(controller.getSnapshot().prices.prices).toEqual([]);
+    const loaded = await controller.loadPrices();
+    expect(loaded.prices.length).toBeGreaterThan(0);
+    expect(controller.getSnapshot().prices.prices).toEqual(loaded.prices);
   });
 });

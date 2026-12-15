@@ -14,7 +14,7 @@ use super::{
     accounts, antigravity, backoff, codex, copilot, custom, devin, droid, CAPTURE_NAME,
     CONFIG_NAME, NOTIFY_NAME,
 };
-use crate::domain::{OfficialQuotaProvider, Source};
+use crate::domain::{OfficialQuotaProvider, PriceTable, Source};
 use crate::scan_paths::ScanEnv;
 
 /// 官方额度在应用数据目录下读写的所有文件路径。
@@ -24,6 +24,8 @@ pub struct QuotaPaths {
     pub notify_state: PathBuf,
     pub backoff: PathBuf,
     pub claude_capture: PathBuf,
+    pub prices: PathBuf,
+    pub price_snapshot: PathBuf,
     pub custom: custom::store::CustomQuotaPaths,
     pub accounts: accounts::QuotaAccountPaths,
 }
@@ -35,6 +37,8 @@ impl QuotaPaths {
             notify_state: dir.join(NOTIFY_NAME),
             backoff: dir.join(backoff::STATE_NAME),
             claude_capture: dir.join(CAPTURE_NAME),
+            prices: dir.join(crate::backup::PRICES_NAME),
+            price_snapshot: dir.join(crate::backup::SNAPSHOT_NAME),
             custom: custom::store::CustomQuotaPaths::in_dir(dir),
             accounts: accounts::QuotaAccountPaths::in_dir(dir),
         }
@@ -304,6 +308,7 @@ pub struct QuotaEnv {
     clock: QuotaClock,
     pub quota_base: Option<String>,
     pub transport: Arc<dyn QuotaTransport>,
+    prices: Option<PriceTable>,
 }
 
 impl QuotaEnv {
@@ -331,6 +336,7 @@ impl QuotaEnv {
             clock: QuotaClock::System,
             quota_base: None,
             transport: Arc::new(LiveQuotaTransport),
+            prices: None,
         }
     }
 
@@ -348,6 +354,7 @@ impl QuotaEnv {
             clock: QuotaClock::Fixed(now),
             quota_base: None,
             transport: Arc::new(IsolatedHttpTransport),
+            prices: None,
         }
     }
 
@@ -379,6 +386,21 @@ impl QuotaEnv {
     pub fn with_transport(mut self, transport: Arc<dyn QuotaTransport>) -> Self {
         self.transport = transport;
         self
+    }
+
+    pub fn with_prices(mut self, prices: PriceTable) -> Self {
+        self.prices = Some(prices);
+        self
+    }
+
+    /// 只读生效价目表：优先使用注入价表，否则读 `prices.json` 合并 `litellm_prices.json`（缺失回落内置快照）。
+    pub fn effective_prices(&self) -> PriceTable {
+        if let Some(prices) = &self.prices {
+            return prices.clone();
+        }
+        let user = crate::load_prices(&self.paths.prices);
+        let (snapshot, _) = crate::litellm::load_snapshot(&self.paths.price_snapshot);
+        crate::litellm::merge(&user, &snapshot)
     }
 
     pub fn now(&self) -> DateTime<Utc> {

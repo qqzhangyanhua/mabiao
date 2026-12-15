@@ -31,7 +31,7 @@ fn mcp_stdin() -> String {
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"mabiao_quota","arguments":{}}}
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"mabiao_search","arguments":{"query":"x"}}}
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"mabiao_checkup","arguments":{}}}
-{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"mabiao_session_events","arguments":{"source":"codex","session_id":"nope"}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"mabiao_session_events","arguments":{"source":"codex","session_id":"nope","find":"登录","max_chars":4000}}}
 "#
     .to_string()
 }
@@ -49,6 +49,21 @@ fn query_and_mcp_do_not_serialize_secret_files() {
         assert_no_canaries(&stderr);
     }
     let (outcome, stdout, stderr) = run_stdin(&["mcp"], &mcp_stdin(), &scratch.env);
+    assert_eq!(code(outcome), 0, "{stderr}");
+    assert_no_canaries(&stdout);
+    assert_no_canaries(&stderr);
+    let mut allow_body_env = crate::cli::Env {
+        db: scratch.env.db.clone(),
+        home: scratch.env.home.clone(),
+        app_data: scratch.env.app_data.clone(),
+        now: scratch.env.now,
+        caller_env: std::collections::BTreeMap::new(),
+    };
+    allow_body_env
+        .caller_env
+        .insert("CODEX_SESSION_ID".to_string(), "self-canary".to_string());
+    let (outcome, stdout, stderr) =
+        run_stdin(&["mcp", "--allow-body"], &mcp_stdin(), &allow_body_env);
     assert_eq!(code(outcome), 0, "{stderr}");
     assert_no_canaries(&stdout);
     assert_no_canaries(&stderr);
@@ -94,11 +109,19 @@ fn query_and_mcp_do_not_open_secret_files() {
         );
     }
     finish_before_secret_open(
+        db.clone(),
+        home.clone(),
+        app_data.clone(),
+        now,
+        vec!["mcp".to_string()],
+        mcp_stdin(),
+    );
+    finish_before_secret_open(
         db,
         home,
         app_data,
         now,
-        vec!["mcp".to_string()],
+        vec!["mcp".to_string(), "--allow-body".to_string()],
         mcp_stdin(),
     );
 }
@@ -120,6 +143,7 @@ fn finish_before_secret_open(
             home,
             app_data,
             now,
+            caller_env: std::collections::BTreeMap::new(),
         };
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         let (outcome, stdout, stderr) = run_stdin(&refs, &stdin, &env);

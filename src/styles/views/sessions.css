@@ -219,6 +219,40 @@ tr:hover .session-id-cell .table-icon-btn,
   min-width: 0;
 }
 
+.session-resume-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.session-resume-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.session-resume-note,
+.session-resume-status {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.session-resume-note.is-warn {
+  color: var(--orange-fg);
+}
+
+.session-resume-status {
+  color: var(--green-fg);
+}
+
+.session-resume-status.is-error {
+  color: var(--red-fg);
+}
+
 .session-resume-cmd code {
   flex: 1;
   min-width: 0;

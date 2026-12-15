@@ -24,23 +24,35 @@ const BACKFILL_CANDIDATE_SQL: &str =
 
 pub fn event_index_progress(conn: &Connection) -> Result<ConversationIndexProgressDto, String> {
     let ready_sql = event_index_ready_sql("sessions");
-    let (total, indexed) = conn
+    let (total, indexed, bytes_total, bytes_done) = conn
         .query_row(
             &format!(
                 r#"
-                SELECT COUNT(*) AS total, COALESCE(SUM({ready_sql}), 0) AS indexed
+                SELECT COUNT(*) AS total,
+                       COALESCE(SUM({ready_sql}), 0) AS indexed,
+                       COALESCE(SUM(MAX(sessions.source_file_size, 0)), 0) AS bytes_total,
+                       COALESCE(SUM(CASE WHEN {ready_sql} = 1 THEN MAX(sessions.source_file_size, 0) ELSE 0 END), 0) AS bytes_done
                 FROM conversation_sessions AS sessions
                 WHERE {BACKFILL_CANDIDATE_SQL}
                 "#
             ),
             [],
-            |row| Ok((row.get::<_, i64>(0)? as u32, row.get::<_, i64>(1)? as u32)),
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)? as u32,
+                    row.get::<_, i64>(1)? as u32,
+                    row.get::<_, i64>(2)?.max(0) as u64,
+                    row.get::<_, i64>(3)?.max(0) as u64,
+                ))
+            },
         )
         .map_err(|error| error.to_string())?;
     Ok(ConversationIndexProgressDto {
         indexed,
         total,
         index_bytes: crate::store::stored_conversation_index_bytes(conn),
+        bytes_done,
+        bytes_total,
     })
 }
 

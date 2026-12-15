@@ -5,12 +5,14 @@ import {
   TIMELINE_OVERSCAN,
   TIMELINE_ROW_ESTIMATE,
   timelineAnchorAtOffset,
+  timelineEventRowIndex,
   timelineHighlightIndex,
   timelineOffsetAt,
   timelineScrollCorrection,
   timelineScrollTopForAnchor,
   timelineViewKind,
   timelineVisibleRange,
+  timelineVisibleSequence,
 } from "./conversationTimelineVirtual";
 import type { ConversationAgentLink, ConversationEvent } from "../types";
 
@@ -250,6 +252,73 @@ describe("timelineHighlightIndex", () => {
     expect(timelineHighlightIndex(rows, "m1")).toBe(1);
     expect(timelineHighlightIndex(rows, "missing")).toBe(2);
     expect(timelineHighlightIndex(rows, null)).toBe(-1);
+  });
+});
+
+describe("timelineEventRowIndex & timelineVisibleSequence", () => {
+  it("精确查找事件行，不把缺失事件回落到未适配组", () => {
+    const rows = buildTimelineRows({
+      events: [event("m1"), event("u1", "unadapted")],
+      hasMoreBefore: true,
+      hasMoreAfter: false,
+      error: null,
+      agentLinks: [],
+    });
+    expect(timelineEventRowIndex(rows, "m1")).toBe(1);
+    expect(timelineEventRowIndex(rows, "u1")).toBe(2);
+    expect(timelineEventRowIndex(rows, "missing")).toBe(-1);
+    expect(timelineEventRowIndex(rows, null)).toBe(-1);
+  });
+
+  it("按探测偏移解析当前可见事件 sequence，跳过闸门并兼容 preferEnd", () => {
+    const events: ConversationEvent[] = [
+      { ...event("e10"), sequence: 10, actor: "user", text: "turn 1" },
+      { ...event("e11"), sequence: 11, actor: "assistant", text: "reply 1" },
+      { ...event("e20"), sequence: 20, actor: "user", text: "turn 2" },
+    ];
+    const rows = buildTimelineRows({
+      events,
+      hasMoreBefore: true,
+      hasMoreAfter: false,
+      error: null,
+      agentLinks: [],
+    });
+    const keys = rows.map((row) => row.key);
+    // rows: [gate:before (0..96), chat:e10 (96..192), chat:e11 (192..288), chat:e20 (288..384)]
+    expect(
+      timelineVisibleSequence({
+        rows,
+        keys,
+        scrollTop: 0,
+        viewportHeight: 0,
+        measured: new Map(),
+        events,
+        preferEnd: true,
+      }),
+    ).toBe(20);
+    expect(
+      timelineVisibleSequence({
+        rows,
+        keys,
+        scrollTop: 0,
+        viewportHeight: 0,
+        measured: new Map(),
+        events,
+        preferEnd: false,
+      }),
+    ).toBe(10);
+    // 跳转到 chat:e20 时 scrollTop = 288 - 8 = 280，探测点 280 + 16 = 296 落在 chat:e20
+    expect(
+      timelineVisibleSequence({
+        rows,
+        keys,
+        scrollTop: 280,
+        viewportHeight: 0,
+        measured: new Map(),
+        events,
+        preferEnd: false,
+      }),
+    ).toBe(20);
   });
 });
 

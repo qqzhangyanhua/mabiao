@@ -128,17 +128,25 @@ fn project_session(
             .filter_map(visible_text)
             .collect::<Vec<_>>()
             .join("\n");
-        if matches!(role, "user" | "assistant") && !text.is_empty() {
+        let media_parts: Vec<Value> = parts
+            .iter()
+            .filter_map(|part| part.data.as_ref())
+            .filter(|data| is_media_file_part(data))
+            .cloned()
+            .collect();
+        if matches!(role, "user" | "assistant") && (!text.is_empty() || !media_parts.is_empty()) {
             let message = ConversationMessage {
                 role: role.to_string(),
                 occurred_at: timestamp.clone(),
                 text,
             };
-            let mut event = message_event(
-                sequence,
-                &message,
-                serde_json::json!({"message_id":source_message.id,"role":role}),
-            );
+            let mut details = serde_json::json!({"message_id":source_message.id,"role":role});
+            if !media_parts.is_empty() {
+                if let Value::Object(object) = &mut details {
+                    object.insert("parts".to_string(), Value::Array(media_parts));
+                }
+            }
+            let mut event = message_event(sequence, &message, details);
             set_native_event_id(path, &mut event, "message", &source_message.id, "text");
             events.push(event);
             messages.push(message);
@@ -378,6 +386,128 @@ fn visible_text(part: &Value) -> Option<&str> {
     part.get("text")
         .and_then(Value::as_str)
         .filter(|text| !text.is_empty())
+}
+
+fn is_media_file_part(part: &Value) -> bool {
+    if part.get("synthetic").and_then(Value::as_bool) == Some(true)
+        || part.get("ignored").and_then(Value::as_bool) == Some(true)
+    {
+        return false;
+    }
+    if part.get("type").and_then(Value::as_str) != Some("file") {
+        return false;
+    }
+    let has_source = ["url", "path", "file_path", "uri"].iter().any(|key| {
+        part.get(*key)
+            .and_then(Value::as_str)
+            .is_some_and(|value| !value.trim().is_empty())
+    });
+    if !has_source {
+        return false;
+    }
+    let is_image_mime = ["mime", "mimeType", "mime_type"]
+        .iter()
+        .filter_map(|key| part.get(*key).and_then(Value::as_str))
+        .any(|mime| mime.starts_with("image/"));
+    let is_image_data_url = part
+        .get("url")
+        .and_then(Value::as_str)
+        .is_some_and(|url| url.starts_with("data:image/"));
+    is_image_mime || is_image_data_url
+}
+
+pub(super) fn read_attachment_payload(
+    snapshot: DatabaseSnapshot,
+    session_id: &str,
+    source_sequence: u32,
+) -> Result<Value, String> {
+    let mut source_messages: Vec<MessageRow> = snapshot
+        .messages
+        .into_iter()
+        .filter(|msg| msg.session_id == session_id)
+        .collect();
+    source_messages.sort_by(|left, right| {
+        left.created_at
+            .cmp(&right.created_at)
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    let mut parts_by_message = BTreeMap::<String, Vec<PartRow>>::new();
+    for part in snapshot.parts {
+        if part.session_id == session_id {
+            parts_by_message
+                .entry(part.message_id.clone())
+                .or_default()
+                .push(part);
+        }
+    }
+    let mut sequence = 0usize;
+    for source_message in source_messages {
+        let Some(data) = source_message.data.as_ref() else {
+            sequence += 1;
+            continue;
+        };
+        let role = data.get("role").and_then(Value::as_str).unwrap_or("");
+        let mut parts = parts_by_message
+            .remove(&source_message.id)
+            .unwrap_or_default();
+        parts.sort_by(|left, right| {
+            left.created_at
+                .cmp(&right.created_at)
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        let text = parts
+            .iter()
+            .filter_map(|part| part.data.as_ref())
+            .filter_map(visible_text)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let media_parts: Vec<Value> = parts
+            .iter()
+            .filter_map(|part| part.data.as_ref())
+            .filter(|data| is_media_file_part(data))
+            .cloned()
+            .collect();
+        if matches!(role, "user" | "assistant") && (!text.is_empty() || !media_parts.is_empty()) {
+            if sequence as u32 == source_sequence {
+                return Ok(serde_json::json!({ "parts": media_parts }));
+            }
+            sequence += 1;
+        }
+        for part in parts {
+            let Some(part_data) = part.data.as_ref() else {
+                sequence += 1;
+                continue;
+            };
+            if part_data.get("synthetic").and_then(Value::as_bool) == Some(true)
+                || part_data.get("ignored").and_then(Value::as_bool) == Some(true)
+            {
+                continue;
+            }
+            let kind = safe_kind(
+                part_data
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown"),
+            );
+            match kind.as_str() {
+                "text" => {}
+                "tool" => {
+                    sequence += 1;
+                    let status = part_data
+                        .pointer("/state/status")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if matches!(status, "completed" | "error" | "pending" | "running") {
+                        sequence += 1;
+                    }
+                }
+                _ => {
+                    sequence += 1;
+                }
+            }
+        }
+    }
+    Err("原始文件中未找到附件所在事件".to_string())
 }
 
 /// 工具结果优先用 `state.output`。output 为空时用 `state.content` 里的文本；两边都有且不同则都保留。

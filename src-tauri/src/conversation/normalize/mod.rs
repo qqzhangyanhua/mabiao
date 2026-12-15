@@ -21,6 +21,7 @@ use crate::domain::{
 };
 
 use super::attachments::{payload_has_local_media, populate_attachments};
+use super::lineage::SessionLineage;
 
 use events::assign_tool_result_names;
 pub(crate) use events::{
@@ -48,6 +49,8 @@ pub(crate) struct ParsedConversation {
     pub(crate) events: Vec<ConversationEvent>,
     pub(crate) is_top_level: bool,
     pub(crate) index_cursor: Option<FileIndexCursor>,
+    /// 只有带消息 UUID 的来源（Claude Code 一族）才填，见 `lineage`。
+    pub(crate) lineage: SessionLineage,
 }
 
 pub(crate) fn tag_source_events(
@@ -367,6 +370,7 @@ pub(crate) fn finish_source_conversation(
         events,
         is_top_level,
         index_cursor: None,
+        lineage: SessionLineage::default(),
     })
 }
 

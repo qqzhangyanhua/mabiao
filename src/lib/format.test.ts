@@ -31,13 +31,16 @@ import {
   formatUsdCompact,
   formatUsdKpi,
   formatWindowClock,
+  parseRollingHoursPreset,
   previousFilter,
   presetPeriodDays,
   previousPresetPeriodDays,
   projectLabel,
   providerChannel,
   rangeFromPreset,
+  rangePresetLabel,
   relativeTime,
+  rollingHoursPreset,
   shortId,
 } from "./format";
 
@@ -928,6 +931,44 @@ describe("presetPeriodDays / previousPresetPeriodDays", () => {
     // Cross-year: Jan 2026 -> last_month is Dec 2025 (31 days), previous is Nov 2025 (30 days)
     expect(presetPeriodDays("last_month", "day", 5, new Date(2026, 0, 15))).toBe(31);
     expect(previousPresetPeriodDays("last_month", "day", 5, new Date(2026, 0, 15))).toBe(30);
+  });
+
+  it("supports rolling last:Nh windows and 90-day preset across parsing, labels, ranges, and comparisons", () => {
+    expect(parseRollingHoursPreset("last:6h")).toBe(6);
+    expect(parseRollingHoursPreset("last:24h")).toBe(24);
+    expect(parseRollingHoursPreset("last:48h")).toBe(48);
+    expect(parseRollingHoursPreset(" LAST:12H ")).toBe(12);
+    expect(parseRollingHoursPreset("last:0h")).toBeNull();
+    expect(parseRollingHoursPreset("last:-6h")).toBeNull();
+    expect(parseRollingHoursPreset("last:99999h")).toBeNull();
+    expect(parseRollingHoursPreset("7")).toBeNull();
+    expect(rollingHoursPreset(24)).toBe("last:24h");
+
+    const now = new Date("2026-08-15T18:30:00.000Z");
+    const last12 = rangeFromPreset("last:12h", now);
+    expect(last12).toEqual({
+      from: "2026-08-15T06:30:00.000Z",
+      to: "2026-08-15T18:30:00.000Z",
+    });
+    const last90 = rangeFromPreset("90", now);
+    expect(Math.round((Date.parse(last90.to!) - Date.parse(last90.from!)) / 86_400_000)).toBe(90);
+
+    expect(formatRangeLabel({ ...emptyFilter, ...last12 }, "last:12h")).toBe("最近 12 小时");
+    expect(rangePresetLabel("last:48h")).toBe("最近 48 小时");
+    expect(rangePresetLabel("90")).toBe("近 90 天");
+
+    const prev12 = previousFilter({ ...emptyFilter, ...last12 }, "last:12h");
+    expect(prev12).toEqual({
+      ...emptyFilter,
+      from: "2026-08-14T18:30:00.000Z",
+      to: "2026-08-15T06:30:00.000Z",
+    });
+    const prev90 = previousFilter({ ...emptyFilter, ...last90 }, "90");
+    expect(prev90?.to).toBe(last90.from);
+
+    expect(presetPeriodDays("last:6h", "hour", 6, now)).toBe(1);
+    expect(presetPeriodDays("last:48h", "hour", 48, now)).toBe(2);
+    expect(presetPeriodDays("90", "day", 12, now)).toBe(90);
   });
 });
 

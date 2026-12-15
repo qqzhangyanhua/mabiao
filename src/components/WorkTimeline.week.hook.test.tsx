@@ -18,6 +18,7 @@ function dto(day: string): WorkTimelineDto {
     segment_count: 1,
     turn_count: 1,
     ai_exec_minutes: 30,
+    active_minutes: 6,
     peak_parallel: 1,
     parallel_intensity: 1,
     segments: [
@@ -66,8 +67,8 @@ describe("WorkTimeline week and refresh", () => {
       for (const day of weekDaysEnding("2026-08-15")) {
         expect(invokeMock).toHaveBeenCalledWith("get_work_timeline", { day });
       }
+      expect(screen.getByRole("button", { name: /2026-08-15/ })).toBeTruthy();
     });
-    expect(screen.getByRole("button", { name: /2026-08-15/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "今天" }));
     const today = toDateValue(new Date());

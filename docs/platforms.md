@@ -94,6 +94,16 @@ pnpm tauri build -- --target x86_64-apple-darwin
 
 CI 不测截图与剪贴板 I/O（见 ADR 0015）。
 
+## 会话终端恢复
+
+对话详情支持在设置页选定的终端模拟器中一键恢复会话，偏好保存在应用数据目录的 `terminal_prefs.json`（不进备份），参数构造与复制命令共用 `Source::resume_template()` 与 Codex 供应商只读自愈逻辑。
+
+| 平台 | 支持终端 | 拉起方式与已知差异 |
+|------|----------|--------------------|
+| macOS | Terminal / iTerm2 / Ghostty / Warp / WezTerm / Kitty / Alacritty | Terminal 与 iTerm2 走 `osascript` 静态脚本 `on run argv` 传参；Ghostty / WezTerm / Kitty / Alacritty 走 `open -na <App> --args ...` 加 `/bin/zsh -lc 'exec "$@"' _ ...`；Warp 不支持 CLI 直接执行命令，改为 `warp://action/new_tab?path=` 打开目录并自动复制恢复命令到剪贴板 |
+| Windows | Windows Terminal / PowerShell / cmd | 原生会话经 PowerShell 单引号字面量与无 `=` 填充 UTF-16LE `-EncodedCommand`（`wt.exe` / `cmd.exe`）规避 metacharacter 注入，控制台进程以 `CREATE_NEW_CONSOLE` 启动；WSL 会话（UNC `cwd` 或 WSL 源文件 + POSIX `cwd`）自动通过 `wsl.exe -d <distro> --exec /bin/sh -lc ...` 透传并在 `wt.exe` 中对 `;` 做 `\;` 转义。未在本机桌面验证 |
+| Linux | GNOME Terminal / Konsole / Xfce Terminal / Ghostty / WezTerm / Kitty / Alacritty / Foot / Tilix / XTerm | 按各终端参数规范通过 `/bin/sh -lc 'exec "$@"' _`（XTerm 用 `cd -- "$1" && shift && exec "$@"`，Tilix `-e` 双层 POSIX 单引号转义）传参。未在本机桌面验证 |
+
 ## 开发约定
 
 - 包管理：**pnpm**（`tauri.conf.json` 的 `beforeDevCommand` / `beforeBuildCommand` 亦使用 `pnpm run`）

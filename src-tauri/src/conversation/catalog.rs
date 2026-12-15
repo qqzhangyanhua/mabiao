@@ -18,6 +18,13 @@ use super::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
 
 pub(crate) const CATALOG_EXPORT_LIMIT: u32 = 10_000;
 
+pub(crate) fn source_has_conversation_body(source: Source) -> bool {
+    CONVERSATION_ADAPTERS
+        .iter()
+        .find(|adapter| adapter.source == source)
+        .is_some_and(|adapter| adapter.has_conversation_body)
+}
+
 pub(crate) fn conversation_source_paths(
     source: Source,
     roots: &[PathBuf],
@@ -65,7 +72,11 @@ pub(crate) fn push_in_filter(
 pub(crate) fn catalog_filter_sql(
     query: &ConversationQuery,
 ) -> (String, Vec<rusqlite::types::Value>) {
-    let mut clauses = vec!["sessions.is_top_level = 1".to_string()];
+    // 纯前缀副本的内容整份在它折进去的那场会话里，目录只留一条（见 `lineage`）。
+    let mut clauses = vec![
+        "sessions.is_top_level = 1".to_string(),
+        "sessions.folded_into = ''".to_string(),
+    ];
     let mut params = Vec::new();
     push_in_filter(&mut clauses, &mut params, "sessions.source", &query.sources);
     push_in_filter(
@@ -408,6 +419,7 @@ pub fn latest_openable_session(
         LEFT JOIN cursor_sessions AS cursor_times
           ON sessions.source = 'cursor_agent' AND sessions.session_id = cursor_times.session_id
         WHERE sessions.is_top_level = 1
+          AND sessions.folded_into = ''
           AND sessions.file_available = 1
           AND sessions.source IN ({placeholders})
         ORDER BY COALESCE(

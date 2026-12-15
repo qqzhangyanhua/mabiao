@@ -1,0 +1,38 @@
+/* 官方额度固定窗口本机整窗吞吐与等效 API 估值行（首页与账号卡片，托盘不展示） */
+
+.official-quota-window > .official-quota-estimate {
+  flex: 0 0 100%;
+  max-width: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  color: var(--text-soft);
+}
+
+.official-quota-window > .official-quota-estimate.is-previous {
+  color: var(--muted);
+}
+
+.official-quota-estimate-note {
+  font-size: 11px;
+  color: var(--text-faint-2);
+}
+
+.quota-card-estimate {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
+  line-height: 1.35;
+}
+
+.quota-card-estimate.is-previous {
+  color: var(--muted);
+}
+
+.quota-card-estimate-note {
+  margin: -4px 0 0;
+  font-size: 11px;
+  color: var(--text-faint-2);
+}

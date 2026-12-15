@@ -46,6 +46,8 @@ pub(crate) struct UsageIngestProgressDto {
     pub source: Option<&'static str>,
     pub done: usize,
     pub total: usize,
+    pub bytes_done: u64,
+    pub bytes_total: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

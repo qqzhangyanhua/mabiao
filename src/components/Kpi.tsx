@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons";
+import { monotoneCubicSvgPaths } from "../lib/monotoneSpline";
 import { t } from "../i18n/index";
 
 export type KpiTone = "purple" | "cyan" | "orange" | "blue" | "green";
@@ -108,24 +109,16 @@ export function Spark({ values, color }: { values: number[]; color: string }) {
   const min = Math.min(...values);
   const w = 120;
   const h = 36;
-  const pts = values.map((v, i) => {
-    const x = (i / (values.length - 1)) * w;
-    const y =
+  const pts = values.map((v, i) => ({
+    x: (i / (values.length - 1)) * w,
+    y:
       max === min
         ? max > 0
           ? h * 0.55
           : h - 4
-        : h - ((v - min) / (max - min)) * (h - 8) - 4;
-    return { x, y };
-  });
-  let linePath = `M ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
-  for (let i = 1; i < pts.length; i += 1) {
-    const prev = pts[i - 1];
-    const curr = pts[i];
-    const mx = ((prev.x + curr.x) / 2).toFixed(1);
-    linePath += ` C ${mx},${prev.y.toFixed(1)} ${mx},${curr.y.toFixed(1)} ${curr.x.toFixed(1)},${curr.y.toFixed(1)}`;
-  }
-  const areaPath = `${linePath} L ${w},${h} L 0,${h} Z`;
+        : h - ((v - min) / (max - min)) * (h - 8) - 4,
+  }));
+  const paths = monotoneCubicSvgPaths(pts, h);
   return (
     <svg
       className="spark"
@@ -139,9 +132,9 @@ export function Spark({ values, color }: { values: number[]; color: string }) {
           <stop offset="100%" stopColor={color} stopOpacity="0.01" />
         </linearGradient>
       </defs>
-      <path d={areaPath} fill={`url(#${gradId})`} />
+      <path d={paths.area} fill={`url(#${gradId})`} />
       <path
-        d={linePath}
+        d={paths.stroke}
         fill="none"
         stroke={color}
         strokeWidth="2"

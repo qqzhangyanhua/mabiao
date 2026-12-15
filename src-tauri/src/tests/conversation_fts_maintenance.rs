@@ -248,14 +248,52 @@ fn compact_resets_counter() {
     assert_eq!(deleted, 0);
     assert!(rows.is_some_and(|r| r > 0));
     assert!(!store::conversation_fts_needs_optimize(&conn).unwrap());
-    let hits: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM conversation_events_fts WHERE conversation_events_fts MATCH '\"ext\"'",
-            [],
-            |row| row.get(0),
+    let page = crate::conversation::sessions_page(
+        &conn,
+        &crate::domain::ConversationQuery {
+            search: Some("body text".to_string()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(page.total, 1, "整理后正文 body text 仍应可搜");
+    assert_eq!(
+        page.rows[0].match_field,
+        Some(crate::domain::ConversationMatchField::Body)
+    );
+}
+
+#[test]
+fn merge_step_preserves_unicode61_search() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    write_codex_session(
+        home,
+        "rollout.jsonl",
+        "conv-merge",
+        "plain merge title",
+        "合并后依然可搜登录与 useAuth 以及 https://example.com/%E7%BC%93%E5%AD%98",
+    );
+    let conn = store::open_memory().unwrap();
+    crate::conversation::refresh_codex(&conn, home).unwrap();
+
+    store::merge_conversation_fts_step(&conn).unwrap();
+
+    for term in ["登录", "auth", "缓存"] {
+        let page = crate::conversation::sessions_page(
+            &conn,
+            &crate::domain::ConversationQuery {
+                search: Some(term.to_string()),
+                ..Default::default()
+            },
         )
         .unwrap();
-    assert_eq!(hits, 1, "整理后正文 body text 仍应可搜");
+        assert_eq!(page.total, 1, "小步合并后 {term:?} 仍应命中");
+        assert_eq!(
+            page.rows[0].match_field,
+            Some(crate::domain::ConversationMatchField::Body)
+        );
+    }
 }
 
 /// 维护方式改成重灌之前就记过基准的老库，升级后要清掉基准、尽快重灌一次；只清这一次。

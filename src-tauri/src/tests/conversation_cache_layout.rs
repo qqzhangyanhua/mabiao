@@ -269,3 +269,134 @@ fn migrating_legacy_layout_drops_the_wide_tool_index() {
         "工具筛选改走汇总表之后，这条宽索引不该再留着"
     );
 }
+
+#[test]
+fn session_tools_and_stats_track_exact_call_failure_prompt_and_skill_counts() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let session_path = home.join(".claude/projects/demo/tool-counts.jsonl");
+    std::fs::create_dir_all(session_path.parent().unwrap()).unwrap();
+    let lines = [
+        r#"{"type":"user","uuid":"u1","sessionId":"tool-counts","cwd":"/repo","timestamp":"2026-08-15T10:00:00Z","message":{"role":"user","content":"Implement feature"}}"#,
+        r#"{"type":"user","uuid":"u2","parentUuid":"u1","sessionId":"tool-counts","cwd":"/repo","timestamp":"2026-08-15T10:00:05Z","message":{"role":"user","content":"<system-reminder>auto hook</system-reminder>"}}"#,
+        r#"{"type":"assistant","uuid":"a1","parentUuid":"u2","sessionId":"tool-counts","cwd":"/repo","timestamp":"2026-08-15T10:00:10Z","message":{"role":"assistant","model":"claude-sonnet-4-5","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/repo/src/lib.rs"}},{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/repo/.agents/skills/tdd/SKILL.md"}},{"type":"tool_use","id":"t3","name":"Bash","input":{"command":"cargo test"}},{"type":"tool_use","id":"t4","name":"Skill","input":{"skill":"code-review"}}]}}"#,
+        r#"{"type":"user","uuid":"u3","parentUuid":"a1","sessionId":"tool-counts","cwd":"/repo","timestamp":"2026-08-15T10:00:15Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t3","is_error":true,"content":"failed"}]}}"#,
+        r#"{"type":"system","subtype":"compact_boundary","uuid":"c1","parentUuid":"u3","sessionId":"tool-counts","cwd":"/repo","timestamp":"2026-08-15T10:00:20Z","content":"compacted"}"#,
+        r#"{"type":"assistant","uuid":"a2","parentUuid":"c1","sessionId":"tool-counts","cwd":"/repo","timestamp":"2026-08-15T10:00:25Z","message":{"role":"assistant","model":"claude-sonnet-4-5","content":"Done"}}"#,
+    ];
+    std::fs::write(&session_path, lines.join("\n") + "\n").unwrap();
+
+    let conn = store::open_memory().unwrap();
+    crate::conversation::refresh_claude(&conn, home).unwrap();
+
+    let (read_calls, read_failures): (i64, i64) = conn
+        .query_row(
+            "SELECT call_count, failure_count FROM conversation_session_tools
+             WHERE source = 'claude' AND session_id = 'tool-counts' AND name = 'Read'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((read_calls, read_failures), (2, 0));
+
+    let bash_calls: i64 = conn
+        .query_row(
+            "SELECT call_count FROM conversation_session_tools
+             WHERE source = 'claude' AND session_id = 'tool-counts' AND name = 'Bash'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(bash_calls, 1);
+
+    let total_tool_failures: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(failure_count), 0) FROM conversation_session_tools
+             WHERE source = 'claude' AND session_id = 'tool-counts'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(total_tool_failures, 1);
+
+    let (messages, human_prompts, compactions, tool_calls, tool_failures): (
+        i64,
+        i64,
+        i64,
+        i64,
+        i64,
+    ) = conn
+        .query_row(
+            "SELECT message_count, human_prompt_count, compaction_count, tool_call_count, tool_failure_count
+             FROM conversation_session_stats
+             WHERE source = 'claude' AND session_id = 'tool-counts'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        )
+        .unwrap();
+    assert_eq!(messages, 2, "自动化提示不应计入对话消息数");
+    assert_eq!(human_prompts, 1, "system-reminder 必须从人类提问数剔除");
+    assert_eq!(compactions, 1);
+    assert_eq!(tool_calls, 4);
+    assert_eq!(tool_failures, 1);
+
+    let skills: Vec<(String, i64)> = conn
+        .prepare(
+            "SELECT skill, call_count FROM conversation_session_skills
+             WHERE source = 'claude' AND session_id = 'tool-counts'
+             ORDER BY skill",
+        )
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        skills,
+        vec![("code-review".to_string(), 1), ("tdd".to_string(), 1)]
+    );
+}
+
+#[test]
+fn legacy_upgrade_backfills_tool_counts_stats_and_skills() {
+    let temp = tempfile::tempdir().unwrap();
+    let conn = seed(temp.path());
+
+    let expected_calls: i64 = count(
+        &conn,
+        "SELECT COALESCE(SUM(call_count), 0) FROM conversation_session_tools",
+    );
+    assert!(expected_calls > 0);
+
+    // 模拟老库升级后：工具表已有旧行但计次为 0，且汇总表尚空。
+    conn.execute_batch(
+        "UPDATE conversation_session_tools SET call_count = 0, failure_count = 0;
+         DELETE FROM conversation_session_stats;
+         DELETE FROM conversation_session_skills;",
+    )
+    .unwrap();
+    assert!(store::conversation_session_summary_needs_backfill(&conn).unwrap());
+
+    store::backfill_conversation_session_summaries(&conn).unwrap();
+
+    assert!(!store::conversation_session_summary_needs_backfill(&conn).unwrap());
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT COALESCE(SUM(call_count), 0) FROM conversation_session_tools"
+        ),
+        expected_calls
+    );
+    assert_eq!(
+        count(&conn, "SELECT COUNT(*) FROM conversation_session_stats"),
+        1
+    );
+
+    // 脏会话即使残留旧的 0 计次工具行，也不能反复触发启动补算。
+    conn.execute_batch(
+        "UPDATE conversation_sessions SET event_index_dirty = 1;
+         UPDATE conversation_session_tools SET call_count = 0, failure_count = 0;",
+    )
+    .unwrap();
+    assert!(!store::conversation_session_summary_needs_backfill(&conn).unwrap());
+}

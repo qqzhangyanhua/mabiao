@@ -1,0 +1,216 @@
+/* 对话目录项目分组、双档 Markdown 导出菜单与轮次导航样式（独立分层，控制单文件 <= 400 行） */
+
+.conversation-project-group-row td {
+  padding: 0;
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line);
+  background: var(--overlay-1);
+}
+
+.conversation-project-group-row.kind-draft td {
+  background: rgba(14, 165, 233, 0.05);
+}
+
+.conversation-project-group-row.kind-other td {
+  background: var(--overlay-recessed);
+}
+
+.conversation-project-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.conversation-project-group-toggle:hover {
+  background: var(--overlay-2);
+}
+
+.conversation-project-group-toggle:focus-visible {
+  outline: 2px solid var(--purple-fg);
+  outline-offset: -2px;
+}
+
+.conversation-project-group-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.conversation-project-group-chevron {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  transition: transform 0.16s ease;
+}
+
+.conversation-project-group-toggle[aria-expanded="true"] .conversation-project-group-chevron {
+  transform: rotate(90deg);
+}
+
+.conversation-project-group-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.conversation-project-group-row.kind-other .conversation-project-group-name {
+  color: var(--text-soft);
+}
+
+.conversation-project-group-path {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-project-group-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  color: var(--text-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.conversation-project-group-count {
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--overlay-1);
+  color: var(--text-soft);
+}
+
+.conversation-export-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.conversation-export-caret {
+  transform: rotate(-90deg);
+  transition: transform 0.14s ease;
+}
+
+.conversation-export-caret.is-open {
+  transform: rotate(90deg);
+}
+
+.conversation-export-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 25;
+  display: grid;
+  gap: 2px;
+  min-width: 248px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--bg-panel);
+  box-shadow: 0 12px 28px var(--shadow-soft);
+}
+
+.conversation-export-menu-item {
+  display: grid;
+  gap: 2px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.conversation-export-menu-item:hover,
+.conversation-export-menu-item:focus-visible {
+  background: var(--overlay-2);
+  outline: none;
+}
+
+.conversation-export-menu-item strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.conversation-export-menu-item span {
+  font-size: 11px;
+  color: var(--text-faint);
+  line-height: 1.4;
+}
+
+.conversation-turn-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--overlay-recessed);
+  flex: 0 0 auto;
+}
+
+.conversation-turn-nav.is-disabled {
+  opacity: 0.55;
+}
+
+.conversation-turn-count {
+  padding: 0 5px;
+  color: var(--text-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.conversation-turn-prev-icon {
+  display: block;
+  transform: rotate(90deg);
+}
+
+.conversation-turn-next-icon {
+  display: block;
+  transform: rotate(-90deg);
+}
+
+.conversation-jump-turns {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+  box-shadow: 0 10px 24px var(--shadow-soft);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: conversation-jump-in 0.18s ease;
+}
+
+.conversation-jump-turn-count {
+  padding: 0 4px;
+  color: var(--text-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
