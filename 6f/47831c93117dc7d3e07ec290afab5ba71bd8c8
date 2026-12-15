@@ -1,0 +1,18 @@
+CONTEXT.md
+  h_4132837b09b7e7 56,60,63-74,100,120,124-125
+docs/adr/0010-writing-user-owned-files.md
+  h_4132837b09b7e7 26
+docs/adr/0039-periodic-wrapped-reports.md
+  h_4132837b09b7e7 1-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "6f47831c93117dc7d3e07ec290afab5ba71bd8c8",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
