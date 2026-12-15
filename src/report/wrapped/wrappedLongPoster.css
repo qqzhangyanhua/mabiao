@@ -1,0 +1,154 @@
+/* Wrapped 浓缩长图样式表：自适应高度竖版长图，与应用主样式表完全隔离，仅使用 --wc-* 局部令牌。 */
+
+.wrapped-long-poster {
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+  width: 640px;
+  padding: 36px 34px 30px;
+  border-radius: 26px;
+  background: var(--wc-bg);
+  color: var(--wc-fg);
+  border: 1px solid var(--wc-border);
+  font-family: var(--wc-font-body);
+  line-height: 1.42;
+}
+
+.wrapped-long-poster *,
+.wrapped-long-poster *::before,
+.wrapped-long-poster *::after {
+  box-sizing: border-box;
+}
+
+.wlp-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.wlp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wlp-section + .wlp-section {
+  padding-top: 18px;
+  border-top: 1px solid var(--wc-line);
+}
+
+.wlp-cover {
+  gap: 10px;
+}
+
+.wlp-title {
+  margin: 2px 0 0;
+  font-family: var(--wc-font-display);
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.wlp-hero {
+  margin-top: 6px;
+}
+
+.wlp-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wlp-section-title {
+  margin: 0;
+  font-family: var(--wc-font-display);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+}
+
+.wlp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wlp-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.wlp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wlp-circ-grid {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.wlp-circ-chart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+}
+
+.wc-circ-svg--compact {
+  width: 196px;
+  height: 196px;
+}
+
+.wlp-circ-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wlp-late-grid {
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.wlp-clock-hero {
+  justify-content: center;
+  padding: 18px 16px;
+  gap: 8px;
+}
+
+.wlp-clock-digits {
+  font-size: 56px;
+}
+
+.wlp-late-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wlp-late-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--wc-muted);
+}
+
+.wlp-slot {
+  min-width: 0;
+}

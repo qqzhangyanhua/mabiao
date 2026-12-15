@@ -21,6 +21,7 @@ import {
 import {
   loadSharePreference,
   saveSharePreference,
+  type GalleryAspectRatio,
   type ReportViewMode,
   type SharePreference,
 } from "../lib/sharePreference";
@@ -29,8 +30,10 @@ import { capturePoster } from "../report/capturePoster";
 import { ReportPoster } from "../report/ReportPoster";
 import type { ReportPosterStyleId } from "../report/posterStyleRegistry";
 import type { WrappedSkinId } from "../report/wrapped/skinRegistry";
-import type { ReportDto, ReportPeriodKind } from "../types";
+import { WrappedLongPoster } from "../report/wrapped/WrappedLongPoster";
+import type { ReportCardId, ReportDto, ReportPeriodKind } from "../types";
 import { EmptyState } from "./EmptyState";
+import { ReportCardGallery, type GalleryCardAction } from "./ReportCardGallery";
 import { ReportPeriodControls, type ReportPeriodQuery } from "./ReportPeriodControls";
 import { ReportPreviewFrame } from "./ReportPreviewFrame";
 import { ReportStoryDeck } from "./ReportStoryDeck";
@@ -45,12 +48,36 @@ type CopyStatus = { tone: "ok" | "error"; text: string };
 
 const VIEW_MODE_OPTIONS: { value: ReportViewMode; label: string }[] = [
   { value: "story", label: "故事流" },
+  { value: "gallery", label: "卡片墙" },
+  { value: "long", label: "浓缩长图" },
   { value: "classic", label: "经典海报" },
 ];
+
+type ShareTarget =
+  | { kind: "classic" }
+  | { kind: "long" }
+  | { kind: "story_card"; cardId?: ReportCardId }
+  | { kind: "gallery_card"; cardId: ReportCardId };
+
+function exportFilenameFor(suffix: string, target: ShareTarget): string {
+  switch (target.kind) {
+    case "story_card":
+      return target.cardId
+        ? t("码表报告-{v0}-{v1}.png", { v0: suffix, v1: target.cardId })
+        : t("码表报告-{v0}.png", { v0: suffix });
+    case "gallery_card":
+      return t("码表报告-{v0}-{v1}.png", { v0: suffix, v1: target.cardId });
+    case "long":
+      return t("码表报告-{v0}-长图.png", { v0: suffix });
+    case "classic":
+      return t("码表报告-{v0}.png", { v0: suffix });
+  }
+}
 
 export function ReportPage() {
   const posterRef = useRef<HTMLElement>(null);
   const storyCardRef = useRef<HTMLElement>(null);
+  const longPosterRef = useRef<HTMLElement>(null);
   const copyRun = useRef(0);
   const copyingRef = useRef(false);
   const [preference, setPreference] = useState<SharePreference>(loadSharePreference);
@@ -66,6 +93,7 @@ export function ReportPage() {
   const [reportError, setReportError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [imageAction, setImageAction] = useState<"copy" | "save" | null>(null);
+  const [galleryAction, setGalleryAction] = useState<GalleryCardAction>(null);
   const copying = imageAction !== null;
   const [copyStatus, setCopyStatus] = useState<CopyStatus | null>(null);
 
@@ -77,6 +105,7 @@ export function ReportPage() {
     setLoading(true);
     setReportError(null);
     setImageAction(null);
+    setGalleryAction(null);
     setCopyStatus(null);
     setStoryIndex(0);
     void invoke<ReportDto>("get_report", {
@@ -128,7 +157,13 @@ export function ReportPage() {
   const posterData = reportDto && !loading ? toPosterViewModel(reportDto, viewOptions) : null;
   const wrappedData = reportDto && !loading ? toWrappedViewModel(reportDto, viewOptions) : null;
   const isStoryMode = preference.viewMode === "story";
-  const canCopy = !copying && (isStoryMode ? Boolean(wrappedData) : Boolean(posterData));
+  const isGalleryMode = preference.viewMode === "gallery";
+  const isLongMode = preference.viewMode === "long";
+  const usesWrappedSkin = preference.viewMode !== "classic";
+  const canCopy =
+    !copying &&
+    !reportError &&
+    (isStoryMode || isLongMode ? Boolean(wrappedData) : Boolean(posterData));
 
   function updatePreference(patch: Partial<SharePreference>) {
     if (copyingRef.current) {
@@ -155,6 +190,10 @@ export function ReportPage() {
 
   function selectWrappedSkin(nextSkinId: WrappedSkinId) {
     updatePreference({ wrappedSkinId: nextSkinId });
+  }
+
+  function selectGalleryAspect(nextAspect: GalleryAspectRatio) {
+    updatePreference({ galleryAspect: nextAspect });
   }
 
   function handleKindChange(next: ReportPeriodKind) {
@@ -184,8 +223,11 @@ export function ReportPage() {
     }));
   }
 
-  async function shareActiveImage(save = false) {
-    const node = isStoryMode ? storyCardRef.current : posterRef.current;
+  async function captureAndDeliverImage(
+    node: HTMLElement | null,
+    target: ShareTarget,
+    save: boolean,
+  ) {
     if (!node) {
       setCopyStatus({ tone: "error", text: t("找不到海报节点") });
       return;
@@ -195,7 +237,11 @@ export function ReportPage() {
     }
     copyingRef.current = true;
     const run = ++copyRun.current;
-    setImageAction(save ? "save" : "copy");
+    const actionKind = save ? "save" : "copy";
+    setImageAction(actionKind);
+    setGalleryAction(
+      target.kind === "gallery_card" ? { cardId: target.cardId, action: actionKind } : null,
+    );
     setCopyStatus(null);
     try {
       const dataUrl = await capturePoster(node);
@@ -207,15 +253,7 @@ export function ReportPage() {
           reportDto?.period_kind === "year"
             ? reportDto.start_date.slice(0, 4)
             : (reportDto?.start_date ?? "report");
-        const activeCardId =
-          isStoryMode && wrappedData
-            ? (wrappedData.enabledCards[
-                Math.min(storyIndex, Math.max(wrappedData.enabledCards.length - 1, 0))
-              ] ?? "card")
-            : null;
-        const filename = activeCardId
-          ? t("码表报告-{v0}-{v1}.png", { v0: suffix, v1: activeCardId })
-          : t("码表报告-{v0}.png", { v0: suffix });
+        const filename = exportFilenameFor(suffix, target);
         if ((await exportImage(filename, dataUrl)) && run === copyRun.current) {
           setCopyStatus({ tone: "ok", text: t("已保存 PNG") });
         }
@@ -235,9 +273,40 @@ export function ReportPage() {
       if (run === copyRun.current) {
         copyingRef.current = false;
         setImageAction(null);
+        setGalleryAction(null);
       }
     }
   }
+
+  async function shareActiveImage(save = false) {
+    if (isStoryMode) {
+      const activeCardId = wrappedData
+        ? (wrappedData.enabledCards[
+            Math.min(storyIndex, Math.max(wrappedData.enabledCards.length - 1, 0))
+          ] ?? undefined)
+        : undefined;
+      await captureAndDeliverImage(storyCardRef.current, { kind: "story_card", cardId: activeCardId }, save);
+      return;
+    }
+    if (isLongMode) {
+      await captureAndDeliverImage(longPosterRef.current, { kind: "long" }, save);
+      return;
+    }
+    await captureAndDeliverImage(posterRef.current, { kind: "classic" }, save);
+  }
+
+  function shareGalleryCard(cardId: ReportCardId, node: HTMLElement | null, save: boolean) {
+    void captureAndDeliverImage(node, { kind: "gallery_card", cardId }, save);
+  }
+
+  const copyButtonLabel =
+    imageAction === "copy"
+      ? t("正在复制…")
+      : isStoryMode
+        ? t("复制当前卡")
+        : isLongMode
+          ? t("复制长图")
+          : t("复制图片");
 
   return (
     <div className="report-page">
@@ -251,7 +320,7 @@ export function ReportPage() {
           onKindChange={handleKindChange}
           onQueryChange={updateQuery}
         />
-        {isStoryMode ? (
+        {usesWrappedSkin ? (
           <WrappedSkinPicker
             selectedSkinId={preference.wrappedSkinId}
             disabled={copying}
@@ -265,21 +334,27 @@ export function ReportPage() {
           />
         )}
         <div className="report-dialog-copy">
-          <Button
-            variant="accent"
-            onClick={() => void shareActiveImage()}
-            disabled={!canCopy}
-          >
-            <Icon name="copy" size={14} />
-            {imageAction === "copy"
-              ? t("正在复制…")
-              : isStoryMode
-                ? t("复制当前卡")
-                : t("复制图片")}
-          </Button>
-          <Button disabled={!canCopy} onClick={() => void shareActiveImage(true)}>
-            {imageAction === "save" ? t("正在保存…") : t("另存 PNG")}
-          </Button>
+          {isGalleryMode ? (
+            !loading && !reportError && wrappedData ? (
+              <p className="report-gallery-sidebar-hint">
+                {t("点击右侧任意卡片下方按钮，单独复制或另存 2× PNG。")}
+              </p>
+            ) : null
+          ) : (
+            <>
+              <Button
+                variant="accent"
+                onClick={() => void shareActiveImage()}
+                disabled={!canCopy}
+              >
+                <Icon name="copy" size={14} />
+                {copyButtonLabel}
+              </Button>
+              <Button disabled={!canCopy} onClick={() => void shareActiveImage(true)}>
+                {imageAction === "save" ? t("正在保存…") : t("另存 PNG")}
+              </Button>
+            </>
+          )}
           {copyStatus ? (
             <p
               className={`report-dialog-copy-status is-${copyStatus.tone}`}
@@ -364,7 +439,27 @@ export function ReportPage() {
               onIndexChange={setStoryIndex}
             />
           ) : null}
-          {!loading && !reportError && !isStoryMode && posterData ? (
+          {!loading && !reportError && isGalleryMode && wrappedData ? (
+            <ReportCardGallery
+              data={wrappedData}
+              skinId={preference.wrappedSkinId}
+              aspect={preference.galleryAspect}
+              disabled={copying}
+              activeAction={galleryAction}
+              onAspectChange={selectGalleryAspect}
+              onShareCard={shareGalleryCard}
+            />
+          ) : null}
+          {!loading && !reportError && isLongMode && wrappedData ? (
+            <ReportPreviewFrame fitMode="width">
+              <WrappedLongPoster
+                data={wrappedData}
+                skinId={preference.wrappedSkinId}
+                posterRef={longPosterRef}
+              />
+            </ReportPreviewFrame>
+          ) : null}
+          {!loading && !reportError && preference.viewMode === "classic" && posterData ? (
             <ReportPreviewFrame>
               <ReportPoster
                 data={posterData}

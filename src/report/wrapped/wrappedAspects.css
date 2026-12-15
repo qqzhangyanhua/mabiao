@@ -1,0 +1,251 @@
+/* Wrapped 卡片多画幅适配样式表（9:16 竖版 / 1:1 方图 / 16:9 横版）。
+ * 与应用主样式表完全隔离，仅使用 --wc-* 局部令牌。 */
+
+.wrapped-card--9-16 {
+  width: 540px;
+  height: 960px;
+}
+
+/* 1:1 方图（720×720，2× 导出 1440×1440） */
+.wrapped-card--1-1 {
+  width: 720px;
+  height: 720px;
+  padding: 26px 28px 22px;
+  gap: 12px;
+}
+
+.wrapped-card--1-1 .wc-body {
+  gap: 10px;
+}
+
+.wrapped-card--1-1 .wc-body--cover {
+  gap: 16px;
+}
+
+.wrapped-card--1-1 .wc-title {
+  font-size: 34px;
+}
+
+.wrapped-card--1-1 .wc-card-title,
+.wrapped-card--1-1 .wc-persona-title {
+  font-size: 26px;
+}
+
+.wrapped-card--1-1 .wc-hero {
+  padding: 14px 16px;
+}
+
+.wrapped-card--1-1 .wc-hero-num {
+  font-size: 46px;
+}
+
+.wrapped-card--1-1 .wc-panel {
+  gap: 7px;
+  padding: 11px 13px;
+}
+
+.wrapped-card--1-1 .wc-kpi {
+  padding: 9px 11px;
+}
+
+.wrapped-card--1-1 .wc-kpi-value {
+  font-size: 18px;
+}
+
+.wrapped-card--1-1 .wc-circ-svg {
+  width: 212px;
+  height: 212px;
+}
+
+.wrapped-card--1-1 .wc-clock-hero {
+  padding: 20px 18px 18px;
+  gap: 7px;
+}
+
+.wrapped-card--1-1 .wc-clock-digits {
+  font-size: 72px;
+}
+
+.wrapped-card--1-1 .wc-bars-svg {
+  height: 92px;
+}
+
+.wrapped-card--1-1 .wc-bars-svg--tall {
+  height: 124px;
+}
+
+.wrapped-card--1-1 .wc-cal-cell {
+  height: 24px;
+  font-size: 10px;
+}
+
+.wrapped-card--1-1[data-wrapped-card="overview"] .wc-body,
+.wrapped-card--1-1[data-wrapped-card="persona"] .wc-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 10px;
+}
+
+.wrapped-card--1-1[data-wrapped-card="overview"] .wc-hero,
+.wrapped-card--1-1[data-wrapped-card="overview"] .wc-cursor-box,
+.wrapped-card--1-1[data-wrapped-card="persona"] .wc-persona-banner,
+.wrapped-card--1-1[data-wrapped-card="persona"] .wc-panel {
+  grid-column: 1 / -1;
+}
+
+.wrapped-card--1-1[data-wrapped-card="circadian"] .wc-body {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  align-content: center;
+  gap: 12px;
+}
+
+.wrapped-card--1-1[data-wrapped-card="circadian"] .wc-card-head-block {
+  grid-column: 1 / -1;
+}
+
+.wrapped-card--1-1[data-wrapped-card="circadian"] .wc-panel:first-of-type {
+  grid-row: span 2;
+  justify-content: center;
+}
+
+/* 16:9 横版宽图（960×540，2× 导出 1920×1080） */
+.wrapped-card--16-9 {
+  width: 960px;
+  height: 540px;
+  padding: 22px 28px 18px;
+  gap: 10px;
+}
+
+.wrapped-card--16-9 .wc-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: center;
+  gap: 10px 16px;
+}
+
+.wrapped-card--16-9 .wc-title {
+  font-size: 34px;
+}
+
+.wrapped-card--16-9 .wc-card-title,
+.wrapped-card--16-9 .wc-persona-title {
+  font-size: 24px;
+}
+
+.wrapped-card--16-9 .wc-subtitle,
+.wrapped-card--16-9 .wc-persona-desc {
+  font-size: 12px;
+}
+
+.wrapped-card--16-9 .wc-hero {
+  padding: 13px 16px;
+}
+
+.wrapped-card--16-9 .wc-hero-num {
+  font-size: 44px;
+}
+
+.wrapped-card--16-9 .wc-hero-cost {
+  font-size: 18px;
+}
+
+.wrapped-card--16-9 .wc-panel {
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.wrapped-card--16-9 .wc-kpi {
+  padding: 8px 11px;
+}
+
+.wrapped-card--16-9 .wc-kpi-value {
+  font-size: 17px;
+}
+
+.wrapped-card--16-9 .wc-trait {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.wrapped-card--16-9 .wc-projects,
+.wrapped-card--16-9 .wc-traits {
+  gap: 6px;
+}
+
+.wrapped-card--16-9 .wc-cursor-box {
+  padding: 8px 12px;
+}
+
+.wrapped-card--16-9 .wc-bars-svg {
+  height: 88px;
+}
+
+.wrapped-card--16-9 .wc-bars-svg--tall {
+  height: 112px;
+}
+
+.wrapped-card--16-9 .wc-cal-cell {
+  height: 22px;
+  font-size: 10px;
+}
+
+.wrapped-card--16-9 .wc-circ-svg {
+  width: 210px;
+  height: 210px;
+}
+
+.wrapped-card--16-9 .wc-clock-hero {
+  padding: 18px 16px 14px;
+  gap: 6px;
+}
+
+.wrapped-card--16-9 .wc-clock-digits {
+  font-size: 68px;
+}
+
+.wrapped-card--16-9[data-wrapped-card="cover"] .wc-body--cover {
+  grid-template-columns: 1.05fr 0.95fr;
+  align-items: center;
+}
+
+.wrapped-card--16-9[data-wrapped-card="cover"] .wc-panel {
+  grid-column: 1 / -1;
+}
+
+.wrapped-card--16-9[data-wrapped-card="rhythm"] .wc-card-head-block,
+.wrapped-card--16-9[data-wrapped-card="rhythm"] .wc-kpi-grid--3 {
+  grid-column: 1 / -1;
+}
+
+.wrapped-card--16-9[data-wrapped-card="circadian"] .wc-body {
+  grid-template-columns: 270px minmax(0, 1fr);
+}
+
+.wrapped-card--16-9[data-wrapped-card="circadian"] .wc-card-head-block {
+  grid-column: 1 / -1;
+}
+
+.wrapped-card--16-9[data-wrapped-card="circadian"] .wc-panel:first-of-type {
+  grid-row: span 2;
+  justify-content: center;
+}
+
+.wrapped-card--16-9[data-wrapped-card="late_night"] .wc-card-head-block,
+.wrapped-card--16-9[data-wrapped-card="late_night"] .wc-late-note {
+  grid-column: 1 / -1;
+}
+
+.wrapped-card--16-9[data-wrapped-card="late_night"] .wc-clock-hero {
+  grid-row: span 2;
+  justify-content: center;
+}
+
+.wrapped-card--16-9[data-wrapped-card="persona"] .wc-persona-banner {
+  padding: 13px 16px;
+}
+
+.wrapped-card--16-9[data-wrapped-card="persona"] .wc-rhythm-svg {
+  height: 40px;
+}

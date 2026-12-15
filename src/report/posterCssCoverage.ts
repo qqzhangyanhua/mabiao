@@ -14,6 +14,8 @@ import { WRAPPED_SKINS } from "./wrapped/skinRegistry";
 export const SPIKE_HARNESS_STYLESHEET = "spike.css";
 export const WRAPPED_BASE_STYLESHEET = "wrapped/wrappedBase.css";
 export const WRAPPED_VISUALS_STYLESHEET = "wrapped/wrappedVisuals.css";
+export const WRAPPED_ASPECTS_STYLESHEET = "wrapped/wrappedAspects.css";
+export const WRAPPED_LONG_POSTER_STYLESHEET = "wrapped/wrappedLongPoster.css";
 const WRAPPED_REGISTRY_MODULE = "wrapped/skinRegistry.ts";
 
 const REPORT_DIR = new URL("./", import.meta.url);
@@ -223,7 +225,12 @@ function coverWrappedSkins(
   const imported = extractCssImports(registry.source);
   const importedUrls = imported.map((spec) => new URL(spec, new URL(registry.path, registry.root)));
 
-  for (const sharedSheet of [WRAPPED_BASE_STYLESHEET, WRAPPED_VISUALS_STYLESHEET]) {
+  for (const sharedSheet of [
+    WRAPPED_BASE_STYLESHEET,
+    WRAPPED_VISUALS_STYLESHEET,
+    WRAPPED_ASPECTS_STYLESHEET,
+    WRAPPED_LONG_POSTER_STYLESHEET,
+  ]) {
     coverNamedFile(sharedSheet, "wrapped", covered, errors);
     const sheetUrl = new URL(sharedSheet, REPORT_DIR);
     if (!importedUrls.some((url) => url.href === sheetUrl.href)) {

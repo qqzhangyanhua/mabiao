@@ -394,6 +394,23 @@ export const coreZh = {
   关联来源: "关联来源",
   "口径说明：仅本卡按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。":
     "口径说明：仅本卡按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。",
+  卡片墙: "卡片墙",
+  浓缩长图: "浓缩长图",
+  卡片画幅: "卡片画幅",
+  "9:16 竖版": "9:16 竖版",
+  "1:1 方图": "1:1 方图",
+  "16:9 横版": "16:9 横版",
+  "共 {count} 张卡片": "共 {count} 张卡片",
+  "复制 PNG": "复制 PNG",
+  "复制「{card}」PNG": "复制「{card}」PNG",
+  "另存「{card}」PNG": "另存「{card}」PNG",
+  复制长图: "复制长图",
+  "码表报告-{v0}-长图.png": "码表报告-{v0}-长图.png",
+  "点击右侧任意卡片下方按钮，单独复制或另存 2× PNG。":
+    "点击右侧任意卡片下方按钮，单独复制或另存 2× PNG。",
+  核心指标: "核心指标",
+  "口径说明：深夜最晚时刻仅本区块按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。":
+    "口径说明：深夜最晚时刻仅本区块按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。",
 } as const;
 
 export const coreEn: { [K in keyof typeof coreZh]: string } = {
@@ -796,4 +813,21 @@ export const coreEn: { [K in keyof typeof coreZh]: string } = {
   关联来源: "Source",
   "口径说明：仅本卡按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。":
     "Note: 05:00 cutoff applies only to this card; core 00:00 daily totals and classic 00:00–06:00 night share stay unchanged.",
+  卡片墙: "Card Gallery",
+  浓缩长图: "Long Poster",
+  卡片画幅: "Card aspect",
+  "9:16 竖版": "9:16 Tall",
+  "1:1 方图": "1:1 Square",
+  "16:9 横版": "16:9 Wide",
+  "共 {count} 张卡片": "{count} cards",
+  "复制 PNG": "Copy PNG",
+  "复制「{card}」PNG": "Copy {card} PNG",
+  "另存「{card}」PNG": "Save {card} PNG",
+  复制长图: "Copy long poster",
+  "码表报告-{v0}-长图.png": "mabiao-report-{v0}-long.png",
+  "点击右侧任意卡片下方按钮，单独复制或另存 2× PNG。":
+    "Use the buttons below any card on the right to copy or save a 2× PNG.",
+  核心指标: "Core metrics",
+  "口径说明：深夜最晚时刻仅本区块按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。":
+    "Note: 05:00 cutoff applies only to this late-night section; core 00:00 daily totals and classic 00:00–06:00 night share stay unchanged.",
 };

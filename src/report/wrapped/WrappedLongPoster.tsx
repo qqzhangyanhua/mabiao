@@ -1,0 +1,314 @@
+import type { ReactNode, Ref } from "react";
+import { t } from "../../i18n/index";
+import type { WrappedViewModel } from "../../lib/wrappedCopy";
+import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
+import {
+  CircadianRadialSvg,
+  CircadianWeekdayComparePanel,
+  LateNightAttributionPanel,
+  RhythmVisualPanels,
+} from "./WrappedTemporalCards";
+
+/** 浓缩长图预留的对话语义扩展插槽（供后续 Stage 2 高频词/口头禅与高光区块接入）。 */
+export type WrappedLongPosterSlots = {
+  vocabulary?: ReactNode;
+  highlights?: ReactNode;
+};
+
+type WrappedLongPosterProps = {
+  data: WrappedViewModel;
+  skinId: WrappedSkinId;
+  posterRef?: Ref<HTMLElement | null>;
+  slots?: WrappedLongPosterSlots;
+};
+
+export function WrappedLongPoster({
+  data,
+  skinId,
+  posterRef,
+  slots,
+}: WrappedLongPosterProps) {
+  const skin = resolveWrappedSkin(skinId);
+  const { cover, overview, persona, rhythm, circadian, lateNight } = data;
+  const maxProjectPct = Math.max(...overview.projects.map((project) => project.sharePct), 1);
+  const footRight = persona.footerTag ?? data.rangeLabel;
+
+  return (
+    <article
+      ref={posterRef}
+      id="wrapped-long-poster"
+      className={`wrapped-long-poster ${skin.className}`}
+      data-wrapped-long-poster="true"
+      data-wrapped-skin={skin.id}
+    >
+      <div className="wc-backdrop" aria-hidden="true" />
+
+      <div className="wlp-content">
+        {/* 1. 周期封面与进行中标注 */}
+        <header className="wlp-section wlp-cover" data-long-section="cover">
+          <div className="wc-head">
+            <p className="wc-kicker">{data.kicker}</p>
+            <span className="wc-step">MABIAO</span>
+          </div>
+          <h1 className="wlp-title">{cover.title}</h1>
+          <div className="wc-range-row">
+            <p className="wc-range">{data.rangeLabel}</p>
+            {data.inProgressLabel ? <span className="wc-pill">{data.inProgressLabel}</span> : null}
+          </div>
+          <p className="wc-subtitle">{cover.subtitle}</p>
+
+          <div className="wc-hero wlp-hero">
+            <p className="wc-hero-num">{overview.totalTokensLabel}</p>
+            <div className="wc-hero-meta">
+              <p className="wc-hero-unit">{overview.totalUnit}</p>
+              {overview.totalCostLabel ? (
+                <p className="wc-hero-cost">{overview.totalCostLabel}</p>
+              ) : null}
+            </div>
+          </div>
+        </header>
+
+        {/* 2. 编程人格与 3 条实证特质 */}
+        <section className="wlp-section" data-long-section="persona">
+          <div className="wc-persona-banner">
+            <div className="wc-pill-row">
+              <span className="wc-pill">{t("编程人格")}</span>
+              <span className="wc-pill wc-pill--subtle">{persona.chronotypeTitle}</span>
+            </div>
+            <h2 className="wc-persona-title">{persona.title}</h2>
+            <p className="wc-persona-desc">{persona.description}</p>
+          </div>
+          {persona.traits.length > 0 ? (
+            <ul className="wc-traits">
+              {persona.traits.slice(0, 3).map((trait) => (
+                <li key={trait} className="wc-trait">
+                  <span className="wc-trait-mark" aria-hidden="true" />
+                  <span>{trait}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+
+        {/* 3. 核心 KPI、来源占比、主力模型与高频项目 */}
+        <section className="wlp-section" data-long-section="kpis">
+          <h2 className="wc-panel-title">{t("核心指标")}</h2>
+          <div className="wlp-kpi-grid">
+            {overview.longKpis.map((kpi) => (
+              <div key={kpi.label} className="wc-kpi wc-kpi--compact">
+                <span className="wc-kpi-label">{kpi.label}</span>
+                <span className="wc-kpi-value">{kpi.value}</span>
+              </div>
+            ))}
+          </div>
+
+          {overview.sources.length > 0 ? (
+            <div className="wc-panel">
+              <h3 className="wc-panel-title">{t("来源占比")}</h3>
+              <div className="wc-share-bar">
+                {overview.sources.map((source) => (
+                  <span
+                    key={source.slug}
+                    className="wc-share-seg"
+                    style={{ width: `${source.pct}%`, background: source.color }}
+                  />
+                ))}
+              </div>
+              <ul className="wc-share-legend">
+                {overview.sources.map((source) => (
+                  <li key={source.slug}>
+                    <span className="wc-dot" style={{ background: source.color }} />
+                    <span>
+                      {source.label} {source.pct}%
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {overview.models.length > 0 || overview.projects.length > 0 ? (
+            <div
+              className={
+                overview.models.length > 0 && overview.projects.length > 0
+                  ? "wlp-two-col"
+                  : "wlp-stack"
+              }
+            >
+              {overview.models.length > 0 ? (
+                <div className="wc-panel">
+                  <h3 className="wc-panel-title">{t("主力模型")}</h3>
+                  <ul className="wc-tags">
+                    {overview.models.map((model) => (
+                      <li key={model} className="wc-tag">
+                        {model}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {overview.projects.length > 0 ? (
+                <div className="wc-panel">
+                  <h3 className="wc-panel-title">{t("高频项目")}</h3>
+                  <ul className="wc-projects">
+                    {overview.projects.map((project) => (
+                      <li key={project.key} className="wc-project-row">
+                        <div className="wc-project-meta">
+                          <span className="wc-project-name">{project.label}</span>
+                          <span className="wc-project-val">
+                            {project.tokensLabel} · {project.sharePct}%
+                          </span>
+                        </div>
+                        <div className="wc-project-track">
+                          <div
+                            className="wc-project-fill"
+                            style={{
+                              width: `${Math.max(8, Math.round((project.sharePct / maxProjectPct) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+
+        {/* 4. 热力图 / 周期节奏 */}
+        {rhythm ? (
+          <section
+            className="wlp-section"
+            data-long-section="rhythm"
+            data-rhythm-layout={rhythm.layout}
+          >
+            <div className="wlp-section-head">
+              <h2 className="wlp-section-title">{rhythm.title}</h2>
+              <p className="wc-subtitle">{rhythm.subtitle}</p>
+            </div>
+            <div className="wc-kpi-grid wc-kpi-grid--3">
+              {rhythm.kpis.map((kpi, index) => (
+                <div key={kpi.label} className="wc-kpi wc-kpi--compact">
+                  <span className="wc-kpi-label">{kpi.label}</span>
+                  <span className="wc-kpi-value">{kpi.value}</span>
+                  {index === 1 && rhythm.streakNote ? (
+                    <span className="wc-cursor-note">{rhythm.streakNote}</span>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            <RhythmVisualPanels rhythm={rhythm} />
+          </section>
+        ) : null}
+
+        {/* 5. 24 小时生物钟 */}
+        {circadian ? (
+          <section
+            className="wlp-section"
+            data-long-section="circadian"
+            data-chronotype={circadian.chronotypeId}
+          >
+            <div className="wlp-section-head">
+              <div className="wc-pill-row">
+                <span className="wc-pill">{t("24 小时生物钟")}</span>
+                <span className="wc-pill wc-pill--subtle">{circadian.chronotypeTitle}</span>
+              </div>
+              <p className="wc-subtitle">{circadian.chronotypeDescription}</p>
+            </div>
+
+            <div className="wlp-circ-grid">
+              <div className="wc-panel wlp-circ-chart">
+                <CircadianRadialSvg circadian={circadian} compact />
+              </div>
+              <div className="wlp-circ-side">
+                <div className="wc-kpi-grid">
+                  <div className="wc-kpi wc-kpi--compact">
+                    <span className="wc-kpi-label">{t("峰值 4 小时")}</span>
+                    <span className="wc-kpi-value">{circadian.peakWindowLabel}</span>
+                    <span className="wc-cursor-note">{circadian.peakShareLabel}</span>
+                  </div>
+                  <div className="wc-kpi wc-kpi--compact">
+                    <span className="wc-kpi-label">{t("最安静 3 小时")}</span>
+                    <span className="wc-kpi-value">{circadian.quietWindowLabel}</span>
+                  </div>
+                </div>
+                <CircadianWeekdayComparePanel circadian={circadian} />
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        {/* 6. 深夜记录（若有） */}
+        {lateNight ? (
+          <section
+            className="wlp-section"
+            data-long-section="late_night"
+            data-late-night-kind={lateNight.kind}
+          >
+            <div className="wc-pill-row">
+              <span className="wc-pill">{t("深夜最晚时刻")}</span>
+              <span className="wc-pill wc-pill--subtle">{lateNight.kindBadge}</span>
+            </div>
+
+            <div className="wlp-late-grid">
+              <div className="wc-clock-hero wlp-clock-hero">
+                <p className="wc-clock-digits wlp-clock-digits">{lateNight.latestTime}</p>
+                <p className="wc-clock-cutoff">{lateNight.cutoffAnnotation}</p>
+                <p className="wc-clock-desc">{lateNight.kindDescription}</p>
+              </div>
+              <div className="wlp-late-side">
+                <div className="wc-kpi-grid wc-kpi-grid--3">
+                  {lateNight.kpis.map((kpi) => (
+                    <div key={kpi.label} className="wc-kpi wc-kpi--compact">
+                      <span className="wc-kpi-label">{kpi.label}</span>
+                      <span className="wc-kpi-value">{kpi.value}</span>
+                    </div>
+                  ))}
+                </div>
+                <LateNightAttributionPanel lateNight={lateNight} />
+              </div>
+            </div>
+
+            <p className="wlp-late-note">
+              {t("口径说明：深夜最晚时刻仅本区块按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。")}
+            </p>
+          </section>
+        ) : null}
+
+        {/* 7. 预留后续对话语义高频词/口头禅与高光区块插槽 */}
+        {slots?.vocabulary ? (
+          <section className="wlp-section wlp-slot" data-long-slot="vocabulary">
+            {slots.vocabulary}
+          </section>
+        ) : null}
+        {slots?.highlights ? (
+          <section className="wlp-section wlp-slot" data-long-slot="highlights">
+            {slots.highlights}
+          </section>
+        ) : null}
+
+        {/* 8. 独立 Cursor 账号用量分区（若有，不计入消耗总量） */}
+        {overview.cursorAccount ? (
+          <section className="wc-cursor-box" data-long-section="cursor_account">
+            <h2 className="wc-panel-title">{t("Cursor 账号用量")}</h2>
+            <p className="wc-cursor-val">
+              {overview.cursorAccount.tokensLabel}
+              {overview.cursorAccount.costLabel ? ` · ${overview.cursorAccount.costLabel}` : ""}
+            </p>
+            {overview.cursorAccount.modelsLabel ? (
+              <p className="wc-cursor-note">{overview.cursorAccount.modelsLabel}</p>
+            ) : null}
+            <p className="wc-cursor-note">{overview.cursorAccount.note}</p>
+          </section>
+        ) : null}
+
+        <footer className="wc-foot">
+          <span>MABIAO</span>
+          <span className="wc-foot-right">{footRight}</span>
+        </footer>
+      </div>
+    </article>
+  );
+}

@@ -223,6 +223,12 @@ describe("toWrappedViewModel & privacyMask", () => {
     ]);
     expect(zhVm?.overview.cursorAccount?.tokensLabel).toBe("900K");
     expect(zhVm?.overview.cursorAccount?.note).toContain("不并入");
+    expect(zhVm?.overview.longKpis.map((item) => item.label)).toEqual([
+      "会话数",
+      "活跃天数",
+      "最长连击",
+      "单场均值",
+    ]);
 
     // rhythm（年报：固定完整 53×7 热力图 + 12 个月柱状）
     expect(zhVm?.rhythm?.layout).toBe("year");

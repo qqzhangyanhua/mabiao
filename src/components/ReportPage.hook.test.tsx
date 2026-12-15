@@ -19,9 +19,30 @@ beforeAll(() => {
 const invokeMock = vi.hoisted(() =>
   vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>(),
 );
+const capturePosterMock = vi.hoisted(() =>
+  vi.fn<(node: HTMLElement) => Promise<string>>().mockResolvedValue("data:image/png;base64,ZmFrZQ=="),
+);
+const copyReportImageMock = vi.hoisted(() =>
+  vi.fn<(dataUrl: string) => Promise<void>>().mockResolvedValue(undefined),
+);
+const exportImageMock = vi.hoisted(() =>
+  vi.fn<(filename: string, dataUrl: string) => Promise<boolean>>().mockResolvedValue(true),
+);
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (cmd: string, args?: Record<string, unknown>) => invokeMock(cmd, args),
+}));
+
+vi.mock("../report/capturePoster", () => ({
+  capturePoster: (node: HTMLElement) => capturePosterMock(node),
+}));
+
+vi.mock("../lib/copyReportImage", () => ({
+  copyReportImage: (dataUrl: string) => copyReportImageMock(dataUrl),
+}));
+
+vi.mock("../lib/exportFile", () => ({
+  exportImage: (filename: string, dataUrl: string) => exportImageMock(filename, dataUrl),
 }));
 
 const queue = bindInvokeQueue(invokeMock);
@@ -148,6 +169,9 @@ describe("ReportPage", () => {
     cleanup();
     queue.reset();
     localStorage.clear();
+    capturePosterMock.mockClear();
+    copyReportImageMock.mockClear();
+    exportImageMock.mockClear();
   });
 
   it("defaults to Story Deck on first visit, supports keyboard/click card navigation, and toggles week-to-date", async () => {
@@ -413,5 +437,123 @@ describe("ReportPage", () => {
     fireEvent.click(screen.getByRole("switch", { name: "隐私打码" }));
     expect(screen.queryByText(/secret-mabiao/)).toBeNull();
     expect(screen.getByText("Project-01")).toBeTruthy();
+  });
+
+  it("switches across all four views without refetching, supports multi-aspect Card Gallery per-card copy/save, Long Poster copy/save, and disables actions on empty periods", async () => {
+    const initial = queue.enqueue<ReportDto>("get_report");
+    render(<ReportPage />);
+    await resolveAct(initial, sampleReport());
+
+    const callsAfterLoad = invokeMock.mock.calls.length;
+
+    // 顶部视图切换条提供全部四项
+    expect(screen.getByRole("radio", { name: "故事流" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "卡片墙" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "浓缩长图" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "经典海报" })).toBeTruthy();
+
+    // 切到卡片墙：不重新请求后端，仅渲染 cards_manifest 启用的 5 张卡
+    fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
+    expect(invokeMock.mock.calls.length).toBe(callsAfterLoad);
+    expect(loadSharePreference().viewMode).toBe("gallery");
+    expect(document.querySelectorAll("[data-wrapped-card]")).toHaveLength(5);
+
+    // 切换画幅 1:1 / 16:9 并持久化到本机偏好
+    fireEvent.click(screen.getByRole("radio", { name: "1:1 方图" }));
+    expect(loadSharePreference().galleryAspect).toBe("1:1");
+    expect(
+      [...document.querySelectorAll("[data-wrapped-card]")].every(
+        (node) => node.getAttribute("data-wrapped-aspect") === "1:1",
+      ),
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole("radio", { name: "16:9 横版" }));
+    expect(loadSharePreference().galleryAspect).toBe("16:9");
+
+    // 卡片墙单卡复制与另存 PNG
+    fireEvent.click(screen.getByRole("button", { name: "复制「总览」PNG" }));
+    await vi.waitFor(() => {
+      expect(copyReportImageMock).toHaveBeenCalledTimes(1);
+    });
+    expect(capturePosterMock).toHaveBeenLastCalledWith(
+      document.querySelector('[data-wrapped-card="overview"]'),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "另存「编程人格」PNG" }));
+    await vi.waitFor(() => {
+      expect(exportImageMock).toHaveBeenCalledWith(
+        "码表报告-2026-08-10-persona.png",
+        "data:image/png;base64,ZmFrZQ==",
+      );
+    });
+
+    // 切到浓缩长图：同样不重新请求后端，共享皮肤与 0ms 隐私打码，支持复制与另存
+    fireEvent.click(screen.getByRole("radio", { name: "浓缩长图" }));
+    expect(invokeMock.mock.calls.length).toBe(callsAfterLoad);
+    expect(loadSharePreference().viewMode).toBe("long");
+    expect(document.querySelector("[data-wrapped-long-poster]")).toBeTruthy();
+    expect(screen.getByText("secret-mabiao")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "终端绿" }));
+    expect(
+      document.querySelector("[data-wrapped-long-poster]")?.getAttribute("data-wrapped-skin"),
+    ).toBe("wrapped-terminal");
+
+    fireEvent.click(screen.getByRole("switch", { name: "隐私打码" }));
+    expect(invokeMock.mock.calls.length).toBe(callsAfterLoad);
+    expect(screen.queryByText(/secret-mabiao/)).toBeNull();
+    expect(screen.getAllByText("Project-01").length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "复制长图" }));
+    await vi.waitFor(() => {
+      expect(copyReportImageMock).toHaveBeenCalledTimes(2);
+    });
+    expect(capturePosterMock).toHaveBeenLastCalledWith(
+      document.querySelector("[data-wrapped-long-poster]"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "另存 PNG" }));
+    await vi.waitFor(() => {
+      expect(exportImageMock).toHaveBeenCalledWith(
+        "码表报告-2026-08-10-长图.png",
+        "data:image/png;base64,ZmFrZQ==",
+      );
+    });
+
+    // 空周期下浓缩长图禁用复制与另存，卡片墙无任何可点击导出动作
+    const emptyReq = queue.enqueue<ReportDto>("get_report");
+    fireEvent.click(screen.getByRole("button", { name: "更早一周" }));
+    await resolveAct(
+      emptyReq,
+      sampleReport({
+        offset: 1,
+        has_data: false,
+        wrapped: {
+          top_projects: [],
+          rhythm: null,
+          circadian: null,
+          late_night: null,
+          persona: null,
+          cards_manifest: [
+            { id: "cover", enabled: false },
+            { id: "overview", enabled: false },
+            { id: "rhythm", enabled: false },
+            { id: "circadian", enabled: false },
+            { id: "late_night", enabled: false },
+            { id: "persona", enabled: false },
+          ],
+        },
+      }),
+    );
+
+    expect(screen.getByText("这个周期没有消耗记录")).toBeTruthy();
+    expect(document.querySelector("[data-wrapped-long-poster]")).toBeNull();
+    expect(screen.getByRole("button", { name: "复制长图" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "另存 PNG" }).hasAttribute("disabled")).toBe(true);
+
+    fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
+    expect(document.querySelector("[data-wrapped-card]")).toBeNull();
+    expect(screen.queryByRole("button", { name: /复制/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /另存/ })).toBeNull();
   });
 });

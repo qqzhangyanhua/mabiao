@@ -3,8 +3,10 @@ import { REPORT_POSTER_STYLES } from "../report/posterStyleRegistry";
 import { WRAPPED_SKINS } from "../report/wrapped/skinRegistry";
 import {
   defaultSharePreference,
+  GALLERY_ASPECT_RATIOS,
   loadSharePreference,
   parseSharePreference,
+  REPORT_VIEW_MODES,
   saveSharePreference,
   SHARE_PREFERENCE_STORAGE_KEY,
   serializeSharePreference,
@@ -40,10 +42,13 @@ function installMemoryStorage() {
 }
 
 describe("parseSharePreference", () => {
-  it("defaults to story mode, wrapped-midnight skin, privacyMask off, and dark-analytics classic style", () => {
+  it("defaults to story mode, wrapped-midnight skin, 9:16 gallery aspect, privacyMask off, and dark-analytics classic style", () => {
+    expect(REPORT_VIEW_MODES).toEqual(["story", "gallery", "long", "classic"]);
+    expect(GALLERY_ASPECT_RATIOS).toEqual(["9:16", "1:1", "16:9"]);
     expect(defaultSharePreference()).toEqual({
       viewMode: "story",
       wrappedSkinId: "wrapped-midnight",
+      galleryAspect: "9:16",
       privacyMask: false,
       posterStyleId: "dark-analytics",
     });
@@ -60,7 +65,7 @@ describe("parseSharePreference", () => {
     );
   });
 
-  it("remains backward compatible with legacy payloads containing only posterStyleId and legacy kind", () => {
+  it("remains backward compatible with legacy payloads containing only posterStyleId, legacy kind, or missing galleryAspect", () => {
     expect(
       parseSharePreference(
         JSON.stringify({ kind: "quota", quotaProvider: "custom:abc", posterStyleId: "fuse-bead" }),
@@ -72,9 +77,33 @@ describe("parseSharePreference", () => {
     expect(parseSharePreference(JSON.stringify({ kind: "week", quotaProvider: "cursor" }))).toEqual(
       defaultSharePreference(),
     );
+    expect(
+      parseSharePreference(
+        JSON.stringify({
+          viewMode: "story",
+          wrappedSkinId: "wrapped-editorial",
+          privacyMask: true,
+          posterStyleId: "light-glass",
+        }),
+      ),
+    ).toEqual({
+      viewMode: "story",
+      wrappedSkinId: "wrapped-editorial",
+      galleryAspect: "9:16",
+      privacyMask: true,
+      posterStyleId: "light-glass",
+    });
   });
 
-  it("reads every registered classic poster style and wrapped skin", () => {
+  it("reads every registered viewMode, galleryAspect, classic poster style, and wrapped skin", () => {
+    for (const viewMode of REPORT_VIEW_MODES) {
+      expect(parseSharePreference(JSON.stringify({ viewMode })).viewMode).toBe(viewMode);
+    }
+    for (const galleryAspect of GALLERY_ASPECT_RATIOS) {
+      expect(parseSharePreference(JSON.stringify({ galleryAspect })).galleryAspect).toBe(
+        galleryAspect,
+      );
+    }
     for (const style of REPORT_POSTER_STYLES) {
       expect(
         parseSharePreference(JSON.stringify({ kind: "week", posterStyleId: style.id }))
@@ -83,21 +112,25 @@ describe("parseSharePreference", () => {
     }
     for (const skin of WRAPPED_SKINS) {
       expect(
-        parseSharePreference(JSON.stringify({ viewMode: "classic", wrappedSkinId: skin.id })),
+        parseSharePreference(
+          JSON.stringify({ viewMode: "gallery", galleryAspect: "16:9", wrappedSkinId: skin.id }),
+        ),
       ).toEqual({
         ...defaultSharePreference(),
-        viewMode: "classic",
+        viewMode: "gallery",
+        galleryAspect: "16:9",
         wrappedSkinId: skin.id,
       });
     }
   });
 
-  it("falls back safely for unknown viewMode, wrappedSkinId, privacyMask, or posterStyleId", () => {
+  it("falls back safely for unknown viewMode, galleryAspect, wrappedSkinId, privacyMask, or posterStyleId", () => {
     expect(
       parseSharePreference(
         JSON.stringify({
           kind: "week",
           viewMode: "unknown-view",
+          galleryAspect: "4:3",
           wrappedSkinId: "neon-custom",
           privacyMask: "yes",
           posterStyleId: "not-a-style",
@@ -108,10 +141,11 @@ describe("parseSharePreference", () => {
 });
 
 describe("serializeSharePreference", () => {
-  it("writes viewMode, wrappedSkinId, privacyMask, and posterStyleId without ever persisting period or offset", () => {
+  it("writes viewMode, wrappedSkinId, galleryAspect, privacyMask, and posterStyleId without ever persisting period or offset", () => {
     const pref: SharePreference = {
-      viewMode: "classic",
+      viewMode: "long",
       wrappedSkinId: "wrapped-editorial",
+      galleryAspect: "1:1",
       privacyMask: true,
       posterStyleId: "light-glass",
     };
@@ -119,8 +153,9 @@ describe("serializeSharePreference", () => {
     expect(JSON.parse(serialized)).toEqual({
       kind: "week",
       quotaProvider: null,
-      viewMode: "classic",
+      viewMode: "long",
       wrappedSkinId: "wrapped-editorial",
+      galleryAspect: "1:1",
       privacyMask: true,
       posterStyleId: "light-glass",
     });
@@ -141,13 +176,16 @@ describe("share preference round-trip", () => {
 
   it("preserves all preference fields through serialize and parse", () => {
     for (const skin of WRAPPED_SKINS) {
-      const preference: SharePreference = {
-        viewMode: "story",
-        wrappedSkinId: skin.id,
-        privacyMask: skin.id === "wrapped-terminal",
-        posterStyleId: "ink-wash",
-      };
-      expect(parseSharePreference(serializeSharePreference(preference))).toEqual(preference);
+      for (const galleryAspect of GALLERY_ASPECT_RATIOS) {
+        const preference: SharePreference = {
+          viewMode: "gallery",
+          wrappedSkinId: skin.id,
+          galleryAspect,
+          privacyMask: skin.id === "wrapped-terminal",
+          posterStyleId: "ink-wash",
+        };
+        expect(parseSharePreference(serializeSharePreference(preference))).toEqual(preference);
+      }
     }
   });
 
@@ -155,8 +193,9 @@ describe("share preference round-trip", () => {
     expect(loadSharePreference()).toEqual(defaultSharePreference());
 
     const saved: SharePreference = {
-      viewMode: "classic",
+      viewMode: "long",
       wrappedSkinId: "wrapped-terminal",
+      galleryAspect: "16:9",
       privacyMask: true,
       posterStyleId: "bauhaus-print",
     };

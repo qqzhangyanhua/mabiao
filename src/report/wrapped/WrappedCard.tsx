@@ -1,6 +1,7 @@
 import type { ComponentType, Ref } from "react";
 import { SourceGlyph } from "../../components/sourceGlyph";
 import { t } from "../../i18n/index";
+import type { GalleryAspectRatio } from "../../lib/sharePreference";
 import type { WrappedViewModel } from "../../lib/wrappedCopy";
 import type { ReportCardId } from "../../types";
 import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
@@ -14,10 +15,17 @@ type WrappedCardProps = {
   data: WrappedViewModel;
   cardId: ReportCardId;
   skinId: WrappedSkinId;
+  aspect?: GalleryAspectRatio;
   stepIndex: number;
   totalSteps: number;
   cardRef?: Ref<HTMLElement | null>;
   cardDomId?: string;
+};
+
+const ASPECT_CLASS: Record<GalleryAspectRatio, string> = {
+  "9:16": "wrapped-card--9-16",
+  "1:1": "wrapped-card--1-1",
+  "16:9": "wrapped-card--16-9",
 };
 
 function RhythmMiniBars({ bars, ariaLabel }: { bars: { label: string; tokens: number }[]; ariaLabel: string }) {
@@ -265,6 +273,7 @@ export function WrappedCard({
   data,
   cardId,
   skinId,
+  aspect = "9:16",
   stepIndex,
   totalSteps,
   cardRef,
@@ -279,9 +288,10 @@ export function WrappedCard({
     <article
       ref={cardRef}
       id={cardDomId}
-      className={`wrapped-card ${skin.className}`}
+      className={`wrapped-card ${ASPECT_CLASS[aspect]} ${skin.className}`}
       data-wrapped-card={cardId}
       data-wrapped-skin={skin.id}
+      data-wrapped-aspect={aspect}
     >
       <div className="wc-backdrop" aria-hidden="true" />
       <header className="wc-head">

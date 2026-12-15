@@ -84,6 +84,7 @@ export type WrappedViewModel = {
     totalUnit: string;
     totalCostLabel: string | null;
     kpis: WrappedKpiItem[];
+    longKpis: WrappedKpiItem[];
     sources: WrappedSourceItem[];
     models: string[];
     projects: WrappedProjectItem[];
@@ -297,6 +298,13 @@ export function toWrappedViewModel(
     { label: t("活跃天数"), value: activeDaysText },
   ];
 
+  const longKpis: WrappedKpiItem[] = [
+    { label: t("会话数"), value: sessionText },
+    { label: t("活跃天数"), value: activeDaysText },
+    { label: t("最长连击"), value: longestStreakText },
+    { label: t("单场均值"), value: avgTokensText },
+  ];
+
   const personaKpis: WrappedKpiItem[] = [
     { label: t("总消耗"), value: totalTokensLabel },
     totalCostLabel
@@ -334,6 +342,7 @@ export function toWrappedViewModel(
       totalUnit: phrases.totalUnit,
       totalCostLabel,
       kpis: overviewKpis,
+      longKpis,
       sources,
       models,
       projects,
