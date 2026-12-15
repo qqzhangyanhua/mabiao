@@ -1,0 +1,844 @@
+CONTEXT.md
+  h_4132837b09b7e7 56,64-65,155
+docs/adr/0003-trusted-ingestion-cache.md
+  h_4132837b09b7e7 15,27
+docs/adr/0005-configurable-source-paths.md
+  h_4132837b09b7e7 58
+docs/adr/0010-writing-user-owned-files.md
+  h_4132837b09b7e7 3-4
+docs/adr/0014-conversation-body-search.md
+  h_4132837b09b7e7 3-4
+docs/adr/0037-controlled-session-file-operations.md
+  h_4132837b09b7e7 1-22
+docs/adr/0038-fts-unicode61-cjk-bigram-search.md
+  h_4132837b09b7e7 1-20
+docs/agent-layers.md
+  h_4132837b09b7e7 85,93
+docs/platforms.md
+  h_4132837b09b7e7 97-106
+src-tauri/src/activity.rs
+  h_4132837b09b7e7 1-262
+src-tauri/src/adapters/claude.rs
+  h_4132837b09b7e7 17,370,408
+src-tauri/src/adapters/codex.rs
+  h_4132837b09b7e7 5,7-8,15-16,19-22,29,106-114,128-134,147-158,252-265
+src-tauri/src/adapters/codex_fork.rs
+  h_4132837b09b7e7 1-240
+src-tauri/src/adapters/cursor_account.rs
+  h_4132837b09b7e7 106-112,114-117,119-128,131-151,194-198
+src-tauri/src/adapters/cursor_session.rs
+  h_4132837b09b7e7 414
+src-tauri/src/adapters/factory.rs
+  h_4132837b09b7e7 166
+src-tauri/src/adapters/grok.rs
+  h_4132837b09b7e7 9,96,104-105,120,125,143,167-193,196,200,204-210,235,237-243,270
+src-tauri/src/adapters/mod.rs
+  h_4132837b09b7e7 13,98,375,622,632-634,651
+src-tauri/src/aggregate.rs
+  h_4132837b09b7e7 16-22,89,104-108,199-203,301-310,316,318,338-339,343-346,361-362,365-389,403-410,415-422,445,467-475,480,494-498,503-527,542-543,555-570,584-585,600-609,612-628,632-639,674,677-680,691-700,719-720,735-736,782-786,790-800,815-816
+src-tauri/src/backup.rs
+  h_4132837b09b7e7 23-38,61,71-73,143-144,397-399
+src-tauri/src/behavior_health.rs
+  h_4132837b09b7e7 1-617
+src-tauri/src/claude_relocate/db_rekey.rs
+  h_4132837b09b7e7 1-446
+src-tauri/src/claude_relocate/mod.rs
+  h_4132837b09b7e7 1-6
+src-tauri/src/claude_relocate/ops.rs
+  h_4132837b09b7e7 1-404
+src-tauri/src/cli/export_cmd.rs
+  h_4132837b09b7e7 70-72,75
+src-tauri/src/cli/mcp.rs
+  h_4132837b09b7e7 3,6-7,9-15,115,123,130-141,185,191,195,200,216-241,244-251,253-278,290-386,404-415
+src-tauri/src/cli/mcp_self.rs
+  h_4132837b09b7e7 1-133
+src-tauri/src/cli/mcp_window.rs
+  h_4132837b09b7e7 1-441
+src-tauri/src/cli/mod.rs
+  h_4132837b09b7e7 6-7,14,71,82
+src-tauri/src/cli/quota.rs
+  h_4132837b09b7e7 1-2,4,7-8,12,96-100,108-110,115-117,122-124,131-157,163-208
+src-tauri/src/cli/search.rs
+  h_4132837b09b7e7 10,38-39,66,74-86,89-95,101,103,112,114-140,189,193-203
+src-tauri/src/cli/stats.rs
+  h_4132837b09b7e7 41-46,60,63-72,124
+src-tauri/src/commands/claude_relocate.rs
+  h_4132837b09b7e7 1-57
+src-tauri/src/commands/conversations.rs
+  h_4132837b09b7e7 10,60-77,217
+src-tauri/src/commands/ingestion.rs
+  h_4132837b09b7e7 1,14,16-20,22,30-39
+src-tauri/src/commands/io.rs
+  h_4132837b09b7e7 73
+src-tauri/src/commands/mod.rs
+  h_4132837b09b7e7 2,13-14,16,21,32-33,35
+src-tauri/src/commands/quota.rs
+  h_4132837b09b7e7 12
+src-tauri/src/commands/session_carry.rs
+  h_4132837b09b7e7 1-81
+src-tauri/src/commands/session_trash.rs
+  h_4132837b09b7e7 1-129
+src-tauri/src/commands/settings.rs
+  h_4132837b09b7e7 144,171
+src-tauri/src/commands/terminal.rs
+  h_4132837b09b7e7 1-81
+src-tauri/src/commands/usage.rs
+  h_4132837b09b7e7 6-9,111,117-136,177,183-184,215-216,228-229,243,249-250,258,270,276-277,298
+src-tauri/src/conversation/agent_graph.rs
+  h_4132837b09b7e7 8,12-13,16,33-35,42,49,58-62,64,85,102,112-115,118-124,144,167-224,257,278
+src-tauri/src/conversation/attachments.rs
+  h_4132837b09b7e7 27-98,219,255-260,270-274,317-330,340-343,358,360,433-435,514-522,546-555
+src-tauri/src/conversation/backfill.rs
+  h_4132837b09b7e7 27,31-34,40-47,54-55
+src-tauri/src/conversation/catalog.rs
+  h_4132837b09b7e7 21-27,75-79,422
+src-tauri/src/conversation/catalog_search.rs
+  h_4132837b09b7e7 3,9-12,16-17,26,29-93,106-107,109,120,167,176,192-193,204-205,207,212,214-217,227,231,281-285,290-292,300,302,304,307,309,320-323,330-334,337,343,346,348-351,356-357,368-369,374-375,377,390-392,398-403,405,446-447,463-471,473-476,478
+src-tauri/src/conversation/catalog_sort.rs
+  h_4132837b09b7e7 48,110,114-124,185-201,216-220,261,285-286,297-298
+src-tauri/src/conversation/claude.rs
+  h_4132837b09b7e7 7,206,224,248-253,261-263,265-271,275,285-289,419,432-482
+src-tauri/src/conversation/claude_test.rs
+  h_4132837b09b7e7 373-579
+src-tauri/src/conversation/context_manifest.rs
+  h_4132837b09b7e7 840
+src-tauri/src/conversation/context_series.rs
+  h_4132837b09b7e7 36,68
+src-tauri/src/conversation/event_store/incremental.rs
+  h_4132837b09b7e7 12,104
+src-tauri/src/conversation/event_store/mod.rs
+  h_4132837b09b7e7 29-33,39-42
+src-tauri/src/conversation/event_store/query.rs
+  h_4132837b09b7e7 8-10,20,27,73,432,452,484,608-806
+src-tauri/src/conversation/event_store/read.rs
+  h_4132837b09b7e7 313,376,381-382,391,538-544,561-563,565-567
+src-tauri/src/conversation/event_store/search.rs
+  h_4132837b09b7e7 1,9,11-17,22-24,33-300,362,364,370-372,383-458,484
+src-tauri/src/conversation/event_store/tables.rs
+  h_4132837b09b7e7 40-41,61-62,73-91,93
+src-tauri/src/conversation/event_store/write.rs
+  h_4132837b09b7e7 18,137,233-235,243,247,275,279-283
+src-tauri/src/conversation/export.rs
+  h_4132837b09b7e7 8,18-20,24-29,58-75,110-129,192,206,209-228,236,241-254,312-318,320-322,338-340,344-352,354-378,380,383,385-520,522-525,531-591
+src-tauri/src/conversation/grok.rs
+  h_4132837b09b7e7 31,133-138,145,154,165,467,469-473,478-491
+src-tauri/src/conversation/hydrate.rs
+  h_4132837b09b7e7 1,6-8,14,44,48-189,195-196,200-204,207-218,220-227
+src-tauri/src/conversation/lineage.rs
+  h_4132837b09b7e7 1-565
+src-tauri/src/conversation/lineage_test.rs
+  h_4132837b09b7e7 1-293
+src-tauri/src/conversation/merge.rs
+  h_4132837b09b7e7 13,27,35,38,40,126,162,189,204,246,421
+src-tauri/src/conversation/mod.rs
+  h_4132837b09b7e7 57,63-64,88,100,104,118-121,124-126,136,142-143,681,770-775,811
+src-tauri/src/conversation/normalize/events.rs
+  h_4132837b09b7e7 109
+src-tauri/src/conversation/normalize/mod.rs
+  h_4132837b09b7e7 24,52-53,373
+src-tauri/src/conversation/opencode.rs
+  h_4132837b09b7e7 87-99
+src-tauri/src/conversation/opencode_json.rs
+  h_4132837b09b7e7 35,40,49-59
+src-tauri/src/conversation/opencode_project.rs
+  h_4132837b09b7e7 131-137,143-149,391-512
+src-tauri/src/conversation/parameter_tuning.rs
+  h_4132837b09b7e7 1-139
+src-tauri/src/conversation/parameter_tuning_replay.rs
+  h_4132837b09b7e7 1-671
+src-tauri/src/conversation/push_source.rs
+  h_4132837b09b7e7 274
+src-tauri/src/conversation/read.rs
+  h_4132837b09b7e7 15-16,58,73,93,101,159,175,230,263,278,295-296,305-309
+src-tauri/src/conversation/refresh.rs
+  h_4132837b09b7e7 1,4,9,18,64-87,97,102-117,124-308,316-317,320-340,349,352,373-374,432,466-491,494-497,499-501,504-531,540,571,573,584,676,686,694-701
+src-tauri/src/conversation/revisions.rs
+  h_4132837b09b7e7 10,12
+src-tauri/src/conversation/session_checkup.rs
+  h_4132837b09b7e7 38,259-262,264-266,269
+src-tauri/src/conversation/session_store.rs
+  h_4132837b09b7e7 365-389
+src-tauri/src/cursor_overlay.rs
+  h_4132837b09b7e7 13-15,52,68-72,82,92-93,104-105,108,110-111,114-121,132,166-170,175-177,181-188,208-209,216-222,240-241,247-255,258-265
+src-tauri/src/domain.rs
+  h_4132837b09b7e7 2,5,12,19,21-22,24,31,34,41,48,50-52,54
+src-tauri/src/domain/behavior.rs
+  h_4132837b09b7e7 1-220
+src-tauri/src/domain/brand.rs
+  h_4132837b09b7e7 4
+src-tauri/src/domain/claude_relocate.rs
+  h_4132837b09b7e7 1-62
+src-tauri/src/domain/conversation.rs
+  h_4132837b09b7e7 38-40,71-72,95-100,174-175,210,337-355,375,403-411,415-417,429-431,513-518,533-538,722-725,736-739
+src-tauri/src/domain/ingest.rs
+  h_4132837b09b7e7 49-50
+src-tauri/src/domain/overview.rs
+  h_4132837b09b7e7 58-60,73-75
+src-tauri/src/domain/parameter_tuning.rs
+  h_4132837b09b7e7 1-81
+src-tauri/src/domain/quota.rs
+  h_4132837b09b7e7 161-190,231-234
+src-tauri/src/domain/session_carry.rs
+  h_4132837b09b7e7 1-71
+src-tauri/src/domain/session_trash.rs
+  h_4132837b09b7e7 1-144
+src-tauri/src/domain/speed_hist.rs
+  h_4132837b09b7e7 1-459
+src-tauri/src/domain/stats.rs
+  h_4132837b09b7e7 1,7,10-75,81-86,111-113,128-132,150-151,156-157,174-175,184-198,229-232,240-243,292-293,316-318,326-327,383-386,397-398,423-426,434-436,450-453
+src-tauri/src/domain/terminal.rs
+  h_4132837b09b7e7 1-92
+src-tauri/src/domain/usage.rs
+  h_4132837b09b7e7 4,277-321,416,423-425,459-465,469-470,479,481-482,485-494,503,515-516,522,525-529,552-553,555,557-597,613-672
+src-tauri/src/domain/work_timeline.rs
+  h_4132837b09b7e7 46-49,59,73
+src-tauri/src/ingest.rs
+  h_4132837b09b7e7 10,14,17-19,23-25,120,125-133,136,144,148-184,195-196,216-217,231-251,258-259,273-274,292-299,306,318-325,333-334,338-367,386-387,394-396,402-403,408-424,438-445,474-475,478-491,575,626-633,674-682,696,710-711,716-717,850-856,870-876,908,914-921,932
+src-tauri/src/ingest_schedule.rs
+  h_4132837b09b7e7 1-139
+src-tauri/src/ingest_usage_batch.rs
+  h_4132837b09b7e7 1-388
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 1,6,11,28-29,45,47,52,55,131-187,207,213,221-233,235-242,266-271,347,351-355,357,367-373,381-383,387-389,392-395,424,435,441,462-465,470-473,476-481,492,516,535-540,622,636-644
+src-tauri/src/official_quota/accounts/mod.rs
+  h_4132837b09b7e7 310-314
+src-tauri/src/official_quota/env.rs
+  h_4132837b09b7e7 17,27-28,40-41,311,339,357,391-405
+src-tauri/src/official_quota/lifecycle.rs
+  h_4132837b09b7e7 10,19-21,25,27,102,112,122-123,128,133-135,144,147-149,153,158-162,188-195,211,223-227,230-233,257,263-268,270-275,278,287,302,401,432,436-444,462,467-475,497,503-511
+src-tauri/src/official_quota/local_estimate.rs
+  h_4132837b09b7e7 1-559
+src-tauri/src/official_quota/mod.rs
+  h_4132837b09b7e7 23,231-236,274,319-322,328,333,385,390-393,395-400,404-412
+src-tauri/src/query.rs
+  h_4132837b09b7e7 10-11,22,27
+src-tauri/src/query/analytics.rs
+  h_4132837b09b7e7 8-10,31-40,64,78,124,134,139-141,210,215-217,224-231,235-238,250-251,258-259,266-267,270-282,285-287,298-299,306-307,319-320,323-335,339-346,349-356,365,369-387
+src-tauri/src/query/behavior.rs
+  h_4132837b09b7e7 1-663
+src-tauri/src/query/behavior_health.rs
+  h_4132837b09b7e7 1-353
+src-tauri/src/query/bundle.rs
+  h_4132837b09b7e7 6-8,14,71-73,78
+src-tauri/src/query/overview.rs
+  h_4132837b09b7e7 7-8,63-65,68,71-72,74-78
+src-tauri/src/query/provider.rs
+  h_4132837b09b7e7 6-9,38-39,62-67,71-78,83-94,115-116,122-124,140-149,169,178,238-240,256-257,264-274,282-283,320-322,337-338,345-347,357-358,362-367,399-408,412-416,419-426,431-447,459,479-481,486-487,495-502,514
+src-tauri/src/query/series.rs
+  h_4132837b09b7e7 7-9,63-65,68,71-72,76-80,247-262,272-279,288,306-308,324-325,332-336,340-351,355,360-361,366,370,425-437,476-478,489,492-495
+src-tauri/src/query/session_timing.rs
+  h_4132837b09b7e7 18
+src-tauri/src/query/sessions.rs
+  h_4132837b09b7e7 4-6,19-28,34,41,55,73,106-111,133,141-144,166-167,172,179-180,201-202,211,229-230,235,253,261,324-328,336-344,389-411,429,448-449,451,468-469,471-476,481
+src-tauri/src/query/speed.rs
+  h_4132837b09b7e7 1-70
+src-tauri/src/query/sql.rs
+  h_4132837b09b7e7 281,308-310,326-327,333-334,339-343,627-639,656-659,661,663,665-669,675,684-685
+src-tauri/src/query/windows.rs
+  h_4132837b09b7e7 117-144,153,158
+src-tauri/src/session_carry/cache.rs
+  h_4132837b09b7e7 1-170
+src-tauri/src/session_carry/ir.rs
+  h_4132837b09b7e7 1-609
+src-tauri/src/session_carry/mod.rs
+  h_4132837b09b7e7 1-610
+src-tauri/src/session_carry/opencode.rs
+  h_4132837b09b7e7 1-191
+src-tauri/src/session_carry/writers.rs
+  h_4132837b09b7e7 1-1129
+src-tauri/src/session_files.rs
+  h_4132837b09b7e7 15-16,24
+src-tauri/src/session_trash/mod.rs
+  h_4132837b09b7e7 1-18
+src-tauri/src/session_trash/ops.rs
+  h_4132837b09b7e7 1-638
+src-tauri/src/session_trash/targets.rs
+  h_4132837b09b7e7 1-655
+src-tauri/src/source_sqlite.rs
+  h_4132837b09b7e7 7,9,14-44,48-50,55-125,130-161
+src-tauri/src/staged.rs
+  h_4132837b09b7e7 19,38,42,47,49-52,54-57,66,68-73,76,83,111,113-117,120-122,125,129,131-138,143,145-151,277-278,324,330-335,341-342,349-352,355,364-366,372,375,379-381,387,391,393,403,405,424-425,430,528
+src-tauri/src/store.rs
+  h_4132837b09b7e7 3,5-6,8-20,35,38,48-56,60-63,70-71
+src-tauri/src/store/conversation_fts.rs
+  h_4132837b09b7e7 1,3,5,8-10,16,30-31,36-105,131-170,221-232,234,237,242-243,245-252,255-274,279-304,309,360-361,365-385,416-417,507-512
+src-tauri/src/store/conversation_summaries.rs
+  h_4132837b09b7e7 1-258
+src-tauri/src/store/fts_tokenizer.rs
+  h_4132837b09b7e7 1-544
+src-tauri/src/store/official_quota.rs
+  h_4132837b09b7e7 1-2,4,72,78-109,139,144-145,154-163,166,175-179,201-209,213,220-228,236,244,248-254
+src-tauri/src/store/schema.rs
+  h_4132837b09b7e7 5-8,195-199,230-231,247,351-371,740-741,747,749,772,782-783,786-810,814-825,830-831,851-897,902,904
+src-tauri/src/terminal/codex_provider.rs
+  h_4132837b09b7e7 1-222
+src-tauri/src/terminal/command.rs
+  h_4132837b09b7e7 1-678
+src-tauri/src/terminal/detect.rs
+  h_4132837b09b7e7 1-408
+src-tauri/src/terminal/executor.rs
+  h_4132837b09b7e7 1-49
+src-tauri/src/terminal/mod.rs
+  h_4132837b09b7e7 1-151
+src-tauri/src/terminal/prefs.rs
+  h_4132837b09b7e7 1-52
+src-tauri/src/tests/backup.rs
+  h_4132837b09b7e7 280-293,680-823
+src-tauri/src/tests/behavior_health.rs
+  h_4132837b09b7e7 1-561
+src-tauri/src/tests/behavior_portrait.rs
+  h_4132837b09b7e7 1-375
+src-tauri/src/tests/claude_relocate/disk_ops.rs
+  h_4132837b09b7e7 1-270
+src-tauri/src/tests/claude_relocate/mod.rs
+  h_4132837b09b7e7 1-42
+src-tauri/src/tests/claude_relocate/recovery_and_concurrency.rs
+  h_4132837b09b7e7 1-208
+src-tauri/src/tests/claude_relocate/safety.rs
+  h_4132837b09b7e7 1-313
+src-tauri/src/tests/claude_relocate/sqlite_rekey.rs
+  h_4132837b09b7e7 1-302
+src-tauri/src/tests/cli_mcp.rs
+  h_4132837b09b7e7 178-981
+src-tauri/src/tests/cli_secrets.rs
+  h_4132837b09b7e7 34,55-69,111-118,124,146
+src-tauri/src/tests/cli_support.rs
+  h_4132837b09b7e7 1,33
+src-tauri/src/tests/conversation_cache_layout.rs
+  h_4132837b09b7e7 272-402
+src-tauri/src/tests/conversation_context_series.rs
+  h_4132837b09b7e7 228
+src-tauri/src/tests/conversation_event_search.rs
+  h_4132837b09b7e7 243-334
+src-tauri/src/tests/conversation_export_turns.rs
+  h_4132837b09b7e7 1-644
+src-tauri/src/tests/conversation_fts.rs
+  h_4132837b09b7e7 275-606,670-854,867,869-905,908,914-925,934-1003
+src-tauri/src/tests/conversation_fts_maintenance.rs
+  h_4132837b09b7e7 251-288,291-296
+src-tauri/src/tests/conversation_lineage.rs
+  h_4132837b09b7e7 1-541
+src-tauri/src/tests/fork_usage.rs
+  h_4132837b09b7e7 1-352
+src-tauri/src/tests/ingest_stages.rs
+  h_4132837b09b7e7 241-242,249-250,254-263,510-752
+src-tauri/src/tests/mod.rs
+  h_4132837b09b7e7 10-11,17,43,52,69,88,113,132,134-135,139-140,144
+src-tauri/src/tests/parameter_tuning.rs
+  h_4132837b09b7e7 1-876
+src-tauri/src/tests/parity.rs
+  h_4132837b09b7e7 266-269,279-313,936-947,1843,1854-1855,1857-1868,1884-1893,1905-1908,1917-1936,2084,2099
+src-tauri/src/tests/plaintext_adapters.rs
+  h_4132837b09b7e7 58
+src-tauri/src/tests/query.rs
+  h_4132837b09b7e7 1999,2056,2120,2513-2517,2526-2530
+src-tauri/src/tests/quota_local_estimate.rs
+  h_4132837b09b7e7 1-1420
+src-tauri/src/tests/read_pool.rs
+  h_4132837b09b7e7 74-148
+src-tauri/src/tests/response_timing.rs
+  h_4132837b09b7e7 41-44,61-64,86-89
+src-tauri/src/tests/session_carry.rs
+  h_4132837b09b7e7 1-2096
+src-tauri/src/tests/session_file_ops.rs
+  h_4132837b09b7e7 1-1061
+src-tauri/src/tests/session_trash.rs
+  h_4132837b09b7e7 1-745
+src-tauri/src/tests/source_sqlite.rs
+  h_4132837b09b7e7 203-366
+src-tauri/src/tests/staged.rs
+  h_4132837b09b7e7 117-118,128-129,138-139,152-153,243-264
+src-tauri/src/tests/terminal.rs
+  h_4132837b09b7e7 1-1034
+src-tauri/src/tests/token_display_basis.rs
+  h_4132837b09b7e7 1-291
+src-tauri/src/tests/usage_jsonl.rs
+  h_4132837b09b7e7 1-158
+src-tauri/src/tests/work_timeline.rs
+  h_4132837b09b7e7 584,616
+src-tauri/src/tests/wsl.rs
+  h_4132837b09b7e7 229-348
+src-tauri/src/tray.rs
+  h_4132837b09b7e7 13,188-191,416-423,431-436,446-447,489-490
+src-tauri/src/usage_json.rs
+  h_4132837b09b7e7 1-444
+src-tauri/src/user_files.rs
+  h_4132837b09b7e7 1-10,20-49
+src-tauri/src/user_files/claude_relocate.rs
+  h_4132837b09b7e7 1-353
+src-tauri/src/user_files/claude_relocate_backup.rs
+  h_4132837b09b7e7 1-206
+src-tauri/src/user_files/claude_relocate_inspect.rs
+  h_4132837b09b7e7 1-275
+src-tauri/src/user_files/claude_relocate_rewrite.rs
+  h_4132837b09b7e7 1-345
+src-tauri/src/user_files/session_create.rs
+  h_4132837b09b7e7 1-153
+src-tauri/src/user_files/session_locks.rs
+  h_4132837b09b7e7 1-331
+src-tauri/src/user_files/session_trash.rs
+  h_4132837b09b7e7 1-510
+src-tauri/src/user_files/session_trash_manifest.rs
+  h_4132837b09b7e7 1-387
+src-tauri/src/user_files/session_trust.rs
+  h_4132837b09b7e7 1-629
+src-tauri/src/work_notes.rs
+  h_4132837b09b7e7 39-40,48-51
+src-tauri/src/work_timeline.rs
+  h_4132837b09b7e7 149-168,176,236
+src-tauri/src/wsl.rs
+  h_4132837b09b7e7 1,3,16-21,32,63-216,250-261,266-267,302-306
+src/App.tsx
+  h_4132837b09b7e7 1,4,8,14,17-24,47-48,53,55,70,73-81,83,87,89-95,107,112,115-121,127-128,181-184,189-195,242,246,262-270,308,390,398-401,414-421,423
+src/TrayQuotaApp.tsx
+  h_4132837b09b7e7 270
+src/components/ActivityHeatmap.hook.test.tsx
+  h_4132837b09b7e7 1-102
+src/components/ActivityHeatmap.tsx
+  h_4132837b09b7e7 13,19,22,42,46-48,50,89,101-105,124-125,145-153
+src/components/ApplicationAnalytics.tsx
+  h_4132837b09b7e7 1,5,7-8,17-21,73,113-116,118-119,150-157,180,225,230-236,241-246
+src/components/ApplicationAnalyticsPage.hook.test.tsx
+  h_4132837b09b7e7 1-277
+src/components/ApplicationAnalyticsPage.tsx
+  h_4132837b09b7e7 1-44
+src/components/ApplicationAnalyticsParts.tsx
+  h_4132837b09b7e7 1-5,7-15,20-21,24-98,106-110,114,156,170,187-275
+src/components/BehaviorContextHealthSection.tsx
+  h_4132837b09b7e7 1-202
+src/components/BehaviorPortrait.tsx
+  h_4132837b09b7e7 1-198
+src/components/BehaviorShapeSection.tsx
+  h_4132837b09b7e7 1-141
+src/components/BehaviorToolsSection.tsx
+  h_4132837b09b7e7 1-146
+src/components/Breakdown.model.hook.test.tsx
+  h_4132837b09b7e7 17,25-31,33,89,95,185,248-251,455-457,462-501
+src/components/Breakdown.tsx
+  h_4132837b09b7e7 2,7,13,19,21-22,24-25,33,41,64-65,79-80,83,95,111,164-190,194-202,204,212,237-239,269,275-291,368,375-376,404-405,451-475,493
+src/components/BreakdownCallTable.hook.test.tsx
+  h_4132837b09b7e7 103,141,165-209
+src/components/BreakdownCallTable.tsx
+  h_4132837b09b7e7 16,22-23,71,79,87,92,137,157,256,291,296,298,306,349-350,353-375
+src/components/BreakdownModelDrawer.tsx
+  h_4132837b09b7e7 10,23,41-42,61,72,75-77,100,138-139,144-155,173-185,251,266,305
+src/components/BreakdownOtherRow.tsx
+  h_4132837b09b7e7 1-262
+src/components/BreakdownProjectSessions.tsx
+  h_4132837b09b7e7 27-28,162,208
+src/components/BreakdownTableParts.tsx
+  h_4132837b09b7e7 6,16,24-27,34-35,37-40,42-45,134-135,142,147-148,155,157-159,171-179,185,197-204,213,215,217,219-236,258-259,332,347,434
+src/components/BreakdownTopRankPanel.tsx
+  h_4132837b09b7e7 1-103
+src/components/ClaudeRelocate.hook.test.tsx
+  h_4132837b09b7e7 1-282
+src/components/ClaudeRelocateDialog.tsx
+  h_4132837b09b7e7 1-360
+src/components/CommandPalette.hook.test.tsx
+  h_4132837b09b7e7 111,168,171-172
+src/components/ConversationAgentBranch.tsx
+  h_4132837b09b7e7 4,11,18-132,300
+src/components/ConversationCatalog.tsx
+  h_4132837b09b7e7 1,5-6,8,15-21,24,26-35,59-63,74-75,82-84,94-107,109-110,113-123,129-130,138-167,183-188,197-219,237-259,262,279-289,295,304,318-354,357
+src/components/ConversationCatalogGrouping.hook.test.tsx
+  h_4132837b09b7e7 1-249
+src/components/ConversationCatalogRow.tsx
+  h_4132837b09b7e7 2-3,15,17-18,21,23-24,32-36,41-42,46-63,66-69,71,73,77-95,100-121,143,145,210-303
+src/components/ConversationChatTurn.tsx
+  h_4132837b09b7e7 4-8,231-235,270-277
+src/components/ConversationContextChart.hook.test.tsx
+  h_4132837b09b7e7 1-138
+src/components/ConversationContextChart.tsx
+  h_4132837b09b7e7 3-8,10,22-26,39,45,47,49-50,53-58,60-81
+src/components/ConversationContextLayer.tsx
+  h_4132837b09b7e7 1-309
+src/components/ConversationContextManifest.hook.test.tsx
+  h_4132837b09b7e7 1,3,11,25-97,109-113,120-352
+src/components/ConversationContextManifest.tsx
+  h_4132837b09b7e7 1-3,6,12,14-15,33-73,75,78-79,81-83,102-113,130
+src/components/ConversationContextVisual.tsx
+  h_4132837b09b7e7 1-289
+src/components/ConversationDetailHead.tsx
+  h_4132837b09b7e7 1,15,35,42,44-45,50-54,91-95,98-144,245
+src/components/ConversationDetailView.hook.test.tsx
+  h_4132837b09b7e7 1,94,99,103-152,155-164,166-180,783-1002
+src/components/ConversationDetailView.tsx
+  h_4132837b09b7e7 2,8,10-15,21,25,34,75,108,116-118,132-134,145-151,190-233,259,288,335-339,354,363,382-383,389-391
+src/components/ConversationDialogs.tsx
+  h_4132837b09b7e7 1-85
+src/components/ConversationEventItem.tsx
+  h_4132837b09b7e7 17,192,242-249
+src/components/ConversationEventToolbar.tsx
+  h_4132837b09b7e7 7,10,29,44,83-125
+src/components/ConversationIndexPanel.tsx
+  h_4132837b09b7e7 1-2,19,32-33,47-49,65
+src/components/ConversationJumpBar.tsx
+  h_4132837b09b7e7 2,13,16,18,22-57
+src/components/ConversationLineage.hook.test.tsx
+  h_4132837b09b7e7 1-210
+src/components/ConversationProjectGroupMenu.tsx
+  h_4132837b09b7e7 1-70
+src/components/ConversationTimeline.tsx
+  h_4132837b09b7e7 20,27,33,44,73-74,103-104,140-141,148,190,196,258,260,262,264,268,271,282-283,287-296,310,315-338,364-366,372-389,411-412,416,418,420,427-428,432-451,517-540
+src/components/ConversationTrashToolbar.tsx
+  h_4132837b09b7e7 1-77
+src/components/ConversationUsageTable.hook.test.tsx
+  h_4132837b09b7e7 96,126-128
+src/components/Conversations.tsx
+  h_4132837b09b7e7 2,18,21-22,27,35,37,47,55,58,72-74,83-84,86,88-114,221-222,318-327,359-360,368,376,384-397,408-409,416-418,425-426,428-450,482-498
+src/components/CursorAccountUsagePanel.tsx
+  h_4132837b09b7e7 5-12,18,101-105,108-109,219-233,235-280
+src/components/CursorOverviewPanel.tsx
+  h_4132837b09b7e7 3,28,33,98-106
+src/components/CursorSessionModelSection.tsx
+  h_4132837b09b7e7 1-129
+src/components/CursorSessionPanel.tsx
+  h_4132837b09b7e7 2,23,28,93-94,101-102,108-111,221
+src/components/DonutOtherLegend.tsx
+  h_4132837b09b7e7 1-51
+src/components/FilterChipsBar.tsx
+  h_4132837b09b7e7 1-113
+src/components/InlinePriceDialog.hook.test.tsx
+  h_4132837b09b7e7 1-187
+src/components/InlinePriceDialog.tsx
+  h_4132837b09b7e7 1-303
+src/components/Kpi.tsx
+  h_4132837b09b7e7 3,112-114,119-121,135,137
+src/components/LongTail.hook.test.tsx
+  h_4132837b09b7e7 1-462
+src/components/OfficialQuotaList.tsx
+  h_4132837b09b7e7 32,51,129,146,226,297,306,334
+src/components/OfficialQuotaWindows.tsx
+  h_4132837b09b7e7 4,7,25,30,34-37,59,98-110,114-118
+src/components/Overview.tsx
+  h_4132837b09b7e7 29,31,106,152,173,177,193,324,382
+src/components/OverviewDetail.tsx
+  h_4132837b09b7e7 2,16-17,42,72-75,130-135,137,173
+src/components/OverviewPanels.tsx
+  h_4132837b09b7e7 2,21-22,54,91,100,116,159,166,177
+src/components/OverviewTrend.tsx
+  h_4132837b09b7e7 1-8,12,16,23-24,36,47,49-50,52-59,61-64,82-84,113-115,144-214
+src/components/ParameterTuningPanel.tsx
+  h_4132837b09b7e7 1-224
+src/components/PriceEntryRow.tsx
+  h_4132837b09b7e7 154,208-212
+src/components/ProviderAnalytics.drawer.hook.test.tsx
+  h_4132837b09b7e7 228,230,232-235,332-351
+src/components/ProviderAnalytics.tsx
+  h_4132837b09b7e7 21,23-25,31,44,77,89,93,101,122,124,126-137,160-162,221-222,291,339-355,401
+src/components/ProviderAnalyticsParts.tsx
+  h_4132837b09b7e7 1,5,14,17-18,22,24,41-42,117-121,127-128,152-197,199-216,255,257-258,358,379-385,405,408-409,438,442-449,451,455-461,464-467,470-473,477-479,490,496,500-503,510-513,517,525,527-533,539-544,546,549-559
+src/components/ProviderDetailDrawer.tsx
+  h_4132837b09b7e7 13-14,17-18,33,44,47-49,95-96,121-130,168,170-172,175-186,199
+src/components/ProviderOtherRow.tsx
+  h_4132837b09b7e7 1-162
+src/components/ProviderSpeed.hook.test.tsx
+  h_4132837b09b7e7 1-85
+src/components/QuotaAccountCard.tsx
+  h_4132837b09b7e7 3,8,94-95,268,273,323-335,345-347
+src/components/SessionCarryControl.tsx
+  h_4132837b09b7e7 1-56
+src/components/SessionCarryDialog.hook.test.tsx
+  h_4132837b09b7e7 1-326
+src/components/SessionCarryDialog.tsx
+  h_4132837b09b7e7 1-328
+src/components/SessionCarryPanels.tsx
+  h_4132837b09b7e7 1-194
+src/components/SessionCheckupPanel.hook.test.tsx
+  h_4132837b09b7e7 3,59-141
+src/components/SessionCheckupPanel.tsx
+  h_4132837b09b7e7 6,76,113
+src/components/SessionResumeCommand.hook.test.tsx
+  h_4132837b09b7e7 1-142
+src/components/SessionResumeCommand.tsx
+  h_4132837b09b7e7 1,4-10,14-43,48,53,55-56,58-76,80,84,92-128,133-135,137-184,186
+src/components/SessionTableParts.tsx
+  h_4132837b09b7e7 4,24,27-32
+src/components/SessionTrash.hook.test.tsx
+  h_4132837b09b7e7 1-420
+src/components/SessionTrashPanel.tsx
+  h_4132837b09b7e7 1-182
+src/components/SessionTrashPreviewDialog.tsx
+  h_4132837b09b7e7 1-296
+src/components/Settings.tsx
+  h_4132837b09b7e7 33,214
+src/components/Sidebar.tsx
+  h_4132837b09b7e7 52,61,68-69,71,133-146
+src/components/TerminalSettingsPanel.hook.test.tsx
+  h_4132837b09b7e7 1-138
+src/components/TerminalSettingsPanel.tsx
+  h_4132837b09b7e7 1-176
+src/components/TimeRangePicker.tsx
+  h_4132837b09b7e7 1-295
+src/components/TokenDisplayBasis.hook.test.tsx
+  h_4132837b09b7e7 1-82
+src/components/TokenDisplayBasis.tsx
+  h_4132837b09b7e7 1-53
+src/components/Topbar.hook.test.tsx
+  h_4132837b09b7e7 5,7-8,100,115,120-122,126-127,311-429
+src/components/Topbar.tsx
+  h_4132837b09b7e7 1-2,26-38,40-41,43,46,49,55,66,71,74-80,86-87,92,97,100-106,112-113,135-137,140-143,147,162-172,182-188,199-211,213-215,240-260,278,288,296,304,309-331
+src/components/Trend.tsx
+  h_4132837b09b7e7 26,84,187,189,193-201
+src/components/TrendBucketSessions.tsx
+  h_4132837b09b7e7 31-32,87,174,279,328
+src/components/TrendDetailTable.tsx
+  h_4132837b09b7e7 21-22,75,117,161,168-172,244
+src/components/WorkTimeline.hook.test.tsx
+  h_4132837b09b7e7 40,240,292,298,303-306
+src/components/WorkTimeline.week.hook.test.tsx
+  h_4132837b09b7e7 21,70
+src/components/WorkTimelineKpis.tsx
+  h_4132837b09b7e7 41-55,60,63-68
+src/components/WorkTimelineSegment.tsx
+  h_4132837b09b7e7 12,167-175
+src/components/quotaLocalEstimate.hook.test.tsx
+  h_4132837b09b7e7 1-318
+src/components/type.ts
+  h_4132837b09b7e7 3-4,7-9,14-17,29-39,47,66-119,123-126,148-149,167
+src/components/ui/MultiSelect.tsx
+  h_4132837b09b7e7 1-105
+src/hooks/usage/usageBackend.ts
+  h_4132837b09b7e7 30-33,39-53,68-72,84-89,108,111-114,119
+src/hooks/usage/usageBackendFake.ts
+  h_4132837b09b7e7 30,35,1054-1058,1100-1103
+src/hooks/usage/usageViewController.test.ts
+  h_4132837b09b7e7 604-638,640-672,1129-1212,1337-1437
+src/hooks/usage/usageViewController.ts
+  h_4132837b09b7e7 2-6,9-21,32-38,71,76,83,88,100,125-126,167-168,178,187,206,209-211,216-217,241,251,253,260,318-319,326-341,354,492,504,524,538,557,610,617,620,640,658,662,670-675,677,686-695,697-729,732-792,799-803,805-832,835-842,847-848,858,860-864,866,868-872,936,972-976,981-985,1053-1058,1108,1113,1203,1208,1216-1226,1235,1307-1378,1383,1386,1422,1479-1483,1488,1495-1499,1504
+src/hooks/usage/useAutoRefresh.ts
+  h_4132837b09b7e7 3,7,28
+src/hooks/usage/useCatalogProgress.ts
+  h_4132837b09b7e7 5-12,31-32,36-39,59-66,81-112,117,120,122-134,137-162,177,189,193-196,204-206,208-210,217-218
+src/hooks/usage/useIdleCacheReclaim.ts
+  h_4132837b09b7e7 1-118
+src/hooks/usage/viewFreshness.ts
+  h_4132837b09b7e7 261-345
+src/hooks/usePinnedRanges.ts
+  h_4132837b09b7e7 1-46
+src/hooks/useUsageData.hook.test.tsx
+  h_4132837b09b7e7 3-6,12,374-570
+src/hooks/useUsageData.ts
+  h_4132837b09b7e7 4,6,26,30,40,52,65-71,103-111,154-190,273,276,289,297-302,314
+src/i18n/messages/carry.ts
+  h_4132837b09b7e7 1-89
+src/i18n/messages/chartVisuals.ts
+  h_4132837b09b7e7 1-39
+src/i18n/messages/index.ts
+  h_4132837b09b7e7 1,15-19,21-22
+src/i18n/messages/statsUx.ts
+  h_4132837b09b7e7 1-66
+src/i18n/messages/ui03.ts
+  h_4132837b09b7e7 204-233,438-467
+src/i18n/messages/ui04.ts
+  h_4132837b09b7e7 107,299
+src/i18n/messages/ui07.ts
+  h_4132837b09b7e7 141-217,406-482
+src/i18n/messages/ui10.ts
+  h_4132837b09b7e7 119-139,259-279
+src/i18n/messages/ui12.ts
+  h_4132837b09b7e7 174-235,410-471
+src/i18n/messages/ui13.ts
+  h_4132837b09b7e7 1-130
+src/i18n/messages/ui14.ts
+  h_4132837b09b7e7 1-44
+src/i18n/messages/ui15.ts
+  h_4132837b09b7e7 1-67
+src/icons.tsx
+  h_4132837b09b7e7 37-39,247-258
+src/lib/behaviorPortrait.test.ts
+  h_4132837b09b7e7 1-62
+src/lib/behaviorPortrait.ts
+  h_4132837b09b7e7 1-266
+src/lib/breakdownTable.ts
+  h_4132837b09b7e7 1,9-10,133,146,149,158,165,174,178-180,184,188-247
+src/lib/calendar.test.ts
+  h_4132837b09b7e7 3,9,239-275
+src/lib/calendar.ts
+  h_4132837b09b7e7 220-230,243-268
+src/lib/chartColors.test.ts
+  h_4132837b09b7e7 1-197
+src/lib/chartColors.ts
+  h_4132837b09b7e7 1-75
+src/lib/chartTheme.test.ts
+  h_4132837b09b7e7 3,140,143-145
+src/lib/chartTheme.ts
+  h_4132837b09b7e7 14,16-18,97,107,120-124,127,131,165,190,213,221,258,269,278,286,323,334,345,354,357-361,386,407-468,473,476-477,504-505,511-512,514-526,531,543,557-575,578,581,591,593,600,606,690,692-697,715,718,723,749-756,759,813,816-826,866-870,963-982,984-985,987,989-994,996-1003
+src/lib/claudeRelocate.test.ts
+  h_4132837b09b7e7 1-89
+src/lib/claudeRelocate.ts
+  h_4132837b09b7e7 1-116
+src/lib/commandPalette.test.ts
+  h_4132837b09b7e7 59,111-112
+src/lib/commandPalette.ts
+  h_4132837b09b7e7 88-92
+src/lib/contextAllocation.test.ts
+  h_4132837b09b7e7 1-440
+src/lib/contextAllocation.ts
+  h_4132837b09b7e7 1-503
+src/lib/contextSeriesChart.test.ts
+  h_4132837b09b7e7 3,5-9,145-319
+src/lib/contextSeriesChart.ts
+  h_4132837b09b7e7 4,8-222
+src/lib/conversationAgentLinks.ts
+  h_4132837b09b7e7 1-15
+src/lib/conversationCatalogGrouping.test.ts
+  h_4132837b09b7e7 1-192
+src/lib/conversationCatalogGrouping.ts
+  h_4132837b09b7e7 1-400
+src/lib/conversationContext.ts
+  h_4132837b09b7e7 215,249,333
+src/lib/conversationEventDisplay.ts
+  h_4132837b09b7e7 7,35-41,46-53
+src/lib/conversationTimelineVirtual.test.ts
+  h_4132837b09b7e7 8,15,258-324
+src/lib/conversationTimelineVirtual.ts
+  h_4132837b09b7e7 245-246,248,250,253,255,258,261,265-274,281-351
+src/lib/conversationTurnNav.test.ts
+  h_4132837b09b7e7 1-90
+src/lib/conversationTurnNav.ts
+  h_4132837b09b7e7 1-142
+src/lib/filterPresets.test.ts
+  h_4132837b09b7e7 561-595
+src/lib/filterPresets.ts
+  h_4132837b09b7e7 7,10-11,55-66,123-124,130,136,228-229,234,257,367
+src/lib/format.test.ts
+  h_4132837b09b7e7 34,41,43,935-972
+src/lib/format.ts
+  h_4132837b09b7e7 379,384,386-419,435-438,503-508,629-630,632-633,701-709,711-712
+src/lib/highlightMatch.test.ts
+  h_4132837b09b7e7 18-88
+src/lib/highlightMatch.tsx
+  h_4132837b09b7e7 9-106,108-114,125-182
+src/lib/ingestStatus.test.ts
+  h_4132837b09b7e7 14,134-155
+src/lib/ingestStatus.ts
+  h_4132837b09b7e7 4-16,22-26,30,36,100-105,119,123,130,132
+src/lib/inlinePrice.test.ts
+  h_4132837b09b7e7 1-138
+src/lib/inlinePrice.ts
+  h_4132837b09b7e7 1-162
+src/lib/lentFilters.test.ts
+  h_4132837b09b7e7 1-119
+src/lib/lentFilters.ts
+  h_4132837b09b7e7 1-227
+src/lib/longTail.test.ts
+  h_4132837b09b7e7 1-208
+src/lib/longTail.ts
+  h_4132837b09b7e7 1-271
+src/lib/monotoneSpline.test.ts
+  h_4132837b09b7e7 1-216
+src/lib/monotoneSpline.ts
+  h_4132837b09b7e7 1-361
+src/lib/officialQuotaDisplay.ts
+  h_4132837b09b7e7 7-8,11-18,81-162
+src/lib/overviewMetrics.ts
+  h_4132837b09b7e7 14,32,39,43-45,55-57,62,80
+src/lib/pinnedRanges.test.ts
+  h_4132837b09b7e7 1-162
+src/lib/pinnedRanges.ts
+  h_4132837b09b7e7 1-171
+src/lib/progressEta.test.ts
+  h_4132837b09b7e7 1-82
+src/lib/progressEta.ts
+  h_4132837b09b7e7 1-110
+src/lib/providerAnalytics.ts
+  h_4132837b09b7e7 2,61,86-90,100,124,129
+src/lib/sessionResume.test.ts
+  h_4132837b09b7e7 121-150
+src/lib/sessionResume.ts
+  h_4132837b09b7e7 3-4,11,17,19-26,37,40,43-47,76-77,89-98,103-110,113
+src/lib/sessionTrash.test.ts
+  h_4132837b09b7e7 1-144
+src/lib/sessionTrash.ts
+  h_4132837b09b7e7 1-148
+src/lib/settingsTabs.test.ts
+  h_4132837b09b7e7 2-8,17-19
+src/lib/settingsTabs.ts
+  h_4132837b09b7e7 4,11-15
+src/lib/speedAbsent.test.ts
+  h_4132837b09b7e7 1-29
+src/lib/speedAbsent.ts
+  h_4132837b09b7e7 1-38
+src/lib/speedHist.test.ts
+  h_4132837b09b7e7 1-75
+src/lib/speedHist.ts
+  h_4132837b09b7e7 1-176
+src/lib/tokenDisplayBasis.test.ts
+  h_4132837b09b7e7 1-72
+src/lib/tokenDisplayBasis.ts
+  h_4132837b09b7e7 1-88
+src/lib/trendComparison.test.ts
+  h_4132837b09b7e7 100-108
+src/lib/trendComparison.ts
+  h_4132837b09b7e7 4,122,139
+src/lib/trendMetric.ts
+  h_4132837b09b7e7 6-7,21-26,29,42-46,50,67,71,89-93,96,103,117,119,134,145,174,181,187,222,228,250,262
+src/lib/trendStats.ts
+  h_4132837b09b7e7 4,12-15,38,44-46,57,73
+src/lib/useClaudeRelocate.ts
+  h_4132837b09b7e7 1-47
+src/lib/useConversationCatalog.ts
+  h_4132837b09b7e7 11-14,19,29-30,39-40,54,59,69,71,76-80,91-92,118,127,152,159,218-220,234-235
+src/lib/useConversationIndexProgress.hook.test.tsx
+  h_4132837b09b7e7 1-120
+src/lib/useConversationIndexProgress.ts
+  h_4132837b09b7e7 4-11,15-28,31-32,36-37,45-54,56-82,84-89,98,103
+src/lib/useSessionTrash.ts
+  h_4132837b09b7e7 1-279
+src/styles.css
+  h_4132837b09b7e7 8,14-15,32,41-43,46,52,54
+src/styles/layout/lent-filters.css
+  h_4132837b09b7e7 1-330
+src/styles/layout/responsive.css
+  h_4132837b09b7e7 259-262
+src/styles/layout/shell.css
+  h_4132837b09b7e7 209-230
+src/styles/shared/table.css
+  h_4132837b09b7e7 317-354
+src/styles/views/behavior-health.css
+  h_4132837b09b7e7 1-206
+src/styles/views/behavior-portrait.css
+  h_4132837b09b7e7 1-292
+src/styles/views/charts.css
+  h_4132837b09b7e7 298-337
+src/styles/views/conversation-carry.css
+  h_4132837b09b7e7 1-246
+src/styles/views/conversation-catalog-grouped.css
+  h_4132837b09b7e7 1-216
+src/styles/views/conversation-checkup.css
+  h_4132837b09b7e7 55-92
+src/styles/views/conversation-context-visual.css
+  h_4132837b09b7e7 1-376
+src/styles/views/conversation-context.css
+  h_4132837b09b7e7 127-132,140-141,145-150
+src/styles/views/conversation-lineage.css
+  h_4132837b09b7e7 1-73
+src/styles/views/conversation-relocate.css
+  h_4132837b09b7e7 1-198
+src/styles/views/conversation-trash.css
+  h_4132837b09b7e7 1-246
+src/styles/views/quota-local-estimate.css
+  h_4132837b09b7e7 1-38
+src/styles/views/sessions.css
+  h_4132837b09b7e7 222-255
+src/styles/views/settings-extra.css
+  h_4132837b09b7e7 250-282
+src/styles/views/work-timeline-week.css
+  h_4132837b09b7e7 23,29,38
+src/types.ts
+  h_4132837b09b7e7 41,51,138-151,168-169,439-460,465-466,487,499-500,516,521,535,541-543,556-557,564-565,575-691,700-701,711,734-735,742-743,755-756,768,797,809,829,850,868-920,938,948-951,1017-1018,1021-1026,1060,1092-1094,1097-1098,1109-1110,1186-1190,1200-1202,1215-1216,1506,1546-1547,1556-1557,2441-2702
+src/views/lazyViews.tsx
+  h_4132837b09b7e7 20-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "d2aedd4dfef76d60b9ed42162e33f79841904879",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
