@@ -1,0 +1,64 @@
+src-tauri/src/domain/report_semantic.rs
+  h_4132837b09b7e7 118-331,343-352
+src-tauri/src/report/semantic/cache.rs
+  h_4132837b09b7e7 15
+src-tauri/src/report/semantic/debug_story.rs
+  h_4132837b09b7e7 1-370
+src-tauri/src/report/semantic/distill.rs
+  h_4132837b09b7e7 1-331
+src-tauri/src/report/semantic/human_moments.rs
+  h_4132837b09b7e7 1-426
+src-tauri/src/report/semantic/mod.rs
+  h_4132837b09b7e7 12-13,15,20-21,28,48-49,51,54-76,96,158,176,181,183-188,222,230-235,321,357,502-525,535,540-546,582-591,612-633,651-668,679-683
+src-tauri/src/report/semantic/theme_domains.rs
+  h_4132837b09b7e7 1-343
+src-tauri/src/report/semantic/themes.rs
+  h_4132837b09b7e7 1-678
+src-tauri/src/report/semantic/vocabulary.rs
+  h_4132837b09b7e7 25,82-105,117
+src-tauri/src/tests/report_semantic.rs
+  h_4132837b09b7e7 9-10,12,968-1683
+src/components/ReportPage.hook.test.tsx
+  h_4132837b09b7e7 565,630-654,723,745-769,850-1126
+src/components/ReportStoryDeck.tsx
+  h_4132837b09b7e7 151
+src/i18n/messages/core.ts
+  h_4132837b09b7e7 457-544,1008-1095
+src/lib/wrappedCopy.ts
+  h_4132837b09b7e7 47-73,140-142,298-300,313-318,321,323,420-422
+src/lib/wrappedSemanticCopy.test.ts
+  h_4132837b09b7e7 1-463
+src/lib/wrappedSemanticCopy.ts
+  h_4132837b09b7e7 1-429
+src/lib/wrappedVocabularyCopy.test.ts
+  h_4132837b09b7e7 13,81-105
+src/lib/wrappedVocabularyCopy.ts
+  h_4132837b09b7e7 225-228
+src/report/posterCss.test.ts
+  h_4132837b09b7e7 8,10,139-140,146
+src/report/posterCssCoverage.ts
+  h_4132837b09b7e7 20,236
+src/report/wrapped/WrappedCard.tsx
+  h_4132837b09b7e7 13-17,27,270-272,279-281,292,318
+src/report/wrapped/WrappedLongPoster.tsx
+  h_4132837b09b7e7 11,296-303
+src/report/wrapped/WrappedSemanticCards.tsx
+  h_4132837b09b7e7 1-364
+src/report/wrapped/skinRegistry.ts
+  h_4132837b09b7e7 6
+src/report/wrapped/wrappedSemantic.css
+  h_4132837b09b7e7 1-357
+src/types.ts
+  h_4132837b09b7e7 1601-1753,1763-1767
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "eb0bb140a9523fdbc7fa8d0f78c19ec712b31386",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
