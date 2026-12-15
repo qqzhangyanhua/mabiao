@@ -1,0 +1,54 @@
+src/components/ReportCardGallery.hook.test.tsx
+  h_4132837b09b7e7 1-226
+src/components/ReportCardGallery.tsx
+  h_4132837b09b7e7 1-130
+src/components/ReportPage.hook.test.tsx
+  h_4132837b09b7e7 22-30,36-47,172-174,441-558
+src/components/ReportPage.tsx
+  h_4132837b09b7e7 24,33-34,36,51-52,56-76,80,96,108,160-166,195-198,226-230,240-244,256,276,281-310,323,337-357,442-462
+src/components/ReportPreviewFrame.tsx
+  h_4132837b09b7e7 12-13,15-21,52,55-69,92,95-98,101,103,108
+src/i18n/messages/core.ts
+  h_4132837b09b7e7 397-413,816-832
+src/lib/sharePreference.test.ts
+  h_4132837b09b7e7 6,9,45-47,51,68,80-95,98-106,115-117,120-121,127,133,144,146,148,156,158,179-188,196,198
+src/lib/sharePreference.ts
+  h_4132837b09b7e7 12,15,19-22,26,35,46-54,74,89
+src/lib/wrappedCopy.test.ts
+  h_4132837b09b7e7 226-231
+src/lib/wrappedCopy.ts
+  h_4132837b09b7e7 87,301-307,345
+src/report/posterCss.test.ts
+  h_4132837b09b7e7 5,7,135-136,142
+src/report/posterCssCoverage.ts
+  h_4132837b09b7e7 17-18,228-233
+src/report/wrapped/WrappedCard.tsx
+  h_4132837b09b7e7 4,18,25-30,276,291,294
+src/report/wrapped/WrappedLongPoster.hook.test.tsx
+  h_4132837b09b7e7 1-256
+src/report/wrapped/WrappedLongPoster.tsx
+  h_4132837b09b7e7 1-314
+src/report/wrapped/WrappedTemporalCards.tsx
+  h_4132837b09b7e7 14,87,206-311,337,342-416,435,451,486,494-549
+src/report/wrapped/skinRegistry.ts
+  h_4132837b09b7e7 3-4
+src/report/wrapped/wrappedAspects.css
+  h_4132837b09b7e7 1-251
+src/report/wrapped/wrappedLongPoster.css
+  h_4132837b09b7e7 1-154
+src/styles.css
+  h_4132837b09b7e7 51
+src/styles/views/report-gallery.css
+  h_4132837b09b7e7 1-170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "f384f79602b8802410dd36e989f822cc69d1d972",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
