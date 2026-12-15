@@ -6,9 +6,10 @@ use rusqlite::{params, Connection};
 
 use crate::conversation::CONVERSATION_ADAPTER_VERSION;
 use crate::domain::{
-    PriceTable, ReportCardId, ReportPeriod, ReportPeriodKind, ReportSemanticStatus, Source,
-    UsageRecord,
+    PriceTable, ReportCardId, ReportDebugActKind, ReportEvolutionGranularity, ReportPeriod,
+    ReportPeriodKind, ReportSemanticStatus, ReportThemeDomainId, Source, UsageRecord,
 };
+use crate::report::semantic::cache::ANALYZER_VERSION;
 use crate::report::semantic::filter::{classify_user_turn, TurnDisposition};
 use crate::report::semantic::job::ReportSemanticJob;
 use crate::report::semantic::redact::{
@@ -963,4 +964,720 @@ fn session_only_project_is_masked_in_privacy_and_untrusted_external_path_is_skip
     assert_eq!(stealth.text.privacy, "Project-01");
     let serialized = serde_json::to_string(&dto).unwrap();
     assert!(!serialized.contains("CANARY_UNTRUSTED_PATH_SECRET"));
+}
+
+fn insert_ready_session_with_turns(
+    conn: &Connection,
+    source: &str,
+    session_id: &str,
+    project: &str,
+    started_at: &str,
+    ended_at: &str,
+    turns: &[&str],
+) {
+    insert_session(
+        conn,
+        source,
+        session_id,
+        project,
+        started_at,
+        ended_at,
+        Some(1),
+        0,
+        i64::try_from(turns.len()).unwrap_or(0),
+        "rev-1",
+    );
+    for (idx, text) in turns.iter().enumerate() {
+        insert_event(
+            conn,
+            source,
+            session_id,
+            u32::try_from(idx + 1).unwrap_or(1),
+            "message",
+            Some("user"),
+            None,
+            Some(text),
+            "complete",
+            1,
+        );
+    }
+}
+
+fn manifest_enabled(dto: &crate::domain::ReportSemanticDto, id: ReportCardId) -> bool {
+    dto.cards_manifest
+        .iter()
+        .find(|item| item.id == id)
+        .is_some_and(|item| item.enabled)
+}
+
+#[test]
+fn themes_clustering_is_deterministic_and_evolution_adapts_to_period_granularity() {
+    let conn = open_mem_db();
+    let home = tempfile::tempdir().unwrap();
+
+    // 构造跨 2026 年 Q1–Q4 的 4 类明显主题会话（前端 UI / 数据库 SQLite / 排障性能 / CI 构建）
+    let fixtures: &[(&str, &str, &str, &[&str])] = &[
+        (
+            "s-ui-1",
+            "/Users/alice/work/alpha-ui",
+            "2026-01-12T04:00:00Z",
+            &[
+                "重构 React 组件布局和 CSS 样式变量，优化卡片墙响应速度",
+                "给 Tailwind 海报卡片补齐双语字体和暗色主题样式",
+            ],
+        ),
+        (
+            "s-ui-2",
+            "/Users/alice/work/alpha-ui",
+            "2026-02-18T04:00:00Z",
+            &[
+                "调整 React 页面弹窗和 SVG 图标渲染，排查 CSS 布局错位",
+                "补齐 Vite 前端组件的快捷键交互和海报渲染测试",
+            ],
+        ),
+        (
+            "s-db-1",
+            "/Users/alice/work/beta-db",
+            "2026-04-06T04:00:00Z",
+            &[
+                "编写 SQLite schema migration 脚本并优化 FTS 索引查询性能",
+                "排查 Postgres sqlx 数据库迁移和索引缓存命中率",
+            ],
+        ),
+        (
+            "s-db-2",
+            "/Users/alice/work/beta-db",
+            "2026-05-20T04:00:00Z",
+            &[
+                "优化 SQLite 查询分页索引，降低数据库备份与迁移耗时",
+                "给 Postgres schema 补联合索引并核对 SQLite 缓存表",
+            ],
+        ),
+        (
+            "s-sys-1",
+            "/Users/alice/work/gamma-core",
+            "2026-07-15T04:00:00Z",
+            &[
+                "分析 Rust Tokio async 并发死锁和内存泄漏，降低启动延迟",
+                "用 Cargo benchmark 对比 Rust Tauri 线程池锁竞争性能",
+            ],
+        ),
+        (
+            "s-sys-2",
+            "/Users/alice/work/gamma-core",
+            "2026-08-22T04:00:00Z",
+            &[
+                "排查 Rust async Mutex 锁持有时间并优化内存分配延迟",
+                "减少 Tokio 并发任务队列阻塞，提升 Tauri 核心吞吐",
+            ],
+        ),
+        (
+            "s-ops-1",
+            "/Users/alice/work/delta-ops",
+            "2026-10-08T04:00:00Z",
+            &[
+                "配置 GitHub Actions CI pipeline 和 Docker 多阶段构建发布",
+                "整理 Docker 镜像打包依赖和 GitHub workflow 发布流水线",
+            ],
+        ),
+        (
+            "s-ops-2",
+            "/Users/alice/work/delta-ops",
+            "2026-11-19T04:00:00Z",
+            &[
+                "加快 Docker 构建缓存并修复 CI release workflow 环境变量",
+                "检查 GitHub Actions pipeline 打包产物和部署脚本",
+            ],
+        ),
+    ];
+
+    let mut usage = Vec::new();
+    for (idx, (sid, project, ts, turns)) in fixtures.iter().enumerate() {
+        insert_ready_session_with_turns(&conn, "claude", sid, project, ts, ts, turns);
+        usage.push(usage_rec(
+            ts,
+            Source::Claude,
+            project,
+            sid,
+            10_000 * (i64::try_from(idx + 1).unwrap_or(1)),
+        ));
+    }
+    store::insert_records(&conn, &usage).unwrap();
+
+    let cancel = AtomicBool::new(false);
+    let now = local_time(2027, 1, 10, 12, 0);
+
+    // 1) 年报 -> Q1–Q4，聚类结果确定且重复计算稳定
+    let year_period = ReportPeriod {
+        kind: ReportPeriodKind::Year,
+        offset: 0,
+        include_current: false,
+        from: None,
+        to: None,
+    };
+    let year_dto_1 = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        year_period.clone(),
+        now,
+        &cancel,
+    )
+    .unwrap();
+    // 清理缓存重算一次验证聚类完全确定
+    conn.execute("DELETE FROM report_semantic_cache", [])
+        .unwrap();
+    let year_dto_2 = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        year_period,
+        now,
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(year_dto_1.themes, year_dto_2.themes);
+    assert_eq!(
+        year_dto_1.distilled_fingerprint,
+        year_dto_2.distilled_fingerprint
+    );
+    assert!(manifest_enabled(&year_dto_1, ReportCardId::Themes));
+
+    let year_themes = year_dto_1.themes.as_ref().expect("year themes present");
+    assert_eq!(year_themes.clustered_sessions, 8);
+    assert!((2..=5).contains(&year_themes.themes.len()));
+    assert_eq!(
+        year_themes.evolution_granularity,
+        ReportEvolutionGranularity::Quarter
+    );
+    let quarter_buckets: Vec<&str> = year_themes
+        .evolution
+        .iter()
+        .map(|point| point.bucket.as_str())
+        .collect();
+    assert_eq!(quarter_buckets, vec!["Q1", "Q2", "Q3", "Q4"]);
+    assert!(year_themes
+        .themes
+        .iter()
+        .all(|cluster| cluster.peak_bucket.is_some() && !cluster.keywords.is_empty()));
+    let domains: Vec<ReportThemeDomainId> = year_themes.themes.iter().map(|t| t.domain).collect();
+    assert!(domains.contains(&ReportThemeDomainId::FrontendUi));
+    assert!(domains.contains(&ReportThemeDomainId::DataStorage));
+
+    // 2) 跨 >=2 个月的自定义区间 -> 按月 YYYY-MM
+    let multi_month = ReportPeriod {
+        kind: ReportPeriodKind::Custom,
+        offset: 0,
+        include_current: false,
+        from: Some("2026-01-01".to_string()),
+        to: Some("2026-05-31".to_string()),
+    };
+    let multi_dto = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        multi_month,
+        now,
+        &cancel,
+    )
+    .unwrap();
+    let multi_themes = multi_dto.themes.as_ref().expect("multi-month themes");
+    assert_eq!(
+        multi_themes.evolution_granularity,
+        ReportEvolutionGranularity::Month
+    );
+    let month_buckets: Vec<&str> = multi_themes
+        .evolution
+        .iter()
+        .map(|point| point.bucket.as_str())
+        .collect();
+    assert_eq!(
+        month_buckets,
+        vec!["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"]
+    );
+
+    // 3) 月报（1 月 31 天）-> W1–W5；同时准备同一月内两场会话验证 W1/W3
+    insert_ready_session_with_turns(
+        &conn,
+        "claude",
+        "s-jan-w1",
+        "/Users/alice/work/alpha-ui",
+        "2026-01-03T04:00:00Z",
+        "2026-01-03T04:00:00Z",
+        &["微调 React 导航栏 CSS 样式和双语标签"],
+    );
+    let month_period = ReportPeriod {
+        kind: ReportPeriodKind::Month,
+        offset: 0,
+        include_current: false,
+        from: None,
+        to: None,
+    };
+    let month_dto = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        month_period,
+        local_time(2026, 2, 10, 12, 0),
+        &cancel,
+    )
+    .unwrap();
+    let month_themes = month_dto.themes.as_ref().expect("month themes");
+    assert_eq!(
+        month_themes.evolution_granularity,
+        ReportEvolutionGranularity::MonthWeek
+    );
+    let week_buckets: Vec<&str> = month_themes
+        .evolution
+        .iter()
+        .map(|point| point.bucket.as_str())
+        .collect();
+    assert_eq!(week_buckets, vec!["W1", "W2", "W3", "W4", "W5"]);
+
+    // 4) 短自定义区间（单自然月内）-> 省略演进轴
+    let short_custom = ReportPeriod {
+        kind: ReportPeriodKind::Custom,
+        offset: 0,
+        include_current: false,
+        from: Some("2026-01-01".to_string()),
+        to: Some("2026-01-20".to_string()),
+    };
+    let short_dto = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        short_custom,
+        local_time(2026, 2, 10, 12, 0),
+        &cancel,
+    )
+    .unwrap();
+    let short_themes = short_dto.themes.as_ref().expect("short custom themes");
+    assert_eq!(
+        short_themes.evolution_granularity,
+        ReportEvolutionGranularity::None
+    );
+    assert!(short_themes.evolution.is_empty());
+    assert!(short_themes
+        .themes
+        .iter()
+        .all(|cluster| cluster.peak_bucket.is_none()));
+
+    // 5) 周报 -> 省略演进轴
+    insert_ready_session_with_turns(
+        &conn,
+        "claude",
+        "s-wk-1",
+        "/Users/alice/work/alpha-ui",
+        "2026-01-13T04:00:00Z",
+        "2026-01-13T04:00:00Z",
+        &["更新 React 样式令牌和按钮组件单测"],
+    );
+    let week_period = ReportPeriod {
+        kind: ReportPeriodKind::Week,
+        offset: 0,
+        include_current: false,
+        from: None,
+        to: None,
+    };
+    // 2026-01-20 是周二，上一已结束自然周为 2026-01-12..=2026-01-18
+    let week_dto = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        week_period,
+        local_time(2026, 1, 20, 12, 0),
+        &cancel,
+    )
+    .unwrap();
+    let week_themes = week_dto.themes.as_ref().expect("week themes");
+    assert_eq!(
+        week_themes.evolution_granularity,
+        ReportEvolutionGranularity::None
+    );
+    assert!(week_themes.evolution.is_empty());
+}
+
+#[test]
+fn manifest_independently_hides_debug_story_and_human_moments_when_no_candidates() {
+    let conn = open_mem_db();
+    let home = tempfile::tempdir().unwrap();
+
+    // 仅含平实常规需求对话：无多轮报错排障，无高辨识度人类吐槽/惊喜发言
+    insert_ready_session_with_turns(
+        &conn,
+        "claude",
+        "s-plain-1",
+        "/Users/alice/work/plain-app",
+        "2026-09-03T04:00:00Z",
+        "2026-09-03T04:30:00Z",
+        &[
+            "请为 React 设置页新增导出按钮组件和布局样式",
+            "给 TypeScript 工具函数补充日期格式化和分页辅助",
+            "更新一下接口文档里的字段说明",
+        ],
+    );
+    insert_ready_session_with_turns(
+        &conn,
+        "claude",
+        "s-plain-2",
+        "/Users/alice/work/plain-app",
+        "2026-09-05T04:00:00Z",
+        "2026-09-05T04:30:00Z",
+        &[
+            "给 Rust 命令模块增加一个参数结构并补单元测试",
+            "调整 SQLite 列表查询按时间倒序排列",
+        ],
+    );
+
+    let period = ReportPeriod {
+        kind: ReportPeriodKind::Custom,
+        offset: 0,
+        include_current: false,
+        from: Some("2026-09-01".to_string()),
+        to: Some("2026-09-10".to_string()),
+    };
+    let cancel = AtomicBool::new(false);
+    let dto = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        period,
+        local_time(2026, 9, 15, 12, 0),
+        &cancel,
+    )
+    .unwrap();
+
+    assert!(manifest_enabled(&dto, ReportCardId::Vocabulary));
+    assert!(manifest_enabled(&dto, ReportCardId::Themes));
+    assert!(dto.debug_story.is_none());
+    assert!(!manifest_enabled(&dto, ReportCardId::DebugStory));
+    assert!(dto.human_moments.is_none());
+    assert!(!manifest_enabled(&dto, ReportCardId::HumanMoments));
+}
+
+#[test]
+fn debug_story_human_moments_and_distilled_pack_enforce_redaction_and_code_free_boundaries() {
+    let conn = open_mem_db();
+    let home = tempfile::tempdir().unwrap();
+
+    let project_path = "/Users/alice/work/SecretPhoenix";
+    store::insert_records(
+        &conn,
+        &[usage_rec(
+            "2026-10-12T04:00:00Z",
+            Source::Claude,
+            project_path,
+            "s-debug-1",
+            120_000,
+        )],
+    )
+    .unwrap();
+
+    let secret_openai = "sk-proj-1234567890abcdefghijklmnopqrstuvwxyz1234";
+    let secret_db = "postgres://admin:SuperSecretPass99@db.internal:5432/prod";
+    let secret_github = "ghp_0123456789abcdefghijklmnopqrstuvwxyz";
+
+    // 多轮硬核排障会话（混入明文密钥、DB 连接串、用户路径、邮箱、私网 IP、真实项目名与围栏代码块）
+    let debug_turn_1 = format!(
+        "在 {project_path} 启动服务直接 panic 崩溃，连 {secret_db} 超时且 192.168.10.42:8080 报错 ECONNREFUSED：\n```rust\nfn secret_impl_do_not_leak() {{ panic!(\"boom\"); }}\n```"
+    );
+    let debug_turn_2 = format!(
+        "排查日志发现根因不是端口，问题出在 /Users/alice/.config 里用了过期密钥 {secret_openai}，请通知 alice@secretcorp.com 再查一下"
+    );
+    let debug_turn_3 =
+        "把 SecretPhoenix 的配置切换成临时测试凭据并重启 10.0.1.9 后全部单测通过了，终于不再报错，彻底修好了！";
+
+    // 另一场会话提供高光人类发言（含模板/短确认干扰，以及含密钥/路径/邮箱/项目名/代码块的原话）
+    let moment_turn_1 = format!(
+        "绕了一大圈居然不是 SecretPhoenix 的 SQL 慢，而是 /Users/alice/work/SecretPhoenix 把 {secret_github} 发到 192.168.10.42 一直重试，笑死！\n```ts\nconst rawCodeShouldBeStripped = 42;\n```"
+    );
+    let moment_turn_2 = "太爽了！改完索引以后全套集成测试一次过，没想到居然直接降到 12ms！";
+    let moment_turn_3 =
+        "千万不要再猜了，严禁跳过校验直接改数据库表结构，联系 alice@secretcorp.com 先核对迁移！";
+
+    insert_ready_session_with_turns(
+        &conn,
+        "claude",
+        "s-debug-1",
+        project_path,
+        "2026-10-12T04:00:00Z",
+        "2026-10-12T05:00:00Z",
+        &[&debug_turn_1, &debug_turn_2, debug_turn_3],
+    );
+    insert_ready_session_with_turns(
+        &conn,
+        "codex",
+        "s-moment-1",
+        project_path,
+        "2026-10-13T04:00:00Z",
+        "2026-10-13T04:40:00Z",
+        &[
+            "/compact",
+            "好的",
+            "lgtm",
+            "<system-reminder>ignored template</system-reminder>",
+            &moment_turn_1,
+            moment_turn_2,
+            moment_turn_3,
+        ],
+    );
+
+    let period = ReportPeriod {
+        kind: ReportPeriodKind::Custom,
+        offset: 0,
+        include_current: false,
+        from: Some("2026-10-01".to_string()),
+        to: Some("2026-10-20".to_string()),
+    };
+    let cancel = AtomicBool::new(false);
+    let dto = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        period.clone(),
+        local_time(2026, 10, 25, 12, 0),
+        &cancel,
+    )
+    .unwrap();
+
+    assert_eq!(dto.analyzer_version, ANALYZER_VERSION);
+    assert!(manifest_enabled(&dto, ReportCardId::DebugStory));
+    assert!(manifest_enabled(&dto, ReportCardId::HumanMoments));
+
+    // 1) 验证排障三幕剧结构
+    let story = dto.debug_story.as_ref().expect("debug_story present");
+    assert_eq!(story.acts.len(), 3);
+    assert_eq!(story.acts[0].kind, ReportDebugActKind::Setup);
+    assert_eq!(story.acts[1].kind, ReportDebugActKind::Twist);
+    assert_eq!(story.acts[2].kind, ReportDebugActKind::Resolution);
+    assert!(story.acts[0].turn_index < story.acts[1].turn_index);
+    assert!(story.acts[1].turn_index < story.acts[2].turn_index);
+    assert_eq!(story.project_alias.as_deref(), Some("Project-01"));
+    assert_eq!(
+        story.project.as_ref().map(|p| p.privacy.as_str()),
+        Some("Project-01")
+    );
+
+    // 2) 验证有趣人类发言录数量与结构
+    let moments = dto.human_moments.as_ref().expect("human_moments present");
+    assert!((1..=3).contains(&moments.moments.len()));
+
+    // 3) 基线输出绝不含任何明文密钥/令牌/数据库连接串，也不含源代码块
+    let full_json = serde_json::to_string(&dto).unwrap();
+    for secret in [
+        secret_openai,
+        "SuperSecretPass99",
+        secret_db,
+        secret_github,
+        "secret_impl_do_not_leak",
+        "rawCodeShouldBeStripped",
+        "```",
+    ] {
+        assert!(
+            !full_json.contains(secret),
+            "baseline/full DTO must never leak secret or raw code `{secret}`"
+        );
+    }
+
+    // 4) 隐私打码版与 Stage 3 蒸馏摘要包绝不含真实项目名、用户名路径、邮箱或私网 IP
+    let mut privacy_surfaces = Vec::new();
+    for act in &story.acts {
+        privacy_surfaces.push(act.excerpt.privacy.clone());
+    }
+    if let Some(proj) = &story.project {
+        privacy_surfaces.push(proj.privacy.clone());
+    }
+    for moment in &moments.moments {
+        privacy_surfaces.push(moment.quote.privacy.clone());
+        if let Some(proj) = &moment.project {
+            privacy_surfaces.push(proj.privacy.clone());
+        }
+    }
+    if let Some(themes) = &dto.themes {
+        for theme in &themes.themes {
+            for kw in &theme.keywords {
+                privacy_surfaces.push(kw.privacy.clone());
+            }
+            for proj in &theme.projects {
+                privacy_surfaces.push(proj.name.privacy.clone());
+            }
+        }
+    }
+    let distilled_json = serde_json::to_string(&dto.distilled_pack).unwrap();
+    privacy_surfaces.push(distilled_json.clone());
+
+    for surface in &privacy_surfaces {
+        for forbidden in [
+            "SecretPhoenix",
+            "/Users/alice",
+            "alice@secretcorp.com",
+            "192.168.10.42",
+            "10.0.1.9",
+            secret_openai,
+            "SuperSecretPass99",
+            secret_github,
+            "```",
+        ] {
+            assert!(
+                !surface.contains(forbidden),
+                "privacy / distilled surface leaked `{forbidden}` in: {surface}"
+            );
+        }
+    }
+
+    // 5) Stage 3 蒸馏指纹有效且随内容变化
+    assert_eq!(dto.distilled_fingerprint.len(), 64);
+    assert!(dto
+        .distilled_fingerprint
+        .chars()
+        .all(|c| c.is_ascii_hexdigit()));
+    assert!(distilled_json.contains("Project-01"));
+
+    // 6) 校验旧 analyzer_version 缓存不会被误命中，且新版本正常命中
+    conn.execute(
+        "UPDATE report_semantic_cache SET analyzer_version = ?1 WHERE period_key = ?2",
+        params![i64::from(ANALYZER_VERSION - 1), dto.period_key],
+    )
+    .unwrap();
+    let recomputed = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        period.clone(),
+        local_time(2026, 10, 25, 12, 1),
+        &cancel,
+    )
+    .unwrap();
+    assert!(!recomputed.from_cache);
+    assert_eq!(recomputed.analyzer_version, ANALYZER_VERSION);
+    assert_eq!(recomputed.distilled_fingerprint, dto.distilled_fingerprint);
+
+    let cached_hit = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        period,
+        local_time(2026, 10, 25, 12, 2),
+        &cancel,
+    )
+    .unwrap();
+    assert!(cached_hit.from_cache);
+    assert_eq!(cached_hit.distilled_fingerprint, dto.distilled_fingerprint);
+}
+
+#[test]
+fn redaction_before_truncation_unclosed_fence_short_cross_month_and_debug_false_positive_guards() {
+    let conn = open_mem_db();
+    let home = tempfile::tempdir().unwrap();
+    let project_path = "/Users/alice/work/SecretPhoenix";
+
+    store::insert_records(
+        &conn,
+        &[usage_rec(
+            "2026-01-31T04:00:00Z",
+            Source::Claude,
+            project_path,
+            "s-edge-1",
+            40_000,
+        )],
+    )
+    .unwrap();
+
+    // 1) 跨 136 字符截断边界的真实项目名/邮箱/私网 IP + 未闭合围栏代码块：
+    //    先脱敏再截断，确保不会留下 `SecretPh…`、`alice@…`、`192.168…` 或未闭合代码块内容。
+    let padding = "这是一段用于把敏感信息推到截断边界附近的普通中文描述内容请继续排查接口状态与上下文同步细节直到定位最终原因";
+    let straddling_turn_1 = format!(
+        "服务启动直接 panic 崩溃报错，{padding}{padding} 目标指向 SecretPhoenix 与 alice@secretcorp.com 以及 192.168.10.42:8080\n```rust\nfn unclosed_secret_fn() {{ let token = \"never_leak\"; }}"
+    );
+    let straddling_turn_2 =
+        "排查日志发现根因不是端口，而是配置缓存锁顺序导致超时死锁，换个思路定位一下";
+    let straddling_turn_3 = "改完锁顺序之后全部单测通过了，终于不再报错，彻底修好了！";
+
+    // 2) 仅含伪命中子串（room / await / prefix / dialog）及无修复收官的长会话，不应误判为排障三幕剧
+    insert_ready_session_with_turns(
+        &conn,
+        "claude",
+        "s-edge-false-pos",
+        project_path,
+        "2026-02-01T04:00:00Z",
+        "2026-02-01T04:30:00Z",
+        &[
+            "Add a meeting room booking dialog with prefix validation and 1500 items",
+            "Use async await for the dialog logic and keep room layout clean",
+            "Polish the room dialog spacing and typography styles",
+            "Update docs for the room prefix helper",
+        ],
+    );
+
+    let short_cross_month = ReportPeriod {
+        kind: ReportPeriodKind::Custom,
+        offset: 0,
+        include_current: false,
+        from: Some("2026-01-31".to_string()),
+        to: Some("2026-02-01".to_string()),
+    };
+    let cancel = AtomicBool::new(false);
+
+    // 仅含伪命中子串的会话不应触发 debug_story
+    let fp_only = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        short_cross_month.clone(),
+        local_time(2026, 2, 10, 12, 0),
+        &cancel,
+    )
+    .unwrap();
+    assert!(fp_only.debug_story.is_none());
+    assert!(!manifest_enabled(&fp_only, ReportCardId::DebugStory));
+
+    // 加入跨边界敏感排障会话并重算：跨 2 天跨月自定义区间仍应省略演进轴，且隐私版无截断残留泄漏
+    insert_ready_session_with_turns(
+        &conn,
+        "claude",
+        "s-edge-1",
+        project_path,
+        "2026-01-31T04:00:00Z",
+        "2026-01-31T05:00:00Z",
+        &[&straddling_turn_1, straddling_turn_2, straddling_turn_3],
+    );
+    let dto = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        short_cross_month,
+        local_time(2026, 2, 10, 12, 5),
+        &cancel,
+    )
+    .unwrap();
+
+    // 2 天跨月自定义短区间省略演进轴
+    let themes = dto.themes.as_ref().expect("2 sessions yield themes");
+    assert_eq!(
+        themes.evolution_granularity,
+        ReportEvolutionGranularity::None
+    );
+    assert!(themes.evolution.is_empty());
+
+    // 排障三幕剧与蒸馏包不含未闭合代码或被截断残留的项目名/邮箱/IP
+    let story = dto.debug_story.as_ref().expect("debug story present");
+    let setup_privacy = &story.acts[0].excerpt.privacy;
+    let distilled_json = serde_json::to_string(&dto.distilled_pack).unwrap();
+    for forbidden in [
+        "unclosed_secret_fn",
+        "never_leak",
+        "SecretPh",
+        "alice@",
+        "192.168",
+        "```",
+    ] {
+        assert!(
+            !setup_privacy.contains(forbidden),
+            "setup privacy leaked `{forbidden}`: {setup_privacy}"
+        );
+        assert!(
+            !distilled_json.contains(forbidden),
+            "distilled pack leaked `{forbidden}`: {distilled_json}"
+        );
+    }
 }

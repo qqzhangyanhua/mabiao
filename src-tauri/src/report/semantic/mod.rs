@@ -9,18 +9,23 @@
 //! 5. 按 `(period_key, session_set_fingerprint, analyzer_version)` 读写 SQLite 派生缓存表。
 
 pub(crate) mod cache;
+pub(crate) mod debug_story;
+pub(crate) mod distill;
 pub(crate) mod filter;
+pub(crate) mod human_moments;
 pub mod job;
 mod lexicon;
 mod patterns;
 pub mod redact;
+mod theme_domains;
+pub(crate) mod themes;
 pub(crate) mod vocabulary;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use chrono::{DateTime, Duration, Local};
+use chrono::{DateTime, Duration, Local, Timelike};
 use rusqlite::Connection;
 
 use crate::billing_window;
@@ -40,10 +45,35 @@ use super::wrapped::{format_project_alias, is_placeholder_project, rank_projects
 use super::{period_filter, resolve_period_with_fallback};
 
 use self::cache::{compute_fingerprint, load_cached, save_cached, ANALYZER_VERSION};
+use self::debug_story::analyze_debug_story;
+use self::distill::{build_distilled_pack_and_fingerprint, DistillInput};
 use self::filter::{classify_user_turn, TurnDisposition};
+use self::human_moments::analyze_human_moments;
 use self::job::ReportSemanticJob;
 use self::redact::{redact_baseline, redact_tool_name};
-use self::vocabulary::{analyze_vocabulary, SessionKeptTurns};
+use self::themes::analyze_themes;
+use self::vocabulary::analyze_vocabulary;
+
+/// 单场有效会话卡（剔除常规 Skill / 模板 / 机械轮次且已完成基线密钥脱敏）。
+pub(crate) struct SemanticSessionCard {
+    pub(crate) source: String,
+    pub(crate) session_id: String,
+    pub(crate) project: String,
+    pub(crate) canonical_project: String,
+    pub(crate) local_date: String,
+    pub(crate) local_hour: Option<u8>,
+    pub(crate) turns: Vec<String>,
+}
+
+impl SemanticSessionCard {
+    pub(crate) fn primary_project(&self) -> &str {
+        if !self.canonical_project.trim().is_empty() {
+            self.canonical_project.trim()
+        } else {
+            self.project.trim()
+        }
+    }
+}
 
 /// 单周期合格已就绪会话的确定性分层抽样上限（ADR 0039）。
 pub const MAX_SAMPLED_SESSIONS: usize = 3_000;
@@ -63,6 +93,7 @@ impl From<String> for SemanticError {
 }
 
 struct PreparedSemanticScan {
+    period_kind: ReportPeriodKind,
     period_key: String,
     start_date: String,
     end_date: String,
@@ -124,6 +155,7 @@ pub fn analyze_with_source(
     }
 
     let fingerprint = prepared.fingerprint.clone();
+    let fallback_date = prepared.start_date.clone();
     let mut accumulator = SessionAccumulator::default();
     let mut done = 0u32;
     for chunk in prepared.sampled.chunks(READ_BATCH_SIZE) {
@@ -141,14 +173,19 @@ pub fn analyze_with_source(
                 )
                 .map_err(SemanticError::Failed)?
                 {
-                    items.push(input);
+                    items.push((session, input));
                 }
             }
             items
         };
-        for input in batch_inputs {
+        for (session, input) in batch_inputs {
             check_cancelled(ctx.cancel)?;
-            accumulator.ingest_session(input.user_messages, input.tool_counts);
+            accumulator.ingest_session(
+                session,
+                &fallback_date,
+                input.user_messages,
+                input.tool_counts,
+            );
         }
         done = done.saturating_add(u32::try_from(chunk.len()).unwrap_or(u32::MAX));
         if let Some(job) = ctx.job {
@@ -182,6 +219,7 @@ pub fn analyze(
         return Ok(cached);
     }
     let fingerprint = prepared.fingerprint.clone();
+    let fallback_date = prepared.start_date.clone();
     let mut accumulator = SessionAccumulator::default();
     for session in &prepared.sampled {
         check_cancelled(cancel)?;
@@ -189,7 +227,12 @@ pub fn analyze(
             read_ready_session_semantic_input(conn, home, &session.source, &session.session_id)
                 .map_err(SemanticError::Failed)?
         {
-            accumulator.ingest_session(input.user_messages, input.tool_counts);
+            accumulator.ingest_session(
+                session,
+                &fallback_date,
+                input.user_messages,
+                input.tool_counts,
+            );
         }
     }
     check_cancelled(cancel)?;
@@ -275,6 +318,7 @@ fn prepare_scan(
     {
         let coverage_base = cached.coverage.clone();
         return Ok(PreparedSemanticScan {
+            period_kind: period.kind,
             period_key,
             start_date,
             end_date,
@@ -310,6 +354,7 @@ fn prepare_scan(
     };
 
     Ok(PreparedSemanticScan {
+        period_kind: period.kind,
         period_key,
         start_date,
         end_date,
@@ -454,6 +499,30 @@ fn session_local_month(session: &SemanticSessionMeta) -> String {
     }
 }
 
+fn session_local_date_and_hour(
+    session: &SemanticSessionMeta,
+    fallback_date: &str,
+) -> (String, Option<u8>) {
+    let ts = if !session.ended_at.is_empty() {
+        session.ended_at.as_str()
+    } else {
+        session.started_at.as_str()
+    };
+    if let Some(dt) = billing_window::parse_occurred_at(ts) {
+        let local = dt.with_timezone(&Local);
+        return (
+            local.format("%Y-%m-%d").to_string(),
+            Some(local.hour() as u8),
+        );
+    }
+    let date = if ts.len() >= 10 {
+        ts[..10].to_string()
+    } else {
+        fallback_date.to_string()
+    };
+    (date, None)
+}
+
 #[derive(Default)]
 struct ToolAcc {
     count: u32,
@@ -463,12 +532,18 @@ struct ToolAcc {
 #[derive(Default)]
 struct SessionAccumulator {
     filter_summary: ReportSemanticFilterSummary,
-    kept_sessions: Vec<SessionKeptTurns>,
+    kept_sessions: Vec<SemanticSessionCard>,
     tool_totals: BTreeMap<String, ToolAcc>,
 }
 
 impl SessionAccumulator {
-    fn ingest_session(&mut self, user_messages: Vec<String>, tool_counts: Vec<(String, u32)>) {
+    fn ingest_session(
+        &mut self,
+        session: &SemanticSessionMeta,
+        fallback_date: &str,
+        user_messages: Vec<String>,
+        tool_counts: Vec<(String, u32)>,
+    ) {
         let mut kept = Vec::new();
         for raw in user_messages {
             self.filter_summary.total_user_turns =
@@ -504,7 +579,16 @@ impl SessionAccumulator {
             }
         }
         if !kept.is_empty() {
-            self.kept_sessions.push(SessionKeptTurns { turns: kept });
+            let (local_date, local_hour) = session_local_date_and_hour(session, fallback_date);
+            self.kept_sessions.push(SemanticSessionCard {
+                source: session.source.clone(),
+                session_id: session.session_id.clone(),
+                project: session.project.clone(),
+                canonical_project: session.canonical_project.clone(),
+                local_date,
+                local_hour,
+                turns: kept,
+            });
         }
         for (tool_name, count) in tool_counts {
             if count == 0 {
@@ -525,6 +609,28 @@ fn finalize_dto(
     coverage.filter_summary = accumulator.filter_summary;
 
     let vocabulary = analyze_vocabulary(&accumulator.kept_sessions, &prepared.project_aliases);
+    let themes = analyze_themes(
+        &accumulator.kept_sessions,
+        prepared.period_kind,
+        &prepared.start_date,
+        &prepared.end_date,
+        &prepared.project_aliases,
+    );
+    let debug_story = analyze_debug_story(&accumulator.kept_sessions, &prepared.project_aliases);
+    let human_moments =
+        analyze_human_moments(&accumulator.kept_sessions, &prepared.project_aliases);
+    let (distilled_pack, distilled_fingerprint) =
+        build_distilled_pack_and_fingerprint(DistillInput {
+            period_key: &prepared.period_key,
+            start_date: &prepared.start_date,
+            end_date: &prepared.end_date,
+            sampled_sessions: coverage.sampled_sessions,
+            vocabulary: vocabulary.as_ref(),
+            themes: themes.as_ref(),
+            debug_story: debug_story.as_ref(),
+            human_moments: human_moments.as_ref(),
+        });
+
     let mut top_tools: Vec<ReportToolCount> = accumulator
         .tool_totals
         .into_iter()
@@ -542,10 +648,24 @@ fn finalize_dto(
     });
     top_tools.truncate(TOP_TOOLS_LIMIT);
 
-    let cards_manifest = vec![ReportCardManifestItem {
-        id: ReportCardId::Vocabulary,
-        enabled: vocabulary.is_some(),
-    }];
+    let cards_manifest = vec![
+        ReportCardManifestItem {
+            id: ReportCardId::Vocabulary,
+            enabled: vocabulary.is_some(),
+        },
+        ReportCardManifestItem {
+            id: ReportCardId::Themes,
+            enabled: themes.is_some(),
+        },
+        ReportCardManifestItem {
+            id: ReportCardId::DebugStory,
+            enabled: debug_story.is_some(),
+        },
+        ReportCardManifestItem {
+            id: ReportCardId::HumanMoments,
+            enabled: human_moments.is_some(),
+        },
+    ];
 
     ReportSemanticDto {
         period_key: prepared.period_key,
@@ -556,6 +676,11 @@ fn finalize_dto(
         coverage,
         top_tools,
         vocabulary,
+        themes,
+        debug_story,
+        human_moments,
+        distilled_fingerprint,
+        distilled_pack,
         cards_manifest,
     }
 }

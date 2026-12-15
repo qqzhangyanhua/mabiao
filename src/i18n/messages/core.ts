@@ -454,6 +454,94 @@ export const coreZh = {
     "当前周期有效对话样本较少，已自动隐藏高频词卡片",
   "正在分析本机对话语义…": "正在分析本机对话语义…",
   "正在分析本机对话语义 ({done}/{total})…": "正在分析本机对话语义 ({done}/{total})…",
+  探索方向与阶段演进: "探索方向与阶段演进",
+  "基于本机有效对话的本地 TF-IDF 聚类，呈现本周期核心探索方向。":
+    "基于本机有效对话的本地 TF-IDF 聚类，呈现本周期核心探索方向。",
+  前端与视觉交互: "前端与视觉交互",
+  "围绕界面布局、组件交互与视觉呈现持续打磨。":
+    "围绕界面布局、组件交互与视觉呈现持续打磨。",
+  后端接口与服务: "后端接口与服务",
+  "聚焦路由接口、鉴权边界与服务端业务编排。":
+    "聚焦路由接口、鉴权边界与服务端业务编排。",
+  数据存储与检索: "数据存储与检索",
+  "深耕数据库表结构、索引检索、缓存与迁移稳定性。":
+    "深耕数据库表结构、索引检索、缓存与迁移稳定性。",
+  系统性能与并发: "系统性能与并发",
+  "深入并发安全、内存控制与底层运行效率调优。":
+    "深入并发安全、内存控制与底层运行效率调优。",
+  测试与质量守卫: "测试与质量守卫",
+  "用单测、边界用例与静态门禁稳住每次变更。":
+    "用单测、边界用例与静态门禁稳住每次变更。",
+  排障与稳定性: "排障与稳定性",
+  "直面报错、崩溃与线上异常，一路追根溯源。":
+    "直面报错、崩溃与线上异常，一路追根溯源。",
+  工程构建与交付: "工程构建与交付",
+  "打通构建流水线、容器打包与发布自动化。":
+    "打通构建流水线、容器打包与发布自动化。",
+  "AI 工作流与上下文": "AI 工作流与上下文",
+  "探索 Agent 编排、提示词工程与上下文语义分析。":
+    "探索 Agent 编排、提示词工程与上下文语义分析。",
+  架构设计与重构: "架构设计与重构",
+  "厘清模块边界、数据契约与长期可维护结构。":
+    "厘清模块边界、数据契约与长期可维护结构。",
+  综合工程探索: "综合工程探索",
+  "横跨多领域需求推进，持续把想法落地成代码。":
+    "横跨多领域需求推进，持续把想法落地成代码。",
+  "{count} 场会话": "{count} 场会话",
+  "高峰 {slot}": "高峰 {slot}",
+  "季度演进 (Q1–Q4)": "季度演进 (Q1–Q4)",
+  "月内周演进 (W1–W5)": "月内周演进 (W1–W5)",
+  月度演进: "月度演进",
+  "覆盖 {count} 场聚类会话": "覆盖 {count} 场聚类会话",
+  无活跃: "无活跃",
+  硬核排障三幕剧: "硬核排障三幕剧",
+  "从多轮报错与定位对话中自动蒸馏出的本周期代表性排障实录。":
+    "从多轮报错与定位对话中自动蒸馏出的本周期代表性排障实录。",
+  第一幕: "第一幕",
+  起因: "起因",
+  第二幕: "第二幕",
+  转折: "转折",
+  第三幕: "第三幕",
+  破局: "破局",
+  "第 {turn} 轮": "第 {turn} 轮",
+  马拉松攻坚: "马拉松攻坚",
+  "历经多轮拉锯仍死磕到底，把难啃的硬骨头一点点拆解干净。":
+    "历经多轮拉锯仍死磕到底，把难啃的硬骨头一点点拆解干净。",
+  根因猎手: "根因猎手",
+  "没有止步于表面绕过，顺着日志与线索一路逼近真正根因。":
+    "没有止步于表面绕过，顺着日志与线索一路逼近真正根因。",
+  利落破局: "利落破局",
+  "从异常暴露到转向修正一气呵成，快速完成闭环验证。":
+    "从异常暴露到转向修正一气呵成，快速完成闭环验证。",
+  深夜急诊室: "深夜急诊室",
+  "在万籁俱寂的深夜稳住心态，亲手把现场救了回来。":
+    "在万籁俱寂的深夜稳住心态，亲手把现场救了回来。",
+  "共 {turns} 轮对话 · {errors} 次报错信号": "共 {turns} 轮对话 · {errors} 次报错信号",
+  "本周期共识别 {count} 场排障会话": "本周期共识别 {count} 场排障会话",
+  "揭晓第二幕 · 转折": "揭晓第二幕 · 转折",
+  "揭晓第三幕 · 破局": "揭晓第三幕 · 破局",
+  展开全部三幕: "展开全部三幕",
+  收官短评: "收官短评",
+  "逐幕揭晓 ({shown}/3)": "逐幕揭晓 ({shown}/3)",
+  有趣人类发言录: "有趣人类发言录",
+  "剔除模板与短确认后，精选本周期最有辨识度的人类原话瞬间。":
+    "剔除模板与短确认后，精选本周期最有辨识度的人类原话瞬间。",
+  破案狂喜: "破案狂喜",
+  "苦尽甘来的那一秒，快乐隔着屏幕都能溢出来。":
+    "苦尽甘来的那一秒，快乐隔着屏幕都能溢出来。",
+  剧情反转: "剧情反转",
+  "以为走到了死胡同，结果真相就在转身处。":
+    "以为走到了死胡同，结果真相就在转身处。",
+  灵魂发问: "灵魂发问",
+  "一句直击本质的追问，往往比十轮试错更管用。":
+    "一句直击本质的追问，往往比十轮试错更管用。",
+  铁律护栏: "铁律护栏",
+  "底线划得清清楚楚，绝不给 AI 自由发挥埋雷的机会。":
+    "底线划得清清楚楚，绝不给 AI 自由发挥埋雷的机会。",
+  人类吐槽: "人类吐槽",
+  "真实情绪拉满，证明键盘背后坐着活生生的工程师。":
+    "真实情绪拉满，证明键盘背后坐着活生生的工程师。",
+  "从 {count} 条高光候选中精选": "从 {count} 条高光候选中精选",
 } as const;
 
 export const coreEn: { [K in keyof typeof coreZh]: string } = {
@@ -917,4 +1005,92 @@ export const coreEn: { [K in keyof typeof coreZh]: string } = {
   "正在分析本机对话语义…": "Analyzing local conversation semantics…",
   "正在分析本机对话语义 ({done}/{total})…":
     "Analyzing local conversation semantics ({done}/{total})…",
+  探索方向与阶段演进: "Themes & Evolution",
+  "基于本机有效对话的本地 TF-IDF 聚类，呈现本周期核心探索方向。":
+    "Locally clustered via TF-IDF from qualifying sessions to map your core focus areas.",
+  前端与视觉交互: "Frontend & UI",
+  "围绕界面布局、组件交互与视觉呈现持续打磨。":
+    "Refining layouts, components, and visual craft across the interface.",
+  后端接口与服务: "Backend & APIs",
+  "聚焦路由接口、鉴权边界与服务端业务编排。":
+    "Building endpoints, auth boundaries, and server-side workflows.",
+  数据存储与检索: "Data & Storage",
+  "深耕数据库表结构、索引检索、缓存与迁移稳定性。":
+    "Iterating on schemas, indexing, caching, and migration reliability.",
+  系统性能与并发: "Systems & Performance",
+  "深入并发安全、内存控制与底层运行效率调优。":
+    "Tuning concurrency safety, memory footprint, and runtime latency.",
+  测试与质量守卫: "Testing & Quality",
+  "用单测、边界用例与静态门禁稳住每次变更。":
+    "Guarding changes with unit tests, edge cases, and static checks.",
+  排障与稳定性: "Debugging & Ops",
+  "直面报错、崩溃与线上异常，一路追根溯源。":
+    "Hunting down errors, crashes, and regressions from symptom to root cause.",
+  工程构建与交付: "DevOps & Build",
+  "打通构建流水线、容器打包与发布自动化。":
+    "Streamlining builds, containers, CI pipelines, and releases.",
+  "AI 工作流与上下文": "AI Workflows & Context",
+  "探索 Agent 编排、提示词工程与上下文语义分析。":
+    "Shaping agent workflows, prompts, and context-aware tooling.",
+  架构设计与重构: "Architecture & Refactor",
+  "厘清模块边界、数据契约与长期可维护结构。":
+    "Clarifying module boundaries, contracts, and maintainable structure.",
+  综合工程探索: "General Engineering",
+  "横跨多领域需求推进，持续把想法落地成代码。":
+    "Spanning multiple engineering tracks to turn ideas into working code.",
+  "{count} 场会话": "{count} sessions",
+  "高峰 {slot}": "Peak {slot}",
+  "季度演进 (Q1–Q4)": "Quarterly evolution (Q1–Q4)",
+  "月内周演进 (W1–W5)": "Weekly evolution (W1–W5)",
+  月度演进: "Monthly evolution",
+  "覆盖 {count} 场聚类会话": "Across {count} clustered sessions",
+  无活跃: "Quiet",
+  硬核排障三幕剧: "3-Act Debug Story",
+  "从多轮报错与定位对话中自动蒸馏出的本周期代表性排障实录。":
+    "Auto-distilled from multi-turn error, diagnosis, and resolution signals.",
+  第一幕: "Act 1",
+  起因: "Setup",
+  第二幕: "Act 2",
+  转折: "Twist",
+  第三幕: "Act 3",
+  破局: "Breakthrough",
+  "第 {turn} 轮": "Turn {turn}",
+  马拉松攻坚: "Marathon Debug",
+  "历经多轮拉锯仍死磕到底，把难啃的硬骨头一点点拆解干净。":
+    "Stayed the course across a long multi-turn siege until the bug gave way.",
+  根因猎手: "Root-Cause Hunter",
+  "没有止步于表面绕过，顺着日志与线索一路逼近真正根因。":
+    "Refused band-aid fixes and followed the traces straight to the root cause.",
+  利落破局: "Clean Breakthrough",
+  "从异常暴露到转向修正一气呵成，快速完成闭环验证。":
+    "Moved crisply from failure signal to pivot and verified resolution.",
+  深夜急诊室: "Late-Night Rescue",
+  "在万籁俱寂的深夜稳住心态，亲手把现场救了回来。":
+    "Kept cool in the quiet hours and brought the system back to green.",
+  "共 {turns} 轮对话 · {errors} 次报错信号": "{turns} turns · {errors} error signals",
+  "本周期共识别 {count} 场排障会话": "{count} debug sessions detected in this period",
+  "揭晓第二幕 · 转折": "Reveal Act 2 · Twist",
+  "揭晓第三幕 · 破局": "Reveal Act 3 · Breakthrough",
+  展开全部三幕: "Reveal all acts",
+  收官短评: "Closing take",
+  "逐幕揭晓 ({shown}/3)": "Reveal progress ({shown}/3)",
+  有趣人类发言录: "Human Moments",
+  "剔除模板与短确认后，精选本周期最有辨识度的人类原话瞬间。":
+    "Hand-picked high-signal human quotes after filtering templates and short acks.",
+  破案狂喜: "Eureka",
+  "苦尽甘来的那一秒，快乐隔着屏幕都能溢出来。":
+    "That unmistakable spark when everything finally clicks.",
+  剧情反转: "Plot Twist",
+  "以为走到了死胡同，结果真相就在转身处。":
+    "Just when the trail looked cold, the real culprit walked in.",
+  灵魂发问: "Soul Question",
+  "一句直击本质的追问，往往比十轮试错更管用。":
+    "One sharp question beats ten rounds of blind trial and error.",
+  铁律护栏: "Hard Guardrail",
+  "底线划得清清楚楚，绝不给 AI 自由发挥埋雷的机会。":
+    "Crystal-clear boundaries leaving zero room for guesswork.",
+  人类吐槽: "Human Banter",
+  "真实情绪拉满，证明键盘背后坐着活生生的工程师。":
+    "Unfiltered developer wit proving a real human sits at the keyboard.",
+  "从 {count} 条高光候选中精选": "Selected from {count} standout candidates",
 };

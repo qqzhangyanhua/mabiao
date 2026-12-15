@@ -222,7 +222,10 @@ export function semanticCoverageHint(
       }),
     );
   }
-  if (!semantic.vocabulary) {
+  const anySemanticCard = Boolean(
+    semantic.vocabulary || semantic.themes || semantic.debug_story || semantic.human_moments,
+  );
+  if (!anySemanticCard) {
     if (coverage.ready_sessions === 0) {
       parts.push(t("当前周期暂无已索引对话正文，已自动隐藏对话语义卡片"));
     } else {

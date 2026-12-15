@@ -45,6 +45,33 @@ export {
 } from "./wrappedTemporalCopy";
 
 import {
+  buildDebugStoryViewModel,
+  buildHumanMomentsViewModel,
+  buildThemesViewModel,
+  type WrappedDebugStoryViewModel,
+  type WrappedHumanMomentsViewModel,
+  type WrappedThemesViewModel,
+} from "./wrappedSemanticCopy";
+
+export {
+  buildDebugStoryViewModel,
+  buildHumanMomentsViewModel,
+  buildThemesViewModel,
+  debugActCopy,
+  debugVerdictCopy,
+  humanMomentTagCopy,
+  themeDomainCopy,
+  type WrappedDebugActItem,
+  type WrappedDebugStoryViewModel,
+  type WrappedHumanMomentCardItem,
+  type WrappedHumanMomentsViewModel,
+  type WrappedThemeEvolutionBucket,
+  type WrappedThemeItem,
+  type WrappedThemeProjectItem,
+  type WrappedThemesViewModel,
+} from "./wrappedSemanticCopy";
+
+import {
   buildVocabularyViewModel,
   type WrappedVocabularyViewModel,
 } from "./wrappedVocabularyCopy";
@@ -110,6 +137,9 @@ export type WrappedViewModel = {
   circadian: WrappedCircadianViewModel | null;
   lateNight: WrappedLateNightViewModel | null;
   vocabulary: WrappedVocabularyViewModel | null;
+  themes: WrappedThemesViewModel | null;
+  debugStory: WrappedDebugStoryViewModel | null;
+  humanMoments: WrappedHumanMomentsViewModel | null;
   persona: {
     id: ReportPersonaId;
     title: string;
@@ -265,6 +295,9 @@ export function toWrappedViewModel(
   const circadian = buildCircadianViewModel(dto.wrapped.circadian);
   const lateNight = buildLateNightViewModel(dto.wrapped.late_night, privacyMask);
   const vocabulary = buildVocabularyViewModel(semantic, privacyMask);
+  const themes = buildThemesViewModel(semantic, privacyMask);
+  const debugStory = buildDebugStoryViewModel(semantic, privacyMask);
+  const humanMoments = buildHumanMomentsViewModel(semantic, privacyMask);
 
   const enabledCards = dto.wrapped.cards_manifest
     .filter((item) => {
@@ -277,12 +310,17 @@ export function toWrappedViewModel(
       return true;
     })
     .map((item) => item.id);
-  if (vocabulary) {
+  const semanticCardsToInsert: ReportCardId[] = [];
+  if (vocabulary) semanticCardsToInsert.push("vocabulary");
+  if (themes) semanticCardsToInsert.push("themes");
+  if (debugStory) semanticCardsToInsert.push("debug_story");
+  if (humanMoments) semanticCardsToInsert.push("human_moments");
+  if (semanticCardsToInsert.length > 0) {
     const personaIdx = enabledCards.indexOf("persona");
     if (personaIdx >= 0) {
-      enabledCards.splice(personaIdx, 0, "vocabulary");
+      enabledCards.splice(personaIdx, 0, ...semanticCardsToInsert);
     } else {
-      enabledCards.push("vocabulary");
+      enabledCards.push(...semanticCardsToInsert);
     }
   }
   if (enabledCards.length === 0) {
@@ -379,6 +417,9 @@ export function toWrappedViewModel(
     circadian,
     lateNight,
     vocabulary,
+    themes,
+    debugStory,
+    humanMoments,
     persona: {
       id: personaData.id,
       title: personaText.title,

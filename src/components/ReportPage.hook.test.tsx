@@ -562,7 +562,7 @@ describe("ReportPage", () => {
       period_key: "week:2026-08-10:2026-08-16",
       start_date: "2026-08-10",
       end_date: "2026-08-16",
-      analyzer_version: 1,
+      analyzer_version: 2,
       from_cache: false,
       coverage: {
         total_sessions: 8,
@@ -627,7 +627,31 @@ describe("ReportPage", () => {
           avg_turns_per_session: 3.1,
         },
       },
-      cards_manifest: [{ id: "vocabulary", enabled: true }],
+      themes: null,
+      debug_story: null,
+      human_moments: null,
+      distilled_fingerprint: "0".repeat(64),
+      distilled_pack: {
+        period_key: "week:2026-08-10:2026-08-16",
+        start_date: "2026-08-10",
+        end_date: "2026-08-16",
+        sampled_sessions: 7,
+        top_terms: ["Rust", "Project-01", "SQLite"],
+        catchphrases: ["帮我看看"],
+        languages: ["Rust"],
+        prompt_style: "curious_explorer",
+        themes: [],
+        evolution_granularity: "none",
+        evolution_buckets: [],
+        debug_story: null,
+        human_moments: [],
+      },
+      cards_manifest: [
+        { id: "vocabulary", enabled: true },
+        { id: "themes", enabled: false },
+        { id: "debug_story", enabled: false },
+        { id: "human_moments", enabled: false },
+      ],
     };
 
     const reportReq = queue.enqueue<ReportDto>("get_report");
@@ -696,7 +720,7 @@ describe("ReportPage", () => {
       period_key: "week:2026-08-10:2026-08-16",
       start_date: "2026-08-10",
       end_date: "2026-08-16",
-      analyzer_version: 1,
+      analyzer_version: 2,
       from_cache: false,
       coverage: {
         total_sessions: 0,
@@ -718,7 +742,31 @@ describe("ReportPage", () => {
       },
       top_tools: [],
       vocabulary: null,
-      cards_manifest: [{ id: "vocabulary", enabled: false }],
+      themes: null,
+      debug_story: null,
+      human_moments: null,
+      distilled_fingerprint: "0".repeat(64),
+      distilled_pack: {
+        period_key: "week:2026-08-10:2026-08-16",
+        start_date: "2026-08-10",
+        end_date: "2026-08-16",
+        sampled_sessions: 0,
+        top_terms: [],
+        catchphrases: [],
+        languages: [],
+        prompt_style: null,
+        themes: [],
+        evolution_granularity: "none",
+        evolution_buckets: [],
+        debug_story: null,
+        human_moments: [],
+      },
+      cards_manifest: [
+        { id: "vocabulary", enabled: false },
+        { id: "themes", enabled: false },
+        { id: "debug_story", enabled: false },
+        { id: "human_moments", enabled: false },
+      ],
     };
 
     const reportReq = queue.enqueue<ReportDto>("get_report");
@@ -798,5 +846,282 @@ describe("ReportPage", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("renders themes, debug_story (with Story Deck progressive act reveal), and human_moments across Story Deck, Gallery, and Long Poster with 0ms privacy mask", async () => {
+    const richSemantic: ReportSemanticDto = {
+      period_key: "year:2026-01-01:2026-12-31",
+      start_date: "2026-01-01",
+      end_date: "2026-12-31",
+      analyzer_version: 2,
+      from_cache: false,
+      coverage: {
+        total_sessions: 16,
+        ready_sessions: 16,
+        sampled_sessions: 16,
+        unready_sessions: 0,
+        excluded_generated_sessions: 0,
+        bodyless_sources: [],
+        bodyless_source_count: 0,
+        is_sampled: false,
+        sample_cap: 3000,
+        filter_summary: {
+          total_user_turns: 60,
+          kept_user_turns: 50,
+          filtered_slash_commands: 4,
+          filtered_template_turns: 2,
+          filtered_mechanical_turns: 4,
+        },
+      },
+      top_tools: [],
+      vocabulary: {
+        top_terms: [
+          {
+            key: "rust",
+            text: { baseline: "Rust", privacy: "Rust" },
+            count: 12,
+            session_count: 6,
+            weight_tier: 3,
+          },
+          {
+            key: "react",
+            text: { baseline: "React", privacy: "React" },
+            count: 10,
+            session_count: 5,
+            weight_tier: 2,
+          },
+          {
+            key: "sqlite",
+            text: { baseline: "SQLite", privacy: "SQLite" },
+            count: 8,
+            session_count: 4,
+            weight_tier: 1,
+          },
+        ],
+        catchphrases: [],
+        languages: [{ name: "Rust", count: 12, session_count: 6, share_pct: 100 }],
+        prompt_style: {
+          id: "iterative_refiner",
+          avg_prompt_chars: 72,
+          median_prompt_chars: 60,
+          question_pct: 30,
+          polite_pct: 20,
+          code_block_pct: 10,
+          kept_turn_count: 50,
+          avg_turns_per_session: 3.1,
+        },
+      },
+      themes: {
+        clustered_sessions: 16,
+        themes: [
+          {
+            id: "theme-1",
+            domain: "frontend_ui",
+            session_count: 10,
+            share_pct: 63,
+            keywords: [
+              { baseline: "React", privacy: "React" },
+              { baseline: "SecretPhoenix", privacy: "Project-01" },
+            ],
+            peak_bucket: "Q2",
+            peak_hour: 15,
+            projects: [
+              {
+                name: { baseline: "SecretPhoenix", privacy: "Project-01" },
+                alias: "Project-01",
+                session_count: 10,
+              },
+            ],
+          },
+          {
+            id: "theme-2",
+            domain: "data_storage",
+            session_count: 6,
+            share_pct: 37,
+            keywords: [{ baseline: "SQLite", privacy: "SQLite" }],
+            peak_bucket: "Q4",
+            peak_hour: 21,
+            projects: [],
+          },
+        ],
+        evolution_granularity: "quarter",
+        evolution: [
+          {
+            bucket: "Q1",
+            total_sessions: 3,
+            dominant_theme_id: "theme-1",
+            dominant_domain: "frontend_ui",
+            theme_counts: [{ theme_id: "theme-1", session_count: 3 }],
+          },
+          {
+            bucket: "Q2",
+            total_sessions: 7,
+            dominant_theme_id: "theme-1",
+            dominant_domain: "frontend_ui",
+            theme_counts: [{ theme_id: "theme-1", session_count: 7 }],
+          },
+          {
+            bucket: "Q3",
+            total_sessions: 2,
+            dominant_theme_id: "theme-2",
+            dominant_domain: "data_storage",
+            theme_counts: [{ theme_id: "theme-2", session_count: 2 }],
+          },
+          {
+            bucket: "Q4",
+            total_sessions: 4,
+            dominant_theme_id: "theme-2",
+            dominant_domain: "data_storage",
+            theme_counts: [{ theme_id: "theme-2", session_count: 4 }],
+          },
+        ],
+      },
+      debug_story: {
+        date: "2026-08-12",
+        source: "claude",
+        project: { baseline: "SecretPhoenix", privacy: "Project-01" },
+        project_alias: "Project-01",
+        turn_count: 6,
+        error_signal_count: 2,
+        verdict_id: "root_cause_hunter",
+        acts: [
+          {
+            kind: "setup",
+            turn_index: 1,
+            excerpt: {
+              baseline: "SecretPhoenix 启动时 192.168.1.9 连接超时报错",
+              privacy: "Project-01 启动时 [PRIVATE_IP] 连接超时报错",
+            },
+          },
+          {
+            kind: "twist",
+            turn_index: 3,
+            excerpt: {
+              baseline: "排查日志发现根因是缓存锁顺序反了",
+              privacy: "排查日志发现根因是缓存锁顺序反了",
+            },
+          },
+          {
+            kind: "resolution",
+            turn_index: 6,
+            excerpt: {
+              baseline: "调整加锁顺序后 SecretPhoenix 全量单测通过",
+              privacy: "调整加锁顺序后 Project-01 全量单测通过",
+            },
+          },
+        ],
+        candidate_count: 2,
+      },
+      human_moments: {
+        moments: [
+          {
+            id: "moment-1",
+            tag: "eureka",
+            quote: {
+              baseline: "太爽了！SecretPhoenix 改完索引全套测试一次过！",
+              privacy: "太爽了！Project-01 改完索引全套测试一次过！",
+            },
+            date: "2026-08-13",
+            source: "codex",
+            project: { baseline: "SecretPhoenix", privacy: "Project-01" },
+            project_alias: "Project-01",
+          },
+        ],
+        candidate_count: 2,
+      },
+      distilled_fingerprint: "b".repeat(64),
+      distilled_pack: {
+        period_key: "year:2026-01-01:2026-12-31",
+        start_date: "2026-01-01",
+        end_date: "2026-12-31",
+        sampled_sessions: 16,
+        top_terms: ["Rust", "React", "SQLite"],
+        catchphrases: [],
+        languages: ["Rust"],
+        prompt_style: "iterative_refiner",
+        themes: [],
+        evolution_granularity: "quarter",
+        evolution_buckets: [],
+        debug_story: null,
+        human_moments: [],
+      },
+      cards_manifest: [
+        { id: "vocabulary", enabled: true },
+        { id: "themes", enabled: true },
+        { id: "debug_story", enabled: true },
+        { id: "human_moments", enabled: true },
+      ],
+    };
+
+    const reportReq = queue.enqueue<ReportDto>("get_report");
+    const semanticStartReq = queue.enqueue<ReportSemanticProgressDto>("start_report_semantic");
+    render(<ReportPage />);
+
+    await resolveAct(reportReq, sampleReport());
+    await resolveAct(semanticStartReq, {
+      run_id: 9,
+      period_key: richSemantic.period_key,
+      status: "done",
+      done: 16,
+      total: 16,
+      error: "",
+      result: richSemantic,
+    });
+
+    // 1) 故事流「探索方向」卡 + 演进时间轴
+    fireEvent.click(screen.getByRole("tab", { name: /探索方向/ }));
+    expect(document.querySelector('[data-wrapped-card="themes"]')).not.toBeNull();
+    expect(document.querySelector('[data-themes-evolution="quarter"]')).not.toBeNull();
+    expect(document.querySelector('[data-wrapped-card="themes"]')?.textContent).toContain(
+      "SecretPhoenix",
+    );
+
+    // 2) 故事流「排障三幕剧」卡：初始仅展示第一幕，逐幕揭晓后才展示第二幕、第三幕与收官短评
+    fireEvent.click(screen.getByRole("tab", { name: /排障三幕剧/ }));
+    expect(document.querySelectorAll("[data-debug-act]").length).toBe(1);
+    expect(document.querySelector('[data-debug-act="setup"]')).not.toBeNull();
+    expect(document.querySelector('[data-debug-verdict="true"]')).toBeNull();
+
+    fireEvent.click(document.querySelector<HTMLButtonElement>("[data-debug-reveal-next]")!);
+    expect(document.querySelectorAll("[data-debug-act]").length).toBe(2);
+    expect(document.querySelector('[data-debug-act="twist"]')).not.toBeNull();
+
+    fireEvent.click(document.querySelector<HTMLButtonElement>("[data-debug-reveal-next]")!);
+    expect(document.querySelectorAll("[data-debug-act]").length).toBe(3);
+    expect(document.querySelector('[data-debug-act="resolution"]')).not.toBeNull();
+    expect(document.querySelector('[data-debug-verdict="true"]')).not.toBeNull();
+
+    // 3) 故事流「人类高光」卡 + 0ms 实时隐私打码切换
+    fireEvent.click(screen.getByRole("tab", { name: /人类高光/ }));
+    expect(document.querySelector('[data-wrapped-card="human_moments"]')?.textContent).toContain(
+      "SecretPhoenix",
+    );
+    fireEvent.click(screen.getByRole("switch", { name: "隐私打码" }));
+    expect(document.querySelector('[data-wrapped-card="human_moments"]')?.textContent).toContain(
+      "Project-01",
+    );
+    expect(
+      document.querySelector('[data-wrapped-card="human_moments"]')?.textContent,
+    ).not.toContain("SecretPhoenix");
+
+    // 4) 卡片墙：3 张新卡全部就绪且排障三幕剧默认展开全部 3 幕（含隐私打码）
+    fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
+    expect(document.querySelector('[data-gallery-card="themes"]')).not.toBeNull();
+    const galleryDebug = document.querySelector('[data-gallery-card="debug_story"]');
+    expect(galleryDebug).not.toBeNull();
+    expect(galleryDebug?.querySelectorAll("[data-debug-act]").length).toBe(3);
+    expect(galleryDebug?.textContent).not.toContain("SecretPhoenix");
+    expect(galleryDebug?.textContent).not.toContain("192.168.1.9");
+    expect(document.querySelector('[data-gallery-card="human_moments"]')).not.toBeNull();
+
+    // 5) 浓缩长图：渲染 themes、debug_story 与 human_moments 区块并遵守隐私打码
+    fireEvent.click(screen.getByRole("radio", { name: "浓缩长图" }));
+    expect(document.querySelector('[data-long-slot="highlights"]')).not.toBeNull();
+    expect(document.querySelector('[data-long-themes="true"]')).not.toBeNull();
+    expect(document.querySelector('[data-long-debug-story="true"]')).not.toBeNull();
+    expect(document.querySelector('[data-long-human-moments="true"]')).not.toBeNull();
+    expect(document.querySelector('[data-long-slot="highlights"]')?.textContent).not.toContain(
+      "SecretPhoenix",
+    );
   });
 });

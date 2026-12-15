@@ -22,6 +22,7 @@ use super::patterns::{
     is_cjk_edge_stopchar, is_cjk_stopword, CATCHPHRASE_SPECS, CJK_TECH_PHRASES, LANGUAGE_SPECS,
 };
 use super::redact::redact_pair;
+use super::SemanticSessionCard;
 
 const PER_SESSION_TERM_CAP: u32 = 5;
 const TOP_TERMS_LIMIT: usize = 16;
@@ -31,11 +32,6 @@ const TOP_LANGUAGES_LIMIT: usize = 6;
 /// 启用 `vocabulary` 卡片的最低样本门槛：避免在无正文或零星轮次时渲染空卡。
 pub(crate) const MIN_KEPT_TURNS_FOR_VOCABULARY: u32 = 3;
 pub(crate) const MIN_TERMS_FOR_VOCABULARY: usize = 3;
-
-/// 单场会话经基线脱敏并完成常规轮次过滤后留下的保留用户消息。
-pub(crate) struct SessionKeptTurns {
-    pub(crate) turns: Vec<String>,
-}
 
 struct StripRules {
     fenced_code: Regex,
@@ -83,11 +79,30 @@ struct TermStat {
 }
 
 #[derive(Default)]
-struct SessionTermAcc {
-    count: u32,
-    is_curated: bool,
-    is_cjk: bool,
-    displays: BTreeMap<String, u32>,
+pub(crate) struct SessionTermAcc {
+    pub(crate) count: u32,
+    pub(crate) is_curated: bool,
+    pub(crate) is_cjk: bool,
+    pub(crate) displays: BTreeMap<String, u32>,
+}
+
+/// 从单场会话的保留用户轮次中提取归一化词项计数，供词频统计与 TF-IDF 球面聚类共用。
+pub(crate) fn extract_terms_from_turns(turns: &[String]) -> BTreeMap<String, SessionTermAcc> {
+    let rules = strip_rules();
+    let mut session_terms = BTreeMap::new();
+    for turn in turns {
+        let cleaned = strip_noise_for_nlp(turn, rules);
+        extract_session_terms(&cleaned, &mut session_terms);
+    }
+    session_terms
+}
+
+/// 为某个词项聚合选择最常见展示形态。
+pub(crate) fn preferred_display_from_map(displays: &BTreeMap<String, u32>) -> Option<String> {
+    displays
+        .iter()
+        .max_by(|a, b| a.1.cmp(b.1).then_with(|| b.0.cmp(a.0)))
+        .map(|(text, _)| text.clone())
 }
 
 #[derive(Default)]
@@ -99,7 +114,7 @@ struct CountPair {
 /// 从已保留且已过基线脱敏的会话用户轮次中蒸馏 `ReportVocabularyDto`。
 /// 样本不足时返回 `None`，供 `cards_manifest` 优雅隐藏 `vocabulary` 卡片。
 pub(crate) fn analyze_vocabulary(
-    sessions: &[SessionKeptTurns],
+    sessions: &[SemanticSessionCard],
     project_aliases: &BTreeMap<String, String>,
 ) -> Option<ReportVocabularyDto> {
     let total_sessions = sessions

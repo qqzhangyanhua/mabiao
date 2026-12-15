@@ -5,7 +5,9 @@ import {
   WRAPPED_ASPECTS_STYLESHEET,
   WRAPPED_BASE_STYLESHEET,
   WRAPPED_LONG_POSTER_STYLESHEET,
+  WRAPPED_SEMANTIC_STYLESHEET,
   WRAPPED_VISUALS_STYLESHEET,
+  WRAPPED_VOCABULARY_STYLESHEET,
 } from "./posterCssCoverage";
 import {
   extractCssImports,
@@ -134,12 +136,14 @@ describe("poster CSS coverage", () => {
     expect(names).toContain(WRAPPED_VISUALS_STYLESHEET);
     expect(names).toContain(WRAPPED_ASPECTS_STYLESHEET);
     expect(names).toContain(WRAPPED_LONG_POSTER_STYLESHEET);
+    expect(names).toContain(WRAPPED_VOCABULARY_STYLESHEET);
+    expect(names).toContain(WRAPPED_SEMANTIC_STYLESHEET);
     for (const skin of WRAPPED_SKINS) {
       expect(names, `missing CSS for ${skin.id}`).toContain(skin.stylesheet);
     }
 
     const wrapped = coverage.files.filter((file) => file.kind === "wrapped");
-    expect(wrapped.length).toBeGreaterThanOrEqual(WRAPPED_SKINS.length + 4);
+    expect(wrapped.length).toBeGreaterThanOrEqual(WRAPPED_SKINS.length + 6);
   });
 
   it("enforces isolation and 400-line ceiling on every covered file", () => {

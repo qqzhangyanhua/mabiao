@@ -8,6 +8,7 @@ import {
   LateNightAttributionPanel,
   RhythmVisualPanels,
 } from "./WrappedTemporalCards";
+import { SemanticHighlightsLongSection } from "./WrappedSemanticCards";
 import { VocabularyLongSection } from "./WrappedVocabularyCard";
 
 /** 浓缩长图预留的对话语义扩展插槽（供后续 Stage 2 高频词/口头禅与高光区块接入）。 */
@@ -291,6 +292,14 @@ export function WrappedLongPoster({
         {slots?.highlights ? (
           <section className="wlp-section wlp-slot" data-long-slot="highlights">
             {slots.highlights}
+          </section>
+        ) : data.themes || data.debugStory || data.humanMoments ? (
+          <section className="wlp-section wlp-slot" data-long-slot="highlights">
+            <SemanticHighlightsLongSection
+              themes={data.themes}
+              debugStory={data.debugStory}
+              humanMoments={data.humanMoments}
+            />
           </section>
         ) : null}
 

@@ -1598,6 +1598,159 @@ export type ReportVocabularyDto = {
   prompt_style: ReportPromptStyleProfile;
 };
 
+export type ReportThemeDomainId =
+  | "frontend_ui"
+  | "backend_api"
+  | "data_storage"
+  | "systems_performance"
+  | "testing_quality"
+  | "debugging_ops"
+  | "devops_build"
+  | "ai_workflow"
+  | "architecture_refactor"
+  | "general_engineering";
+
+export type ReportEvolutionGranularity = "none" | "quarter" | "month_week" | "month";
+
+export type ReportThemeProjectRef = {
+  name: ReportRedactedText;
+  alias: string;
+  session_count: number;
+};
+
+export type ReportThemeCluster = {
+  id: string;
+  domain: ReportThemeDomainId;
+  session_count: number;
+  share_pct: number;
+  keywords: ReportRedactedText[];
+  peak_bucket: string | null;
+  peak_hour: number | null;
+  projects: ReportThemeProjectRef[];
+};
+
+export type ReportThemeBucketCount = {
+  theme_id: string;
+  session_count: number;
+};
+
+export type ReportThemeEvolutionPoint = {
+  bucket: string;
+  total_sessions: number;
+  dominant_theme_id: string | null;
+  dominant_domain: ReportThemeDomainId | null;
+  theme_counts: ReportThemeBucketCount[];
+};
+
+export type ReportThemesDto = {
+  clustered_sessions: number;
+  themes: ReportThemeCluster[];
+  evolution_granularity: ReportEvolutionGranularity;
+  evolution: ReportThemeEvolutionPoint[];
+};
+
+export type ReportDebugActKind = "setup" | "twist" | "resolution";
+
+export type ReportDebugVerdictId =
+  | "marathon_debug"
+  | "root_cause_hunter"
+  | "clean_breakthrough"
+  | "late_night_rescue";
+
+export type ReportDebugAct = {
+  kind: ReportDebugActKind;
+  turn_index: number;
+  excerpt: ReportRedactedText;
+};
+
+export type ReportDebugStoryDto = {
+  date: string;
+  source: string;
+  project: ReportRedactedText | null;
+  project_alias: string | null;
+  turn_count: number;
+  error_signal_count: number;
+  verdict_id: ReportDebugVerdictId;
+  acts: ReportDebugAct[];
+  candidate_count: number;
+};
+
+export type ReportHumanMomentTagId =
+  | "eureka"
+  | "plot_twist"
+  | "soul_question"
+  | "strict_constraint"
+  | "humorous_banter";
+
+export type ReportHumanMomentItem = {
+  id: string;
+  tag: ReportHumanMomentTagId;
+  quote: ReportRedactedText;
+  date: string;
+  source: string;
+  project: ReportRedactedText | null;
+  project_alias: string | null;
+};
+
+export type ReportHumanMomentsDto = {
+  moments: ReportHumanMomentItem[];
+  candidate_count: number;
+};
+
+export type ReportDistilledTheme = {
+  id: string;
+  domain: ReportThemeDomainId;
+  session_count: number;
+  share_pct: number;
+  keywords: string[];
+  peak_bucket: string | null;
+  project_aliases: string[];
+};
+
+export type ReportDistilledEvolutionBucket = {
+  bucket: string;
+  total_sessions: number;
+  dominant_theme_id: string | null;
+  dominant_domain: ReportThemeDomainId | null;
+};
+
+export type ReportDistilledDebugAct = {
+  kind: ReportDebugActKind;
+  excerpt: string;
+};
+
+export type ReportDistilledDebugStory = {
+  date: string;
+  project_alias: string | null;
+  turn_count: number;
+  verdict_id: ReportDebugVerdictId;
+  acts: ReportDistilledDebugAct[];
+};
+
+export type ReportDistilledHumanMoment = {
+  id: string;
+  tag: ReportHumanMomentTagId;
+  date: string;
+  project_alias: string | null;
+  quote: string;
+};
+
+export type ReportDistilledPack = {
+  period_key: string;
+  start_date: string;
+  end_date: string;
+  sampled_sessions: number;
+  top_terms: string[];
+  catchphrases: string[];
+  languages: string[];
+  prompt_style: ReportPromptStyleId | null;
+  themes: ReportDistilledTheme[];
+  evolution_granularity: ReportEvolutionGranularity;
+  evolution_buckets: ReportDistilledEvolutionBucket[];
+  debug_story: ReportDistilledDebugStory | null;
+  human_moments: ReportDistilledHumanMoment[];
+};
+
 export type ReportSemanticDto = {
   period_key: string;
   start_date: string;
@@ -1607,6 +1760,11 @@ export type ReportSemanticDto = {
   coverage: ReportSemanticCoverage;
   top_tools: ReportToolCount[];
   vocabulary: ReportVocabularyDto | null;
+  themes: ReportThemesDto | null;
+  debug_story: ReportDebugStoryDto | null;
+  human_moments: ReportHumanMomentsDto | null;
+  distilled_fingerprint: string;
+  distilled_pack: ReportDistilledPack;
   cards_manifest: ReportCardManifestItem[];
 };
 

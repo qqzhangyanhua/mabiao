@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::conversation::SemanticSessionMeta;
 use crate::domain::ReportSemanticDto;
 
-pub const ANALYZER_VERSION: u32 = 1;
+pub const ANALYZER_VERSION: u32 = 2;
 
 /// 根据周期键、参与会话集合元信息、排除自生会话数、无正文来源和项目别名映射计算确定性指纹。
 pub(crate) fn compute_fingerprint(

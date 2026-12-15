@@ -10,6 +10,11 @@ import {
   LateNightCardBody,
   RhythmCardBody,
 } from "./WrappedTemporalCards";
+import {
+  DebugStoryCardBody,
+  HumanMomentsCardBody,
+  ThemesCardBody,
+} from "./WrappedSemanticCards";
 import { VocabularyCardBody } from "./WrappedVocabularyCard";
 
 type WrappedCardProps = {
@@ -19,6 +24,7 @@ type WrappedCardProps = {
   aspect?: GalleryAspectRatio;
   stepIndex: number;
   totalSteps: number;
+  interactive?: boolean;
   cardRef?: Ref<HTMLElement | null>;
   cardDomId?: string;
 };
@@ -261,13 +267,18 @@ function PersonaCardBody({ data }: { data: WrappedViewModel }) {
   );
 }
 
-const CARD_BODIES: Partial<Record<ReportCardId, ComponentType<{ data: WrappedViewModel }>>> = {
+const CARD_BODIES: Partial<
+  Record<ReportCardId, ComponentType<{ data: WrappedViewModel; interactive?: boolean }>>
+> = {
   cover: CoverCardBody,
   overview: OverviewCardBody,
   rhythm: RhythmCardBody,
   circadian: CircadianCardBody,
   late_night: LateNightCardBody,
   vocabulary: VocabularyCardBody,
+  themes: ThemesCardBody,
+  debug_story: DebugStoryCardBody,
+  human_moments: HumanMomentsCardBody,
   persona: PersonaCardBody,
 };
 
@@ -278,6 +289,7 @@ export function WrappedCard({
   aspect = "9:16",
   stepIndex,
   totalSteps,
+  interactive = false,
   cardRef,
   cardDomId = "wrapped-card",
 }: WrappedCardProps) {
@@ -303,7 +315,7 @@ export function WrappedCard({
         </span>
       </header>
 
-      {CardBody ? <CardBody data={data} /> : null}
+      {CardBody ? <CardBody data={data} interactive={interactive} /> : null}
 
       <footer className="wc-foot">
         <span>MABIAO</span>

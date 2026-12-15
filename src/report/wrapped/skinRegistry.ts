@@ -3,6 +3,7 @@ import "./wrappedVisuals.css";
 import "./wrappedAspects.css";
 import "./wrappedLongPoster.css";
 import "./wrappedVocabulary.css";
+import "./wrappedSemantic.css";
 import "./wrappedMidnight.css";
 import "./wrappedEditorial.css";
 import "./wrappedTerminal.css";
