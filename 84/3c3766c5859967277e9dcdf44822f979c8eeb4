@@ -1,0 +1,22 @@
+.github/dependabot.yml
+  h_4132837b09b7e7 16-48,61-79
+.github/workflows/ci.yml
+  h_4132837b09b7e7 10-13
+scripts/check-desktop.sh
+  h_4132837b09b7e7 11-14
+server/Dockerfile
+  h_4132837b09b7e7 15-23,25-26,28-29
+server/Dockerfile.dockerignore
+  h_4132837b09b7e7 7-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "843c3766c5859967277e9dcdf44822f979c8eeb4",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
