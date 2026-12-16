@@ -20,7 +20,7 @@
 
 .rank-list li {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1.2fr) 1fr 56px;
+  grid-template-columns: 18px minmax(0, 1.2fr) 1fr minmax(64px, auto);
   align-items: center;
   gap: 8px;
   font-size: 12px;
@@ -314,23 +314,32 @@ tr.breakdown-expand-row > td {
 }
 
 .session-metric-table table {
-  min-width: 780px;
+  min-width: 760px;
 }
 
 .session-metric-table th:first-child,
 .session-metric-table td:first-child {
-  width: 100%;
-  min-width: 0;
+  min-width: 240px;
+  max-width: 360px;
 }
 
 .session-metric-table .conversation-title-cell {
-  min-width: 0;
-  max-width: none;
+  min-width: 220px;
+  max-width: 340px;
 }
 
 .session-metric-table th:not(:first-child),
 .session-metric-table td:not(:first-child) {
+  width: 1%;
   white-space: nowrap;
+}
+
+.session-metric-table .source-label {
+  max-width: 112px;
+}
+
+.session-metric-table .model-label {
+  max-width: 152px;
 }
 
 .session-metric-range {

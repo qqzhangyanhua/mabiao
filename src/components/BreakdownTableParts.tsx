@@ -278,22 +278,22 @@ export function BreakdownUnpricedCard({
   const interactive = Boolean(onOpen && count > 0);
   const content = (
     <>
+      <span className="breakdown-unpriced-ico" aria-hidden>
+        <Icon name="filter" size={14} />
+      </span>
       <div className="breakdown-unpriced-main">
         <div className="breakdown-unpriced-top">
-          <span className="breakdown-unpriced-ico" aria-hidden>
-            <Icon name="filter" size={16} />
-          </span>
           <span className="breakdown-unpriced-title">{t("单价未配置")}</span>
-          <strong className="breakdown-unpriced-count">
-            {t("{v0} 项", { v0: count })}
-          </strong>
+          {hint ? <span className="kpi-info" title={hint} aria-label={hint} /> : null}
         </div>
-        {hint ? <p className="breakdown-unpriced-hint">{hint}</p> : null}
+        <strong className="breakdown-unpriced-count">
+          {t("{v0} 项", { v0: count })}
+        </strong>
       </div>
       {actionLabel && interactive ? (
         <span className="breakdown-unpriced-pill">
           {actionLabel}
-          <Icon name="chevron" size={12} className="flip" />
+          <Icon name="chevron" size={11} className="flip" />
         </span>
       ) : null}
     </>
@@ -307,6 +307,7 @@ export function BreakdownUnpricedCard({
         aria-label={[t("单价未配置"), t("{v0} 项", { v0: count }), hint, actionLabel]
           .filter(Boolean)
           .join(t("，"))}
+        title={hint}
         onClick={onOpen}
       >
         {content}
@@ -314,7 +315,11 @@ export function BreakdownUnpricedCard({
     );
   }
 
-  return <article className="kpi tone-blue breakdown-unpriced-card">{content}</article>;
+  return (
+    <article className="kpi tone-blue breakdown-unpriced-card" title={hint}>
+      {content}
+    </article>
+  );
 }
 export function BreakdownDrawers({
   mode,

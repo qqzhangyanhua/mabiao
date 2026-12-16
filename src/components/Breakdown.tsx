@@ -17,7 +17,7 @@ import {
 import { chartClickDataIndex } from "../lib/chartClick";
 import { breakdownBarOption } from "../lib/chartTheme";
 import { canExpandProjectSessions } from "../lib/filterChips";
-import { formatTokens, formatUsdKpi, projectLabel } from "../lib/format";
+import { formatCompact, formatTokens, formatUsdKpi, projectLabel } from "../lib/format";
 import type { InlinePriceTarget } from "../lib/inlinePrice";
 import { foldLongTail, summarizeBreakdownOther } from "../lib/longTail";
 import { unpricedKpiLink } from "../lib/unpricedKpi";
@@ -310,7 +310,8 @@ export const Breakdown = memo(function Breakdown({
               icon="tokens"
               tone="cyan"
               label={t("合计 Token")}
-              value={formatTokens(stats.totalTokens)}
+              value={formatCompact(stats.totalTokens)}
+              title={formatTokens(stats.totalTokens)}
               spark={sparks.tokens}
             />
           </div>
@@ -346,7 +347,8 @@ export const Breakdown = memo(function Breakdown({
             icon="tokens"
             tone="cyan"
             label={t("合计 Token")}
-            value={formatTokens(stats.totalTokens)}
+            value={formatCompact(stats.totalTokens)}
+            title={formatTokens(stats.totalTokens)}
           />
           <KpiCard
             icon="cost"

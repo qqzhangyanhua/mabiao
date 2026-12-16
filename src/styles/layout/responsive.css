@@ -302,11 +302,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .breakdown-unpriced-card {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
   .breakdown-rank-row {
     grid-template-columns: 24px minmax(110px, 1fr) minmax(70px, 1fr) auto;
     gap: 8px;
