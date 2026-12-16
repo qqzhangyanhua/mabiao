@@ -219,7 +219,7 @@ export function MembersPage() {
         onConfirm={() => pendingDeactivate && void deactivate(pendingDeactivate)}
         onCancel={() => setPendingDeactivate(null)}
       />
-      <div className="glass flex w-fit max-w-full flex-wrap items-center gap-2 rounded-2xl p-1.5">
+      <div className="panel flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl p-1.5">
         <Segmented
           label={m.role.group}
           value={roleFilter}

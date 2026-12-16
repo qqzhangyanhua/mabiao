@@ -29,30 +29,30 @@ export function MetricCard({
   trendColor?: string;
 }) {
   return (
-    <div className={cn(glassClass, "flex h-full min-w-0 flex-col justify-center gap-1.5 px-3.5 py-3")}>
-      <div className="flex min-w-0 items-center gap-2.5">
+    <div className={cn(glassClass, "flex h-full min-w-0 flex-col justify-center gap-1.5 px-3 py-2.5")}>
+      <div className="flex min-w-0 items-center gap-2">
         {icon ? (
           <IconChip tone={tone} size="sm">
             {icon}
           </IconChip>
         ) : null}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-xs text-muted-foreground" title={label}>
+          <div className="truncate text-[11.5px] font-medium text-muted-foreground" title={label}>
             {label}
           </div>
           <div
             title={value}
-            className="truncate text-xl leading-tight font-semibold tracking-tight tabular-nums"
+            className="truncate text-lg leading-tight font-semibold tracking-tight tabular-nums"
           >
             {value}
           </div>
         </div>
       </div>
-      {trend ? <Sparkline values={trend} color={trendColor} height={20} /> : null}
+      {trend ? <Sparkline values={trend} color={trendColor} height={18} /> : null}
       {badge ? <div>{badge}</div> : null}
       {hint ? (
         <p
-          className="line-clamp-1 text-xs text-muted-foreground"
+          className="line-clamp-1 text-[11px] text-muted-foreground"
           title={typeof hint === "string" ? hint : undefined}
         >
           {hint}

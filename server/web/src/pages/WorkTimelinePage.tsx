@@ -91,7 +91,7 @@ export function WorkTimelinePage() {
         title={t.title}
         subtitle={t.subtitle}
       />
-      <div className="glass flex w-fit max-w-full flex-wrap items-center gap-2 rounded-2xl p-1.5">
+      <div className="panel flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl p-1.5">
         {profile.role === "admin" && (
           <FilterSelect
             icon={<UserRound size={15} />}
@@ -148,19 +148,19 @@ export function WorkTimelinePage() {
         <Loading />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
-            <span className="glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5">
-              <Clock size={14} className="text-primary" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+            <span className="panel inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1">
+              <Clock size={13} className="text-primary" aria-hidden="true" />
               <b className="font-semibold">{data.segment_count}</b>
               <span className="text-muted-foreground">{t.segments}</span>
             </span>
-            <span className="glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5">
-              <Coins size={14} className="text-chart-4" aria-hidden="true" />
+            <span className="panel inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1">
+              <Coins size={13} className="text-chart-4" aria-hidden="true" />
               <b className="font-semibold">{formatTokens(data.total_tokens)}</b>
               <span className="text-muted-foreground">token</span>
             </span>
-            <span className="glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5">
-              <Wallet size={14} className="text-chart-3" aria-hidden="true" />
+            <span className="panel inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1">
+              <Wallet size={13} className="text-chart-3" aria-hidden="true" />
               <b className="font-semibold">{formatCost(cost)}</b>
             </span>
             {data.truncated ? (

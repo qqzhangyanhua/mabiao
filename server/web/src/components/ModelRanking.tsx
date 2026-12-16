@@ -25,17 +25,17 @@ export function ModelRanking({
 }) {
   const { m } = useI18n();
   return (
-    <section className={cn(glassClass, "h-full p-5")}>
-      <div className="mb-4 flex items-center gap-2.5">
+    <section className={cn(glassClass, "h-full p-4")}>
+      <div className="mb-3 flex items-center gap-2">
         <IconChip tone="blue" size="sm">
-          <Boxes size={15} />
+          <Boxes size={14} />
         </IconChip>
-        <h3 className="text-[15px] font-semibold">{title}</h3>
+        <h3 className="text-sm font-semibold">{title}</h3>
       </div>
       {rows.length === 0 ? (
         <p className="py-4 text-center text-sm text-muted-foreground">{m.common.noData}</p>
       ) : (
-        <ol className="space-y-4">
+        <ol className="space-y-3">
           {rows.slice(0, 8).map((row) => {
             const split = splitForRow(splits, row);
             const label = labelOf?.(row) ?? row.label;

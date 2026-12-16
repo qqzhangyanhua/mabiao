@@ -21,7 +21,7 @@ export function SessionListSection({
     <section className={cn(panelClass, "p-4")}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-medium">{title}</h2>
-        <div className="glass flex w-fit max-w-full flex-wrap items-center rounded-2xl p-1.5">
+        <div className="flex w-fit max-w-full flex-wrap items-center rounded-lg border border-border bg-muted/60 p-1">
           <GeneratedFilterSelect value={generated} onChange={onGeneratedChange} />
         </div>
       </div>

@@ -12,7 +12,7 @@ import { glassClass } from "./ui/card";
 import { CHIP_CYCLE, IconChip } from "./ui/icon-chip";
 
 const innerClass =
-  "block rounded-xl border border-border bg-card/70 p-3.5 hover:border-primary/40 hover:bg-card";
+  "block rounded-lg border border-border bg-secondary/45 p-3 hover:border-primary/40 hover:bg-secondary/80";
 
 export function DimensionCards({
   title,
@@ -52,13 +52,13 @@ export function DimensionCards({
     3: "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3",
   }[columns];
   return (
-    <section className={cn(glassClass, "h-full p-5", className)}>
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+    <section className={cn(glassClass, "h-full p-4", className)}>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
           <IconChip tone="violet" size="sm">
-            <Icon size={15} />
+            <Icon size={14} />
           </IconChip>
-          <h3 className="text-[15px] font-semibold">{title}</h3>
+          <h3 className="text-sm font-semibold">{title}</h3>
         </div>
         {moreHref && (
           <a

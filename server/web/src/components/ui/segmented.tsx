@@ -17,8 +17,8 @@ export function Segmented<T extends string>({
   return (
     <div
       className={cn(
-        "inline-flex flex-wrap rounded-xl bg-muted/80",
-        compact ? "gap-0.5 p-0.5" : "gap-1 p-1",
+        "inline-flex flex-wrap rounded-lg border border-border bg-muted/85",
+        compact ? "gap-0.5 p-0.5" : "gap-0.5 p-0.5",
       )}
       role="radiogroup"
       aria-label={label}
@@ -33,10 +33,10 @@ export function Segmented<T extends string>({
             aria-checked={active}
             onClick={() => onChange(option.id)}
             className={cn(
-              "rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              compact ? "px-2.5 py-1 text-xs" : "px-3.5 py-1 text-sm",
+              "rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              compact ? "px-2.5 py-1 text-xs" : "px-3 py-1 text-[13px]",
               active
-                ? "bg-brand font-medium text-primary-foreground shadow-[0_4px_12px_-6px_var(--primary)]"
+                ? "bg-card font-medium text-foreground shadow-[0_1px_2px_rgb(15_23_42/8%)] ring-1 ring-border"
                 : "font-normal text-muted-foreground hover:text-foreground",
             )}
           >

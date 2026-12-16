@@ -8,11 +8,11 @@ export function FieldLabel({ className, ...props }: ComponentProps<"span">) {
 }
 
 const fieldClass =
-  "h-9 rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+  "h-8 rounded-lg border border-input bg-card px-2.5 text-[13px] text-foreground outline-none transition-colors hover:border-foreground/25 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
 /** 原生 select 共用样式（FilterSelect、NativeSelect）。 */
 export const nativeSelectClass =
-  "appearance-none rounded-lg border border-input bg-card pl-3 pr-8 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+  "appearance-none rounded-lg border border-input bg-card pl-2.5 pr-8 text-[13px] text-foreground outline-none transition-colors hover:border-foreground/25 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn("w-full", fieldClass, className)} {...props} />;
@@ -21,7 +21,7 @@ export function Input({ className, ...props }: ComponentProps<"input">) {
 export function NativeSelect({ className, ...props }: ComponentProps<"select">) {
   return (
     <span className={cn("relative inline-block max-w-full", className)}>
-      <select className={cn("h-9 w-full", nativeSelectClass)} {...props} />
+      <select className={cn("h-8 w-full", nativeSelectClass)} {...props} />
       <ChevronDown
         aria-hidden="true"
         size={14}

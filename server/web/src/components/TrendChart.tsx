@@ -35,13 +35,13 @@ export function TrendChart({
   const sparse = points.length <= 3;
   const dense = points.length > 60;
   return (
-    <section className={cn(glassClass, "flex flex-col p-5", className)}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+    <section className={cn(glassClass, "flex flex-col p-4", className)}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
           <IconChip tone="violet" size="sm">
-            <TrendingUp size={15} />
+            <TrendingUp size={14} />
           </IconChip>
-          <h3 className="text-[15px] font-semibold">{title}</h3>
+          <h3 className="text-sm font-semibold">{title}</h3>
         </div>
         {action}
       </div>
@@ -89,12 +89,12 @@ export function TrendChart({
                     style={{
                       background:
                         p.value > 0
-                          ? `linear-gradient(180deg, ${color}, color-mix(in srgb, ${color} 30%, var(--bar-base)))`
+                          ? `linear-gradient(180deg, ${color}, color-mix(in srgb, ${color} 68%, transparent))`
                           : "var(--border)",
                       height: `${
-                        ceiling > 0 ? Math.max((p.value / ceiling) * 100, p.value > 0 ? 3 : 6) : 6
+                        ceiling > 0 ? Math.max((p.value / ceiling) * 100, p.value > 0 ? 3 : 5) : 5
                       }%`,
-                      opacity: p.value > 0 ? 0.95 : 0.6,
+                      opacity: p.value > 0 ? 0.92 : 0.45,
                     }}
                   />
                 ))}

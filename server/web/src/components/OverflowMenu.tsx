@@ -43,7 +43,7 @@ export function OverflowMenu({ actions }: { actions: ExportAction[] }) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-20 mt-1 min-w-40 rounded-xl border border-border bg-popover py-1 shadow-[0_12px_32px_-12px_var(--shadow-soft)]"
+          className="glass absolute right-0 z-20 mt-1.5 min-w-40 rounded-xl bg-popover p-1 shadow-[0_14px_32px_-10px_var(--shadow-soft)]"
         >
           {actions.map((action) => (
             <button
@@ -55,7 +55,7 @@ export function OverflowMenu({ actions }: { actions: ExportAction[] }) {
                 action.onClick();
                 setOpen(false);
               }}
-              className="block w-full px-3 py-1.5 text-left text-sm text-foreground hover:bg-accent disabled:opacity-50"
+              className="block w-full rounded-lg px-2.5 py-1.5 text-left text-[13px] text-foreground hover:bg-secondary disabled:opacity-50"
             >
               {action.label}
             </button>

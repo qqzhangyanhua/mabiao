@@ -2,7 +2,7 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* 自宿：Inter 可变（拉丁）+ 系统原生简体中文字体回落（避免下载 3.46 MB 完整 CJK WOFF2）。不走第三方 CDN，CSP font-src 'self'。 */
+/* 自宿：Inter 可变 + JetBrains Mono 可变（拉丁）+ 系统原生简体中文字体回落。不走第三方 CDN，CSP font-src 'self'。 */
 @font-face {
   font-family: "Inter Variable";
   font-style: normal;
@@ -24,9 +24,21 @@
     U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme inline {
   --font-sans: "Inter Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
     "Noto Sans CJK SC", "Source Han Sans SC", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
   --radius-lg: 0.625rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -59,140 +71,143 @@
   --color-sidebar-border: var(--sidebar-border);
 }
 
-/* 浅色是控制台默认：雾蓝山景上的半透明玻璃。侧栏两种主题都是深色玻璃。 */
+/* Precision Instrument — Warm Porcelain Light（与桌面端浅色体系完全对齐） */
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --background: #e6eaf5;
-  --foreground: #0f172a;
-  --card: rgb(255 255 255 / 84%);
-  --card-foreground: #0f172a;
-  --glass: rgb(255 255 255 / 62%);
-  --glass-border: rgb(255 255 255 / 75%);
-  --popover: #ffffff;
-  --primary: #5b5bf6;
-  --primary-2: #8b5cf6;
+  --background: #f6f6f7;
+  --foreground: #141418;
+  --card: #ffffff;
+  --card-foreground: #141418;
+  --glass: rgb(255 255 255 / 84%);
+  --glass-border: rgb(20 20 24 / 9%);
+  --popover: rgb(255 255 255 / 95%);
+  --primary: #4f46e5;
+  --primary-2: #4338ca;
   --primary-foreground: #ffffff;
-  --secondary: rgb(236 240 250 / 85%);
-  --secondary-foreground: #0f172a;
-  --muted: rgb(220 226 242 / 65%);
-  --muted-foreground: #556079;
-  --accent: rgb(91 91 246 / 9%);
-  --accent-foreground: #3c3cd6;
+  --secondary: #ededf1;
+  --secondary-foreground: #141418;
+  --muted: #f0f0f3;
+  --muted-foreground: #686874;
+  --accent: rgb(79 70 229 / 8%);
+  --accent-foreground: #4338ca;
   --destructive: #dc2626;
-  --success: #15803d;
-  --warning: #b45309;
-  --border: rgb(196 205 230 / 70%);
-  --input: rgb(190 199 225);
-  --ring: #5b5bf6;
-  --sidebar: rgb(20 26 54 / 80%);
-  --sidebar-foreground: rgb(232 236 255 / 82%);
-  --sidebar-muted: rgb(220 226 255 / 62%);
-  --sidebar-accent: rgb(255 255 255 / 9%);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgb(255 255 255 / 10%);
-  --shadow-soft: rgb(30 41 90 / 10%);
-  --shadow-card: 0 1px 2px 0 rgb(30 41 90 / 6%), 0 8px 24px -12px rgb(30 41 90 / 18%);
-  --backdrop-veil: linear-gradient(
-    180deg,
-    rgb(240 243 251 / 58%) 0%,
-    rgb(240 243 251 / 40%) 45%,
-    rgb(240 243 251 / 62%) 100%
-  );
+  --success: #059669;
+  --warning: #d97706;
+  --border: rgb(20 20 24 / 9%);
+  --input: rgb(20 20 24 / 14%);
+  --ring: rgb(79 70 229 / 45%);
+  --sidebar: #f0f0f3;
+  --sidebar-foreground: #464652;
+  --sidebar-muted: #7d7d89;
+  --sidebar-accent: rgb(20 20 24 / 5%);
+  --sidebar-accent-foreground: #141418;
+  --sidebar-border: rgb(20 20 24 / 8%);
+  --inner-highlight: inset 0 1px 0 rgb(255 255 255 / 85%);
+  --dot-grid: rgb(20 20 24 / 8%);
+  --shadow-soft: rgb(15 23 42 / 12%);
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 4%), 0 4px 12px -4px rgb(15 23 42 / 5%);
+  --ambient-glow: radial-gradient(960px 420px at 50% -120px, rgb(79 70 229 / 5%), transparent 70%);
   --radius: 0.625rem;
   --card-pad: 1rem;
   --stack-gap: 1rem;
   --duration: 150ms;
-  --chart-1: #6d5ef6;
+  --chart-1: #4f46e5;
   --chart-2: #0891b2;
   --chart-3: #d97706;
-  --chart-4: #3b82f6;
+  --chart-4: #2563eb;
   --chart-5: #059669;
   --chart-6: #db2777;
-  --bar-base: #7cc4fa;
-  --seg-top-keep: 82%;
+  --bar-base: #818cf8;
+  --seg-top-keep: 86%;
   --seg-top-with: white;
   --seg-bottom-keep: 100%;
-  --token-input: #6d28d9;
+  --token-input: #4f46e5;
   --token-output: #0891b2;
   --token-cache-read: #2563eb;
   --token-cache-write: #059669;
   --token-reasoning: #d97706;
 }
 
+/* Precision Instrument — Obsidian Dark（与桌面端深色体系完全对齐） */
 [data-theme="dark"] {
   color-scheme: dark;
-  --background: #080b16;
-  --foreground: #eef2fb;
-  --card: rgb(20 26 46 / 86%);
-  --card-foreground: #eef2fb;
-  --glass: rgb(22 29 52 / 62%);
-  --glass-border: rgb(255 255 255 / 9%);
-  --popover: #161d33;
-  --primary: #8b8cff;
-  --primary-2: #a78bfa;
+  --background: #0a0a0d;
+  --foreground: #f4f4f6;
+  --card: #111115;
+  --card-foreground: #f4f4f6;
+  --glass: rgb(17 17 21 / 82%);
+  --glass-border: rgb(255 255 255 / 8.5%);
+  --popover: rgb(24 24 30 / 95%);
+  --primary: #6366f1;
+  --primary-2: #818cf8;
   --primary-foreground: #ffffff;
-  --secondary: rgb(32 40 66 / 85%);
-  --secondary-foreground: #eef2fb;
-  --muted: rgb(46 56 88 / 55%);
-  --muted-foreground: #a8b3cc;
-  --accent: rgb(139 140 255 / 14%);
-  --accent-foreground: #d4d6ff;
-  --destructive: #fb7185;
+  --secondary: #1b1b22;
+  --secondary-foreground: #f4f4f6;
+  --muted: #18181e;
+  --muted-foreground: #8f8f9d;
+  --accent: rgb(99 102 241 / 14%);
+  --accent-foreground: #a5b4fc;
+  --destructive: #f87171;
   --success: #34d399;
   --warning: #fbbf24;
-  --border: rgb(120 136 180 / 28%);
-  --input: rgb(110 126 170 / 45%);
-  --ring: #8b8cff;
-  --sidebar: rgb(8 11 24 / 62%);
-  --sidebar-foreground: rgb(226 232 252 / 80%);
-  --sidebar-muted: rgb(210 218 245 / 45%);
-  --sidebar-accent: rgb(255 255 255 / 7%);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgb(255 255 255 / 8%);
-  --shadow-soft: rgb(0 0 0 / 45%);
-  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 30%), 0 10px 28px -14px rgb(0 0 0 / 60%);
-  --backdrop-veil: linear-gradient(
-    180deg,
-    rgb(8 11 22 / 78%) 0%,
-    rgb(8 11 22 / 70%) 45%,
-    rgb(8 11 22 / 84%) 100%
-  );
-  --chart-1: #9d8cff;
+  --border: rgb(255 255 255 / 8.5%);
+  --input: rgb(255 255 255 / 14%);
+  --ring: rgb(99 102 241 / 50%);
+  --sidebar: #0d0d11;
+  --sidebar-foreground: #b4b4c0;
+  --sidebar-muted: #70707d;
+  --sidebar-accent: rgb(255 255 255 / 6%);
+  --sidebar-accent-foreground: #f4f4f6;
+  --sidebar-border: rgb(255 255 255 / 7.5%);
+  --inner-highlight: inset 0 1px 0 rgb(255 255 255 / 6%);
+  --dot-grid: rgb(255 255 255 / 6%);
+  --shadow-soft: rgb(0 0 0 / 50%);
+  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 35%), 0 8px 20px -10px rgb(0 0 0 / 55%);
+  --ambient-glow: radial-gradient(960px 420px at 50% -120px, rgb(99 102 241 / 9%), transparent 70%);
+  --chart-1: #818cf8;
   --chart-2: #22d3ee;
-  --chart-3: #f59e0b;
+  --chart-3: #fbbf24;
   --chart-4: #60a5fa;
   --chart-5: #34d399;
   --chart-6: #f472b6;
-  --bar-base: #4f8fe8;
-  --seg-top-keep: 66%;
+  --bar-base: #38bdf8;
+  --seg-top-keep: 72%;
   --seg-top-with: black;
-  --seg-bottom-keep: 54%;
-  --token-input: #9d82ff;
+  --seg-bottom-keep: 56%;
+  --token-input: #818cf8;
   --token-output: #22d3ee;
   --token-cache-read: #60a5fa;
   --token-cache-write: #34d399;
-  --token-reasoning: #f59e0b;
+  --token-reasoning: #fbbf24;
 }
 
-/* 长表格、长列表所在的卡片：较不透明，不做模糊，滚动不掉帧。 */
+/* 主表面卡片：纯色低噪 + 1px 顶部内高光，滚动不掉帧 */
 @utility panel {
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border);
   background-color: var(--card);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card), var(--inner-highlight);
 }
 
-/* 侧栏、工具栏、指标卡、图表卡：真毛玻璃。 */
+/* 浮动条、吸顶栏、模态与指标卡：克制的半透明材质 + 1px 内高光 */
 @utility glass {
   border: 1px solid var(--glass-border);
   background-color: var(--glass);
-  box-shadow: var(--shadow-card);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: var(--shadow-card), var(--inner-highlight);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
 }
 
 @utility bg-brand {
-  background-image: linear-gradient(135deg, var(--primary), var(--primary-2));
+  background-color: var(--primary);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 18%),
+    0 2px 8px -2px rgb(79 70 229 / 35%);
+}
+
+@utility bg-dot-grid {
+  background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
 body {
@@ -200,42 +215,42 @@ body {
   min-height: 100vh;
   color: var(--foreground);
   background-color: var(--background);
+  background-image: var(--ambient-glow);
+  background-repeat: no-repeat;
   font-family: var(--font-sans);
   font-feature-settings: "kern" 1, "liga" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* 图片加载前（或加载失败）由 --backdrop-base 渐变兜底；fixed 伪元素代替 background-attachment: fixed，iOS 上也不随滚动跳。 */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    var(--backdrop-veil),
-    url("./assets/backdrop.webp") center / cover no-repeat,
-    var(--backdrop-base);
-}
-
-:root,
-[data-theme="light"] {
-  --backdrop-base: linear-gradient(165deg, #eef1fa 0%, #c9d2ee 55%, #7d89b6 100%);
-}
-
-[data-theme="dark"] {
-  --backdrop-base: linear-gradient(165deg, #141a33 0%, #0c1124 55%, #05070f 100%);
-}
-
 #root {
   min-height: 100vh;
+}
+
+/* 细滚动条与桌面端保持一致 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--input);
+  border-radius: 999px;
 }
 
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.97);
+    transform: translateY(6px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -244,6 +259,7 @@ body::before {
 }
 
 .tabular-nums {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "kern" 1, "liga" 1;
 }
@@ -253,9 +269,9 @@ body::before {
   button,
   [role="radio"],
   [role="slider"] {
-    transition-property: background-color, color, border-color, box-shadow, opacity;
+    transition-property: background-color, color, border-color, box-shadow, opacity, transform;
     transition-duration: var(--duration);
-    transition-timing-function: ease;
+    transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
 

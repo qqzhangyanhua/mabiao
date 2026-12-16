@@ -167,20 +167,24 @@ function Sidebar({ route }: { route: Route }) {
   const groups = navGroups(route, profile.id, profile.role, m.nav);
 
   return (
-    <aside className="flex w-full shrink-0 flex-col border-b border-sidebar-border bg-sidebar text-sidebar-foreground backdrop-blur-xl backdrop-saturate-150 md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0">
-      <div className="flex items-center gap-3 px-5 py-5">
-        <span className="bg-brand grid size-9 shrink-0 place-items-center rounded-xl text-sm font-semibold text-white shadow-[0_6px_18px_-6px_var(--primary)] ring-1 ring-white/25">
+    <aside className="flex w-full shrink-0 flex-col border-b border-sidebar-border bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-[228px] md:border-r md:border-b-0">
+      <div className="flex items-center gap-2.5 border-b border-sidebar-border/80 px-4 py-3.5">
+        <span className="bg-brand grid size-7 shrink-0 place-items-center rounded-lg text-xs font-semibold text-white">
           {m.brand.mark}
         </span>
-        <div>
-          <div className="text-[15px] font-semibold text-white">{m.brand.name}</div>
-          <div className="text-[11px] text-sidebar-muted">{m.brand.team}</div>
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold leading-tight text-sidebar-accent-foreground">
+            {m.brand.name}
+          </div>
+          <div className="truncate text-[11px] leading-tight text-sidebar-muted">
+            {m.brand.team}
+          </div>
         </div>
       </div>
-      <nav className="flex gap-3 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto md:overflow-x-hidden">
+      <nav className="flex gap-3 overflow-x-auto px-2.5 py-2.5 md:flex-1 md:flex-col md:gap-2 md:overflow-y-auto md:overflow-x-hidden">
         {groups.map((group) => (
-          <div key={group.title} className="flex shrink-0 flex-col gap-1">
-            <div className="hidden px-3 pt-4 pb-1 text-xs text-sidebar-muted md:block">
+          <div key={group.title} className="flex shrink-0 flex-col gap-0.5">
+            <div className="hidden px-2.5 pt-2 pb-1 text-[10.5px] font-semibold tracking-wider uppercase text-sidebar-muted md:block">
               {group.title}
             </div>
             <div className="flex gap-1 md:flex-col">
@@ -192,13 +196,13 @@ function Sidebar({ route }: { route: Route }) {
                     href={href(item.route)}
                     aria-current={item.active ? "page" : undefined}
                     className={cn(
-                      "flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60",
+                      "relative flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       item.active
-                        ? "bg-[linear-gradient(90deg,rgb(99_102_241/75%),rgb(139_92_246/45%))] font-medium text-sidebar-accent-foreground shadow-[0_8px_20px_-10px_rgb(99_102_241)] ring-1 ring-white/15"
-                        : "font-normal hover:bg-sidebar-accent hover:text-white",
+                        ? "bg-accent font-medium text-accent-foreground before:absolute before:top-1.5 before:bottom-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary"
+                        : "font-normal text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                     )}
                   >
-                    <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+                    <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
                     {item.label}
                   </a>
                 );
@@ -207,16 +211,18 @@ function Sidebar({ route }: { route: Route }) {
           </div>
         ))}
       </nav>
-      <div className="flex items-center gap-2.5 border-t border-sidebar-border px-4 py-4">
+      <div className="flex items-center gap-2 border-t border-sidebar-border px-3 py-3">
         <span
           aria-hidden="true"
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#94a3ff,#c4b5fd)] text-sm font-semibold text-[#1e1b4b] ring-2 ring-white/20"
+          className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent text-xs font-semibold text-accent-foreground ring-1 ring-primary/20"
         >
           {profile.account.slice(0, 1).toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium text-white">{profile.account}</div>
-          <div className="text-xs text-sidebar-muted">
+          <div className="truncate text-[13px] font-medium leading-tight text-sidebar-accent-foreground">
+            {profile.account}
+          </div>
+          <div className="truncate text-[11px] leading-tight text-sidebar-muted">
             {profile.role === "admin" ? m.role.admin : m.role.member}
           </div>
         </div>
@@ -226,9 +232,9 @@ function Sidebar({ route }: { route: Route }) {
           size="icon"
           onClick={toggle}
           aria-label={theme === "dark" ? m.nav.light : m.nav.dark}
-          className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-white"
+          className="size-7 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         >
-          {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
         </Button>
         <Button
           type="button"
@@ -236,13 +242,13 @@ function Sidebar({ route }: { route: Route }) {
           size="sm"
           disabled={logoutBusy}
           onClick={() => void signOut()}
-          className="border-white/15 bg-white/8 text-sidebar-foreground hover:bg-white/15 hover:text-white"
+          className="h-7 border-sidebar-border bg-card/70 px-2 text-xs text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         >
           {logoutBusy ? m.nav.loggingOut : m.nav.logout}
         </Button>
       </div>
       {logoutError ? (
-        <p className="px-3 pb-2 text-sm" role="alert">
+        <p className="px-3 pb-2 text-xs text-destructive" role="alert">
           {translateError(logoutError, m, locale)}
         </p>
       ) : null}
@@ -266,9 +272,9 @@ function TopBar({ hideRange }: { hideRange: boolean }) {
     { id: "snapshot", label: m.cost.snapshot },
   ];
   return (
-    <div className="flex flex-wrap items-center gap-3 px-4 pt-4 md:px-8 md:pt-6">
+    <header className="glass sticky top-0 z-20 flex flex-wrap items-center gap-2.5 border-x-0 border-t-0 px-4 py-2.5 shadow-none md:px-7">
       {!hideRange && (
-        <div className="glass flex flex-wrap items-center gap-2 rounded-2xl p-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <Segmented
             label={m.range.group}
             value={view.preset}
@@ -277,13 +283,13 @@ function TopBar({ hideRange }: { hideRange: boolean }) {
             size="compact"
           />
           {view.preset === "custom" && (
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex items-center gap-1.5 text-xs">
               <Input
                 type="date"
                 aria-label={m.range.from}
                 value={view.custom.fromDay}
                 onChange={(e) => view.setCustom({ ...view.custom, fromDay: e.target.value })}
-                className="h-7 w-auto text-xs"
+                className="h-7 w-auto text-xs tabular-nums"
               />
               <span className="text-muted-foreground">{m.range.until}</span>
               <Input
@@ -291,11 +297,11 @@ function TopBar({ hideRange }: { hideRange: boolean }) {
                 aria-label={m.range.to}
                 value={view.custom.toDay}
                 onChange={(e) => view.setCustom({ ...view.custom, toDay: e.target.value })}
-                className="h-7 w-auto text-xs"
+                className="h-7 w-auto text-xs tabular-nums"
               />
             </div>
           )}
-          <span aria-hidden="true" className="hidden h-5 w-px bg-border sm:block" />
+          <span aria-hidden="true" className="hidden h-4 w-px bg-border sm:block" />
           <Segmented
             label={m.cost.group}
             value={view.mode}
@@ -306,7 +312,7 @@ function TopBar({ hideRange }: { hideRange: boolean }) {
         </div>
       )}
       <div className="ml-auto flex items-center gap-2">
-        <LocaleSwitch className="mr-1" />
+        <LocaleSwitch />
         {primary && (
           <Button
             type="button"
@@ -314,15 +320,15 @@ function TopBar({ hideRange }: { hideRange: boolean }) {
             size="sm"
             disabled={primary.disabled}
             onClick={primary.onClick}
-            className="h-9 rounded-xl px-4"
+            className="h-8 rounded-lg px-3"
           >
-            {primary.download && <Download size={15} aria-hidden="true" />}
+            {primary.download && <Download size={14} aria-hidden="true" />}
             {primary.label}
           </Button>
         )}
         {secondary.length > 0 && <OverflowMenu actions={secondary} />}
       </div>
-    </div>
+    </header>
   );
 }
 
@@ -338,8 +344,8 @@ export function Layout({ route, children }: { route: Route; children: ReactNode 
         <Sidebar route={route} />
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar hideRange={hideRange} />
-          <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
-            <div className="mx-auto flex max-w-6xl flex-col gap-5">{children}</div>
+          <main className="min-w-0 flex-1 px-4 py-5 md:px-7">
+            <div className="mx-auto flex max-w-6xl flex-col gap-4">{children}</div>
           </main>
         </div>
       </div>

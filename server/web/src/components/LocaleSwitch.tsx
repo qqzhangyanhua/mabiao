@@ -9,7 +9,11 @@ export function LocaleSwitch({ className }: { className?: string }) {
     { id: "en", label: m.locale.en },
   ];
   return (
-    <div role="group" aria-label={m.locale.group} className={cn("flex items-center gap-1", className)}>
+    <div
+      role="group"
+      aria-label={m.locale.group}
+      className={cn("inline-flex items-center rounded-lg border border-border bg-muted/80 p-0.5", className)}
+    >
       {options.map((option) => (
         <button
           key={option.id}
@@ -17,8 +21,10 @@ export function LocaleSwitch({ className }: { className?: string }) {
           aria-pressed={locale === option.id}
           onClick={() => setLocale(option.id)}
           className={cn(
-            "rounded-lg px-2 py-1 text-xs",
-            locale === option.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+            "rounded-[6px] px-2 py-0.5 text-xs",
+            locale === option.id
+              ? "bg-card font-medium text-foreground shadow-[0_1px_2px_rgb(15_23_42/8%)] ring-1 ring-border"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
           {option.label}

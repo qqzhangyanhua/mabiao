@@ -132,11 +132,13 @@ const DayRow = memo(function DayRow({
   return (
     <section className={cn(panelClass, "overflow-hidden")}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <div className="flex items-center gap-3">
-          <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent leading-none">
+        <div className="flex items-center gap-2.5">
+          <div className="grid size-10 shrink-0 place-items-center rounded-lg border border-primary/15 bg-accent leading-none">
             <div className="text-center">
               <div className="text-[10px] text-muted-foreground">{t.month(Number(month))}</div>
-              <div className="mt-0.5 text-lg font-semibold tabular-nums">{Number(dom)}</div>
+              <div className="mt-0.5 text-base font-semibold tabular-nums text-accent-foreground">
+                {Number(dom)}
+              </div>
             </div>
           </div>
           <h2 className="text-sm font-semibold">
@@ -200,14 +202,16 @@ const DayRow = memo(function DayRow({
               <a
                 key={`${item.segment.id}:${item.segment.start}`}
                 href={sessionHref({ page: "session", sessionId: item.segment.id })}
-                className="absolute flex items-center overflow-hidden rounded-lg px-2 text-xs font-medium text-white no-underline shadow-[0_2px_6px_-2px_rgb(15_23_42/45%)] ring-1 ring-white/25 ring-inset hover:z-10 hover:brightness-110 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="absolute flex items-center overflow-hidden rounded-[6px] border border-l-[3px] px-2 text-xs font-medium text-foreground no-underline hover:z-10 hover:brightness-105 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 style={{
                   left: `${left}%`,
                   width: `${width}%`,
                   minWidth: 8,
                   top: item.lane * LANE_HEIGHT + 4,
                   height: LANE_HEIGHT - 8,
-                  background: `linear-gradient(180deg, color-mix(in srgb, ${tone} var(--seg-top-keep), var(--seg-top-with)), color-mix(in srgb, ${tone} var(--seg-bottom-keep), black))`,
+                  borderColor: `color-mix(in srgb, ${tone} 32%, transparent)`,
+                  borderLeftColor: tone,
+                  background: `color-mix(in srgb, ${tone} 16%, var(--card))`,
                 }}
                 onMouseEnter={(event) => onEnter(event, item)}
                 onMouseMove={onMove}
@@ -244,7 +248,7 @@ function SegmentTooltip({
   return (
     <div
       role="tooltip"
-      className="pointer-events-none fixed z-50 rounded-2xl border border-border bg-popover px-3.5 py-3 text-xs shadow-[0_16px_40px_-12px_var(--shadow-soft)]"
+      className="glass pointer-events-none fixed z-50 rounded-xl bg-popover px-3.5 py-3 text-xs shadow-[0_16px_40px_-12px_var(--shadow-soft)]"
       style={{
         width: TOOLTIP_WIDTH,
         left: flipX ? pos.x - TOOLTIP_MARGIN - TOOLTIP_WIDTH : pos.x + TOOLTIP_MARGIN,

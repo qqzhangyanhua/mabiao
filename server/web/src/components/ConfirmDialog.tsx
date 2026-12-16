@@ -83,14 +83,14 @@ export function ConfirmDialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         onKeyDown={onKeyDown}
-        className="animate-[dialog-in_160ms_ease-out] w-full max-w-md rounded-3xl border border-border bg-popover p-6 shadow-[0_24px_64px_-16px_rgb(15_23_42/55%)]"
+        className="glass animate-[dialog-in_160ms_ease-out] w-full max-w-md rounded-2xl bg-popover p-5 shadow-[0_24px_60px_-14px_var(--shadow-soft)]"
       >
-        <div className="flex items-start gap-4">
+        <div className="flex items-start gap-3.5">
           <span
             aria-hidden="true"
-            className="grid size-11 shrink-0 place-items-center rounded-2xl bg-destructive/12 text-destructive"
+            className="grid size-9 shrink-0 place-items-center rounded-xl bg-destructive/12 text-destructive ring-1 ring-destructive/20"
           >
-            <TriangleAlert size={22} strokeWidth={1.8} />
+            <TriangleAlert size={18} strokeWidth={1.8} />
           </span>
           <div className="min-w-0">
             <h2 id={titleId} className="text-lg font-semibold tracking-tight text-foreground">
