@@ -1,0 +1,173 @@
+docs/adr/0039-periodic-wrapped-reports.md
+  s_509d69ebe60af8::t_1635415211093f 14,17,22-23,25-27,32
+docs/spikes/annual-report-research.md
+  s_b33266701484a3::t_52de1c991ff2d1 1-48
+docs/spikes/report-dimensions.md
+  s_5e5c3651a0caaa::t_600558b9683722 1-48
+src-tauri/src/domain.rs
+  s_5e5c3651a0caaa::t_1ba736b0b341f2 17,47
+src-tauri/src/domain/report_metrics.rs
+  s_5e5c3651a0caaa::t_fe84fbf04086da 1-38
+src-tauri/src/domain/report_narrative.rs
+  s_816db817223508::t_1fab048d84f30a 105-106
+src-tauri/src/domain/report_semantic.rs
+  s_816db817223508::t_50f159d873e71d 59,68-104,151-158,289,304,308-311,363-402,413-418,421-422,440-441
+src-tauri/src/query/speed.rs
+  s_5e5c3651a0caaa::t_2885bd4037774c 22-40
+src-tauri/src/report/annual/journey.rs
+  s_b33266701484a3::t_c96e31f03a7d1f 1-148
+src-tauri/src/report/metrics.rs
+  s_5e5c3651a0caaa::t_b9f5a48ae9bebd 1-181
+src-tauri/src/report/narrative/mod.rs
+  s_816db817223508::t_d683f370b5261d 196
+src-tauri/src/report/narrative/prompt.rs
+  s_816db817223508::t_7758c618e536bd 120-137,145-150,279-282,290-291,295-300,306-309,355-356,368,380,397,401-403,418,420-421,430,432-433
+src-tauri/src/report/semantic/cache.rs
+  s_816db817223508::t_1a389d98c45f13 15
+src-tauri/src/report/semantic/distill.rs
+  s_816db817223508::t_144a397eec95c4 11,181,198,221-247,319,338-340,343
+src-tauri/src/report/semantic/human_moments.rs
+  s_816db817223508::t_0a951b5b26e384 1,3-7,20,25,154-241,251,256-258,260,262-267,269,274-300,304-314,323,330-331,333-338,345,354-355,357-372,375-378,395,404-485,511,542-545,554
+src-tauri/src/report/semantic/mod.rs
+  s_816db817223508::t_2c67ced1b82d9c 15,24,189,191,238,240,543-544,553,555,558,562-565,595-601,631-637,655,677-681,688-691,714
+src-tauri/src/report/semantic/patterns.rs
+  s_816db817223508::t_70057451a74903 503-527
+src-tauri/src/report/semantic/vocabulary.rs
+  s_816db817223508::t_cb9564e161729a 9-10,17-18,22,120,123-124,134,137-138,190-192,207,221-222,225-228,231-232
+src-tauri/src/report/semantic/vocabulary/dialogue.rs
+  s_816db817223508::t_449b39fef40839 1-78
+src-tauri/src/report/semantic/workflow.rs
+  s_5e5c3651a0caaa::t_b6e3b9b5c5d435 1-90
+src-tauri/src/tests/report_narrative.rs
+  s_816db817223508::t_d701372684f49d 293-295,298,357
+src-tauri/src/tests/report_semantic.rs
+  s_816db817223508::t_f28bc6823ba0a3 1-3,11-13,402-409,437-441,1700-2051
+src-tauri/src/tests/report_semantic/annual_dialogue.rs
+  s_816db817223508::t_9c4a211773d110 1-111
+src-tauri/src/work_notes/narrative_schemas.rs
+  s_816db817223508::t_db0c422058a836 82,89
+src/App.tsx
+  s_b33266701484a3::t_90a8223fe14ef2 2,58,314-323
+src/components/AnnualStoryActions.tsx
+  s_b33266701484a3::t_566d7a467d16a3 1-64
+src/components/ReportCardGallery.tsx
+  s_509d69ebe60af8::t_6530e40014c0b7 29-30,41-42,78,111-117
+src/components/ReportStoryDeck.tsx
+  s_509d69ebe60af8::t_e2ac997263b9a0 1-2,26-27,35-36,106,174-181
+src/hooks/useReportData.ts
+  s_b33266701484a3::t_67fbc117405bc1 1-157
+src/i18n/messages/index.ts
+  s_5e5c3651a0caaa::t_ccb2aabbd0cb1e 20-21,23-24
+src/lib/reportCopy.ts
+  s_816db817223508::t_3ac1cf844471a4 261-267
+src/lib/wrappedAnnualCards.ts
+  s_9c635f036b50b5::t_754889c9336af4 1-299
+src/lib/wrappedAnnualCopy.ts
+  s_816db817223508::t_5f5466f68426a5 1-156
+src/lib/wrappedCopy.ts
+  s_509d69ebe60af8::t_e7e1adb42993f8 13-24,77,99-100,102,107-115,120-124,144-149,176-179,188,191,193-194,204-205,215-220,226,262-263,292,316-321,346-410,422-425,427-428,439-442,448-463,466,487-494,509-538,602-605,614,617,619-621,630-636
+src/lib/wrappedMetricCopy.ts
+  s_509d69ebe60af8::t_7cd0bf421fb788 1-169
+src/lib/wrappedNarrativeOverlay.ts
+  s_816db817223508::t_a41146eb39869e 124-145,156,163,166-173,197
+src/lib/wrappedSemanticCopy.test.ts
+  s_816db817223508::t_f7e0be4b309415 18,459,465-521
+src/lib/wrappedSemanticCopy.ts
+  s_816db817223508::t_f247ba91f29542 6,93-95,388-392,400-420,433-437,441-443,445-448,450-453,456-473
+src/lib/wrappedVocabularyCopy.test.ts
+  s_509d69ebe60af8::t_cf964fa11fabb6 3,67-103,195-253,267-272,280
+src/lib/wrappedVocabularyCopy.ts
+  s_509d69ebe60af8::t_3cadfa198df607 3-4,10,29-50,61,66-69,132,140-141,149-150,172-227,249-264,266-267,269-273,278-281
+src/report/bauhausPaint.ts
+  s_816db817223508::t_abc4ec7fc63478 2,345-346
+src/report/castConcretePaint.ts
+  s_816db817223508::t_e7e631f4cd5ba6 2,297
+src/report/darkAnalyticsPoster.tsx
+  s_816db817223508::t_a5110b1c077234 3,17-20
+src/report/fuseBeadPaint.ts
+  s_816db817223508::t_57aede51057e9d 2,331
+src/report/inkWashPaint.ts
+  s_816db817223508::t_cdc3954a429df3 2,236
+src/report/lightGlassPoster.tsx
+  s_816db817223508::t_15cd1c529a7f48 3,48-51
+src/report/newsprintPaint.ts
+  s_816db817223508::t_580f5441a91aa8 2,294-295
+src/report/poster.css
+  s_816db817223508::t_262b67b6c996e7 48-54
+src/report/posterFrame.ts
+  s_816db817223508::t_65afbbdc63b5ff 1-6
+src/report/ticketStubPaint.ts
+  s_816db817223508::t_31958a477cd689 2,178-179
+src/report/wrapped/WrappedAnnualHighlightsCards.tsx
+  s_9c635f036b50b5::t_ab006391caffc4 1-151
+src/report/wrapped/WrappedAnnualReviewCard.hook.test.tsx
+  s_9c635f036b50b5::t_dd7a86efe94f40 1-423
+src/report/wrapped/WrappedMetrics.hook.test.tsx
+  s_509d69ebe60af8::t_3a31c470e1780c 1-147
+src/report/wrapped/WrappedVocabularyCard.tsx
+  s_509d69ebe60af8::t_62f197bda5059e 5,7,12-14,17,19-20,23,25,30-93,95-97,102-145,154,159,170,213-227,230-233,236,240,243-263,268-269,271-291,294-299,318-319,321-330,336,339,343-376,378-389
+src/report/wrapped/svg/renderAnnualHighlights.ts
+  s_9c635f036b50b5::t_7b71213c4d6c93 1-362
+src/report/wrapped/svg/renderMetrics.ts
+  s_b33266701484a3::t_ccd562737a76e5 1-47
+src/report/wrapped/svg/renderSemanticCards.ts
+  s_509d69ebe60af8::t_3d8cfef0624a8b 2-8,36-42,48-49,62-73,76-102,104,106,110,117,119-162,165-169,171,173-239,241-256,259,262-347,731-804,811,818,820-944,968-971
+src/report/wrapped/svg/wrappedSvg.test.ts
+  s_816db817223508::t_7d337c78c6c969 213-252,361-375,605-606,615-618
+src/report/wrapped/wrappedAspects.css
+  s_b33266701484a3::t_4db9dee533481a 9-12,222-225,229-233,264-302
+src/report/wrapped/wrappedBase.css
+  s_816db817223508::t_ac7158ad903169 67-74
+src/report/wrapped/wrappedHighlights.css
+  s_9c635f036b50b5::t_d5a8e096e2ede8 1-245
+src/report/wrapped/wrappedVisuals.css
+  s_5e5c3651a0caaa::t_1c11d1521ebbf2 364-397
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "8f02f5996d6e4338c194fe3d927be21b3e4a81a7",
+  "prompts": {},
+  "sessions": {
+    "s_509d69ebe60af8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ceb-852a-7c10-87a3-101808d13798",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_5e5c3651a0caaa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279e6-d471-7d81-a151-35da62dfa691",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_816db817223508": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27c8b-2329-7302-af0e-5ac26a1db1e8",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_9c635f036b50b5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ceb-f1b3-7df3-a42b-eb017f5781e2",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    },
+    "s_b33266701484a3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a10-a46a-7a21-a14c-79bba04946bc",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
