@@ -67,6 +67,9 @@ export default function App() {
     data.navigate("settings");
   }, [data]);
   const handleTogglePalette = useCallback(() => setPaletteOpen((open) => !open), []);
+  const handleToggleTheme = useCallback(() => {
+    setThemeMode(theme === "dark" ? "light" : "dark");
+  }, [setThemeMode, theme]);
   const handleRefresh = useCallback(() => {
     void data.runIngest("刷新");
   }, [data]);
@@ -105,6 +108,9 @@ export default function App() {
         connected={data.connected}
         partial={Boolean(data.lastIngestReport?.partial_success)}
         status={data.status}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onOpenPalette={handleTogglePalette}
         onNavigate={data.navigate}
       />
       <div className="workspace">
@@ -119,6 +125,7 @@ export default function App() {
           refreshDisabled={data.busy}
           filterPresets={filterPresets.presets}
           pinnedRanges={pinnedRanges.pinnedRanges}
+          onNavigate={data.navigate}
           onPreset={data.applyPreset}
           onChange={data.applyFilter}
           onExplicitDimensionChange={data.applyExplicitDimension}

@@ -164,7 +164,7 @@ export function CursorAccountUsagePanel({
         </div>
       ) : (
         <>
-          <section className="kpi-row">
+          <section className="kpi-row cursor-kpis-4">
             <KpiCard
               icon="trend"
               tone="purple"

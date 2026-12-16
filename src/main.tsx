@@ -2,8 +2,14 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { ToastProvider } from "./components/ui/Toast";
+import { isMacPlatform } from "./hooks/useKeyboardShortcuts";
 import { I18nProvider } from "./i18n";
 import "./styles.css";
+
+if (isMacPlatform()) {
+  document.documentElement.classList.add("platform-macos");
+}
 
 function currentLabel(): string {
   try {
@@ -29,9 +35,11 @@ async function boot() {
   ReactDOM.createRoot(requireRoot()).render(
     <React.StrictMode>
       <I18nProvider>
-        <ErrorBoundary>
-          <App />
-        </ErrorBoundary>
+        <ToastProvider>
+          <ErrorBoundary>
+            <App />
+          </ErrorBoundary>
+        </ToastProvider>
       </I18nProvider>
     </React.StrictMode>,
   );

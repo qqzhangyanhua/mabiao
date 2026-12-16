@@ -23,7 +23,7 @@ html.tray-popup * {
 }
 
 ::selection {
-  background: rgba(139, 108, 255, 0.28);
+  background: var(--accent-soft-hover);
   color: var(--text);
 }
 
@@ -43,52 +43,89 @@ input[type="number"] {
   appearance: textfield;
 }
 
+code,
+pre,
+kbd,
+.mono {
+  font-family: var(--font-mono);
+}
+
 .main,
+.nav,
 .table-scroll,
 .select-panel,
 .date-picker-panel,
 .multi-select-list,
-.multi-select-panel {
+.multi-select-panel,
+.conversation-detail-body,
+.conversation-master-list,
+.settings-nav,
+.tray-quota-body {
   scrollbar-width: thin;
-  scrollbar-color: rgba(139, 108, 255, 0.35) transparent;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .main::-webkit-scrollbar,
+.nav::-webkit-scrollbar,
 .table-scroll::-webkit-scrollbar,
 .select-panel::-webkit-scrollbar,
 .date-picker-panel::-webkit-scrollbar,
 .multi-select-list::-webkit-scrollbar,
-.multi-select-panel::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+.multi-select-panel::-webkit-scrollbar,
+.conversation-detail-body::-webkit-scrollbar,
+.conversation-master-list::-webkit-scrollbar,
+.settings-nav::-webkit-scrollbar,
+.tray-quota-body::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
 
 .main::-webkit-scrollbar-thumb,
+.nav::-webkit-scrollbar-thumb,
 .table-scroll::-webkit-scrollbar-thumb,
 .select-panel::-webkit-scrollbar-thumb,
 .date-picker-panel::-webkit-scrollbar-thumb,
 .multi-select-list::-webkit-scrollbar-thumb,
-.multi-select-panel::-webkit-scrollbar-thumb {
+.multi-select-panel::-webkit-scrollbar-thumb,
+.conversation-detail-body::-webkit-scrollbar-thumb,
+.conversation-master-list::-webkit-scrollbar-thumb,
+.settings-nav::-webkit-scrollbar-thumb,
+.tray-quota-body::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(139, 108, 255, 0.28);
+  background: var(--line-strong);
+}
+
+.main::-webkit-scrollbar-thumb:hover,
+.table-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--border-hover);
 }
 
 .main::-webkit-scrollbar-track,
+.nav::-webkit-scrollbar-track,
 .table-scroll::-webkit-scrollbar-track,
 .select-panel::-webkit-scrollbar-track,
 .date-picker-panel::-webkit-scrollbar-track,
 .multi-select-list::-webkit-scrollbar-track,
-.multi-select-panel::-webkit-scrollbar-track {
+.multi-select-panel::-webkit-scrollbar-track,
+.conversation-detail-body::-webkit-scrollbar-track,
+.conversation-master-list::-webkit-scrollbar-track,
+.settings-nav::-webkit-scrollbar-track,
+.tray-quota-body::-webkit-scrollbar-track {
   background: transparent;
 }
 
 button,
 input {
   transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    box-shadow 0.2s ease;
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -96,6 +133,10 @@ input {
   *::before,
   *::after {
     transition: none !important;
+  }
+
+  button:active:not(:disabled) {
+    transform: none;
   }
 
   .conversation-jump.ghost-btn,
@@ -124,27 +165,27 @@ button {
   height: 100vh;
   overflow: hidden;
   background:
-    radial-gradient(900px 420px at 88% -8%, var(--glow-1), transparent 55%),
-    radial-gradient(700px 360px at 8% 110%, var(--glow-2), transparent 50%), var(--bg);
+    radial-gradient(880px 380px at 85% -12%, var(--glow-1), transparent 60%),
+    radial-gradient(640px 340px at 12% 108%, var(--glow-2), transparent 55%),
+    var(--bg);
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
-  width: 228px;
-  padding: 18px 12px 14px;
+  width: var(--sidebar-w);
+  padding: calc(12px + var(--titlebar-inset)) 10px 10px;
   background: linear-gradient(180deg, var(--sidebar-grad-1) 0%, var(--sidebar-grad-2) 100%);
   border-right: 1px solid var(--line);
   transition:
-    width 0.18s ease,
-    background-color 0.2s ease,
-    border-color 0.2s ease;
+    width var(--dur-base) var(--ease-out),
+    background-color var(--dur-base) ease,
+    border-color var(--dur-base) ease;
   overflow: hidden;
 }
 
 .sidebar.collapsed {
-  width: 72px;
-  padding-left: 10px;
-  padding-right: 10px;
+  width: var(--sidebar-w-collapsed);
+  padding-left: 8px;
+  padding-right: 8px;
 }
-

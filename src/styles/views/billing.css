@@ -56,10 +56,10 @@
 }
 
 .billing-bar {
-  flex: 0 0 64px;
-  width: 64px;
-  height: 3px;
-  border-radius: 999px;
+  flex: 0 0 72px;
+  width: 72px;
+  height: 5px;
+  border-radius: var(--r-full);
   background: var(--overlay-recessed);
   overflow: hidden;
 }

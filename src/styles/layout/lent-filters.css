@@ -56,8 +56,8 @@
 }
 
 .pinned-range-group.is-active {
-  border-color: rgba(139, 108, 255, 0.55);
-  background: var(--tone-codex-bg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .pinned-range-pill {
@@ -135,9 +135,9 @@
 }
 
 .range-pin-btn.is-pinned {
-  border-color: rgba(139, 108, 255, 0.45);
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
 }
 
 .range-pin-btn:disabled {
@@ -184,14 +184,14 @@
 }
 
 .rolling-hour-chip:hover:not(:disabled) {
-  border-color: rgba(139, 108, 255, 0.45);
+  border-color: var(--accent-border);
   color: var(--text);
 }
 
 .rolling-hour-chip.is-active {
-  border-color: rgba(139, 108, 255, 0.55);
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
   font-weight: 600;
 }
 
@@ -222,7 +222,7 @@
 
 .time-range-rolling-input:focus {
   outline: none;
-  border-color: rgba(139, 108, 255, 0.45);
+  border-color: var(--accent-border);
 }
 
 .breakdown-cost-cell,
@@ -259,9 +259,9 @@
 }
 
 .inline-price-btn:hover {
-  border-color: rgba(139, 108, 255, 0.5);
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
 }
 
 .inline-price-btn.is-unpriced {
@@ -304,9 +304,9 @@
   justify-content: space-between;
   gap: 8px 12px;
   padding: 10px 12px;
-  border: 1px solid rgba(139, 108, 255, 0.35);
+  border: 1px solid var(--accent-border);
   border-radius: 10px;
-  background: var(--tone-codex-bg);
+  background: var(--accent-soft);
 }
 
 .inline-price-candidate-copy {

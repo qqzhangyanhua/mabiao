@@ -33,9 +33,9 @@
 }
 
 .report-privacy-toggle.is-active {
-  border-color: var(--purple-fg);
-  background: rgba(139, 108, 255, 0.14);
-  color: var(--purple-fg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
 }
 
 .report-privacy-toggle:disabled {
@@ -180,7 +180,7 @@
 }
 
 .report-story-seg.is-passed .report-story-seg-bar {
-  background: rgba(139, 108, 255, 0.45);
+  background: var(--accent-border);
 }
 
 .report-story-seg.is-active .report-story-seg-bar {

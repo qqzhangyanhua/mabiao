@@ -50,8 +50,8 @@
   align-items: center;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(139, 108, 255, 0.14);
-  color: var(--purple-fg);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
   font-size: 11px;
   font-weight: 600;
 }
@@ -118,9 +118,9 @@
 }
 
 .report-current-toggle.is-active {
-  border-color: var(--purple-fg);
-  background: rgba(139, 108, 255, 0.12);
-  color: var(--purple-fg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
 }
 
 .report-current-toggle:disabled {
@@ -222,7 +222,7 @@
 }
 
 .report-dialog-style:focus-visible {
-  outline: 2px solid rgba(139, 108, 255, 0.55);
+  outline: 2px solid var(--accent-ring);
   outline-offset: 1px;
 }
 

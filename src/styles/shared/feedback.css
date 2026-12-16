@@ -36,7 +36,7 @@
 
 .matrix-cell.active {
   color: var(--text);
-  background: rgba(109, 74, 255, var(--matrix-alpha));
+  background: rgba(99, 102, 241, var(--matrix-alpha));
 }
 
 .analytics-empty {
@@ -128,6 +128,11 @@
   flex-direction: column;
 }
 
+.loading-overlay-wrap.is-loading > :not(.loading-overlay) {
+  opacity: 0.72;
+  transition: opacity var(--dur-fast) ease;
+}
+
 /* 只有页面根遮罩铺满 main。嵌套层再写 min-height:100% 会按外层总高度再撑一截，滚动到底后留下大片空白。 */
 .main > .loading-overlay-wrap {
   flex: 1 0 auto;
@@ -144,15 +149,58 @@
 .loading-overlay {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 6;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  gap: 10px;
-  background: var(--scrim);
+  padding-top: 12px;
+  pointer-events: none;
+  animation: loading-overlay-in var(--dur-fast) ease;
+}
+
+.loading-progress-beam {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--accent-soft);
+}
+
+.loading-progress-beam::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, var(--accent), var(--cyan), transparent);
+  animation: loading-beam-slide 1.15s var(--ease-out) infinite;
+}
+
+.loading-overlay-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-full);
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: var(--shadow-sm), var(--inner-highlight);
   color: var(--text-soft);
-  font-size: 13px;
-  animation: loading-overlay-in 0.15s ease;
+  font-size: var(--text-meta);
+  font-weight: 500;
+}
+
+@keyframes loading-beam-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(280%);
+  }
 }
 
 @keyframes loading-overlay-in {
@@ -161,6 +209,13 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-progress-beam::after {
+    animation: none;
+    width: 100%;
   }
 }
 
@@ -175,10 +230,8 @@
 /* 侧栏约占 228px，内容区比窗口窄。按 workspace 实际宽度收栅格，
    避免 1080 窗口仍走四列 KPI / 七列价目行。 */
 @container workspace (max-width: 960px) {
-  .kpi-row,
   .dash-bottom,
-  .status-bar,
-  .cursor-overview-metrics {
+  .status-bar {
     grid-template-columns: 1fr 1fr;
   }
 
@@ -231,6 +284,11 @@
 }
 
 @container workspace (max-width: 720px) {
+  .kpi-row.overview-kpis,
+  .kpi-row.cursor-kpis-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .theme-choice {
     grid-template-columns: 1fr;
   }

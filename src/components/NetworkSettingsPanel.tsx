@@ -49,7 +49,7 @@ export function NetworkSettingsPanel() {
   }
 
   return (
-    <section className="panel stack">
+    <section className="panel stack" id="settings-network">
       <h2>{t("网络代理与证书")}</h2>
       <p>{t("供官方额度拉取和远程服务连接使用。")}</p>
       <form className="stack" onSubmit={(event) => { event.preventDefault(); void save(); }}>

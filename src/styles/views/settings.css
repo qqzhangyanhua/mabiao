@@ -1,38 +1,41 @@
 .settings-tabs {
-  position: sticky;
-  top: 0;
-  z-index: 4;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
   padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--bg-panel);
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
 }
 
 .settings-tab {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  width: 100%;
   min-height: 32px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   background: transparent;
   color: var(--muted);
   font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .settings-tab:hover:not(.active) {
-  color: var(--text-soft);
+  color: var(--text);
   background: var(--overlay-2);
 }
 
 .settings-tab.active {
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  font-weight: 600;
 }
 
 .settings-rows {
@@ -180,13 +183,13 @@
 }
 
 .theme-choice-btn.active {
-  border-color: rgba(139, 108, 255, 0.5);
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
 }
 
 .theme-choice-btn.active small {
-  color: var(--purple-fg);
+  color: var(--accent-fg);
 }
 
 .overview-layout-bar {
@@ -335,7 +338,6 @@
 }
 
 [id^="settings-"] {
-  /* sticky 分类 tab 约 44px，锚点滚进来时不要把「检测」压在下面 */
-  scroll-margin-top: 56px;
+  scroll-margin-top: 16px;
 }
 

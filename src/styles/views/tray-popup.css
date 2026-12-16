@@ -1,0 +1,202 @@
+/* 菜单栏托盘悬浮窗：Hero 今日花费与最紧额度卡 + 毛玻璃面板 + 紧凑列表。 */
+.tray-spend {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--overlay-1);
+}
+
+.tray-spend-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.tray-spend-metric {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tray-spend-metric.is-right {
+  text-align: right;
+  justify-items: end;
+}
+
+.tray-spend-label {
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.tray-spend-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.tray-spend-value small {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  max-width: 82px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tray-spend-value.tone-warn {
+  color: var(--orange-fg);
+}
+
+.tray-spend-value.tone-danger {
+  color: var(--red-fg);
+}
+
+.tray-spend-budget {
+  display: grid;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.tray-spend-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.tray-spend-row strong {
+  font-family: var(--font-mono);
+  color: var(--text-soft);
+}
+
+.tray-spend .billing-bar {
+  width: 100%;
+  flex: none;
+  height: 4px;
+}
+
+.tray-arrange-btn {
+  font-size: 11px;
+  padding: 2px 6px;
+  color: var(--muted);
+}
+
+.tray-quota-app {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 8px;
+  overflow: hidden;
+}
+
+.tray-quota-app .official-quota-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-color: var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: var(--shadow-lg), var(--inner-highlight);
+}
+
+.tray-quota-app .official-quota-panel > .panel-head {
+  flex: 0 0 auto;
+}
+
+.tray-quota-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.tray-quota-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.tray-quota-action-btn {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 5px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.tray-quota-app .official-quota-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label percent"
+    "bar reset";
+  column-gap: 8px;
+  row-gap: 3px;
+  align-items: center;
+}
+
+.tray-quota-app .official-quota-window.has-exhaust {
+  grid-template-areas:
+    "label percent"
+    "bar reset"
+    "eta eta";
+}
+
+.tray-quota-app .official-quota-window > span:first-child {
+  grid-area: label;
+  flex: unset;
+}
+
+.tray-quota-app .official-quota-window strong {
+  grid-area: percent;
+  min-width: 2.2em;
+  text-align: right;
+}
+
+.tray-quota-app .official-quota-window .billing-bar {
+  grid-area: bar;
+  flex: none;
+  width: auto;
+  min-width: 0;
+}
+
+.tray-quota-app .official-quota-window > .muted {
+  grid-area: reset;
+  flex: none;
+  max-width: none;
+  text-align: right;
+}
+
+.tray-quota-app .official-quota-window > .official-quota-exhaust {
+  grid-area: eta;
+  flex: none;
+  max-width: none;
+  text-align: left;
+}

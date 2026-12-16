@@ -18,10 +18,10 @@
 
 .snapshot-badge {
   padding: 2px 10px;
-  border: 1px solid rgba(139, 108, 255, 0.4);
+  border: 1px solid var(--accent-border);
   border-radius: 999px;
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
   font-size: 12px;
   font-weight: 600;
 }
@@ -69,8 +69,8 @@
 }
 
 .preset-row:has(input:checked) {
-  border-color: rgba(139, 108, 255, 0.4);
-  background: var(--tone-codex-bg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .preset-name {
@@ -164,6 +164,38 @@
 
 .application-analytics {
   padding-bottom: 8px;
+}
+
+.commit-attribution-bar {
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.commit-attribution-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.commit-attribution-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.commit-attribution-copy h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.commit-attribution-copy .panel-note {
+  margin: 0;
 }
 
 .application-trend-legend {

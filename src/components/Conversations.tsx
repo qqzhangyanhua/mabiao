@@ -33,10 +33,32 @@ import type {
 import { ConversationCatalog } from "./ConversationCatalog";
 import { ConversationDetailView } from "./ConversationDetailView";
 import { ConversationDialogs } from "./ConversationDialogs";
+import { ConversationSplitList } from "./ConversationSplitList";
+import { EmptyState } from "./EmptyState";
 import { SessionCheckupPanel } from "./SessionCheckupPanel";
 import { SessionTrashPanel } from "./SessionTrashPanel";
 import { Segmented } from "./ui/Segmented";
 import { t } from "../i18n/index";
+
+type ConversationLayoutMode = "split" | "table";
+const CONVERSATION_LAYOUT_KEY = "mabiao:conversation-layout";
+
+function loadConversationLayout(): ConversationLayoutMode {
+  try {
+    const saved = window.localStorage.getItem(CONVERSATION_LAYOUT_KEY);
+    if (saved === "split" || saved === "table") {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return typeof window !== "undefined" && window.innerWidth >= 1120 ? "split" : "table";
+}
+
+const LAYOUT_OPTIONS = [
+  { value: "split", label: "分栏阅读" },
+  { value: "table", label: "表格视图" },
+] as const;
 
 export function Conversations({
   filter,
@@ -86,6 +108,17 @@ export function Conversations({
   } = useConversationCatalog({ filter, revision, onError, tokenBasis });
   const [navigation, setNavigation] = useState(initialConversationNavigationState);
   const [recordsView, setRecordsView] = useState<"catalog" | "checkup" | "trash">("catalog");
+  const [layoutMode, setLayoutModeState] = useState<ConversationLayoutMode>(loadConversationLayout);
+  const splitSearchRef = useRef<HTMLInputElement | null>(null);
+
+  function setLayoutMode(next: ConversationLayoutMode) {
+    setLayoutModeState(next);
+    try {
+      window.localStorage.setItem(CONVERSATION_LAYOUT_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  }
   const catalogQuery = useMemo<ConversationQuery>(
     () => ({
       search: search || null,
@@ -325,10 +358,54 @@ export function Conversations({
     setViewTarget(session);
   }
 
+  useEffect(() => {
+    if (recordsView !== "catalog") {
+      return;
+    }
+    const rows = pageData.rows;
+    function onListKeyDown(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) {
+        return;
+      }
+      if (isTypingTarget(event.target)) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      if (event.key === "/" && layoutMode === "split") {
+        event.preventDefault();
+        splitSearchRef.current?.focus();
+        splitSearchRef.current?.select();
+        return;
+      }
+      if ((event.key === "j" || event.key === "k") && rows.length > 0 && (layoutMode === "split" || selectedKey)) {
+        event.preventDefault();
+        const currentIndex = selectedKey
+          ? rows.findIndex((row) => conversationKey(row) === selectedKey)
+          : -1;
+        const delta = event.key === "j" ? 1 : -1;
+        const nextIndex =
+          currentIndex < 0
+            ? delta > 0
+              ? 0
+              : rows.length - 1
+            : Math.min(rows.length - 1, Math.max(0, currentIndex + delta));
+        const target = rows[nextIndex];
+        if (target && conversationKey(target) !== selectedKey) {
+          loadDetail(target);
+        }
+      }
+    }
+    document.addEventListener("keydown", onListKeyDown);
+    return () => document.removeEventListener("keydown", onListKeyDown);
+  }, [layoutMode, loadDetail, pageData.rows, recordsView, selectedKey]);
+
   const linkedParent = loader.detail?.agent_relations.parent;
   const directParent = linkedParent?.status === "linked" ? linkedParent.session : null;
+  const inSplitCatalog = recordsView === "catalog" && layoutMode === "split" && !trash.selectionMode;
 
-  const view = selected ? (
+  const detailPanel = selected ? (
     <ConversationDetailView
       session={loader.detail?.session ?? selected}
       detail={loader.detail}
@@ -368,18 +445,39 @@ export function Conversations({
       onOpenSession={(session) => loadDetail(session)}
       onError={onError}
     />
+  ) : null;
+
+  const view = selected && !inSplitCatalog ? (
+    detailPanel
   ) : (
     <div className="conversation-records">
-      <div className="conversation-records-switch">
-        <Segmented
-          ariaLabel={t("对话记录视图")}
-          value={recordsView === "trash" ? "catalog" : recordsView}
-          options={[
-            { value: "catalog", label: t("目录") },
-            { value: "checkup", label: t("会话体检") },
-          ]}
-          onChange={setRecordsView}
-        />
+      <div className="conversation-records-bar">
+        <div className="conversation-records-switch">
+          <Segmented
+            ariaLabel={t("对话记录视图")}
+            value={recordsView === "trash" ? "catalog" : recordsView}
+            options={[
+              { value: "catalog", label: t("目录") },
+              { value: "checkup", label: t("会话体检") },
+            ]}
+            onChange={setRecordsView}
+          />
+        </div>
+        {recordsView === "catalog" ? (
+          <div className="conversation-layout-actions">
+            <Segmented
+              ariaLabel={t("会话展示布局")}
+              value={layoutMode}
+              options={LAYOUT_OPTIONS}
+              onChange={(next) => {
+                setLayoutMode(next);
+                if (next === "split" && !selected && pageData.rows[0]) {
+                  loadDetail(pageData.rows[0]);
+                }
+              }}
+            />
+          </div>
+        ) : null}
       </div>
       {recordsView === "trash" ? (
         <SessionTrashPanel
@@ -394,6 +492,37 @@ export function Conversations({
           onOpenTrashDir={() => void trash.openTrashDir()}
           onBack={() => setRecordsView("catalog")}
         />
+      ) : inSplitCatalog ? (
+        <div className="conversation-split-shell">
+          <ConversationSplitList
+            searchInput={searchInput}
+            onSearchInput={setSearchInput}
+            search={search}
+            searchInputRef={splitSearchRef}
+            toolFailed={toolFailed}
+            onToolFailed={setToolFailed}
+            page={page}
+            pageSize={pageSize}
+            pageData={pageData}
+            loading={catalogLoading}
+            error={catalogError}
+            selectedKey={selectedKey}
+            onPage={setPage}
+            onSelect={loadDetail}
+            onPush={() => setPushOpen(true)}
+          />
+          <div className="conversation-split-detail">
+            {detailPanel ?? (
+              <div className="conversation-split-empty">
+                <EmptyState
+                  icon="chat"
+                  title={t("在左侧选择一条会话以查看完整对话与上下文")}
+                  hint={t("支持 j / k 键切换会话，/ 聚焦搜索")}
+                />
+              </div>
+            )}
+          </div>
+        </div>
       ) : recordsView === "catalog" ? (
         <ConversationCatalog
           searchInput={searchInput}

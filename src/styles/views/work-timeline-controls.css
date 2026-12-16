@@ -47,10 +47,10 @@
   align-items: center;
   gap: 6px;
   padding: 2px 4px 2px 9px;
-  border-radius: 7px;
-  border: 1px solid rgba(139, 108, 255, 0.35);
-  background: rgba(139, 108, 255, 0.14);
-  color: var(--purple-fg);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
@@ -142,27 +142,27 @@
 }
 
 .worktime-chip:hover {
-  border-color: rgba(139, 108, 255, 0.45);
+  border-color: var(--accent-border);
   background: var(--overlay-2);
   color: var(--text);
 }
 
 .worktime-chip.is-linked {
-  border-color: rgba(139, 108, 255, 0.55);
-  background: rgba(139, 108, 255, 0.14);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
   color: var(--text);
 }
 
 .worktime-chip.is-active {
-  border-color: color-mix(in srgb, var(--purple-fg) 48%, transparent);
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
 }
 
 .worktime-chip:focus-visible,
 .worktime-segment:focus-visible {
   z-index: 2;
-  outline: 2px solid var(--purple);
+  outline: 2px solid var(--accent-ring);
   outline-offset: 1px;
 }
 
@@ -192,9 +192,9 @@
   position: absolute;
   top: 0;
   bottom: -1px;
-  background: rgba(139, 108, 255, 0.26);
-  border-left: 1px solid var(--purple-fg);
-  border-right: 1px solid var(--purple-fg);
+  background: var(--accent-soft);
+  border-left: 1px solid var(--accent);
+  border-right: 1px solid var(--accent);
   pointer-events: none;
   z-index: 2;
 }
@@ -203,11 +203,115 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(139, 108, 255, 0.12);
-  border-left: 1px dashed rgba(139, 108, 255, 0.55);
-  border-right: 1px dashed rgba(139, 108, 255, 0.55);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-left: 1px dashed var(--accent-border);
+  border-right: 1px dashed var(--accent-border);
   pointer-events: none;
   z-index: 5;
+}
+
+.worktime-now-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-ring);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.worktime-now-line::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 2px var(--surface-0);
+}
+
+.worktime-axis-wrap.has-swimlanes {
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr);
+}
+
+.worktime-axis-wrap.has-swimlanes .worktime-axis,
+.worktime-axis-wrap.has-swimlanes .worktime-lanes {
+  grid-column: 2;
+  margin-left: 0;
+  padding-left: 8px;
+}
+
+.worktime-axis-corner {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  height: 30px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--surface-1);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.worktime-swimlane-labels {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+.worktime-swimlane-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-soft);
+  font-size: 11.5px;
+  font-weight: 550;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.worktime-swimlane-label:last-child {
+  border-bottom: 0;
+}
+
+.worktime-swimlane-label-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.worktime-swimlane-count {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.worktime-group-divider {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--line-strong);
+  pointer-events: none;
+  z-index: 1;
 }
 
 .worktime-filtered-empty {

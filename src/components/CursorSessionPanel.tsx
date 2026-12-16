@@ -134,7 +134,7 @@ export function CursorSessionPanel({
   return (
     <LoadingOverlay active={loading} className="stack">
       <p className="panel-note">{t(SESSION_ENTRY_COPY.cursorSessionsBanner)}</p>
-      <section className="kpi-row">
+      <section className="kpi-row cursor-kpis-4">
         <KpiCard
           icon="sessions"
           tone="purple"
@@ -155,7 +155,7 @@ export function CursorSessionPanel({
           value={formatTokens(data.aborted_count)}
         />
       </section>
-      <section className="kpi-row">
+      <section className="kpi-row cursor-kpis-5">
         <KpiCard
           icon="chat"
           tone="blue"
@@ -167,7 +167,8 @@ export function CursorSessionPanel({
           tone="purple"
           label={t("单轮会话占比")}
           value={formatPercent(data.single_prompt_ratio)}
-          hint={t("一问一答就结束的会话占比，不等于成功")}
+          info={t("一问一答就结束的会话占比，不等于成功")}
+          title={t("一问一答就结束的会话占比，不等于成功")}
         />
         <KpiCard
           icon="source"

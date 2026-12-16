@@ -1,0 +1,223 @@
+/* 对话记录 Master-Detail 分栏工作台与工具/思考折叠精修。 */
+.conversation-records {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+.conversation-records-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.conversation-layout-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.conversation-split-shell {
+  display: grid;
+  grid-template-columns: 344px minmax(0, 1fr);
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.conversation-split-master {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.conversation-split-search-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.conversation-split-search {
+  max-width: none;
+  width: 100%;
+}
+
+.conversation-split-subbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.conversation-split-count {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+}
+
+.conversation-master-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.conversation-master-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+
+.conversation-master-item:hover {
+  background: var(--overlay-2);
+}
+
+.conversation-master-item.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.conversation-master-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.conversation-master-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.conversation-master-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-body);
+  font-weight: 560;
+  color: var(--text);
+}
+
+.conversation-master-time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.conversation-master-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-micro);
+  color: var(--muted);
+}
+
+.conversation-master-project {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.conversation-master-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.conversation-master-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-soft);
+}
+
+.conversation-master-cost {
+  color: var(--muted);
+}
+
+.conversation-master-warn {
+  margin-left: auto;
+  color: var(--orange-fg);
+  display: inline-flex;
+}
+
+.conversation-split-pager {
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--line);
+}
+
+.conversation-split-pager .pagination {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.conversation-split-pager .pagination-total {
+  display: none;
+}
+
+.conversation-split-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.conversation-split-empty {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--overlay-1);
+}
+
+@container workspace (max-width: 980px) {
+  .conversation-split-shell {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+}

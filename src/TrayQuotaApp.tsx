@@ -82,20 +82,26 @@ function TraySpendBar({ onReady }: { onReady: () => void }) {
   }, [onReady]);
   const percent = budget?.percent_used ?? null;
   const width = percent == null ? 0 : Math.min(100, Math.max(0, percent));
+  const budgetTone =
+    percent == null ? "ok" : percent >= 90 ? "danger" : percent >= 75 ? "warn" : "ok";
   return (
     <div className="tray-spend">
-      <div className="tray-spend-row">
-        <span>{t("今日")}</span>
-        <strong>
-          {formatDisplayMoney(null, today, unpriced, budget?.display_fx, budget?.display_symbol)}
-        </strong>
-      </div>
-      <div className="tray-spend-row">
-        <span>{t("本月预算")}</span>
-        <strong>{percent != null ? `${percent.toFixed(0)}%` : t("未设置")}</strong>
+      <div className="tray-spend-hero">
+        <div className="tray-spend-metric">
+          <span className="tray-spend-label">{t("今日")}</span>
+          <strong className="tray-spend-value">
+            {formatDisplayMoney(null, today, unpriced, budget?.display_fx, budget?.display_symbol)}
+          </strong>
+        </div>
+        <div className="tray-spend-metric is-right">
+          <span className="tray-spend-label">{t("本月预算")}</span>
+          <strong className={`tray-spend-value tone-${budgetTone}`}>
+            {percent != null ? `${percent.toFixed(0)}%` : t("未设置")}
+          </strong>
+        </div>
       </div>
       <div className="billing-bar" aria-hidden="true">
-        <i style={{ width: `${width}%` }} />
+        <i className={`tone-${budgetTone}`} style={{ width: `${width}%` }} />
       </div>
     </div>
   );
@@ -108,6 +114,7 @@ export default function TrayQuotaApp() {
   const [error, setError] = useState<string | null>(null);
   const [arrangeTick, setArrangeTick] = useState(0);
   const [open, setOpen] = useState(() => readSectionOpen(TRAY_QUOTA_SECTION_ID, true));
+  const [arranging, setArranging] = useState(false);
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const [spendTick, setSpendTick] = useState(0);
   const markSpendReady = useCallback(() => {
@@ -221,7 +228,7 @@ export default function TrayQuotaApp() {
       : t("正在读取…");
 
   return (
-    <div className="tray-quota-app">
+    <div className={arranging ? "tray-quota-app is-arranging" : "tray-quota-app"}>
       <article
         ref={panelRef}
         className={[
@@ -235,12 +242,21 @@ export default function TrayQuotaApp() {
         <div className="panel-head collapsible-head">
           <div className="official-quota-heading">
             <h2>{t("官方额度")}</h2>
-            {open ? (
+            {open && arranging ? (
               <span className="muted official-quota-refresh-hint">
                 {t("拖动排序 · 点标题折叠 · 图标强制刷新")}</span>
             ) : null}
           </div>
           <div className="collapsible-actions">
+            {open && rows.length > 1 ? (
+              <Button
+                variant="text"
+                className="tray-arrange-btn"
+                onClick={() => setArranging((prev) => !prev)}
+              >
+                {arranging ? t("完成排序") : t("调整排序")}
+              </Button>
+            ) : null}
             {open ? null : <span className="muted collapsible-summary">{collapsedSummary}</span>}
             <Button
               variant="icon"

@@ -130,9 +130,9 @@
 }
 
 .portrait-hist-pill.is-mode {
-  border-color: rgba(139, 108, 255, 0.45);
-  background: rgba(139, 108, 255, 0.16);
-  color: var(--purple-fg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
 }
 
 .portrait-hist-bars {

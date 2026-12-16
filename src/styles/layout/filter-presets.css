@@ -12,9 +12,9 @@
 }
 
 .filter-preset-trigger.is-active {
-  border-color: rgba(139, 108, 255, 0.5);
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
 }
 
 .filter-preset-trigger.is-active .chip-range,
@@ -29,10 +29,12 @@
   width: 288px;
   max-width: min(320px, calc(100vw - 16px));
   padding: 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  background: var(--bg-panel-2);
-  box-shadow: 0 16px 40px var(--shadow-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-lg);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
 
@@ -151,7 +153,7 @@
 
 .filter-preset-item:focus-visible,
 .filter-preset-delete:focus-visible {
-  outline: 2px solid rgba(139, 108, 255, 0.55);
+  outline: 2px solid var(--accent-ring);
   outline-offset: 1px;
 }
 
@@ -189,7 +191,7 @@
 
 .filter-preset-input:focus {
   outline: none;
-  border-color: rgba(139, 108, 255, 0.45);
+  border-color: var(--accent-border);
 }
 
 .filter-preset-feedback {

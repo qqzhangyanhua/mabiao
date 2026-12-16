@@ -57,13 +57,21 @@ export function OfficialQuotaWindows({
           ? officialQuotaResetLabel(provider, window.resets_at, compactReset)
           : null;
         const estimate = estimates[index] ?? null;
+        const urgencyTone =
+          percent == null
+            ? ""
+            : percent >= 90
+              ? "tone-danger"
+              : percent >= 70
+                ? "tone-warn"
+                : "tone-ok";
         return (
           <div
             className={exhaust ? "official-quota-window has-exhaust" : "official-quota-window"}
             key={`${window.kind}:${window.currency ?? ""}:${index}`}
           >
             <span title={appCopy(window.label)}>{appCopy(window.label)}</span>
-            <strong title={paceTitle}>
+            <strong className={urgencyTone || undefined} title={paceTitle}>
               {shown == null
                 ? (amount ?? "—")
                 : mode === "remaining"
@@ -76,7 +84,10 @@ export function OfficialQuotaWindows({
                 title={paceTitle}
                 aria-hidden="true"
               >
-                <i style={{ width: `${Math.min(100, Math.max(0, shown))}%` }} />
+                <i
+                  className={urgencyTone || undefined}
+                  style={{ width: `${Math.min(100, Math.max(0, shown))}%` }}
+                />
                 {pace ? (
                   <span className="quota-pace-tick" style={{ left: `${pace.tickPercent}%` }} />
                 ) : null}

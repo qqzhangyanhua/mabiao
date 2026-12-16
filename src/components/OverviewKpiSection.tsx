@@ -45,7 +45,7 @@ export function OverviewKpiSection({
   live: boolean;
 }) {
   return (
-    <section className="kpi-row">
+    <section className="kpi-row overview-kpis">
       <KpiCard
         icon="tokens"
         tone="purple"
@@ -60,7 +60,6 @@ export function OverviewKpiSection({
         label={t("总会话数")}
         value={sessionValue}
         delta={sessionDelta}
-        spark={spark}
       />
       <KpiCard
         icon="cost"
@@ -80,17 +79,15 @@ export function OverviewKpiSection({
         label={t("日均 Token 使用量")}
         value={dailyValue}
         delta={dailyDelta}
-        spark={spark}
         live={live}
-        radar
       />
       <KpiCard
-        icon="tokens"
-        tone="cyan"
+        icon="activity"
+        tone="green"
         label={t("缓存命中率")}
         value={cacheHitValue}
         detail={cacheSavingsDetail}
-        hint={cacheHitHint}
+        info={cacheHitHint}
         title={cacheHitHint}
       />
     </section>

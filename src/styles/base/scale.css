@@ -1,0 +1,45 @@
+/* Precision Instrument 设计标尺：字阶、间距、圆角、动效与外壳尺寸。 */
+:root {
+  --font-sans:
+    "Inter Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-mono:
+    "JetBrains Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas,
+    monospace;
+
+  --text-display: 26px;
+  --text-h1: 18px;
+  --text-h2: 14px;
+  --text-body: 13px;
+  --text-meta: 12px;
+  --text-micro: 11px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+
+  --r-xs: 5px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 14px;
+  --r-full: 999px;
+
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-overlay: 220ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --sidebar-w: 220px;
+  --sidebar-w-collapsed: 64px;
+  --topbar-h: 50px;
+  --titlebar-inset: 0px;
+}
+
+html.platform-macos {
+  --titlebar-inset: 32px;
+}

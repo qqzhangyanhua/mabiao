@@ -2,41 +2,85 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 8px 10px;
 }
 
 .worktime-today {
   height: 28px;
   padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
+  border-radius: var(--r-md);
+  background: var(--field-bg);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 550;
   cursor: pointer;
 }
 
 .worktime-today:hover {
   color: var(--text);
-  border-color: var(--line-strong, var(--line));
+  border-color: var(--border-hover);
+  background: var(--surface-3);
 }
 
-/* 上排 4 张、下排 4 张。12 列里每张占 3。 */
+/* 紧凑 8 卡片 Precision Metric Strip，将主要视口留给时间轴画布 */
 .kpi-row.worktime-kpis {
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .kpi-row.worktime-kpis > .kpi {
-  grid-column: span 3;
+  grid-column: auto;
+  padding: 8px 10px;
+  gap: 4px;
+  min-height: 0;
+  border-radius: var(--r-md);
+}
+
+.kpi-row.worktime-kpis .kpi-head {
+  gap: 4px;
+}
+
+.kpi-row.worktime-kpis .kpi-label {
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-row.worktime-kpis .kpi-value {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.kpi-row.worktime-kpis .spark {
+  display: none;
+}
+
+.kpi-row.worktime-kpis .kpi.has-spark .kpi-value,
+.kpi-row.worktime-kpis .kpi:has(.spark) .kpi-value {
+  padding-right: 0;
+}
+
+.kpi-row.worktime-kpis .kpi-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+@container workspace (max-width: 1120px) {
+  .kpi-row.worktime-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @container workspace (max-width: 640px) {
   .kpi-row.worktime-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .kpi-row.worktime-kpis > .kpi {
-    grid-column: auto;
   }
 }
 

@@ -130,7 +130,8 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
           tone="purple"
           label={t("缓存命中率")}
           value={formatCacheHitRate(data.summary.cache_hit_rate)}
-          hint={t("缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算")}
+          info={t("缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算")}
+          title={t("缓存读 ÷（输入 + 缓存读），近似口径；无缓存口径显示无法计算")}
         />
         <KpiCard
           icon="share"
@@ -141,7 +142,8 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
               ? formatUsdCompact(data.summary.cache_savings_usd, false)
               : "—"
           }
-          hint={t("按已定价记录的输入与缓存读单价差估算")}
+          info={t("按已定价记录的输入与缓存读单价差估算")}
+          title={t("按已定价记录的输入与缓存读单价差估算")}
         />
         <KpiCard
           icon="sessions"
@@ -162,7 +164,8 @@ export const ApplicationAnalytics = memo(function ApplicationAnalytics({
           tone="orange"
           label={t("推理占比")}
           value={formatPercent(data.summary.reasoning_share)}
-          hint={t("推理 Token ÷ 总 Token")}
+          info={t("推理 Token ÷ 总 Token")}
+          title={t("推理 Token ÷ 总 Token")}
         />
       </section>
 

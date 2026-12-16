@@ -7,37 +7,37 @@
 .breakdown-kpis-model {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .breakdown-kpis-primary {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 8px;
 }
 
 .breakdown-kpis-secondary {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(290px, 1.38fr);
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(240px, 1.25fr);
+  gap: 8px;
 }
 
 .breakdown-kpis-project {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 8px;
 }
 
 .breakdown-view .kpi-row .kpi:not(.breakdown-unpriced-card) {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
-  column-gap: 12px;
-  row-gap: 2px;
+  column-gap: 10px;
+  row-gap: 1px;
   align-items: center;
-  padding: 14px 16px;
-  border-radius: 14px;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
 }
 
 .breakdown-kpis-primary .kpi {
-  padding: 16px 18px;
+  padding: 10px 14px;
 }
 
 .breakdown-view .kpi-row .kpi:not(.breakdown-unpriced-card) .kpi-top {
@@ -48,20 +48,20 @@
   grid-column: 1;
   grid-row: 1 / 3;
   align-self: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
 }
 
 .breakdown-view .kpi-row .kpi:not(.breakdown-unpriced-card) .kpi-ico svg {
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
 }
 
 .breakdown-view .kpi-row .kpi .kpi-label {
   grid-column: 2;
   grid-row: 1;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--muted);
   line-height: 1.3;
@@ -70,12 +70,15 @@
   text-overflow: ellipsis;
 }
 
-.breakdown-view .kpi-row .kpi .kpi-value {
+.breakdown-view .kpi-row .kpi .kpi-value,
+.breakdown-view .kpi-row .kpi.has-spark .kpi-value,
+.breakdown-view .kpi-row .kpi:has(.spark) .kpi-value {
   grid-column: 2;
   grid-row: 2;
-  margin-top: 2px;
+  margin-top: 1px;
   padding-right: 0;
-  font-size: clamp(19px, 1.75vw, 24px);
+  font-family: var(--font-mono);
+  font-size: clamp(16px, 1.45vw, 20px);
   font-weight: 700;
   line-height: 1.18;
   letter-spacing: -0.03em;
@@ -83,7 +86,7 @@
 }
 
 .breakdown-kpis-secondary .kpi .kpi-value {
-  font-size: clamp(18px, 1.6vw, 22px);
+  font-size: clamp(15px, 1.35vw, 18.5px);
 }
 
 .breakdown-view .kpi-row .kpi .kpi-hint {
@@ -95,14 +98,14 @@
   grid-column: 3;
   grid-row: 1 / 3;
   align-self: center;
-  width: clamp(64px, 6.5vw, 96px);
-  height: 34px;
+  width: clamp(48px, 5vw, 72px);
+  height: 24px;
   transform: none;
 }
 
 .breakdown-kpis-primary .kpi .spark {
-  width: clamp(92px, 11vw, 154px);
-  height: 38px;
+  width: clamp(64px, 7.5vw, 108px);
+  height: 28px;
 }
 
 /* 单价未配置横向诊断卡 + 右侧胶囊按钮 */
@@ -111,14 +114,14 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 13px 16px;
-  border-radius: 14px;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
 }
 
 .breakdown-unpriced-card.is-clickable:hover {
-  border-color: rgba(139, 108, 255, 0.5);
-  box-shadow: 0 8px 22px var(--shadow-soft);
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-md);
 }
 
 .breakdown-unpriced-main {
@@ -173,17 +176,17 @@
   gap: 3px;
   flex: 0 0 auto;
   padding: 6px 12px;
-  border: 1px solid rgba(139, 108, 255, 0.28);
+  border: 1px solid var(--accent-border);
   border-radius: 999px;
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .breakdown-unpriced-card.is-clickable:hover .breakdown-unpriced-pill {
-  border-color: rgba(139, 108, 255, 0.55);
+  border-color: var(--accent);
 }
 
 /* 区块标题图标与 Top 6 宽进度条排行 */
@@ -240,22 +243,23 @@
 }
 
 .breakdown-rank-row.is-clickable:hover {
-  background: rgba(139, 108, 255, 0.08);
+  background: var(--overlay-2);
 }
 
 .breakdown-rank-row.is-selected {
-  background: rgba(139, 108, 255, 0.14);
+  background: var(--accent-soft);
 }
 
 .breakdown-rank-badge {
   width: 24px;
   height: 24px;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   display: grid;
   place-items: center;
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
-  font-size: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -270,7 +274,7 @@
 
 .breakdown-rank-bar {
   display: block;
-  height: 10px;
+  height: 7px;
   border-radius: 999px;
   background: var(--overlay-2);
   overflow: hidden;
@@ -280,13 +284,14 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #8b5cf6 0%, #22d3ee 100%);
-  transition: width 0.25s ease;
+  background: linear-gradient(90deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 68%, #38bdf8) 100%);
+  transition: width 0.25s var(--ease-out);
 }
 
 .breakdown-rank-val {
   text-align: right;
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -300,23 +305,10 @@
 
 [data-theme="light"] .breakdown-view .kpi,
 [data-theme="light"] .breakdown-view .panel {
-  border-color: rgba(99, 102, 241, 0.11);
-  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.06);
-}
-
-[data-theme="light"] .breakdown-unpriced-pill {
-  background: rgba(124, 92, 255, 0.08);
-  border-color: rgba(124, 92, 255, 0.22);
-}
-
-[data-theme="light"] .breakdown-rank-row.is-clickable:hover {
-  background: rgba(124, 92, 255, 0.07);
-}
-
-[data-theme="light"] .breakdown-rank-row.is-selected {
-  background: rgba(124, 92, 255, 0.12);
+  border-color: var(--line);
+  box-shadow: var(--shadow-xs);
 }
 
 [data-theme="light"] .breakdown-detail-panel thead th {
-  background: #f8f9fc;
+  background: var(--surface-1);
 }

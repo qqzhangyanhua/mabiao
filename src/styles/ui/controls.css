@@ -1,21 +1,25 @@
+/* Precision Instrument 基础控件：触发器、下拉浮层、日期选择器与复选框。 */
 .chip-field,
 .date-picker-trigger {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 34px;
+  min-height: 32px;
   padding: 0 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   background: var(--field-bg);
+  box-shadow: var(--shadow-xs);
   color: var(--muted);
+  font-size: var(--text-meta);
 }
 
 .chip-field:hover:not(:disabled),
 .date-picker-trigger:hover:not(:disabled),
 .icon-btn:hover:not(:disabled) {
-  border-color: rgba(139, 108, 255, 0.45);
-  color: var(--text-soft);
+  border-color: var(--border-hover);
+  background: var(--surface-3);
+  color: var(--text);
 }
 
 .chip-range {
@@ -23,7 +27,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--text-meta);
+  font-weight: 500;
   color: var(--text-soft);
 }
 
@@ -40,10 +45,11 @@
 }
 
 .select-caret {
-  margin-left: 2px;
+  margin-left: 1px;
   flex: none;
-  color: var(--muted);
+  color: var(--text-faint);
   transform: rotate(-90deg);
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 
 .select-caret.open {
@@ -64,7 +70,7 @@
 }
 
 .select-plain-label {
-  font-size: 12px;
+  font-size: var(--text-meta);
   color: var(--text);
 }
 
@@ -73,19 +79,42 @@
 .multi-select-panel {
   display: grid;
   gap: 4px;
-  min-width: 180px;
-  padding: 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  background: var(--bg-panel-2);
-  box-shadow: 0 16px 40px var(--shadow-strong);
+  min-width: 184px;
+  padding: 6px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-lg);
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  box-shadow: var(--shadow-md), var(--inner-highlight);
   overflow: auto;
+  animation: popover-in var(--dur-fast) var(--ease-out);
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .select-panel,
+  .date-picker-panel,
+  .multi-select-panel {
+    animation: none;
+  }
 }
 
 .multi-select-panel {
-  min-width: 220px;
-  max-width: 280px;
+  min-width: 228px;
+  max-width: 288px;
   gap: 6px;
+  padding: 8px;
 }
 
 .select-option {
@@ -94,37 +123,40 @@
   justify-content: space-between;
   gap: 10px;
   width: 100%;
-  padding: 7px 8px;
+  padding: 6px 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-soft);
-  font-size: 12px;
+  font-size: var(--text-meta);
   text-align: left;
 }
 
 .select-option:hover {
   background: var(--overlay-2);
+  color: var(--text);
 }
 
 .select-option.active {
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  font-weight: 550;
 }
 
 .custom-range {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 34px;
+  min-height: 32px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 
 .date-picker-trigger {
-  min-width: 132px;
+  min-width: 126px;
   color: var(--text-soft);
-  font-size: 12px;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
 }
 
 .date-picker-panel {
@@ -141,8 +173,9 @@
 }
 
 .date-picker-head strong {
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .date-nav-btn {
@@ -151,14 +184,15 @@
   width: 28px;
   height: 28px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--overlay-1);
   color: var(--muted);
 }
 
 .date-nav-btn:hover {
-  color: var(--purple-fg);
-  border-color: rgba(139, 108, 255, 0.35);
+  color: var(--text);
+  border-color: var(--border-hover);
+  background: var(--overlay-2);
 }
 
 .date-picker-weekdays,
@@ -170,18 +204,20 @@
 
 .date-picker-weekdays span {
   padding: 4px 0;
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--text-faint);
+  font-size: var(--text-micro);
+  font-weight: 500;
   text-align: center;
 }
 
 .date-cell {
   min-height: 30px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
 }
 
 .date-cell:hover:not(:disabled) {
@@ -193,35 +229,36 @@
 }
 
 .date-cell.today:not(.selected) {
-  color: var(--purple-fg);
-  box-shadow: inset 0 0 0 1px rgba(139, 108, 255, 0.35);
+  color: var(--accent-fg);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
 }
 
 .date-cell.selected {
-  background: var(--tone-codex-bg);
-  color: var(--purple-fg);
+  background: var(--accent);
+  color: #fff;
   font-weight: 600;
 }
 
 .date-cell:disabled {
-  opacity: 0.35;
+  opacity: 0.32;
   cursor: not-allowed;
 }
 
 .multi-select-search {
   width: 100%;
   min-height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
   background: var(--input-bg);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 
 .multi-select-search:focus {
   outline: none;
-  border-color: rgba(139, 108, 255, 0.45);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .multi-select-actions {
@@ -240,36 +277,40 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px;
-  border-radius: 8px;
-  font-size: 12px;
+  padding: 5px 7px;
+  border-radius: var(--r-sm);
+  font-size: var(--text-meta);
+  color: var(--text-soft);
   cursor: pointer;
 }
 
 .multi-select-item:hover {
   background: var(--overlay-2);
+  color: var(--text);
 }
 
 .multi-select-empty {
-  padding: 6px;
+  padding: 8px 6px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-meta);
+  text-align: center;
 }
 
 input[type="checkbox"] {
   width: 14px;
   height: 14px;
   margin: 0;
-  accent-color: #8b6cff;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
 .icon-btn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   background: var(--field-bg);
+  box-shadow: var(--shadow-xs);
   display: grid;
   place-items: center;
   color: var(--text-soft);
@@ -278,10 +319,9 @@ input[type="checkbox"] {
 .main {
   min-width: 0;
   min-height: 0;
-  padding: 3px 16px 6px;
+  padding: 6px 18px 14px;
   overflow: auto;
   display: flex;
   flex-direction: column;
   grid-row: 2;
 }
-

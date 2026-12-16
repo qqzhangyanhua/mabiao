@@ -1,0 +1,74 @@
+/* 报告与工作纪要创意工作台：点阵画布、高质感舞台投影与收敛的选中态。 */
+.report-page {
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow:
+    inset 0 1px 0 var(--surface-highlight),
+    var(--shadow-sm);
+}
+
+.report-page-params {
+  background: var(--surface-1);
+}
+
+.report-page-header {
+  background: var(--surface-1);
+}
+
+.report-dialog-preview,
+.work-notes-preview {
+  background-color: var(--surface-0);
+  background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.report-preview-stage {
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.report-dialog-style.is-active,
+.work-notes-style.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.report-dialog-style:hover:not(:disabled),
+.work-notes-style:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  transform: translateY(-1px);
+}
+
+.report-dialog-style,
+.work-notes-style {
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.work-notes-progress-bar {
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 72%, #38bdf8));
+}
+
+.work-notes-estimate-strip {
+  background: var(--surface-2);
+  border-radius: var(--r-lg);
+}
+
+.work-notes-estimate-value {
+  font-family: var(--font-mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .report-dialog-style,
+  .work-notes-style {
+    transition: none;
+  }
+
+  .report-dialog-style:hover:not(:disabled),
+  .work-notes-style:hover:not(:disabled) {
+    transform: none;
+  }
+}

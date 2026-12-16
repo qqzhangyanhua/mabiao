@@ -1,9 +1,6 @@
 @media (max-width: 960px) {
-  .kpi-row,
-  .kpi-row.kpi-row-4,
   .dash-bottom,
-  .status-bar,
-  .cursor-overview-metrics {
+  .status-bar {
     grid-template-columns: 1fr 1fr;
   }
 
@@ -271,7 +268,9 @@
     grid-template-columns: 176px minmax(0, 260px);
     justify-content: center;
   }
+}
 
+@container workspace (max-width: 860px) {
   .breakdown-kpis-secondary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -279,22 +278,20 @@
   .breakdown-kpis-secondary .breakdown-unpriced-card {
     grid-column: 1 / -1;
   }
+
+  .provider-mid-band.has-both {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-@container workspace (max-width: 1020px) {
+@container workspace (max-width: 760px) {
   .provider-analytics .provider-kpis,
   .breakdown-kpis-project {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
 
-@container workspace (max-width: 960px) {
   .usage-trend .trend-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .provider-mid-band.has-both {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -317,6 +314,17 @@
 }
 
 @container workspace (max-width: 600px) {
+  .kpi-row,
+  .kpi-row.kpi-row-4,
+  .kpi-row.overview-kpis,
+  .kpi-row.cursor-kpis-4,
+  .kpi-row.cursor-kpis-5,
+  .kpi-row.cursor-kpis-8,
+  .usage-trend .trend-kpis,
+  .cursor-overview-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .provider-analytics .provider-kpis {
     grid-template-columns: minmax(0, 1fr);
   }

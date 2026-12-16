@@ -158,7 +158,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #6d4aff, #22d3ee);
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #38bdf8));
   transition: width 0.25s ease;
 }
 
@@ -274,4 +274,80 @@
 
 .overview-onboarding-action {
   flex-shrink: 0;
+}
+
+.quota-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quota-hub-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quota-hub-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--overlay-recessed);
+}
+
+.quota-hub-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: 500;
+}
+
+.quota-hub-tab:hover:not(.is-active) {
+  color: var(--text-soft);
+  background: var(--overlay-1);
+}
+
+.quota-hub-tab.is-active {
+  background: var(--surface-3);
+  border-color: var(--line-strong);
+  color: var(--text);
+  font-weight: 560;
+  box-shadow: var(--shadow-xs), var(--inner-highlight);
+}
+
+.quota-hub-badge {
+  padding: 0 5px;
+  border-radius: var(--r-full);
+  background: var(--overlay-2);
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.quota-hub-tab.is-active .quota-hub-badge {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.quota-hub-expand-btn {
+  color: var(--muted);
+  font-size: var(--text-micro);
+}
+
+.quota-hub-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }

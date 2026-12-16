@@ -49,9 +49,9 @@
 }
 
 .report-narrative-badge.is-active {
-  border-color: var(--purple-fg);
-  background: rgba(139, 108, 255, 0.14);
-  color: var(--purple-fg);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
 }
 
 .report-narrative-caret {

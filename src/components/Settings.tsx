@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import type { ThemeMode } from "../hooks/useTheme";
 import type { OverviewLayout } from "../lib/overviewLayout";
 import { hashForTab, SETTINGS_TABS, tabFromHash } from "../lib/settingsTabs";
@@ -43,6 +43,36 @@ const TAB_ICONS: SettingsTabIcon = {
   pricing: "tokens",
   cursor: "cursor",
 };
+
+type SettingsSectionEntry = {
+  anchor: string;
+  tab: SettingsTabId;
+  title: string;
+  keywords: string;
+};
+
+const SETTINGS_SECTIONS: readonly SettingsSectionEntry[] = [
+  { anchor: "settings-appearance", tab: "general", title: "通用", keywords: "外观 主题 深色 浅色 语言 刷新 theme dark light language refresh" },
+  { anchor: "settings-terminal", tab: "general", title: "会话终端", keywords: "终端 恢复 命令行 terminal shell resume" },
+  { anchor: "settings-overview", tab: "general", title: "概览显示", keywords: "概览 卡片 布局 隐藏 overview layout" },
+  { anchor: "settings-network", tab: "general", title: "网络代理与证书", keywords: "网络 代理 证书 proxy https certificate" },
+  { anchor: "settings-remote-server", tab: "general", title: "远程服务", keywords: "远程 服务器 登录 同步 remote server login" },
+  { anchor: "settings-push-redaction", tab: "general", title: "推送脱敏", keywords: "脱敏 隐私 打码 推送 redaction privacy push" },
+  { anchor: "settings-auto-push", tab: "general", title: "每日自动推送", keywords: "自动推送 定时 每日 auto push schedule" },
+  { anchor: "settings-scan-paths", tab: "sources", title: "扫描路径", keywords: "路径 目录 扫描 path folder scan" },
+  { anchor: "settings-diagnostics", tab: "sources", title: "数据源健康", keywords: "诊断 重建 归档 健康 diagnostics rebuild" },
+  { anchor: "settings-conversation-index", tab: "sources", title: "对话索引", keywords: "全文 索引 对话 index search" },
+  { anchor: "settings-work-notes-engines", tab: "sources", title: "纪要引擎", keywords: "工作纪要 引擎 cli 摘要 work notes engine" },
+  { anchor: "settings-backup", tab: "sources", title: "数据备份与恢复", keywords: "备份 恢复 导出 导入 backup restore" },
+  { anchor: "settings-official-quota", tab: "quota", title: "官方额度与多账号", keywords: "额度 多账号 claude codex gemini quota account" },
+  { anchor: "settings-custom-quota", tab: "quota", title: "自定义提供商", keywords: "自定义 提供商 额度 接口 custom provider" },
+  { anchor: "settings-budget", tab: "pricing", title: "预算与提醒", keywords: "预算 阈值 提醒 美元 budget alert" },
+  { anchor: "settings-litellm", tab: "pricing", title: "LiteLLM 价目快照", keywords: "litellm 价格 快照 同步 snapshot" },
+  { anchor: "settings-unpriced", tab: "pricing", title: "未定价诊断", keywords: "未定价 缺失 单价 unpriced" },
+  { anchor: "settings-presets", tab: "pricing", title: "从预设导入单价", keywords: "预设 导入 单价 preset price" },
+  { anchor: "settings-prices", tab: "pricing", title: "单价配置", keywords: "单价 费率 别名 模型 price rate alias" },
+  { anchor: "settings-cursor-account", tab: "cursor", title: "Cursor 账号用量", keywords: "cursor 账号 缓存 同步 account usage" },
+];
 
 export function Settings({
   prices,
@@ -122,6 +152,36 @@ export function Settings({
     return hash.startsWith("settings-") ? hash : null;
   });
   const [prefillKey, setPrefillKey] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const normalizedSearch = search.trim().toLowerCase();
+
+  const tabLabelMap = useMemo(
+    () => new Map(SETTINGS_TABS.map((item) => [item.id, item.label])),
+    [],
+  );
+
+  const searchMatches = useMemo(() => {
+    if (!normalizedSearch) return [];
+    const tokens = normalizedSearch.split(/\s+/).filter(Boolean);
+    return SETTINGS_SECTIONS.filter((entry) => {
+      const tabLabel = tabLabelMap.get(entry.tab) ?? "";
+      const haystack = `${entry.title} ${t(entry.title)} ${tabLabel} ${t(tabLabel)} ${entry.keywords}`.toLowerCase();
+      return tokens.every((token) => haystack.includes(token));
+    });
+  }, [normalizedSearch, tabLabelMap]);
+
+  const matchCountByTab = useMemo(() => {
+    const counts = new Map<SettingsTabId, number>();
+    for (const item of searchMatches) {
+      counts.set(item.tab, (counts.get(item.tab) ?? 0) + 1);
+    }
+    return counts;
+  }, [searchMatches]);
+
+  const currentTabSections = useMemo(
+    () => SETTINGS_SECTIONS.filter((entry) => entry.tab === tab),
+    [tab],
+  );
 
   useEffect(() => {
     function applyHash() {
@@ -151,8 +211,22 @@ export function Settings({
     document.querySelector("main.main")?.scrollTo({ top: 0 });
   }
 
+  function jumpToSection(entry: SettingsSectionEntry) {
+    setSearch("");
+    setTab(entry.tab);
+    setAnchor(entry.anchor);
+    if (window.location.hash.replace(/^#/, "") !== entry.anchor) {
+      window.history.replaceState(null, "", `#${entry.anchor}`);
+    }
+    requestAnimationFrame(() => {
+      document.getElementById(entry.anchor)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
   function onTabListKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") {
+    const isNext = event.key === "ArrowRight" || event.key === "ArrowDown";
+    const isPrev = event.key === "ArrowLeft" || event.key === "ArrowUp";
+    if (!isNext && !isPrev) {
       return;
     }
     const index = SETTINGS_TABS.findIndex((item) => item.id === tab);
@@ -160,7 +234,7 @@ export function Settings({
       return;
     }
     event.preventDefault();
-    const delta = event.key === "ArrowRight" ? 1 : -1;
+    const delta = isNext ? 1 : -1;
     const next = SETTINGS_TABS[(index + delta + SETTINGS_TABS.length) % SETTINGS_TABS.length];
     selectTab(next.id);
     event.currentTarget
@@ -169,40 +243,115 @@ export function Settings({
   }
 
   return (
-    <div className="stack">
-      <div
-        className="settings-tabs"
-        role="tablist"
-        aria-label={t("设置分类")}
-        onKeyDown={onTabListKeyDown}
-      >
-        {SETTINGS_TABS.map((item) => {
-          const active = item.id === tab;
-          return (
+    <div className="settings-layout">
+      <aside className="settings-sidebar" aria-label={t("设置分类导航")}>
+        <div className="settings-search">
+          <Icon name="search" size={13} className="settings-search-ico" />
+          <input
+            type="search"
+            className="settings-search-input"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t("搜索设置项…")}
+            aria-label={t("搜索设置项…")}
+          />
+          {search ? (
             <button
-              key={item.id}
               type="button"
-              role="tab"
-              data-settings-tab={item.id}
-              id={`settings-tab-${item.id}`}
-              aria-selected={active}
-              aria-controls={`settings-panel-${item.id}`}
-              tabIndex={active ? 0 : -1}
-              className={active ? "settings-tab active" : "settings-tab"}
-              onClick={() => selectTab(item.id)}
+              className="settings-search-clear"
+              aria-label={t("清除搜索")}
+              onClick={() => setSearch("")}
             >
-              <Icon name={TAB_ICONS[item.id]} size={14} />
-              <span>{t(item.label)}</span>
+              <Icon name="close" size={12} />
             </button>
-          );
-        })}
-      </div>
+          ) : null}
+        </div>
+        <div
+          className="settings-tabs"
+          role="tablist"
+          aria-label={t("设置分类")}
+          onKeyDown={onTabListKeyDown}
+        >
+          {SETTINGS_TABS.map((item) => {
+            const active = item.id === tab;
+            const matchCount = normalizedSearch ? matchCountByTab.get(item.id) ?? 0 : 0;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                data-settings-tab={item.id}
+                id={`settings-tab-${item.id}`}
+                aria-selected={active}
+                aria-controls={`settings-panel-${item.id}`}
+                tabIndex={active ? 0 : -1}
+                className={active ? "settings-tab active" : "settings-tab"}
+                onClick={() => {
+                  setSearch("");
+                  selectTab(item.id);
+                }}
+              >
+                <Icon name={TAB_ICONS[item.id]} size={14} />
+                <span className="settings-tab-label">{t(item.label)}</span>
+                {matchCount > 0 ? <span className="settings-tab-badge">{matchCount}</span> : null}
+              </button>
+            );
+          })}
+        </div>
+        {!normalizedSearch && currentTabSections.length > 1 ? (
+          <nav className="settings-outline" aria-label={t("设置分类")}>
+            {currentTabSections.map((entry) => (
+              <button
+                key={entry.anchor}
+                type="button"
+                className={`settings-outline-item${anchor === entry.anchor ? " is-active" : ""}`}
+                onClick={() => jumpToSection(entry)}
+              >
+                {t(entry.title)}
+              </button>
+            ))}
+          </nav>
+        ) : null}
+      </aside>
       <div
         role="tabpanel"
         id={`settings-panel-${tab}`}
         aria-labelledby={`settings-tab-${tab}`}
-        className="stack"
+        className="settings-main stack"
       >
+        {normalizedSearch ? (
+          <section className="panel settings-search-panel">
+            {searchMatches.length === 0 ? (
+              <div className="settings-search-empty">
+                <span>{t("未找到匹配的设置项")}</span>
+                <button type="button" className="ghost-btn ghost-btn-sm" onClick={() => setSearch("")}>
+                  {t("清除搜索")}
+                </button>
+              </div>
+            ) : (
+              <div className="settings-search-results">
+                {searchMatches.map((entry) => {
+                  const tabLabel = tabLabelMap.get(entry.tab) ?? entry.tab;
+                  return (
+                    <button
+                      key={entry.anchor}
+                      type="button"
+                      className="settings-search-hit"
+                      onClick={() => jumpToSection(entry)}
+                    >
+                      <span className="settings-search-hit-cat">
+                        <Icon name={TAB_ICONS[entry.tab]} size={12} />
+                        {t(tabLabel)}
+                      </span>
+                      <strong className="settings-search-hit-title">{t(entry.title)}</strong>
+                      <Icon name="chevron" size={12} className="settings-search-hit-arrow flip" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        ) : null}
         {tab === "general" ? (
           <>
             <AppearanceSettingsPanel

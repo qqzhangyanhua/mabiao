@@ -89,7 +89,7 @@ export function CursorPanel({
 
   return (
     <LoadingOverlay active={loading} className="stack">
-      <section className="kpi-row">
+      <section className="kpi-row cursor-kpis-8">
         <KpiCard
           icon="sessions"
           tone="purple"
@@ -104,8 +104,6 @@ export function CursorPanel({
           value={formatTokens(data.lines_deleted)}
         />
         <KpiCard icon="daily" tone="blue" label={t("净增行")} value={formatTokens(data.net_lines)} />
-      </section>
-      <section className="kpi-row">
         <KpiCard
           icon="cursor"
           tone="orange"

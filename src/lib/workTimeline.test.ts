@@ -10,6 +10,7 @@ import {
   filterSegments,
   formatMinuteClock,
   FULL_DAY_VIEWPORT,
+  groupProjectedSegments,
   laneCount,
   layoutSegments,
   MIN_SEGMENT_MINUTES,
@@ -463,5 +464,45 @@ describe("source/project facets, filtering, and hover highlight", () => {
     const x1Hover = { kind: "segment" as const, source: "codex", project: "/proj/alpha" };
     expect(segmentHighlightState(x1, x1Hover, codexFilter)).toBe("highlighted");
     expect(segmentHighlightState(x2, x1Hover, codexFilter)).toBe("dimmed");
+  });
+
+  it("groups projected segments into project or source swimlanes ordered by token volume", () => {
+    const weighted = [
+      seg({
+        session_id: "a1",
+        source: "claude",
+        project: "/proj/alpha",
+        start: "2026-08-15T09:00:00.000Z",
+        end: "2026-08-15T11:00:00.000Z",
+        total_tokens: 1_000,
+      }),
+      seg({
+        session_id: "b1",
+        source: "codex",
+        project: "/proj/beta",
+        start: "2026-08-15T09:30:00.000Z",
+        end: "2026-08-15T10:30:00.000Z",
+        total_tokens: 5_000,
+      }),
+      seg({
+        session_id: "b2",
+        source: "codex",
+        project: "/proj/beta",
+        start: "2026-08-15T09:45:00.000Z",
+        end: "2026-08-15T10:15:00.000Z",
+        total_tokens: 3_000,
+      }),
+    ];
+    const projected = projectSegments(layoutSegments(weighted, DAY_START), FULL_DAY_VIEWPORT, 960);
+    const byProject = groupProjectedSegments(projected, "project");
+    expect(byProject.totalLanes).toBe(3);
+    expect(byProject.groups.map((g) => [g.key, g.startLane, g.laneCount])).toEqual([
+      ["/proj/beta", 0, 2],
+      ["/proj/alpha", 2, 1],
+    ]);
+
+    const bySource = groupProjectedSegments(projected, "source");
+    expect(bySource.totalLanes).toBe(3);
+    expect(bySource.groups.map((g) => g.key)).toEqual(["codex", "claude"]);
   });
 });

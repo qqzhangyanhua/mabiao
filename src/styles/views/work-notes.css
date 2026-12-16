@@ -214,7 +214,7 @@
 }
 
 .work-notes-style:focus-visible {
-  outline: 2px solid rgba(139, 108, 255, 0.55);
+  outline: 2px solid var(--accent-ring);
   outline-offset: 1px;
 }
 

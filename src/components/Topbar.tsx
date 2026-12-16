@@ -1,16 +1,6 @@
 import { useState } from "react";
 import { Icon } from "../icons";
-import {
-  conversationSourceLabel,
-  conversationSourceOptions,
-} from "../lib/conversationDisplay";
-import {
-  sourceLabel,
-  sourceFilterOptions,
-  customRangeFilter,
-  projectLabel,
-  providerChannel,
-} from "../lib/format";
+import { customRangeFilter } from "../lib/format";
 import {
   clearDimensionFilters,
   removeFilterChip,
@@ -31,6 +21,12 @@ import {
   type LentFilterState,
 } from "../lib/lentFilters";
 import {
+  ANALYTICS_SUBVIEWS,
+  CURSOR_SUBVIEWS,
+  isAnalyticsView,
+  isCursorView,
+} from "../lib/nav";
+import {
   MAX_PINNED_RANGES,
   createPinnedCustomRange,
   isRangePinned,
@@ -38,6 +34,7 @@ import {
 } from "../lib/pinnedRanges";
 import type { Filter, FilterOptions, View } from "../types";
 import type { TokenDisplayBasis } from "../lib/tokenDisplayBasis";
+import { DimensionFilterPopover } from "./DimensionFilterPopover";
 import { FilterChipsBar } from "./FilterChipsBar";
 import { FilterPresetMenu } from "./FilterPresetMenu";
 import { TokenDisplayBasisSwitch } from "./TokenDisplayBasis";
@@ -46,9 +43,6 @@ import { RangeBackButton } from "./RangeBackButton";
 import { PinnedRangeBar, TimeRangePicker } from "./TimeRangePicker";
 import { Button } from "./ui/Button";
 import { DatePicker } from "./ui/DatePicker";
-import { MultiSelect } from "./ui/MultiSelect";
-import { SourceIcon } from "./SourceIcon";
-import { VendorIcon } from "./VendorIcon";
 import { t } from "../i18n/index";
 
 const EMPTY_FILTER_PRESETS: readonly FilterPreset[] = [];
@@ -69,6 +63,7 @@ export function Topbar({
   refreshDisabled = false,
   filterPresets = EMPTY_FILTER_PRESETS,
   pinnedRanges = EMPTY_PINNED_RANGES,
+  onNavigate,
   onPreset,
   onChange,
   onExplicitDimensionChange,
@@ -95,6 +90,7 @@ export function Topbar({
   refreshDisabled?: boolean;
   filterPresets?: readonly FilterPreset[];
   pinnedRanges?: readonly PinnedRangeItem[];
+  onNavigate?: (view: View) => void;
   onPreset: (preset: string, range?: { from: string | null; to: string | null }) => void;
   onChange: (filter: Filter) => void;
   onExplicitDimensionChange?: (kind: LentDimensionKind, values: string[]) => void;
@@ -114,13 +110,8 @@ export function Topbar({
 }) {
   const { title, subtitle } = viewTitle(view);
   const showSharedDimensionFilters = viewHasSharedFilters(view);
-  const sourceOptions =
-    view === "conversations"
-      ? conversationSourceOptions(options.sources)
-      : view === "application" || view === "trend" || view === "project"
-        ? sourceFilterOptions(options.sources)
-        : options.sources;
-  const renderSourceLabel = view === "conversations" ? conversationSourceLabel : sourceLabel;
+  const inAnalytics = isAnalyticsView(view);
+  const inCursor = isCursorView(view);
   const committedFrom = localDateFromIso(filter.from) ?? "";
   const committedTo = localDateFromIso(filter.to) ?? "";
   const rangeKey = `${preset}:${filter.from ?? ""}:${filter.to ?? ""}`;
@@ -170,32 +161,54 @@ export function Topbar({
     else onChange({ ...filter, providers: values });
   }
 
+  function handleClearDimensions() {
+    if (onClearDimensions) {
+      onClearDimensions();
+    } else {
+      onChange(clearDimensionFilters(filter));
+    }
+  }
+
+  const subviews = inAnalytics ? ANALYTICS_SUBVIEWS : inCursor ? CURSOR_SUBVIEWS : null;
+
   return (
-    <header className="topbar">
-      <div className="topbar-main">
-        <div>
-          <h1>{title}</h1>
-          <p>{subtitle}</p>
+    <header className="topbar" data-tauri-drag-region>
+      <div className="topbar-main" data-tauri-drag-region>
+        <div className="topbar-title-block" data-tauri-drag-region>
+          <div className="topbar-heading-line">
+            <h1>{inAnalytics ? t("深度分析") : inCursor ? t("Cursor 专区") : title}</h1>
+            <span className="topbar-subtitle" title={subtitle}>
+              {subtitle}
+            </span>
+          </div>
+          {subviews && onNavigate ? (
+            <div
+              className="topbar-subtabs"
+              role="tablist"
+              aria-label={inAnalytics ? t("深度分析") : t("Cursor 专区")}
+            >
+              {subviews.map((tab) => {
+                const active = tab.id === view;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={active ? "topbar-subtab is-active" : "topbar-subtab"}
+                    onClick={() => onNavigate(tab.id)}
+                  >
+                    <Icon name={tab.icon} size={13} />
+                    <span>{t(tab.label)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
         {showSharedDimensionFilters ? (
           <div className="topbar-actions">
-            {onTokenBasisChange ? (
-              <TokenDisplayBasisSwitch
-                basis={tokenBasis}
-                disabled={disabled}
-                onChange={onTokenBasisChange}
-              />
-            ) : null}
             {onRangeBack ? <RangeBackButton disabled={disabled} onClick={onRangeBack} /> : null}
-            <FilterPresetMenu
-              presets={filterPresets}
-              currentPreset={preset}
-              currentFilter={filter}
-              disabled={disabled}
-              onApply={(item) => onApplyFilterPreset?.(item)}
-              onSave={onSaveFilterPreset}
-              onDelete={(id) => onDeleteFilterPreset?.(id)}
-            />
             <PinnedRangeBar
               pinnedRanges={pinnedRanges}
               preset={preset}
@@ -236,7 +249,8 @@ export function Topbar({
                   disabled={disabled || !customFrom || !customTo}
                   onClick={applyCustomRange}
                 >
-                  {t("应用")}</Button>
+                  {t("应用")}
+                </Button>
                 {onTogglePinRange ? (
                   <button
                     type="button"
@@ -260,6 +274,30 @@ export function Topbar({
                 ) : null}
               </div>
             ) : null}
+            <DimensionFilterPopover
+              view={view}
+              filter={filter}
+              options={options}
+              disabled={disabled}
+              onDimensionChange={handleDimensionChange}
+              onClearAll={handleClearDimensions}
+            />
+            <FilterPresetMenu
+              presets={filterPresets}
+              currentPreset={preset}
+              currentFilter={filter}
+              disabled={disabled}
+              onApply={(item) => onApplyFilterPreset?.(item)}
+              onSave={onSaveFilterPreset}
+              onDelete={(id) => onDeleteFilterPreset?.(id)}
+            />
+            {onTokenBasisChange ? (
+              <TokenDisplayBasisSwitch
+                basis={tokenBasis}
+                disabled={disabled}
+                onChange={onTokenBasisChange}
+              />
+            ) : null}
             <Button
               variant="icon"
               disabled={disabled || refreshDisabled}
@@ -267,42 +305,8 @@ export function Topbar({
               title={t("刷新（R）")}
               aria-label={t("刷新数据")}
             >
-              <Icon name="refresh" size={15} />
+              <Icon name="refresh" size={14} />
             </Button>
-            <MultiSelect
-              label={t("全部项目")}
-              options={options.projects}
-              selected={filter.projects}
-              renderLabel={projectLabel}
-              disabled={disabled}
-              onChange={(projects) => handleDimensionChange("project", projects)}
-            />
-            <MultiSelect
-              label={t("全部来源")}
-              icon="filter"
-              options={sourceOptions}
-              selected={filter.sources}
-              renderLabel={renderSourceLabel}
-              renderIcon={(source) => <SourceIcon source={source} size={14} />}
-              disabled={disabled}
-              onChange={(sources) => handleDimensionChange("source", sources)}
-            />
-            <MultiSelect
-              label={t("全部模型")}
-              options={options.models}
-              selected={filter.models}
-              disabled={disabled}
-              renderIcon={(model) => <VendorIcon name={model} size={14} />}
-              onChange={(models) => handleDimensionChange("model", models)}
-            />
-            <MultiSelect
-              label={t("全部接口")}
-              options={options.providers}
-              selected={filter.providers}
-              disabled={disabled}
-              renderLabel={(name) => t("{v0}（{v1}）", { v0: name, v1: providerChannel(name) })}
-              onChange={(providers) => handleDimensionChange("provider", providers)}
-            />
           </div>
         ) : null}
       </div>
@@ -321,13 +325,7 @@ export function Topbar({
           }}
           onClearLentRange={onClearLentRange}
           onClearLentFilters={onClearLentFilters}
-          onClearDimensions={() => {
-            if (onClearDimensions) {
-              onClearDimensions();
-            } else {
-              onChange(clearDimensionFilters(filter));
-            }
-          }}
+          onClearDimensions={handleClearDimensions}
         />
       ) : null}
     </header>

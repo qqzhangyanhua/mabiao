@@ -86,18 +86,24 @@ export function CommitAttributionSummary({ filter }: { filter: Filter }) {
   }
 
   return (
-    <section className="panel stack">
-      <h2>{t("会话产出归因")}</h2>
-      <p>{t("启发式关联估算。每组按提交哈希去重。")}</p>
-      <div><Button disabled={busy} onClick={() => void scan()}>{busy ? t("正在扫描…") : t("扫描筛选范围内的会话")}</Button></div>
+    <section className="panel commit-attribution-bar">
+      <div className="commit-attribution-head">
+        <div className="commit-attribution-copy">
+          <h2>{t("会话产出归因")}</h2>
+          <p className="panel-note">{t("启发式关联估算。每组按提交哈希去重。")}</p>
+        </div>
+        <Button size="sm" disabled={busy} onClick={() => void scan()}>
+          {busy ? t("正在扫描…") : t("扫描筛选范围内的会话")}
+        </Button>
+      </div>
       {error ? <p role="alert">{error}</p> : null}
-      {result?.total.commits === 0 ? <p>{t("此范围内没有关联提交或可用的本地 Git 项目。")}</p> : null}
+      {result?.total.commits === 0 ? <p className="panel-note">{t("此范围内没有关联提交或可用的本地 Git 项目。")}</p> : null}
       {result && result.total.commits > 0 ? (
-        <>
-          <p>{t("共")} {result.total.commits.toLocaleString()} {t("个提交 · 新增")} {result.total.additions.toLocaleString()} {t("行 · 删除")} {result.total.deletions.toLocaleString()} {t("行")}</p>
+        <div className="stack">
+          <p className="panel-note">{t("共")} {result.total.commits.toLocaleString()} {t("个提交 · 新增")} {result.total.additions.toLocaleString()} {t("行 · 删除")} {result.total.deletions.toLocaleString()} {t("行")}</p>
           <AttributionTable groups={result.by_project} />
           <AttributionTable groups={result.by_source} source />
-        </>
+        </div>
       ) : null}
     </section>
   );

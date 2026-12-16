@@ -1,5 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons";
+import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
+import { projectLabel, sourceLabel } from "../lib/format";
 import { hashForWorktime, parseWorktimeDay, replaceLocationHash } from "../lib/viewHash";
 import { toDateValue } from "../lib/calendar";
 import { useWorkTimelineQuery } from "../lib/useWorkTimelineQuery";
@@ -11,6 +13,7 @@ import {
   extractTimelineFacets,
   filterSegments,
   FULL_DAY_VIEWPORT,
+  groupProjectedSegments,
   laneCount,
   layoutSegments,
   minVisibleMinutes,
@@ -21,6 +24,7 @@ import {
   zoomViewport,
   type TimelineFilter,
   type TimelineHighlight,
+  type TimelineLaneMode,
   type TimelineViewport,
 } from "../lib/workTimeline";
 import {
@@ -42,6 +46,7 @@ import {
   type TimelinePreview,
 } from "./WorkTimelineSegment";
 import { LoadingOverlay } from "./LoadingOverlay";
+import { SourceIcon } from "./SourceIcon";
 import { SESSION_ENTRY_COPY } from "../lib/sessionEntryCopy";
 import { t } from "../i18n/index";
 
@@ -79,6 +84,11 @@ export function WorkTimeline({
     () => initialDay ?? parseWorktimeDay(window.location.hash) ?? toDateValue(new Date()),
   );
   const [span, setSpan] = useState<TimelineSpan>("day");
+  const [laneMode, setLaneMode] = useState<TimelineLaneMode>("compact");
+  const [nowMinute, setNowMinute] = useState<number>(() => {
+    const now = new Date();
+    return now.getHours() * 60 + now.getMinutes();
+  });
   const { data, week, loading, error } = useWorkTimelineQuery(day, span, revision);
   const tooltipId = useId();
   const [preview, setPreview] = useState<TimelinePreview | null>(null);
@@ -96,7 +106,7 @@ export function WorkTimeline({
     viewportRef.current = viewport;
   }, [viewport]);
 
-  function selectDay(nextDay: string) {
+  const selectDay = useCallback((nextDay: string) => {
     setDay(nextDay);
     setViewport(FULL_DAY_VIEWPORT);
     setFilter(EMPTY_FILTER);
@@ -104,7 +114,39 @@ export function WorkTimeline({
     setBrush(null);
     brushOriginRef.current = null;
     setPreview(null);
-  }
+  }, []);
+
+  useEffect(() => {
+    const updateNow = () => {
+      const now = new Date();
+      setNowMinute(now.getHours() * 60 + now.getMinutes());
+    };
+    const timer = window.setInterval(updateNow, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) {
+        return;
+      }
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        selectDay(shiftTimelineDay(day, -1));
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        selectDay(shiftTimelineDay(day, 1));
+      } else if (event.key === "t" || event.key === "T") {
+        event.preventDefault();
+        selectDay(toDateValue(new Date()));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [day, selectDay]);
 
   function selectSpan(next: TimelineSpan) {
     setSpan(next);
@@ -148,7 +190,7 @@ export function WorkTimeline({
     if (!axisWrapEl) {
       return;
     }
-    const ruler = axisWrapEl.firstElementChild ?? axisWrapEl;
+    const ruler = axisWrapEl.querySelector(".worktime-axis") ?? axisWrapEl;
     const handleWheel = (event: WheelEvent) => {
       const current = viewportRef.current;
       const minuteSpan = current.endMin - current.startMin;
@@ -233,10 +275,20 @@ export function WorkTimeline({
     () => projectSegments(layout, viewport, lanesWidth),
     [layout, viewport, lanesWidth],
   );
-  const lanes = useMemo(
+  const compactLanes = useMemo(
     () => Math.max(1, laneCount(projected.map(({ item }) => item))),
     [projected],
   );
+  const swimlanes = useMemo(
+    () => (laneMode === "compact" ? null : groupProjectedSegments(projected, laneMode)),
+    [projected, laneMode],
+  );
+  const lanes = swimlanes ? swimlanes.totalLanes : compactLanes;
+  const isToday = day === toDateValue(new Date());
+  const nowLeftPct =
+    isToday && nowMinute >= viewport.startMin && nowMinute <= viewport.endMin
+      ? ((nowMinute - viewport.startMin) / minuteSpan) * 100
+      : null;
   const visiblePreview =
     preview && projected.some(({ item }) => item.segment === preview.segment) ? preview : null;
   const weekReady = span === "week" && week?.anchor === day;
@@ -319,6 +371,21 @@ export function WorkTimeline({
             ]}
             onChange={selectSpan}
           />
+          {span === "day" ? (
+            <Segmented
+              ariaLabel={t("泳道分组")}
+              value={laneMode}
+              options={[
+                { value: "compact", label: t("紧凑排布") },
+                { value: "project", label: t("按项目泳道") },
+                { value: "source", label: t("按来源泳道") },
+              ]}
+              onChange={(next) => {
+                setPreview(null);
+                setLaneMode(next);
+              }}
+            />
+          ) : null}
           <ExportButton
             label={t("导出片段")}
             filename={span === "week" ? t("工作时间线-{v0}-周", { v0: day }) : t("工作时间线-{v0}", { v0: day })}
@@ -363,7 +430,15 @@ export function WorkTimeline({
               onClearFilter={clearFilter}
             />
 
-            <div className="worktime-axis-wrap" ref={setAxisWrapEl}>
+            <div
+              className={`worktime-axis-wrap${swimlanes && swimlanes.groups.length > 0 ? " has-swimlanes" : ""}`}
+              ref={setAxisWrapEl}
+            >
+              {swimlanes && swimlanes.groups.length > 0 ? (
+                <div className="worktime-axis-corner">
+                  {laneMode === "project" ? t("项目") : t("来源")}
+                </div>
+              ) : null}
               <div
                 className="worktime-axis is-brushable"
                 aria-label={t("时间轴标尺")}
@@ -393,6 +468,26 @@ export function WorkTimeline({
                   />
                 ) : null}
               </div>
+              {swimlanes && swimlanes.groups.length > 0 ? (
+                <div className="worktime-swimlane-labels" style={{ height: lanes * LANE_HEIGHT }}>
+                  {swimlanes.groups.map((group) => {
+                    const label =
+                      laneMode === "project" ? projectLabel(group.key) : sourceLabel(group.key);
+                    return (
+                      <div
+                        key={group.key}
+                        className="worktime-swimlane-label"
+                        style={{ height: group.laneCount * LANE_HEIGHT }}
+                        title={label}
+                      >
+                        {laneMode === "source" ? <SourceIcon source={group.key} size={13} /> : null}
+                        <span className="worktime-swimlane-label-text">{label}</span>
+                        <span className="worktime-swimlane-count">{group.segments.length}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
               <div
                 className="worktime-lanes"
                 ref={setLanesEl}
@@ -407,6 +502,23 @@ export function WorkTimeline({
                       style={{ left: `${tick.leftPct}%` }}
                     />
                   ))}
+                {nowLeftPct != null ? (
+                  <div
+                    className="worktime-now-line"
+                    style={{ left: `${nowLeftPct}%` }}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                {swimlanes && swimlanes.groups.length > 1
+                  ? swimlanes.groups.slice(1).map((group) => (
+                      <div
+                        key={`sep-${group.key}`}
+                        className="worktime-group-divider"
+                        style={{ top: group.startLane * LANE_HEIGHT }}
+                        aria-hidden="true"
+                      />
+                    ))
+                  : null}
                 {brush ? (
                   <div
                     className="worktime-brush-lanes"
@@ -434,6 +546,23 @@ export function WorkTimeline({
                         {t("重置全天")}</button>
                     ) : null}
                   </div>
+                ) : swimlanes ? (
+                  swimlanes.groups.flatMap((group) =>
+                    group.segments.map((projection) => {
+                      const { segment } = projection.item;
+                      return (
+                        <WorkTimelineSegment
+                          key={`${segment.source}:${segment.session_id}`}
+                          projection={projection}
+                          top={(group.startLane + projection.item.lane) * LANE_HEIGHT}
+                          highlight={segmentHighlightState(segment, highlight, filter)}
+                          tooltipId={visiblePreview?.segment === segment ? tooltipId : undefined}
+                          onPreview={setPreview}
+                          onSessionClick={onSessionClick}
+                        />
+                      );
+                    }),
+                  )
                 ) : (
                   projected.map((projection) => {
                     const { segment } = projection.item;

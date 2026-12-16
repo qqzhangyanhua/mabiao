@@ -353,3 +353,50 @@ export function segmentHighlightState(
   }
   return matched ? "highlighted" : "dimmed";
 }
+
+export type TimelineLaneMode = "compact" | "project" | "source";
+
+export type SwimlaneGroup = {
+  key: string;
+  startLane: number;
+  laneCount: number;
+  segments: ProjectedSegment[];
+};
+
+/** 将投影后的片段按项目或来源分组重排泳道，返回各分组的起始泳道索引与组内片段。 */
+export function groupProjectedSegments(
+  projected: ProjectedSegment[],
+  mode: Exclude<TimelineLaneMode, "compact">,
+): { groups: SwimlaneGroup[]; totalLanes: number } {
+  const buckets = new Map<string, ProjectedSegment[]>();
+  const totals = new Map<string, number>();
+  for (const entry of projected) {
+    const key = mode === "project" ? entry.item.segment.project : entry.item.segment.source;
+    const list = buckets.get(key) ?? [];
+    list.push(entry);
+    buckets.set(key, list);
+    totals.set(key, (totals.get(key) ?? 0) + entry.item.segment.total_tokens);
+  }
+  const orderedKeys = [...buckets.keys()].sort(
+    (a, b) => (totals.get(b) ?? 0) - (totals.get(a) ?? 0) || a.localeCompare(b),
+  );
+  const groups: SwimlaneGroup[] = [];
+  let cursor = 0;
+  for (const key of orderedKeys) {
+    const items = buckets.get(key) ?? [];
+    const laneEnds: number[] = [];
+    const placed = [...items]
+      .sort((a, b) => a.leftPct - b.leftPct)
+      .map((entry) => ({
+        ...entry,
+        item: {
+          ...entry.item,
+          lane: placeInLane(laneEnds, entry.leftPct, entry.leftPct + entry.widthPct),
+        },
+      }));
+    const count = Math.max(1, laneEnds.length);
+    groups.push({ key, startLane: cursor, laneCount: count, segments: placed });
+    cursor += count;
+  }
+  return { groups, totalLanes: Math.max(1, cursor) };
+}

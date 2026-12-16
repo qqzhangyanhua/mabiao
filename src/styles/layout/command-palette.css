@@ -1,32 +1,56 @@
+/* Raycast / Linear 级磨砂命令面板。 */
 .command-palette-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 95;
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: clamp(48px, 10vh, 112px) 20px 24px;
+  padding: clamp(56px, 11vh, 120px) 20px 24px;
   background: var(--scrim);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: side-drawer-backdrop-in var(--dur-fast) ease;
 }
 
 .command-palette {
   display: flex;
   flex-direction: column;
   width: min(640px, 100%);
-  max-height: min(560px, calc(100vh - 96px));
+  max-height: min(560px, calc(100vh - 110px));
   overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: 14px;
-  background: var(--bg-panel-2);
-  box-shadow: 0 24px 64px var(--shadow-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-xl);
+  background: var(--glass-bg);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  box-shadow: var(--shadow-lg), var(--inner-highlight);
+  animation: palette-in var(--dur-overlay) var(--ease-out);
+}
+
+@keyframes palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .command-palette-backdrop,
+  .command-palette {
+    animation: none;
+  }
 }
 
 .command-palette-search {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 13px 16px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -44,12 +68,12 @@
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 14px;
+  font-size: 14.5px;
   line-height: 1.45;
 }
 
 .command-palette-input::placeholder {
-  color: var(--muted);
+  color: var(--text-faint);
 }
 
 .command-palette-input:focus {
@@ -64,7 +88,7 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -90,20 +114,22 @@
 
 .command-palette-group-label {
   padding: 4px 10px 6px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  color: var(--muted);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
 
 .command-palette-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
   padding: 8px 10px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--r-md);
   background: transparent;
   color: var(--text-soft);
   text-align: left;
@@ -112,25 +138,39 @@
 
 .command-palette-item:hover,
 .command-palette-item.is-active {
-  background: var(--tone-codex-bg);
+  background: var(--accent-soft);
   color: var(--text);
 }
 
+.command-palette-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
 .command-palette-item.is-active .command-palette-item-label {
-  color: var(--purple-fg);
+  color: var(--text);
 }
 
 .command-palette-item-icon {
   flex: none;
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-sm);
+  background: var(--overlay-1);
   color: var(--muted);
 }
 
 .command-palette-item.is-active .command-palette-item-icon {
-  color: var(--purple-fg);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
 }
 
 .command-palette-item-body {
@@ -145,7 +185,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 550;
   color: var(--text);
 }
@@ -174,9 +214,9 @@
 }
 
 .command-palette-badge {
-  padding: 1px 6px;
+  padding: 1px 7px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--overlay-1);
   font-size: 10.5px;
   color: var(--muted);
@@ -184,8 +224,8 @@
 }
 
 .command-palette-item.is-active .command-palette-badge {
-  border-color: rgba(139, 108, 255, 0.35);
-  color: var(--purple-fg);
+  border-color: var(--accent-border);
+  color: var(--accent-fg);
 }
 
 .command-palette-kbd {
@@ -196,18 +236,19 @@
   height: 20px;
   padding: 0 5px;
   border: 1px solid var(--line-strong);
-  border-radius: 5px;
-  background: var(--overlay-2);
+  border-bottom-width: 2px;
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
   color: var(--muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   line-height: 1;
 }
 
 .command-palette-empty {
-  padding: 36px 16px;
+  padding: 40px 16px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--text-body);
   color: var(--muted);
 }
 
@@ -216,7 +257,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 14px;
+  padding: 9px 14px;
   border-top: 1px solid var(--line);
   background: var(--overlay-1);
   font-size: 11.5px;
@@ -239,5 +280,5 @@
 .command-palette-status {
   flex: none;
   font-size: 11.5px;
-  color: var(--purple-fg);
+  color: var(--accent-fg);
 }

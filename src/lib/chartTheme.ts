@@ -44,36 +44,36 @@ const palettes: Record<
   }
 > = {
   dark: {
-    input: "#8b6cff",
-    output: "#22d3ee",
+    input: "#7c82ff",
+    output: "#38bdf8",
     cacheRead: "#34d399",
     cacheCreation: "#f59e0b",
     reasoning: "#f472b6",
-    axis: "rgba(148, 163, 184, 0.28)",
-    text: "#8b97ab",
-    axisLabel: "#c9d4e5",
-    split: "rgba(148, 163, 184, 0.08)",
-    tooltipBg: "#121a2b",
-    tooltipBorder: "rgba(255,255,255,0.08)",
-    tooltipText: "#e8eef7",
-    centerValue: "#f3f6fb",
-    emptySlice: "rgba(148,163,184,0.18)",
+    axis: "rgba(255, 255, 255, 0.1)",
+    text: "#7b8596",
+    axisLabel: "#c5ccd8",
+    split: "rgba(255, 255, 255, 0.055)",
+    tooltipBg: "rgba(21, 24, 33, 0.92)",
+    tooltipBorder: "rgba(255, 255, 255, 0.12)",
+    tooltipText: "#f1f3f7",
+    centerValue: "#f1f3f7",
+    emptySlice: "rgba(255, 255, 255, 0.08)",
   },
   light: {
-    input: "#7c5cff",
-    output: "#0e7490",
-    cacheRead: "#047857",
+    input: "#4f46e5",
+    output: "#0891b2",
+    cacheRead: "#059669",
     cacheCreation: "#d97706",
     reasoning: "#db2777",
-    axis: "rgba(71, 85, 105, 0.25)",
-    text: "#64748b",
-    axisLabel: "#334155",
-    split: "rgba(71, 85, 105, 0.1)",
-    tooltipBg: "#ffffff",
-    tooltipBorder: "rgba(15,23,42,0.1)",
-    tooltipText: "#0f172a",
-    centerValue: "#0f172a",
-    emptySlice: "rgba(100,116,139,0.18)",
+    axis: "rgba(15, 23, 42, 0.12)",
+    text: "#626b79",
+    axisLabel: "#374151",
+    split: "rgba(15, 23, 42, 0.065)",
+    tooltipBg: "rgba(255, 255, 255, 0.94)",
+    tooltipBorder: "rgba(15, 23, 42, 0.1)",
+    tooltipText: "#111318",
+    centerValue: "#111318",
+    emptySlice: "rgba(15, 23, 42, 0.08)",
   },
 };
 
@@ -90,7 +90,15 @@ function tooltipBase(theme: ChartTheme) {
   return {
     backgroundColor: p.tooltipBg,
     borderColor: p.tooltipBorder,
-    textStyle: { color: p.tooltipText, fontSize: 12 },
+    borderWidth: 1,
+    padding: [9, 12],
+    textStyle: {
+      color: p.tooltipText,
+      fontSize: 12,
+      fontFamily: '"Inter Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
+    },
+    extraCssText:
+      "border-radius:10px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 12px 32px rgba(0,0,0,0.28);font-variant-numeric:tabular-nums;",
   };
 }
 
@@ -151,7 +159,7 @@ export function areaTrendOption(
       type: "value",
       axisLine: { show: false },
       axisTick: { show: false },
-      splitLine: { lineStyle: { color: p.split } },
+      splitLine: { lineStyle: { color: p.split, type: "dashed" } },
       axisLabel: {
         color: p.text,
         fontSize: 11,
@@ -164,11 +172,11 @@ export function areaTrendOption(
         type: "line",
         smooth: false,
         symbol: "circle",
-        symbolSize: 7,
+        symbolSize: 5,
         showSymbol,
         cursor: "pointer",
         data: points.map((point) => point.input_tokens),
-        lineStyle: { width: 2.4, color: p.input },
+        lineStyle: { width: 2, color: p.input },
         itemStyle: { color: p.input },
         areaStyle: {
           color: {
@@ -178,8 +186,8 @@ export function areaTrendOption(
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: "rgba(139,108,255,0.38)" },
-              { offset: 1, color: "rgba(139,108,255,0.02)" },
+              { offset: 0, color: theme === "dark" ? "rgba(124,130,255,0.28)" : "rgba(79,70,229,0.2)" },
+              { offset: 1, color: "rgba(99,102,241,0.01)" },
             ],
           },
         },
@@ -189,11 +197,11 @@ export function areaTrendOption(
         type: "line",
         smooth: false,
         symbol: "circle",
-        symbolSize: 7,
+        symbolSize: 5,
         showSymbol,
         cursor: "pointer",
         data: points.map((point) => point.output_tokens),
-        lineStyle: { width: 2.4, color: p.output },
+        lineStyle: { width: 2, color: p.output },
         itemStyle: { color: p.output },
         areaStyle: {
           color: {
@@ -203,8 +211,8 @@ export function areaTrendOption(
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: "rgba(34,211,238,0.32)" },
-              { offset: 1, color: "rgba(34,211,238,0.02)" },
+              { offset: 0, color: theme === "dark" ? "rgba(56,189,248,0.24)" : "rgba(8,145,178,0.16)" },
+              { offset: 1, color: "rgba(56,189,248,0.01)" },
             ],
           },
         },
@@ -944,16 +952,25 @@ export function donutOption(
     series: [
       {
         type: "pie",
-        radius: ["52%", "78%"],
+        radius: ["58%", "82%"],
         center: ["50%", "50%"],
+        padAngle: slices.length > 1 ? 1.5 : 0,
         avoidLabelOverlap: false,
         label: { show: false },
         labelLine: { show: false },
         silent: !hasData,
+        emphasis: {
+          scale: true,
+          scaleSize: 4,
+        },
         data: slices.map((item) => ({
           name: item.name,
           value: item.value,
-          itemStyle: { color: item.color, borderWidth: 0 },
+          itemStyle: {
+            color: item.color,
+            borderWidth: 0,
+            borderRadius: slices.length > 1 ? 4 : 0,
+          },
         })),
       },
     ],

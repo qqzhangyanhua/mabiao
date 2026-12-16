@@ -180,7 +180,7 @@
 
 .conversation-summary-field input:focus {
   outline: none;
-  border-color: rgba(139, 108, 255, 0.45);
+  border-color: var(--accent-border);
 }
 
 .conversation-summary-field input:disabled {

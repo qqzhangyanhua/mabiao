@@ -86,19 +86,27 @@
 
 .conversation-chat-fold,
 .conversation-chat-op summary {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   width: fit-content;
   max-width: 100%;
   min-height: 28px;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--overlay-1);
   color: var(--text-soft);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-meta);
   cursor: pointer;
+}
+
+.conversation-chat-fold:hover,
+.conversation-chat-op summary:hover {
+  border-color: var(--line-strong);
+  background: var(--overlay-2);
+  color: var(--text);
 }
 
 .conversation-chat-fold {
@@ -175,9 +183,11 @@
   width: fit-content;
   max-width: 100%;
   min-width: 0;
-  padding: 8px 12px;
-  border-radius: 4px 12px 12px 12px;
-  background: var(--overlay-recessed);
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 4px var(--r-lg) var(--r-lg) var(--r-lg);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-xs);
   overflow-wrap: anywhere;
 }
 
@@ -193,8 +203,9 @@
 }
 
 .conversation-chat-turn.is-user .conversation-chat-bubble {
-  border-radius: 12px 12px 4px 12px;
-  background: color-mix(in srgb, var(--cyan) 16%, var(--bg-panel));
+  border-color: var(--accent-border);
+  border-radius: var(--r-lg) var(--r-lg) 4px var(--r-lg);
+  background: var(--accent-soft);
 }
 
 .conversation-chat-notice {

@@ -12,6 +12,7 @@ export type NavGroup = {
   items: readonly NavItem[];
 };
 
+/** 全部一级路由分组（与 1-0 快捷键、命令面板一一对应）。 */
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
     label: "用量",
@@ -52,6 +53,150 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 export const NAV_VIEWS: readonly View[] = NAV_GROUPS.flatMap((group) =>
   group.items.map((item) => item.id),
 );
+
+export type AnalyticsSubview = "trend" | "model" | "project" | "application" | "provider";
+export type CursorSubview = "cursor" | "cursor-sessions";
+
+export const ANALYTICS_SUBVIEWS: readonly { id: AnalyticsSubview; label: string; icon: IconName }[] =
+  [
+    { id: "trend", label: "使用统计", icon: "trend" },
+    { id: "model", label: "模型统计", icon: "model" },
+    { id: "project", label: "项目统计", icon: "project" },
+    { id: "application", label: "来源统计", icon: "source" },
+    { id: "provider", label: "接口统计", icon: "provider" },
+  ];
+
+export const CURSOR_SUBVIEWS: readonly { id: CursorSubview; label: string; icon: IconName }[] = [
+  { id: "cursor", label: "账号用量与代码量", icon: "cursor" },
+  { id: "cursor-sessions", label: "会话行为", icon: "sessions" },
+];
+
+export function isAnalyticsView(view: View): view is AnalyticsSubview {
+  return (
+    view === "trend" ||
+    view === "model" ||
+    view === "project" ||
+    view === "application" ||
+    view === "provider"
+  );
+}
+
+export function isCursorView(view: View): view is CursorSubview {
+  return view === "cursor" || view === "cursor-sessions";
+}
+
+export type SidebarEntryId =
+  | "overview"
+  | "worktime"
+  | "conversations"
+  | "analytics"
+  | "report"
+  | "work-notes"
+  | "cursor-hub"
+  | "instructions"
+  | "settings";
+
+export type SidebarEntry = {
+  id: SidebarEntryId;
+  label: string;
+  icon: IconName;
+  targetView: View;
+  matches: (view: View) => boolean;
+  shortcut?: string;
+};
+
+export type SidebarGroup = {
+  label: string;
+  items: readonly SidebarEntry[];
+};
+
+/** 收敛后的侧边栏一级工作区（无滚动溢出；深度分析与 Cursor 专区通过页顶 Tab 切换子维）。 */
+export const SIDEBAR_GROUPS: readonly SidebarGroup[] = [
+  {
+    label: "工作台",
+    items: [
+      {
+        id: "overview",
+        label: "概览",
+        icon: "overview",
+        targetView: "overview",
+        matches: (view) => view === "overview",
+        shortcut: "1",
+      },
+      {
+        id: "worktime",
+        label: "工作时间线",
+        icon: "clock",
+        targetView: "worktime",
+        matches: (view) => view === "worktime",
+        shortcut: "7",
+      },
+      {
+        id: "conversations",
+        label: "对话记录",
+        icon: "chat",
+        targetView: "conversations",
+        matches: (view) => view === "conversations",
+        shortcut: "9",
+      },
+    ],
+  },
+  {
+    label: "分析与洞察",
+    items: [
+      {
+        id: "analytics",
+        label: "深度分析",
+        icon: "barChart",
+        targetView: "trend",
+        matches: isAnalyticsView,
+        shortcut: "2",
+      },
+      {
+        id: "report",
+        label: "报告",
+        icon: "share",
+        targetView: "report",
+        matches: (view) => view === "report",
+        shortcut: "8",
+      },
+      {
+        id: "work-notes",
+        label: "工作纪要",
+        icon: "notes",
+        targetView: "work-notes",
+        matches: (view) => view === "work-notes",
+        shortcut: "0",
+      },
+      {
+        id: "cursor-hub",
+        label: "Cursor 专区",
+        icon: "cursor",
+        targetView: "cursor",
+        matches: isCursorView,
+      },
+    ],
+  },
+  {
+    label: "系统",
+    items: [
+      {
+        id: "instructions",
+        label: "全局指令",
+        icon: "instruction",
+        targetView: "instructions",
+        matches: (view) => view === "instructions",
+      },
+      {
+        id: "settings",
+        label: "设置",
+        icon: "settings",
+        targetView: "settings",
+        matches: (view) => view === "settings",
+      },
+    ],
+  },
+];
 
 const SHORTCUT_SLOT_COUNT = 10;
 

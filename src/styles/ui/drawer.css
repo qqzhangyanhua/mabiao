@@ -1,30 +1,32 @@
-/* 通用右侧滑出抽屉：使用统计、项目统计与来源统计共用，避免会话明细挤压主表或掉到页面底部。 */
+/* 通用右侧滑出抽屉：毛玻璃面板 + 精密页头与工具栏。 */
 .side-drawer-backdrop {
   position: fixed;
   inset: 0;
   z-index: 80;
   display: flex;
   justify-content: flex-end;
+  padding: 8px;
   background: var(--scrim);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  animation: side-drawer-backdrop-in 0.16s ease;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: side-drawer-backdrop-in var(--dur-base) ease;
 }
 
 .side-drawer {
   display: flex;
   flex-direction: column;
-  width: min(880px, calc(100vw - 64px));
+  width: min(860px, calc(100vw - 56px));
   max-width: 100%;
   height: 100%;
   min-width: 0;
   overflow: hidden;
-  border-left: 1px solid var(--line-strong);
-  background: var(--bg-panel-2);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: -18px 0 48px var(--shadow-strong);
-  animation: side-drawer-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-xl);
+  background: var(--glass-bg);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  box-shadow: var(--shadow-lg), var(--inner-highlight);
+  animation: side-drawer-in var(--dur-overlay) var(--ease-out);
 }
 
 .side-drawer:focus {
@@ -58,8 +60,9 @@
 .side-drawer-head-top h2 {
   margin: 0;
   min-width: 0;
-  font-size: 16px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -79,7 +82,7 @@
 }
 
 .side-drawer-summary {
-  font-size: 12px;
+  font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -87,7 +90,7 @@
 .side-drawer-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: 0 0 auto;
 }
 
@@ -99,9 +102,9 @@
 
 .side-drawer-nav .icon-btn,
 .side-drawer-toolbar .icon-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
 }
 
 .side-drawer-search {
@@ -119,9 +122,9 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 12px 20px 18px;
+  padding: 14px 20px 20px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(139, 108, 255, 0.35) transparent;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .side-drawer-search + .side-drawer-body {
@@ -129,13 +132,13 @@
 }
 
 .side-drawer-body::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 .side-drawer-body::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(139, 108, 255, 0.28);
+  background: var(--line-strong);
 }
 
 .side-drawer-body::-webkit-scrollbar-track {
@@ -146,7 +149,7 @@
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-lg);
 }
 
 .side-drawer-body .table-scroll th,
@@ -169,11 +172,11 @@
 
 @keyframes side-drawer-in {
   from {
-    transform: translateX(28px);
+    transform: translateX(24px);
     opacity: 0;
   }
   to {
-    transform: translateX(0);
+    transform: none;
     opacity: 1;
   }
 }

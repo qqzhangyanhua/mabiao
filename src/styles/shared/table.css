@@ -1,37 +1,39 @@
+/* Precision Instrument 数据表、搜索框、分页与导出工具栏。 */
 .search-field {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex: 1;
   max-width: 280px;
-  min-height: 34px;
+  min-height: 32px;
   padding: 0 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   background: var(--field-bg);
+  box-shadow: var(--shadow-xs);
   color: var(--muted);
 }
 
 .search-field input {
   width: 100%;
-  min-height: 32px;
+  min-height: 30px;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 
 .search-field:hover,
 .field input:hover {
-  border-color: rgba(139, 108, 255, 0.35);
+  border-color: var(--border-hover);
 }
 
 .search-field:focus-within,
 .field input:focus {
   outline: none;
-  border-color: rgba(139, 108, 255, 0.55);
-  box-shadow: 0 0 0 3px rgba(139, 108, 255, 0.12);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .search-field input:focus {
@@ -47,18 +49,19 @@
 
 .field-label {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-micro);
+  font-weight: 500;
 }
 
 .field input {
   width: 100%;
-  min-height: 34px;
+  min-height: 32px;
   padding: 0 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   background: var(--field-bg);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 
 .th-with-filter {
@@ -104,11 +107,11 @@
 }
 
 .sort-arrow {
-  color: var(--purple-fg);
+  color: var(--accent-fg);
 }
 
 .sort-arrow.idle {
-  opacity: 0.28;
+  opacity: 0.3;
   transform: rotate(-90deg);
 }
 
@@ -132,7 +135,8 @@
 
 .pagination-total {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
 }
 
 .pagination-controls {
@@ -141,7 +145,7 @@
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--overlay-recessed);
 }
 
@@ -149,31 +153,32 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
+  min-height: 26px;
   border: 0;
-  border-radius: 999px;
-  padding: 4px 12px;
+  border-radius: var(--r-full);
+  padding: 4px 11px;
   background: transparent;
+  box-shadow: none;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: 550;
 }
 
 .pagination-btn.ghost-btn:hover:not(:disabled) {
-  color: var(--purple-fg);
-  background: var(--tone-codex-bg);
-  filter: none;
+  color: var(--text);
+  background: var(--overlay-2);
 }
 
 .pagination-btn.ghost-btn:disabled {
-  opacity: 0.38;
+  opacity: 0.35;
 }
 
 .pagination-info {
-  min-width: 88px;
+  min-width: 80px;
   padding: 0 10px;
   color: var(--text-soft);
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
@@ -188,9 +193,9 @@
 .export-group {
   display: inline-flex;
   align-items: center;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
   background: var(--overlay-recessed);
 }
 
@@ -203,26 +208,26 @@
 }
 
 .export-btn {
-  min-width: 48px;
+  min-width: 44px;
   border: 0;
   background: transparent;
   color: var(--muted);
-  padding: 5px 11px;
-  border-radius: 999px;
-  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: var(--r-sm);
+  font-size: var(--text-micro);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
 .export-btn:hover:not(:disabled) {
-  color: var(--text-soft);
-  background: var(--overlay-2);
+  color: var(--text);
+  background: var(--surface-2);
 }
 
 .export-btn-csv:hover:not(:disabled),
 .export-btn-csv.is-busy {
   color: var(--green-fg);
-  background: var(--tone-kimi-bg);
+  background: var(--status-ok-bg);
 }
 
 .export-btn-json:hover:not(:disabled),
@@ -233,8 +238,8 @@
 
 .export-btn-ccusage:hover:not(:disabled),
 .export-btn-ccusage.is-busy {
-  color: var(--purple-fg);
-  background: var(--tone-claude-bg);
+  color: var(--accent-fg);
+  background: var(--accent-soft);
 }
 
 table {
@@ -248,17 +253,19 @@ td {
   text-align: left;
   padding: 9px 12px;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 
 thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  color: var(--muted);
-  font-size: 11px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  color: var(--text-faint);
+  font-size: var(--text-micro);
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   background: var(--sticky-col-bg);
   border-bottom: 1px solid var(--line-strong);
@@ -274,11 +281,11 @@ thead th {
 }
 
 tbody tr {
-  transition: background 0.12s ease;
+  transition: background-color var(--dur-fast) ease;
 }
 
 tbody tr:hover {
-  background: rgba(139, 108, 255, 0.06);
+  background: var(--overlay-1);
 }
 
 tbody tr:last-child td {
@@ -296,12 +303,12 @@ tr.clickable {
 
 tr.clickable:hover,
 tr.selected {
-  background: rgba(139, 108, 255, 0.08);
+  background: var(--accent-soft);
 }
 
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
   color: var(--text-faint);
   max-width: 280px;
   overflow: hidden;
@@ -327,11 +334,11 @@ td.row-actions {
 }
 
 .tail-other-row:hover {
-  background: rgba(139, 108, 255, 0.1);
+  background: var(--accent-soft);
 }
 
 .tail-caret {
-  transition: transform 0.15s ease;
+  transition: transform var(--dur-fast) ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -351,4 +358,3 @@ td.row-actions {
 .tail-child-row {
   background: var(--overlay-recessed);
 }
-

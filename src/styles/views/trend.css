@@ -9,6 +9,26 @@
 
 .usage-trend .trend-kpis {
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.usage-trend .trend-kpis .kpi {
+  padding: 8px 11px 7px;
+}
+
+.usage-trend .trend-kpis .kpi-value {
+  font-size: clamp(15px, 1.45vw, 18.5px);
+}
+
+.usage-trend .trend-kpis .kpi .spark {
+  top: 32px;
+  width: 44px;
+  height: 17px;
+}
+
+.usage-trend .trend-kpis .kpi.has-spark .kpi-value,
+.usage-trend .trend-kpis .kpi:has(.spark) .kpi-value {
+  padding-right: 48px;
 }
 
 .usage-trend > .panel {
