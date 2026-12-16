@@ -1,0 +1,31 @@
+server/web/src/components/DimensionCards.tsx
+  s_6d333cae5f2782::t_ee69b6c1d0b693 15,55-57,59,61
+server/web/src/components/EventList.tsx
+  s_6d333cae5f2782::t_6df144d18b6848 167-170,176
+server/web/src/components/ModelRanking.tsx
+  s_6d333cae5f2782::t_407344d275466a 28-29,31,33,38
+server/web/src/components/SessionListSection.tsx
+  s_6d333cae5f2782::t_6840d4c07f3390 24
+server/web/src/components/TrendChart.tsx
+  s_6d333cae5f2782::t_7a562e777062d4 38-40,42,44,92,95,97
+server/web/src/components/WorkTimelineBoard.tsx
+  s_6d333cae5f2782::t_41180b133992fe 135-136,139-141,205,212-214,251
+server/web/src/pages/MembersPage.tsx
+  s_6d333cae5f2782::t_c9a0411fada45c 222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "9def4d0d6ca5c229ea0d5d6e363d87b7a479822a",
+  "prompts": {},
+  "sessions": {
+    "s_6d333cae5f2782": {
+      "agent_id": {
+        "tool": "grok",
+        "id": "4bd68180-07b2-4291-af31-dcb3075a05f6",
+        "model": "unknown"
+      },
+      "human_author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
