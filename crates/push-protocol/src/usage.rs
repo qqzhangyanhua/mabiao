@@ -97,13 +97,15 @@ pub fn usage_fingerprint(
     ] {
         hasher.update(n.to_le_bytes());
     }
-    hasher
-        .finalize()
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            out.push_str(&format!("{byte:02x}"));
-            out
-        })
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let digest = hasher.finalize();
+    let mut buf = [0u8; 64];
+    for (i, &byte) in digest.iter().enumerate() {
+        buf[i * 2] = HEX[(byte >> 4) as usize];
+        buf[i * 2 + 1] = HEX[(byte & 0x0f) as usize];
+    }
+    // SAFETY: `HEX` 仅含 ASCII 十六进制字符。
+    String::from_utf8(buf.to_vec()).expect("ascii hex")
 }
 
 #[cfg(test)]

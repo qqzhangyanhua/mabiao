@@ -79,6 +79,26 @@ impl<'a> PriceIndex<'a> {
         None
     }
 
+    /// 按 `(model, provider)` 查找生效价目条目（不开签名模糊匹配，语义与 [`find_price`] 一致）。
+    pub fn lookup(&self, model: &str, provider: &str) -> Option<&'a PriceEntry> {
+        match self.resolve_price_hit(model, provider) {
+            Lookup::Hit { rates, .. } => Some(rates),
+            Lookup::Unresolved | Lookup::Miss => None,
+        }
+    }
+
+    fn resolve_price_hit(&self, model: &str, provider: &str) -> Lookup<'a> {
+        let provider = (!provider.is_empty()).then_some(provider);
+        for key in model_lookup_keys(model) {
+            let key_lower = key.to_ascii_lowercase();
+            match self.lookup_key(&key_lower, provider) {
+                Lookup::Miss => continue,
+                other => return other,
+            }
+        }
+        Lookup::Miss
+    }
+
     fn lookup_key(&self, key_lower: &str, provider: Option<&str>) -> Lookup<'a> {
         let Some(entries) = self.by_model.get(key_lower) else {
             return Lookup::Miss;
@@ -106,13 +126,12 @@ impl<'a> PriceIndex<'a> {
 
 /// 批量计价时的价目查找缓存。
 ///
-/// `find_price` 是对价表的线性扫描，而 LiteLLM 快照有 1400+ 条；一批记录里不同的
-/// (model, provider) 组合却极少——实测 17 万行消耗记录只有 41 个模型。缓存把
-/// O(记录数 × 价表长度) 压成 O(不同组合数 × 价表长度)。
-///
-/// 键直接借用记录里的字段，命中路径上不分配。
+/// 底层惰性建立按小写模型名索引的 [`PriceIndex`]（O(1) 哈希查找替代线性扫描）与
+/// 按模型族分桶的签名索引，配合借用键结果缓存，把单次查找从 O(价表长度) 压到 O(1)。
 pub struct PriceCache<'p, 'r> {
     prices: &'p PriceTable,
+    index: Option<PriceIndex<'p>>,
+    signatures_by_family: Option<HashMap<String, Vec<(ModelSignature, &'p PriceEntry)>>>,
     /// `allow_signature` 会改变查找结果，必须进键，否则宽松与严格两条路径会互相污染。
     entries: HashMap<(&'r str, &'r str, bool), Option<PriceHit<'p>>>,
 }
@@ -121,6 +140,8 @@ impl<'p, 'r> PriceCache<'p, 'r> {
     pub fn new(prices: &'p PriceTable) -> Self {
         Self {
             prices,
+            index: None,
+            signatures_by_family: None,
             entries: HashMap::new(),
         }
     }
@@ -141,12 +162,70 @@ impl<'p, 'r> PriceCache<'p, 'r> {
         provider: &'r str,
         allow_signature_match: bool,
     ) -> Option<PriceHit<'p>> {
+        if let Some(&hit) = self.entries.get(&(model, provider, allow_signature_match)) {
+            return hit;
+        }
         let prices = self.prices;
-        *self
-            .entries
-            .entry((model, provider, allow_signature_match))
-            .or_insert_with(|| resolve_price_hit(model, provider, prices, allow_signature_match))
+        let index = self.index.get_or_insert_with(|| PriceIndex::new(prices));
+        let hit = match index.resolve_price_hit(model, provider) {
+            Lookup::Hit { rates, exact } => Some(PriceHit { rates, exact }),
+            Lookup::Unresolved => None,
+            Lookup::Miss if !allow_signature_match => None,
+            Lookup::Miss => {
+                let by_family = self
+                    .signatures_by_family
+                    .get_or_insert_with(|| build_signature_index(prices));
+                find_price_by_signature_indexed(model, by_family).and_then(|entry| {
+                    match resolve_alias(entry, prices) {
+                        AliasResolution::Rates(rates) => Some(PriceHit {
+                            rates,
+                            exact: false,
+                        }),
+                        AliasResolution::Unpriced => None,
+                    }
+                })
+            }
+        };
+        self.entries
+            .insert((model, provider, allow_signature_match), hit);
+        hit
     }
+}
+
+fn build_signature_index<'a>(
+    prices: &'a PriceTable,
+) -> HashMap<String, Vec<(ModelSignature, &'a PriceEntry)>> {
+    let mut map: HashMap<String, Vec<(ModelSignature, &'a PriceEntry)>> = HashMap::new();
+    for entry in &prices.prices {
+        if entry.provider.is_some() || entry.alias_of.is_some() {
+            continue;
+        }
+        if let Some(sig) = model_signature(&entry.model) {
+            map.entry(sig.family.clone())
+                .or_default()
+                .push((sig, entry));
+        }
+    }
+    map
+}
+
+fn find_price_by_signature_indexed<'a>(
+    model: &str,
+    by_family: &HashMap<String, Vec<(ModelSignature, &'a PriceEntry)>>,
+) -> Option<&'a PriceEntry> {
+    let want = model_signature(model)?;
+    let candidates = by_family.get(&want.family)?;
+    let mut best: Option<(MatchScore, &'a PriceEntry)> = None;
+    for (got, entry) in candidates {
+        if !signatures_compatible(&want, got) {
+            continue;
+        }
+        let score = match_score(&want, got, entry);
+        if best.as_ref().is_none_or(|(current, _)| score > *current) {
+            best = Some((score, *entry));
+        }
+    }
+    best.map(|(_, entry)| entry)
 }
 
 /// 命中的价目。`exact` 看的是别名行自己的 provider，不是目标行。

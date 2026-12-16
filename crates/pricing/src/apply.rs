@@ -89,6 +89,146 @@ pub struct CostAttribution {
     pub cache_creation: Option<f64>,
 }
 
+/// 已按日/维度预聚合的 token 与超 200k 边际分摊数，用于对 `usage_rollup` 行在 Rust 侧直接计价。
+pub struct PreaggregatedUsage<'a> {
+    pub input_tokens: i64,
+    pub input_tokens_above_200k: i64,
+    pub output_tokens: i64,
+    pub output_tokens_above_200k: i64,
+    pub cache_read_tokens: i64,
+    pub cache_read_tokens_above_200k: i64,
+    pub cache_creation_tokens: i64,
+    pub cache_creation_tokens_above_200k: i64,
+    pub cache_creation_1h_tokens: i64,
+    pub cache_creation_1h_tokens_above_200k: i64,
+    pub native_cost: Option<f64>,
+    pub service_tier: &'a str,
+}
+
+#[inline]
+fn tiered_preagg(tokens: i64, above_tokens: i64, base: f64, above: f64) -> f64 {
+    if above > 0.0 && above_tokens > 0 {
+        ((tokens - above_tokens) as f64) * base + (above_tokens as f64) * above
+    } else {
+        (tokens as f64) * base
+    }
+}
+
+fn priced_preagg_from_rates(
+    usage: &PreaggregatedUsage<'_>,
+    rates: &crate::tier::ResolvedRates,
+) -> CostParts {
+    let one_h = usage.cache_creation_1h_tokens.max(0);
+    let five_m = (usage.cache_creation_tokens.max(0) - one_h).max(0);
+    CostParts {
+        input: tiered_preagg(
+            usage.input_tokens,
+            usage.input_tokens_above_200k,
+            rates.input,
+            rates.input_above_200k,
+        ),
+        output: tiered_preagg(
+            usage.output_tokens,
+            usage.output_tokens_above_200k,
+            rates.output,
+            rates.output_above_200k,
+        ),
+        cache_read: tiered_preagg(
+            usage.cache_read_tokens,
+            usage.cache_read_tokens_above_200k,
+            rates.cache_read,
+            rates.cache_read_above_200k,
+        ),
+        cache_creation: tiered_preagg(
+            five_m,
+            usage.cache_creation_tokens_above_200k,
+            rates.cache_creation,
+            rates.cache_creation_above_200k,
+        ) + tiered_preagg(
+            one_h,
+            usage.cache_creation_1h_tokens_above_200k,
+            rates.cache_creation_1h,
+            rates.cache_creation_1h_above_200k,
+        ),
+    }
+}
+
+/// 把查好的价目条目套到 `usage_rollup` 预聚合行上，语义与 `ROLLUP_COST_EXPR` / `apply_entry_attribution` 一致。
+pub fn apply_entry_preaggregated(
+    usage: &PreaggregatedUsage<'_>,
+    entry: Option<&PriceEntry>,
+) -> CostAttribution {
+    let cache_savings = entry.map(|e| cache_savings_usd(usage.cache_read_tokens, e));
+    if let Some(amount) = usage.native_cost {
+        return CostAttribution {
+            derived: DerivedCost {
+                amount: Some(amount),
+                unpriced: false,
+                source_native: true,
+                cost_source: CostSource::Native,
+                cache_savings_usd: cache_savings,
+                speed_premium_usd: 0.0,
+                speed_tier_unmet: false,
+            },
+            input: None,
+            output: None,
+            cache_read: None,
+            cache_creation: None,
+        };
+    }
+    let Some(entry) = entry else {
+        return CostAttribution {
+            derived: DerivedCost {
+                amount: None,
+                unpriced: true,
+                source_native: false,
+                cost_source: CostSource::None,
+                cache_savings_usd: None,
+                speed_premium_usd: 0.0,
+                speed_tier_unmet: false,
+            },
+            input: None,
+            output: None,
+            cache_read: None,
+            cache_creation: None,
+        };
+    };
+    let standard = priced_preagg_from_rates(usage, &crate::tier::rates_from_entry(entry));
+    let (charged, buckets, premium, unmet) =
+        match crate::tier::pick(usage.service_tier, entry.service_tiers.as_ref()) {
+            crate::tier::TierPick::Standard => (standard, standard, 0.0, false),
+            crate::tier::TierPick::Unmet => (standard, standard, 0.0, true),
+            crate::tier::TierPick::Hit(rate) => {
+                let tier_parts =
+                    priced_preagg_from_rates(usage, &crate::tier::overlay_rates(entry, rate));
+                let premium = if tier_parts.total() > standard.total() {
+                    tier_parts.total() - standard.total()
+                } else {
+                    0.0
+                };
+                (tier_parts, standard, premium, false)
+            }
+        };
+    CostAttribution {
+        derived: DerivedCost {
+            amount: Some(charged.total()),
+            unpriced: false,
+            source_native: false,
+            cost_source: match entry.origin {
+                PriceOrigin::Snapshot => CostSource::Snapshot,
+                PriceOrigin::User => CostSource::User,
+            },
+            cache_savings_usd: cache_savings,
+            speed_premium_usd: premium,
+            speed_tier_unmet: unmet,
+        },
+        input: Some(buckets.input),
+        output: Some(buckets.output),
+        cache_read: Some(buckets.cache_read),
+        cache_creation: Some(buckets.cache_creation),
+    }
+}
+
 /// 把查好的价目条目套到 token 数上。与查价分开，好让批量路径只缓存前者。
 ///
 /// 来源自带费用是整笔，四档口径为 `None`；未命中价目同样不拆。推理含在输出里，不单独乘单价。

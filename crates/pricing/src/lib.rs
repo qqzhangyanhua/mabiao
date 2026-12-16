@@ -17,9 +17,9 @@ mod types;
 
 pub use alias::{concrete_targets, normalize_user_prices, MAX_ALIAS_HOPS};
 pub use apply::{
-    apply_entry, apply_entry_attribution, cache_savings_usd, derive_priced, price_usage,
-    price_usage_cached, CostAttribution, PricedCost, PricedUsage, PricingBasis,
-    CACHE_CREATE_1H_MULTIPLIER, LONG_CONTEXT_THRESHOLD,
+    apply_entry, apply_entry_attribution, apply_entry_preaggregated, cache_savings_usd,
+    derive_priced, price_usage, price_usage_cached, CostAttribution, PreaggregatedUsage,
+    PricedCost, PricedUsage, PricingBasis, CACHE_CREATE_1H_MULTIPLIER, LONG_CONTEXT_THRESHOLD,
 };
 pub use catalog::{merge_preferred, sanitize_entries, MAX_SNAPSHOT_PRICE_PER_TOKEN};
 pub use lookup::{
