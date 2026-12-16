@@ -12,10 +12,21 @@ RUN pnpm build
 FROM rust:1-bookworm AS build
 WORKDIR /src
 COPY crates ./crates
-COPY src-tauri/assets/litellm_prices.json ./src-tauri/assets/litellm_prices.json
-COPY server ./server
+COPY server/Cargo.toml server/Cargo.lock ./server/
 WORKDIR /src/server
-RUN cargo build --release --locked
+# 先用占位源码把外部 crate 与共享 crates 编译并缓存，改业务代码时不重编全部依赖。
+RUN mkdir -p src \
+ && echo "pub fn _docker_dep_cache() {}" > src/lib.rs \
+ && echo "fn main() {}" > src/main.rs \
+ && cargo build --release --locked \
+ && rm -rf src
+WORKDIR /src
+COPY src-tauri/assets/litellm_prices.json ./src-tauri/assets/litellm_prices.json
+COPY server/migrations ./server/migrations
+COPY server/src ./server/src
+WORKDIR /src/server
+RUN touch src/lib.rs src/main.rs \
+ && cargo build --release --locked
 
 FROM debian:bookworm-slim
 RUN apt-get update \

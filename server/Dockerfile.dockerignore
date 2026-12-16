@@ -4,5 +4,7 @@
 !server
 !src-tauri/assets/litellm_prices.json
 **/target
+**/.env
+**/.env.*
 server/web/node_modules
 server/web/dist

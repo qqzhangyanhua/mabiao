@@ -13,6 +13,39 @@ updates:
         patterns:
           - "*"
 
+  - package-ecosystem: cargo
+    directory: /server
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      server-rust-dependencies:
+        patterns:
+          - "*"
+
+  - package-ecosystem: cargo
+    directory: /crates/pricing
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      pricing-rust-dependencies:
+        patterns:
+          - "*"
+
+  - package-ecosystem: cargo
+    directory: /crates/push-protocol
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      push-protocol-rust-dependencies:
+        patterns:
+          - "*"
+
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -24,6 +57,25 @@ updates:
         dependency-type: production
       npm-development:
         dependency-type: development
+
+  - package-ecosystem: npm
+    directory: /server/web
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      server-web-npm-production:
+        dependency-type: production
+      server-web-npm-development:
+        dependency-type: development
+
+  - package-ecosystem: docker
+    directory: /server
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
 
   - package-ecosystem: github-actions
     directory: /
