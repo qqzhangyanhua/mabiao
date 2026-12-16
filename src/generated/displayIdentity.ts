@@ -214,7 +214,7 @@ export const RESUME_TEMPLATES = {
   cursor_agent: "cursor-agent --resume {id}",
   copilot: "copilot --resume={id}",
   hermes: null,
-  agy: null,
+  agy: "agy --conversation {id}",
   qoder: "qodercli --resume {id}",
   qoder_cn: "qoderclicn --resume {id}",
   cline: "cline --id {id}",

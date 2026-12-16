@@ -176,6 +176,9 @@ describe("conversationDetailSummary", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-21T10:01:00Z"));
     expect(conversationDetailSummary(session())).toBe("Codex · project · gpt-test · 10 小时前");
+    expect(conversationDetailSummary(session({ source: "agy" }))).toBe(
+      "Antigravity · project · gpt-test · 10 小时前",
+    );
     expect(
       conversationDetailSummary(
         session({

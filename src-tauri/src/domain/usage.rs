@@ -240,7 +240,7 @@ impl Source {
             Source::CursorAgent => Some("cursor-agent --resume {id}"),
             Source::Copilot => Some("copilot --resume={id}"),
             Source::Hermes => None,
-            Source::Agy => None,
+            Source::Agy => Some("agy --conversation {id}"),
             Source::Qoder => Some("qodercli --resume {id}"),
             Source::QoderCn => Some("qoderclicn --resume {id}"),
             Source::Cline => Some("cline --id {id}"),

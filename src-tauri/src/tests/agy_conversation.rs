@@ -61,6 +61,15 @@ fn agy_session_feeds_catalog_detail_and_search() {
     assert_eq!(row.project, "AI");
     assert_eq!(row.model, "gemini-3.8-flash-high");
 
+    let resume = conversation::load_detail(&conn, home, "agy", SESSION)
+        .unwrap()
+        .resume
+        .expect("Antigravity resume");
+    assert_eq!(
+        resume.command.unwrap(),
+        format!("agy --conversation {SESSION}")
+    );
+
     let detail = conversation::load_parsed_detail(&conn, home, "agy", SESSION).unwrap();
     assert_eq!(
         message_texts(&detail),

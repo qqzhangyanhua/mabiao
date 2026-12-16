@@ -68,7 +68,9 @@ pub fn resolve_session_resume_with_env(
     target: SessionResumeTarget<'_>,
     platform: TerminalPlatform,
 ) -> ResolvedSessionResume {
-    let wsl = detect_wsl_target(platform, target.cwd, target.source_files);
+    // Antigravity 的项目字段只存目录名，CLI 会按会话 ID 选回原项目。
+    let cwd = target.cwd.filter(|_| target.source != Source::Agy);
+    let wsl = detect_wsl_target(platform, cwd, target.source_files);
     let codex_provider = if target.source == Source::Codex {
         resolve_codex_provider_for_session(env, target.source_files, wsl.is_some())
     } else {
@@ -82,7 +84,7 @@ pub fn resolve_session_resume_with_env(
     match build_resume_plan(
         target.source,
         target.session_id,
-        target.cwd,
+        cwd,
         target.source_files,
         provider_override,
         platform,

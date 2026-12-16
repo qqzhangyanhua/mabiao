@@ -86,7 +86,8 @@ export function sessionResumeHint(
   if (!id) {
     return { command: null, hint: MISSING_ID_HINT };
   }
-  const folder = options.cwd?.trim() ?? "";
+  // Antigravity 的项目字段只存目录名，CLI 会按会话 ID 选回原项目。
+  const folder = source === "agy" ? "" : (options.cwd?.trim() ?? "");
   const codexProvider =
     source === "codex" ? (options.codexModelProvider?.trim() ?? "") : "";
   if (
@@ -107,7 +108,7 @@ export function sessionResumeHint(
     codexProvider && baseCommand.startsWith("codex ")
       ? `codex -c ${quoteArg(`model_provider=${codexProvider}`)} ${baseCommand.slice("codex ".length)}`
       : baseCommand;
-  const command = prefixResumeCommand(fullInner, options.cwd, windows);
+  const command = prefixResumeCommand(fullInner, folder, windows);
   return {
     command,
     hint: DEFAULT_RESUME_HINT,

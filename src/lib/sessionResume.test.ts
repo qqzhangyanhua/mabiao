@@ -70,6 +70,7 @@ describe("sessionResumeHint", () => {
     expect(sessionResumeHint("factory", "droid-1").command).toBe("droid --resume droid-1");
     expect(sessionResumeHint("cursor_agent", "cur-1").command).toBe("cursor-agent --resume cur-1");
     expect(sessionResumeHint("copilot", "cp-1").command).toBe("copilot --resume=cp-1");
+    expect(sessionResumeHint("agy", "g-1", { cwd: "AI" }).command).toBe("agy --conversation g-1");
     expect(sessionResumeHint("qoder", "q-1").command).toBe("qodercli --resume q-1");
     expect(sessionResumeHint("qoder_cn", "qcn-1").command).toBe("qoderclicn --resume qcn-1");
     expect(sessionResumeHint("cline", "cl-1").command).toBe("cline --id cl-1");
@@ -106,7 +107,6 @@ describe("sessionResumeHint", () => {
     expect(sessionResumeHint("zcode", "z-1").command).toBeNull();
     expect(sessionResumeHint("alma", "a-1").command).toBeNull();
     expect(sessionResumeHint("hermes", "h-1").command).toBeNull();
-    expect(sessionResumeHint("agy", "g-1").command).toBeNull();
     expect(sessionResumeHint("roo", "task-roo-1").command).toBeNull();
     expect(sessionResumeHint("kilo", "task-kilo-1").command).toBeNull();
     expect(sessionResumeHint("unknown", "sess-1").command).toBeNull();
