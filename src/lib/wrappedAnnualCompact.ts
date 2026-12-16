@@ -17,6 +17,7 @@ export type WrappedAnnualCompactViewModel = {
   year: string;
   rewindBadge: string;
   title: string;
+  signature: string | null;
   inProgressLabel: string | null;
   privacyBadge: string;
   privacyActive: boolean;
@@ -587,6 +588,7 @@ export function buildAnnualCompactViewModel(
     year,
     rewindBadge,
     title: copy.title,
+    signature,
     inProgressLabel: dto.is_in_progress ? t("截至 {date}", { date: dto.end_date }) : null,
     privacyBadge: privacyMask ? t("LOCAL-FIRST · 已脱敏") : t("LOCAL-FIRST · 本机生成"),
     privacyActive: privacyMask,
@@ -625,7 +627,7 @@ export function buildAnnualCompactViewModel(
     footer: {
       quote: wrapped.persona.closingQuote ?? personaAnnualQuote(persona.id, dto.period_kind),
       leftMeta: footerLeftMeta,
-      rightMeta: signature ?? t("本机离线生成 · 数据不出设备"),
+      rightMeta: t("本机离线生成 · 数据不出设备"),
     },
   };
 }

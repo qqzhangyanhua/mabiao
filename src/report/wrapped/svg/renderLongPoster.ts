@@ -1,7 +1,7 @@
 import { t } from "../../../i18n/runtime";
 import type { WrappedViewModel } from "../../../lib/wrappedCopy";
 import { REPORT_METRIC_CARDS } from "../../../lib/wrappedMetricCopy";
-import { WRAPPED_BRAND_LABEL, wrappedFooterRight } from "../../posterFrame";
+import { MABIAO_SITE_URL, WRAPPED_BRAND_LABEL } from "../../posterFrame";
 import type { WrappedSkinId } from "../skinRegistry";
 import { svgPaletteFor } from "./palette";
 import { renderAnnualReviewSection } from "./renderAnnualReview";
@@ -16,8 +16,10 @@ import {
   renderKpiRow,
   renderShareBarPanel,
   svgBackdrop,
+  svgBrandPromoPill,
   svgDocumentDefs,
   svgPill,
+  svgSignatureChip,
   svgText,
   svgWrappedText,
   truncateText,
@@ -60,20 +62,46 @@ export function renderWrappedLongPosterSvg(
   const parts: string[] = [];
   let y = 34;
 
-  // 1. 封面与进行中标注
+  // 1. 封面与进行中标注（页头：周期标记 + 可选个人署名 + 推广网址徽章）
+  const kickerText = `${palette.kickerPrefix}${data.kicker.toUpperCase()}`;
+  const promoPill = svgBrandPromoPill({
+    x: LONG_WIDTH - PAD_X,
+    y: y - 2,
+    text: MABIAO_SITE_URL,
+    bg: palette.pillBg,
+    border: palette.pillBorder,
+    fg: palette.accentFg,
+    font: palette.fontBody,
+    alignRight: true,
+  });
+  const sigStartX = PAD_X + Math.ceil(estimateTextWidth(kickerText, 12) * 1.12) + 10;
+  const sigChip = data.signature
+    ? svgSignatureChip({
+        x: sigStartX,
+        y: y - 2,
+        maxWidth: promoPill.left - sigStartX - 8,
+        text: data.signature,
+        bg: palette.chipBg,
+        border: palette.line,
+        fg: palette.fg,
+        font: palette.fontBody,
+      })
+    : null;
   parts.push(
     svgText({
       x: PAD_X,
-      y: y + 12,
-      text: `${palette.kickerPrefix}${data.kicker.toUpperCase()}`,
+      y: y + 13,
+      text: kickerText,
       fill: palette.accent,
       size: 12,
       weight: 700,
       font: palette.fontBody,
       letterSpacing: 1.4,
     }),
+    sigChip?.markup ?? "",
+    promoPill.markup,
   );
-  y += 28;
+  y += 32;
 
   const titleLines = wrapText(data.cover.title, CONTENT_W, 34, 2);
   parts.push(
@@ -383,10 +411,9 @@ export function renderWrappedLongPosterSvg(
   }
 
   // 10. 页脚
-  const footRightBase = enabled.has("persona")
+  const footRight = enabled.has("persona")
     ? (data.persona.footerTag ?? data.rangeLabel)
     : data.rangeLabel;
-  const footRight = wrappedFooterRight(footRightBase, data.signature);
   parts.push(
     sectionDivider(y - 8, palette.line),
     svgText({
@@ -397,12 +424,12 @@ export function renderWrappedLongPosterSvg(
       size: 11,
       weight: 700,
       font: palette.fontBody,
-      letterSpacing: 0.8,
+      letterSpacing: 1.2,
     }),
     svgText({
       x: LONG_WIDTH - PAD_X,
       y: y + 14,
-      text: truncateText(footRight, CONTENT_W - 150, 11),
+      text: truncateText(footRight, CONTENT_W - 100, 11),
       fill: palette.muted,
       size: 11,
       anchor: "end",

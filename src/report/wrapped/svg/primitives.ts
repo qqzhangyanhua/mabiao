@@ -152,6 +152,75 @@ export function svgWrappedText(opts: {
   return `<text ${attrs}>${spans}</text>`;
 }
 
+export function svgBrandPromoPill(opts: {
+  x: number;
+  y: number;
+  text: string;
+  bg: string;
+  border: string;
+  fg: string;
+  font: string;
+  alignRight?: boolean;
+}): { markup: string; width: number; height: number; left: number } {
+  const height = 22;
+  const width = Math.max(96, Math.ceil(estimateTextWidth(opts.text, 11.5) + 36));
+  const left = opts.alignRight ? opts.x - width : opts.x;
+  const iconX = left + 9;
+  const iconY = opts.y + 5.5;
+  const fg = escapeXml(opts.fg);
+  const markup = [
+    `<rect x="${left.toFixed(1)}" y="${opts.y.toFixed(1)}" width="${width}" height="${height}" rx="11" fill="${escapeXml(opts.bg)}" stroke="${escapeXml(opts.border)}" stroke-width="1"/>`,
+    `<g transform="translate(${iconX.toFixed(1)}, ${iconY.toFixed(1)}) scale(0.6875)">`,
+    `<rect x="2" y="2" width="5" height="5" rx="1" fill="none" stroke="${fg}" stroke-width="1.6"/>`,
+    `<rect x="9" y="2" width="5" height="5" rx="1" fill="none" stroke="${fg}" stroke-width="1.6"/>`,
+    `<rect x="2" y="9" width="5" height="5" rx="1" fill="none" stroke="${fg}" stroke-width="1.6"/>`,
+    `<rect x="9.5" y="9.5" width="4" height="4" rx="1" fill="${fg}"/>`,
+    `</g>`,
+    svgText({
+      x: left + 25,
+      y: opts.y + 15,
+      text: opts.text,
+      fill: opts.fg,
+      size: 11.5,
+      weight: 750,
+      font: opts.font,
+      letterSpacing: 0.2,
+    }),
+  ].join("");
+  return { markup, width, height, left };
+}
+
+export function svgSignatureChip(opts: {
+  x: number;
+  y: number;
+  maxWidth: number;
+  text: string;
+  bg: string;
+  border: string;
+  fg: string;
+  font: string;
+}): { markup: string; width: number } {
+  if (opts.maxWidth < 44) {
+    return { markup: "", width: 0 };
+  }
+  const label = truncateText(opts.text, opts.maxWidth - 18, 11);
+  const width = Math.min(opts.maxWidth, Math.max(40, Math.ceil(estimateTextWidth(label, 11) + 18)));
+  const markup = [
+    `<rect x="${opts.x.toFixed(1)}" y="${opts.y.toFixed(1)}" width="${width}" height="22" rx="11" fill="${escapeXml(opts.bg)}" stroke="${escapeXml(opts.border)}" stroke-width="1"/>`,
+    svgText({
+      x: opts.x + width / 2,
+      y: opts.y + 14.8,
+      text: label,
+      fill: opts.fg,
+      size: 11,
+      weight: 650,
+      anchor: "middle",
+      font: opts.font,
+    }),
+  ].join("");
+  return { markup, width };
+}
+
 export function svgPill(opts: {
   x: number;
   y: number;

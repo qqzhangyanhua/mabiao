@@ -1328,9 +1328,10 @@ describe("ReportPage", () => {
     expect(document.querySelector("[data-wrapped-annual-compact]")).toBeTruthy();
     expect(screen.getByText("本周 AI 协作档案")).toBeTruthy();
     expect(document.querySelector('[data-compact-rhythm-mode="bars"]')).toBeTruthy();
-    expect(document.querySelector("[data-wrapped-annual-compact]")?.textContent).toContain(
-      "MABIAO · mabiao.dev",
+    expect(document.querySelector(".wab-head-group")?.textContent).toContain(
+      "https://mabiao.dev",
     );
+    expect(document.querySelector(".wab-foot")?.textContent).not.toContain("mabiao.dev");
     expect(loadSharePreference().viewMode).toBe("compact");
 
     // 导出周报简版 SVG
@@ -1420,26 +1421,36 @@ describe("ReportPage", () => {
     render(<ReportPage />);
     await resolveAct(initial, richReport);
 
-    // 1) 开篇卡自带趣味体量类比与统一品牌页脚
+    // 1) 开篇卡自带趣味体量类比，网址放在页头、页脚不放网址
     const coverText = document.querySelector('[data-wrapped-card="cover"]')?.textContent ?? "";
     expect(coverText).toContain("≈ 相当于");
-    expect(coverText).toContain("MABIAO · mabiao.dev");
+    expect(document.querySelector('[data-wrapped-card="cover"] .wc-head')?.textContent).toContain(
+      "https://mabiao.dev",
+    );
+    expect(
+      document.querySelector('[data-wrapped-card="cover"] .wc-foot')?.textContent,
+    ).not.toContain("mabiao.dev");
 
-    // 2) 输入可选个人署名：0ms 立即出现在故事流/长图/简版/经典海报并持久化，清空后不占位
+    // 2) 输入可选个人署名：0ms 立即出现在页头（故事流/长图/简版/经典海报）并持久化，清空后不占位
     const callsBefore = invokeMock.mock.calls.length;
     const sigInput = screen.getByLabelText("个人署名（可选）");
     fireEvent.change(sigInput, { target: { value: "@dev_alice" } });
     expect(invokeMock.mock.calls.length).toBe(callsBefore);
     expect(loadSharePreference().signature).toBe("@dev_alice");
-    expect(document.querySelector('[data-wrapped-card="cover"] .wc-foot-right')?.textContent).toContain(
+    expect(document.querySelector('[data-wrapped-card="cover"] .wc-head')?.textContent).toContain(
       "@dev_alice",
     );
+    expect(
+      document.querySelector('[data-wrapped-card="cover"] .wc-foot')?.textContent,
+    ).not.toContain("@dev_alice");
 
     // 3) 切到浓缩长图：支持「精简分享」预设与单板块切换，并同步作用于矢量 SVG
     fireEvent.click(screen.getByRole("radio", { name: "浓缩长图" }));
     expect(document.querySelector('[data-long-toolbar="true"]')).toBeTruthy();
     expect(document.querySelector('[data-long-section="cost_cache"]')).toBeTruthy();
-    expect(document.querySelector("#wrapped-long-poster")?.textContent).toContain("@dev_alice");
+    expect(document.querySelector("#wrapped-long-poster .wc-head")?.textContent).toContain(
+      "@dev_alice",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "精简分享" }));
     expect(document.querySelector('[data-long-section="cost_cache"]')).toBeNull();
@@ -1455,7 +1466,7 @@ describe("ReportPage", () => {
       expect(screen.getByRole("button", { name: "清空署名" }).hasAttribute("disabled")).toBe(false);
     });
     const [, longSvg] = exportSvgMock.mock.calls[0];
-    expect(longSvg).toContain("MABIAO · mabiao.dev");
+    expect(longSvg).toContain("https://mabiao.dev");
     expect(longSvg).toContain("@dev_alice");
     expect(longSvg).not.toContain("费用与缓存");
     expect(longSvg).not.toContain("24 小时生物钟");

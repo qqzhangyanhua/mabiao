@@ -55,8 +55,9 @@ describe("annual report review", () => {
         totalSteps={7}
       />,
     );
-    expect(screen.getByText("MABIAO · mabiao.dev")).toBeTruthy();
-    expect(screen.queryByText("Source https://mabiao.dev/")).toBeNull();
+    expect(screen.getByText("https://mabiao.dev")).toBeTruthy();
+    expect(document.querySelector(".wc-head")?.textContent).toContain("https://mabiao.dev");
+    expect(document.querySelector(".wc-foot")?.textContent).not.toContain("mabiao.dev");
     const comparison = screen.getByRole("table", { name: "Year-over-year comparison" });
     expect(within(comparison).getByText("+100%")).toBeTruthy();
     expect(within(comparison).getByText("-50%")).toBeTruthy();
@@ -65,8 +66,9 @@ describe("annual report review", () => {
     cleanup();
 
     render(<WrappedLongPoster data={data} skinId="wrapped-midnight" />);
-    expect(screen.getByText("MABIAO · mabiao.dev")).toBeTruthy();
-    expect(screen.queryByText("Source https://mabiao.dev/")).toBeNull();
+    expect(screen.getByText("https://mabiao.dev")).toBeTruthy();
+    expect(document.querySelector(".wc-head")?.textContent).toContain("https://mabiao.dev");
+    expect(document.querySelector(".wc-foot")?.textContent).not.toContain("mabiao.dev");
     expect(screen.getByText("Prior period · Jan 1 – Feb 28, 2023")).toBeTruthy();
     const exports = [
       renderWrappedCardSvg(data, "annual_review", "wrapped-midnight", "16:9"),
@@ -75,8 +77,7 @@ describe("annual report review", () => {
     for (const svg of exports) {
       const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
       expect(doc.querySelector("parsererror")).toBeNull();
-      expect(doc.documentElement.textContent).toContain("MABIAO · mabiao.dev");
-      expect(doc.documentElement.textContent).not.toContain("Source https://mabiao.dev/");
+      expect(doc.documentElement.textContent).toContain("https://mabiao.dev");
       expect(doc.documentElement.textContent).toContain("Year-over-year comparison");
       expect(doc.documentElement.textContent).toContain("+100%");
     }

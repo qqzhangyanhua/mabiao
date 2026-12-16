@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from "react";
 import { t } from "../../i18n/index";
 import type { WrappedViewModel } from "../../lib/wrappedCopy";
 import { REPORT_METRIC_CARDS } from "../../lib/wrappedMetricCopy";
-import { WRAPPED_BRAND_LABEL, wrappedFooterRight } from "../posterFrame";
+import { MABIAO_SITE_URL, WRAPPED_BRAND_LABEL } from "../posterFrame";
 import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
 import { AnnualReviewPanels } from "./WrappedAnnualReviewCard";
 import {
@@ -65,8 +65,7 @@ export function WrappedLongPoster({
   const visibleDebugStory = enabled.has("debug_story") ? data.debugStory : null;
   const visibleHumanMoments = enabled.has("human_moments") ? data.humanMoments : null;
   const maxProjectPct = Math.max(...overview.projects.map((project) => project.sharePct), 1);
-  const footRightBase = showPersona ? (persona.footerTag ?? data.rangeLabel) : data.rangeLabel;
-  const footRight = wrappedFooterRight(footRightBase, data.signature);
+  const footRight = showPersona ? (persona.footerTag ?? data.rangeLabel) : data.rangeLabel;
 
   return (
     <article
@@ -82,7 +81,23 @@ export function WrappedLongPoster({
         {/* 1. 周期封面与进行中标注 */}
         <header className="wlp-section wlp-cover" data-long-section="cover">
           <div className="wc-head">
-            <p className="wc-kicker">{data.kicker}</p>
+            <div className="wc-head-left">
+              <p className="wc-kicker">{data.kicker}</p>
+              {data.signature ? (
+                <span className="wc-sig-pill" data-poster-signature="true">
+                  {data.signature}
+                </span>
+              ) : null}
+            </div>
+            <span className="wc-source-pill" data-poster-brand-url="true">
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="9.5" y="9.5" width="4" height="4" rx="1" fill="currentColor" />
+              </svg>
+              <span>{MABIAO_SITE_URL}</span>
+            </span>
           </div>
           <h1 className="wlp-title">{cover.title}</h1>
           <div className="wc-range-row">

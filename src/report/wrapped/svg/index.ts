@@ -3,10 +3,19 @@ import type { GalleryAspectRatio } from "../../../lib/sharePreference";
 import type { WrappedViewModel } from "../../../lib/wrappedCopy";
 import { isReportMetricCard } from "../../../lib/wrappedMetricCopy";
 import type { ReportCardId } from "../../../types";
-import { WRAPPED_BRAND_LABEL, wrappedFooterRight } from "../../posterFrame";
+import { MABIAO_SITE_URL, WRAPPED_BRAND_LABEL } from "../../posterFrame";
 import type { WrappedSkinId } from "../skinRegistry";
 import { svgPaletteFor } from "./palette";
-import { escapeXml, svgBackdrop, svgDocumentDefs, svgText, truncateText } from "./primitives";
+import {
+  escapeXml,
+  estimateTextWidth,
+  svgBackdrop,
+  svgBrandPromoPill,
+  svgDocumentDefs,
+  svgSignatureChip,
+  svgText,
+  truncateText,
+} from "./primitives";
 import { renderAnnualReviewSection } from "./renderAnnualReview";
 import {
   renderAnnualJourneySection,
@@ -197,15 +206,39 @@ export function renderWrappedCardSvg(
   const stepNum = stepIdx + 1;
   const totalSteps = Math.max(data.enabledCards.length, 1);
   const stepText = `${String(stepNum).padStart(2, "0")} / ${String(totalSteps).padStart(2, "0")}`;
-  const footRightBase =
+  const footRight =
     cardId === "persona" ? (data.persona.footerTag ?? data.rangeLabel) : data.rangeLabel;
-  const footRight = wrappedFooterRight(footRightBase, data.signature);
 
-  const headY = dim.padY + 12;
-  const bodyY = dim.padY + 34;
+  const headY = dim.padY + 13;
+  const bodyY = dim.padY + 38;
   const footY = dim.height - dim.padY + 2;
   const bodyHeight = footY - 26 - bodyY;
   const contentWidth = dim.width - dim.padX * 2;
+  const kickerText = `${palette.kickerPrefix}${data.kicker.toUpperCase()}`;
+  const stepWidth = Math.ceil(estimateTextWidth(stepText, 12)) + 10;
+  const promoPill = svgBrandPromoPill({
+    x: dim.width - dim.padX - stepWidth,
+    y: headY - 15,
+    text: MABIAO_SITE_URL,
+    bg: palette.pillBg,
+    border: palette.pillBorder,
+    fg: palette.accentFg,
+    font: palette.fontBody,
+    alignRight: true,
+  });
+  const sigStartX = dim.padX + Math.ceil(estimateTextWidth(kickerText, 12) * 1.12) + 10;
+  const sigChip = data.signature
+    ? svgSignatureChip({
+        x: sigStartX,
+        y: headY - 15,
+        maxWidth: promoPill.left - sigStartX - 8,
+        text: data.signature,
+        bg: palette.chipBg,
+        border: palette.line,
+        fg: palette.fg,
+        font: palette.fontBody,
+      })
+    : null;
 
   const bodyMarkup = renderCardContent(data, cardId, {
     x: dim.padX,
@@ -225,13 +258,15 @@ export function renderWrappedCardSvg(
     svgText({
       x: dim.padX,
       y: headY,
-      text: `${palette.kickerPrefix}${data.kicker.toUpperCase()}`,
+      text: kickerText,
       fill: palette.accent,
       size: 12,
       weight: 700,
       font: palette.fontBody,
       letterSpacing: 1.4,
     }),
+    sigChip?.markup ?? "",
+    promoPill.markup,
     svgText({
       x: dim.width - dim.padX,
       y: headY,
@@ -253,12 +288,12 @@ export function renderWrappedCardSvg(
       size: 11,
       weight: 700,
       font: palette.fontBody,
-      letterSpacing: 0.8,
+      letterSpacing: 1.2,
     }),
     svgText({
       x: dim.width - dim.padX,
       y: footY,
-      text: truncateText(footRight, contentWidth - 150, 11),
+      text: truncateText(footRight, contentWidth - 100, 11),
       fill: palette.muted,
       size: 11,
       anchor: "end",

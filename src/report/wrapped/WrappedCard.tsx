@@ -5,7 +5,7 @@ import type { GalleryAspectRatio } from "../../lib/sharePreference";
 import type { WrappedViewModel } from "../../lib/wrappedCopy";
 import { isReportMetricCard } from "../../lib/wrappedMetricCopy";
 import type { ReportCardId } from "../../types";
-import { WRAPPED_BRAND_LABEL, wrappedFooterRight } from "../posterFrame";
+import { MABIAO_SITE_URL, WRAPPED_BRAND_LABEL } from "../posterFrame";
 import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
 import {
   CircadianCardBody,
@@ -324,9 +324,8 @@ export function WrappedCard({
   const skin = resolveWrappedSkin(skinId);
   const CardBody = CARD_BODIES[cardId];
   const metric = isReportMetricCard(cardId) ? data.metricCards[cardId] : undefined;
-  const footRightBase =
+  const footRight =
     cardId === "persona" ? (data.persona.footerTag ?? data.rangeLabel) : data.rangeLabel;
-  const footRight = wrappedFooterRight(footRightBase, data.signature);
 
   return (
     <article
@@ -339,10 +338,28 @@ export function WrappedCard({
     >
       <div className="wc-backdrop" aria-hidden="true" />
       <header className="wc-head">
-        <p className="wc-kicker">{data.kicker}</p>
-        <span className="wc-step">
-          {String(stepIndex + 1).padStart(2, "0")} / {String(totalSteps).padStart(2, "0")}
-        </span>
+        <div className="wc-head-left">
+          <p className="wc-kicker">{data.kicker}</p>
+          {data.signature ? (
+            <span className="wc-sig-pill" data-poster-signature="true">
+              {data.signature}
+            </span>
+          ) : null}
+        </div>
+        <div className="wc-head-right">
+          <span className="wc-source-pill" data-poster-brand-url="true">
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" />
+              <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" />
+              <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" />
+              <rect x="9.5" y="9.5" width="4" height="4" rx="1" fill="currentColor" />
+            </svg>
+            <span>{MABIAO_SITE_URL}</span>
+          </span>
+          <span className="wc-step">
+            {String(stepIndex + 1).padStart(2, "0")} / {String(totalSteps).padStart(2, "0")}
+          </span>
+        </div>
       </header>
 
       {CardBody ? <CardBody data={data} interactive={interactive} /> : null}

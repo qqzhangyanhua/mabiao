@@ -2,6 +2,7 @@ import type { Ref } from "react";
 import { t } from "../../i18n/index";
 import type { WrappedAnnualCompactViewModel } from "../../lib/wrappedAnnualCompact";
 import { SOURCE_LEVEL_OPACITY } from "../../lib/wrappedHeatmap";
+import { MABIAO_SITE_URL } from "../posterFrame";
 import { shouldShowBarLabel } from "../posterTypes";
 import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
 
@@ -332,19 +333,39 @@ export function WrappedAnnualCompactPoster({
       <div className="wab-backdrop" aria-hidden="true" />
 
       <div className="wab-content">
-        <header className="wab-header">
-          <div className="wab-header-left">
-            <span className="wab-rewind-pill">{data.rewindBadge}</span>
-            <h1 className="wab-title">{data.title}</h1>
-          </div>
-          <div className="wab-header-right">
-            {data.inProgressLabel ? (
-              <span className="wab-progress-pill">{data.inProgressLabel}</span>
-            ) : null}
+        <header className="wab-head-group">
+          <div className="wab-topbar">
+            <div className="wab-topbar-left">
+              <span className="wab-brand-pill" data-poster-brand-url="true">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" />
+                  <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" />
+                  <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" />
+                  <rect x="9.5" y="9.5" width="4" height="4" rx="1" fill="currentColor" />
+                </svg>
+                <span>{MABIAO_SITE_URL}</span>
+              </span>
+              {data.signature ? (
+                <span className="wab-sig-pill" data-poster-signature="true">
+                  {data.signature}
+                </span>
+              ) : null}
+            </div>
             <span className="wab-lock-pill" data-compact-privacy-badge="true">
               <LockIcon />
               <span>{data.privacyBadge}</span>
             </span>
+          </div>
+          <div className="wab-header">
+            <div className="wab-header-left">
+              <span className="wab-rewind-pill">{data.rewindBadge}</span>
+              <h1 className="wab-title">{data.title}</h1>
+            </div>
+            {data.inProgressLabel ? (
+              <div className="wab-header-right">
+                <span className="wab-progress-pill">{data.inProgressLabel}</span>
+              </div>
+            ) : null}
           </div>
         </header>
 

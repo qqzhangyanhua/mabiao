@@ -1,12 +1,15 @@
 import { t } from "../../../i18n/runtime";
 import type { WrappedAnnualCompactViewModel } from "../../../lib/wrappedAnnualCompact";
 import { SOURCE_LEVEL_OPACITY } from "../../../lib/wrappedHeatmap";
+import { MABIAO_SITE_URL } from "../../posterFrame";
 import { shouldShowBarLabel } from "../../posterTypes";
 import type { WrappedSkinId } from "../skinRegistry";
 import { svgPaletteFor } from "./palette";
 import {
   escapeXml,
   estimateTextWidth,
+  svgBrandPromoPill,
+  svgSignatureChip,
   svgText,
   svgWrappedText,
   truncateText,
@@ -208,17 +211,54 @@ export function renderWrappedAnnualCompactSvg(
   const { hero, partners, highlight, languageHabits, efficiency, rhythm, footer } = data;
   const parts: string[] = [];
 
-  // 1. 顶栏（先测量右侧徽章边界，确保进行中标注与英文标题绝不重叠）
-  const yHeader = 28;
-  const badgeW = Math.max(106, estimateTextWidth(data.rewindBadge, 12) + 24);
+  // 1. 顶栏（首行：推广网址徽章 + 可选个人署名 + 本机脱敏锁；次行：周期徽章 + 标题 + 进行中标注）
+  const yTopbar = 22;
   const lockW = Math.max(122, estimateTextWidth(data.privacyBadge, 10.5) + 24);
   const lockX = WIDTH - PAD_X - lockW;
+  const promoPill = svgBrandPromoPill({
+    x: PAD_X,
+    y: yTopbar + 1,
+    text: MABIAO_SITE_URL,
+    bg: theme.pillBg,
+    border: theme.pillBorder,
+    fg: theme.pillFg,
+    font: palette.fontBody,
+  });
+  const sigStartX = PAD_X + promoPill.width + 8;
+  const sigChip = data.signature
+    ? svgSignatureChip({
+        x: sigStartX,
+        y: yTopbar + 1,
+        maxWidth: lockX - sigStartX - 10,
+        text: data.signature,
+        bg: theme.subpillBg,
+        border: theme.subpillBorder,
+        fg: palette.fg,
+        font: palette.fontBody,
+      })
+    : null;
+  const yHeader = 55;
+  const badgeW = Math.max(106, estimateTextWidth(data.rewindBadge, 12) + 24);
   const progW = data.inProgressLabel ? estimateTextWidth(data.inProgressLabel, 10) + 16 : 0;
-  const progX = data.inProgressLabel ? lockX - progW - 8 : lockX;
+  const progX = data.inProgressLabel ? WIDTH - PAD_X - progW : WIDTH - PAD_X;
   const titleX = PAD_X + badgeW + 12;
-  const titleMaxW = Math.max(72, progX - titleX - 10);
+  const titleMaxW = Math.max(120, progX - titleX - 10);
 
   parts.push(
+    promoPill.markup,
+    sigChip?.markup ?? "",
+    `<rect x="${lockX}" y="${yTopbar}" width="${lockW}" height="24" rx="12" fill="${theme.lockBg}" stroke="${theme.lockBorder}" stroke-width="1"/>`,
+    svgText({
+      x: lockX + lockW / 2,
+      y: yTopbar + 15.5,
+      text: data.privacyBadge,
+      fill: theme.lockFg,
+      size: 10,
+      weight: 700,
+      anchor: "middle",
+      font: palette.fontBody,
+      letterSpacing: 0.4,
+    }),
     `<rect x="${PAD_X}" y="${yHeader}" width="${badgeW}" height="26" rx="13" fill="${theme.pillBg}" stroke="${theme.pillBorder}" stroke-width="1.4"/>`,
     svgText({
       x: PAD_X + badgeW / 2,
@@ -240,18 +280,6 @@ export function renderWrappedAnnualCompactSvg(
       weight: 800,
       font: palette.fontDisplay,
     }),
-    `<rect x="${lockX}" y="${yHeader + 1}" width="${lockW}" height="24" rx="12" fill="${theme.lockBg}" stroke="${theme.lockBorder}" stroke-width="1"/>`,
-    svgText({
-      x: lockX + lockW / 2,
-      y: yHeader + 16.5,
-      text: data.privacyBadge,
-      fill: theme.lockFg,
-      size: 10,
-      weight: 700,
-      anchor: "middle",
-      font: palette.fontBody,
-      letterSpacing: 0.4,
-    }),
   );
   if (data.inProgressLabel) {
     parts.push(
@@ -270,7 +298,7 @@ export function renderWrappedAnnualCompactSvg(
   }
 
   // 2. Hero 主卡 + 右侧人格徽章卡
-  const yHero = 70;
+  const yHero = 94;
   const heroH = 198;
   parts.push(cardRect(PAD_X, yHero, CONTENT_W, heroH, theme));
 

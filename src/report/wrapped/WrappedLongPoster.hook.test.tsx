@@ -279,11 +279,14 @@ describe("WrappedLongPoster", () => {
     expect(document.querySelector('[data-long-section="circadian"]')).toBeNull();
     expect(document.querySelector('[data-long-section="late_night"]')).toBeNull();
     expect(screen.getByText(/≈ 相当于/)).toBeTruthy();
-    expect(screen.getByText("MABIAO · mabiao.dev")).toBeTruthy();
-    expect(screen.getByText(/@builder/)).toBeTruthy();
+    expect(document.querySelector(".wc-head")?.textContent).toContain("https://mabiao.dev");
+    expect(document.querySelector(".wc-head")?.textContent).toContain("@builder");
+    expect(document.querySelector(".wc-foot")?.textContent).not.toContain("mabiao.dev");
+    expect(document.querySelector(".wc-foot")?.textContent).not.toContain("@builder");
+    expect(screen.getByText("@builder")).toBeTruthy();
 
     const svg = renderWrappedLongPosterSvg(filtered, "wrapped-midnight");
-    expect(svg).toContain("MABIAO · mabiao.dev");
+    expect(svg).toContain("https://mabiao.dev");
     expect(svg).toContain("@builder");
     expect(svg).toContain("≈ 相当于");
     expect(svg).not.toContain("24 小时生物钟");

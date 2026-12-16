@@ -357,10 +357,16 @@ describe("WrappedAnnualCompactPoster", () => {
     expect(weekCompact.title).toBe("本周 AI 协作档案");
     expect(weekCompact.rhythm.heatmapColumns).toEqual([]);
     expect(weekCompact.rhythm.bars).toHaveLength(7);
-    expect(weekCompact.footer.leftMeta).toContain("MABIAO · mabiao.dev");
-    expect(weekCompact.footer.rightMeta).toBe("@yanhua");
+    expect(weekCompact.signature).toBe("@yanhua");
+    expect(weekCompact.footer.leftMeta).not.toContain("mabiao.dev");
+    expect(weekCompact.footer.leftMeta).toContain("MABIAO");
+    expect(weekCompact.footer.rightMeta).not.toContain("@yanhua");
 
     render(<WrappedAnnualCompactPoster data={weekCompact} skinId="wrapped-midnight" />);
+    expect(document.querySelector(".wab-topbar")?.textContent).toContain("https://mabiao.dev");
+    expect(document.querySelector(".wab-topbar")?.textContent).toContain("@yanhua");
+    expect(document.querySelector(".wab-foot")?.textContent).not.toContain("mabiao.dev");
+    expect(document.querySelector(".wab-foot")?.textContent).not.toContain("@yanhua");
     expect(screen.getByText("08.10–08.16")).toBeTruthy();
     expect(screen.getByText("本周 AI 协作档案")).toBeTruthy();
     expect(screen.getByText("本周活跃节律")).toBeTruthy();
@@ -371,7 +377,7 @@ describe("WrappedAnnualCompactPoster", () => {
     const weekSvg = renderWrappedAnnualCompactSvg(weekCompact, "wrapped-midnight");
     const weekDoc = new DOMParser().parseFromString(weekSvg, "image/svg+xml");
     expect(weekDoc.querySelector("parsererror")).toBeNull();
-    expect(weekSvg).toContain("MABIAO · mabiao.dev");
+    expect(weekSvg).toContain("https://mabiao.dev");
     expect(weekSvg).toContain("@yanhua");
     expect(weekSvg).toContain("950K");
 
