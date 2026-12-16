@@ -64,14 +64,6 @@
   color: var(--wc-accent);
 }
 
-.wc-source {
-  margin-left: auto;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--wc-muted);
-  white-space: nowrap;
-}
-
 .wc-step {
   font-size: 12px;
   font-weight: 600;
@@ -181,6 +173,13 @@
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   color: var(--wc-accent-fg);
+}
+
+.wc-hero-analogy {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--wc-soft);
 }
 
 .wc-panel-title {
@@ -389,7 +388,7 @@
 }
 
 .wc-foot-right {
-  max-width: 60%;
+  max-width: 66%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

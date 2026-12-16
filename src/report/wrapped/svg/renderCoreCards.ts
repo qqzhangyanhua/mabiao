@@ -36,10 +36,14 @@ export function renderHeroBlock(opts: {
   tokensLabel: string;
   unit: string;
   costLabel: string | null;
+  analogyLabel?: string | null;
   palette: WrappedSvgPalette;
   compact?: boolean;
 }): { markup: string; height: number } {
-  const height = opts.compact ? 94 : 112;
+  const hasAnalogy = Boolean(opts.analogyLabel);
+  const baseHeight = opts.compact ? 94 : 112;
+  const height = baseHeight + (hasAnalogy ? (opts.compact ? 18 : 22) : 0);
+  const metaY = opts.y + baseHeight - 16;
   const parts = [
     svgPanelRect({
       x: opts.x,
@@ -60,7 +64,7 @@ export function renderHeroBlock(opts: {
     }),
     svgText({
       x: opts.x + 20,
-      y: opts.y + height - 16,
+      y: metaY,
       text: opts.unit,
       fill: opts.palette.muted,
       size: 13,
@@ -72,13 +76,26 @@ export function renderHeroBlock(opts: {
     parts.push(
       svgText({
         x: opts.x + opts.width - 20,
-        y: opts.y + height - 16,
+        y: metaY,
         text: opts.costLabel,
         fill: opts.palette.accentFg,
         size: opts.compact ? 18 : 21,
         weight: 750,
         anchor: "end",
         font: opts.palette.fontDisplay,
+      }),
+    );
+  }
+  if (opts.analogyLabel) {
+    parts.push(
+      svgText({
+        x: opts.x + 20,
+        y: opts.y + height - 13,
+        text: truncateText(opts.analogyLabel, opts.width - 40, opts.compact ? 11.5 : 12.5),
+        fill: opts.palette.soft,
+        size: opts.compact ? 11.5 : 12.5,
+        weight: 550,
+        font: opts.palette.fontBody,
       }),
     );
   }
@@ -208,6 +225,7 @@ export function renderCoverCardBody(data: WrappedViewModel, box: CardBox): strin
     tokensLabel: cover.totalTokensLabel,
     unit: cover.totalUnit,
     costLabel: cover.totalCostLabel,
+    analogyLabel: cover.analogyLabel,
     palette: box.palette,
     compact: box.compact,
   });

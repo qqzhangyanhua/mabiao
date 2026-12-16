@@ -20,7 +20,9 @@ const invokeMock = vi.hoisted(() =>
   vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>(),
 );
 const capturePosterMock = vi.hoisted(() =>
-  vi.fn<(node: HTMLElement) => Promise<string>>().mockResolvedValue("data:image/png;base64,ZmFrZQ=="),
+  vi
+    .fn<(node: HTMLElement, options?: { backdropColor?: string | null }) => Promise<string>>()
+    .mockResolvedValue("data:image/png;base64,ZmFrZQ=="),
 );
 const copyReportImageMock = vi.hoisted(() =>
   vi.fn<(dataUrl: string) => Promise<void>>().mockResolvedValue(undefined),
@@ -50,7 +52,8 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 vi.mock("../report/capturePoster", () => ({
-  capturePoster: (node: HTMLElement) => capturePosterMock(node),
+  capturePoster: (node: HTMLElement, options?: { backdropColor?: string | null }) =>
+    options ? capturePosterMock(node, options) : capturePosterMock(node),
 }));
 
 vi.mock("../lib/copyReportImage", () => ({
@@ -579,7 +582,8 @@ describe("ReportPage", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
     expect(document.querySelector("[data-wrapped-card]")).toBeNull();
-    expect(screen.queryByRole("button", { name: /复制/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /复制.*PNG/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "复制配文" }).hasAttribute("disabled")).toBe(true);
     expect(screen.queryByRole("button", { name: /另存/ })).toBeNull();
   });
 
@@ -731,9 +735,12 @@ describe("ReportPage", () => {
       "secret-mabiao",
     );
 
-    // 卡片墙包含 vocabulary 卡片
+    // 卡片墙包含 vocabulary 卡片，且静态卡片不保留词云交互选中框与单条详情条
     fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
-    expect(document.querySelector('[data-gallery-card="vocabulary"]')).not.toBeNull();
+    const galleryVocab = document.querySelector('[data-gallery-card="vocabulary"]');
+    expect(galleryVocab).not.toBeNull();
+    expect(galleryVocab?.querySelector("[data-vocab-term-detail]")).toBeNull();
+    expect(galleryVocab?.querySelector(".wc-vocab-chip.is-selected")).toBeNull();
 
     // 浓缩长图包含 vocabulary 区块
     fireEvent.click(screen.getByRole("radio", { name: "浓缩长图" }));
@@ -1308,15 +1315,36 @@ describe("ReportPage", () => {
     ).toBe(true);
   });
 
-  it("exposes annual Brief (简版) view only in year mode with PNG copy/save, SVG export, and safe fallback on week switch", async () => {
+  it("exposes Brief (简版) across week and year modes with adaptive rhythm visuals, PNG copy/save, and SVG export", async () => {
+    exportSvgMock.mockClear();
     const initial = queue.enqueue<ReportDto>("get_report");
     render(<ReportPage />);
     await resolveAct(initial, sampleReport());
 
-    // 周报下不显示「简版」视图按钮
-    expect(screen.queryByRole("radio", { name: "简版" })).toBeNull();
+    // 周报下直接支持「简版」，自动渲染柱状节律图与 mabiao.dev 页脚
+    const compactRadio = screen.getByRole("radio", { name: "简版" });
+    expect(compactRadio).toBeTruthy();
+    fireEvent.click(compactRadio);
+    expect(document.querySelector("[data-wrapped-annual-compact]")).toBeTruthy();
+    expect(screen.getByText("本周 AI 协作档案")).toBeTruthy();
+    expect(document.querySelector('[data-compact-rhythm-mode="bars"]')).toBeTruthy();
+    expect(document.querySelector("[data-wrapped-annual-compact]")?.textContent).toContain(
+      "MABIAO · mabiao.dev",
+    );
+    expect(loadSharePreference().viewMode).toBe("compact");
 
-    // 切到年报后出现「简版」
+    // 导出周报简版 SVG
+    fireEvent.click(screen.getByRole("button", { name: "导出矢量 SVG" }));
+    await vi.waitFor(() => {
+      expect(exportSvgMock).toHaveBeenCalledWith(
+        "码表报告-2026-08-10-简版.svg",
+        expect.stringContaining('data-wrapped-annual-compact="true"'),
+      );
+      expect(screen.getByRole("status").textContent).toContain("已保存 SVG");
+      expect(screen.getByRole("radio", { name: "年报" }).hasAttribute("disabled")).toBe(false);
+    });
+
+    // 切到年报后保持「简版」并切换为全年热力图
     const yearly = queue.enqueue<ReportDto>("get_report");
     fireEvent.click(screen.getByRole("radio", { name: "年报" }));
     await resolveAct(
@@ -1329,14 +1357,10 @@ describe("ReportPage", () => {
       }),
     );
 
-    const compactRadio = screen.getByRole("radio", { name: "简版" });
-    expect(compactRadio).toBeTruthy();
-
-    fireEvent.click(compactRadio);
     expect(document.querySelector("[data-wrapped-annual-compact]")).toBeTruthy();
     expect(screen.getByText("2026 REWIND")).toBeTruthy();
     expect(screen.getByText("年度 AI 协作档案")).toBeTruthy();
-    expect(loadSharePreference().viewMode).toBe("compact");
+    expect(document.querySelector('[data-compact-rhythm-mode="heatmap"]')).toBeTruthy();
 
     // 复制简版 PNG
     fireEvent.click(screen.getByRole("button", { name: "复制简版" }));
@@ -1356,7 +1380,7 @@ describe("ReportPage", () => {
       );
     });
 
-    // 导出简版矢量 SVG
+    // 导出年报简版矢量 SVG
     fireEvent.click(screen.getByRole("button", { name: "导出矢量 SVG" }));
     await vi.waitFor(() => {
       expect(exportSvgMock).toHaveBeenCalledWith(
@@ -1364,15 +1388,403 @@ describe("ReportPage", () => {
         expect.stringContaining('data-wrapped-annual-compact="true"'),
       );
       expect(screen.getByRole("status").textContent).toContain("已保存 SVG");
+      expect(screen.getByRole("radio", { name: "周报" }).hasAttribute("disabled")).toBe(false);
     });
 
-    // 切回周报时优雅回退到故事流，不残留空白视图
+    // 切回周报时保留「简版」并自动切回周报柱状图
     const backToWeek = queue.enqueue<ReportDto>("get_report");
     fireEvent.click(screen.getByRole("radio", { name: "周报" }));
     await resolveAct(backToWeek, sampleReport());
-    expect(screen.queryByRole("radio", { name: "简版" })).toBeNull();
-    expect(document.querySelector("[data-wrapped-card]")?.getAttribute("data-wrapped-card")).toBe(
-      "cover",
+    expect(screen.getByText("本周 AI 协作档案")).toBeTruthy();
+    expect(document.querySelector('[data-compact-rhythm-mode="bars"]')).toBeTruthy();
+  });
+
+  it("supports Long Poster section presets/toggles synced to SVG and persists optional personal handle across views", async () => {
+    exportSvgMock.mockClear();
+    const base = sampleReport();
+    const richReport = sampleReport({
+      wrapped: {
+        ...base.wrapped,
+        metrics: {
+          cost_leaders: [],
+          response_speed: [],
+        },
+        cards_manifest: [
+          ...base.wrapped.cards_manifest.slice(0, 2),
+          { id: "cost_cache", enabled: true },
+          ...base.wrapped.cards_manifest.slice(2),
+        ],
+      },
+    });
+    const initial = queue.enqueue<ReportDto>("get_report");
+    render(<ReportPage />);
+    await resolveAct(initial, richReport);
+
+    // 1) 开篇卡自带趣味体量类比与统一品牌页脚
+    const coverText = document.querySelector('[data-wrapped-card="cover"]')?.textContent ?? "";
+    expect(coverText).toContain("≈ 相当于");
+    expect(coverText).toContain("MABIAO · mabiao.dev");
+
+    // 2) 输入可选个人署名：0ms 立即出现在故事流/长图/简版/经典海报并持久化，清空后不占位
+    const callsBefore = invokeMock.mock.calls.length;
+    const sigInput = screen.getByLabelText("个人署名（可选）");
+    fireEvent.change(sigInput, { target: { value: "@dev_alice" } });
+    expect(invokeMock.mock.calls.length).toBe(callsBefore);
+    expect(loadSharePreference().signature).toBe("@dev_alice");
+    expect(document.querySelector('[data-wrapped-card="cover"] .wc-foot-right')?.textContent).toContain(
+      "@dev_alice",
     );
+
+    // 3) 切到浓缩长图：支持「精简分享」预设与单板块切换，并同步作用于矢量 SVG
+    fireEvent.click(screen.getByRole("radio", { name: "浓缩长图" }));
+    expect(document.querySelector('[data-long-toolbar="true"]')).toBeTruthy();
+    expect(document.querySelector('[data-long-section="cost_cache"]')).toBeTruthy();
+    expect(document.querySelector("#wrapped-long-poster")?.textContent).toContain("@dev_alice");
+
+    fireEvent.click(screen.getByRole("button", { name: "精简分享" }));
+    expect(document.querySelector('[data-long-section="cost_cache"]')).toBeNull();
+    expect(document.querySelector('[data-long-section="rhythm"]')).toBeTruthy();
+
+    // 单独再取消「生物钟」
+    fireEvent.click(screen.getByRole("button", { name: "生物钟" }));
+    expect(document.querySelector('[data-long-section="circadian"]')).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "导出矢量 SVG" }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole("status").textContent).toBe("已保存 SVG");
+      expect(screen.getByRole("button", { name: "清空署名" }).hasAttribute("disabled")).toBe(false);
+    });
+    const [, longSvg] = exportSvgMock.mock.calls[0];
+    expect(longSvg).toContain("MABIAO · mabiao.dev");
+    expect(longSvg).toContain("@dev_alice");
+    expect(longSvg).not.toContain("费用与缓存");
+    expect(longSvg).not.toContain("24 小时生物钟");
+
+    // 点「全部板块」恢复全部板块
+    fireEvent.click(screen.getByRole("button", { name: "全部板块" }));
+    expect(document.querySelector('[data-long-section="cost_cache"]')).toBeTruthy();
+    expect(document.querySelector('[data-long-section="circadian"]')).toBeTruthy();
+
+    // 清空署名后从经典海报和长图中彻底移除
+    fireEvent.click(screen.getByRole("button", { name: "清空署名" }));
+    expect(loadSharePreference().signature).toBe("");
+    expect(document.querySelector("#wrapped-long-poster")?.textContent).not.toContain("@dev_alice");
+    fireEvent.click(screen.getByRole("radio", { name: "经典海报" }));
+    expect(document.querySelector("#report-poster")?.textContent).not.toContain("@dev_alice");
+  });
+
+  it("shows stats-only checkbox only in Gallery, enforces global 0ms Hide Cost across all views & SVG, and redacts private model names", async () => {
+    exportSvgMock.mockClear();
+    const base = sampleReport();
+    const reportWithPrivateModels = sampleReport({
+      models: ["http://10.0.0.8:8000/secret-mabiao-v2"],
+      cursor_account: {
+        total_tokens: 500_000,
+        event_count: 5,
+        cost: 1.5,
+        models: ["secret-mabiao-cursor@corp.internal"],
+        redacted_models: [
+          { baseline: "secret-mabiao-cursor@corp.internal", privacy: "Project-01-cursor@[INTERNAL_HOST]" },
+        ],
+      },
+      wrapped: {
+        ...base.wrapped,
+        models: [
+          { baseline: "http://10.0.0.8:8000/secret-mabiao-v2", privacy: "[URL]" },
+        ],
+        metrics: {
+          cost_leaders: [],
+          response_speed: [],
+        },
+        cards_manifest: [
+          ...base.wrapped.cards_manifest.slice(0, 2),
+          { id: "cost_cache", enabled: true },
+          ...base.wrapped.cards_manifest.slice(2),
+        ],
+      },
+    });
+    const initial = queue.enqueue<ReportDto>("get_report");
+    render(<ReportPage />);
+    await resolveAct(initial, reportWithPrivateModels);
+
+    // 1) 非卡片墙视图绝不渲染「只分享统计」假开关
+    expect(screen.queryByLabelText("只分享统计")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "浓缩长图" }));
+    expect(screen.queryByLabelText("只分享统计")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "经典海报" }));
+    expect(screen.queryByLabelText("只分享统计")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
+    expect(screen.getByLabelText("只分享统计")).toBeTruthy();
+
+    // 2) 开启「隐藏费用」：0ms 隐藏全部金额与费用卡，且持久化偏好
+    fireEvent.click(screen.getByRole("radio", { name: "故事流" }));
+    expect(screen.getByRole("tab", { name: /费用与缓存/ })).toBeTruthy();
+    expect(document.querySelector(".wc-hero-cost")?.textContent).toBe("$2.50");
+
+    const callsBefore = invokeMock.mock.calls.length;
+    fireEvent.click(screen.getByRole("switch", { name: "隐藏费用" }));
+    expect(invokeMock.mock.calls.length).toBe(callsBefore);
+    expect(loadSharePreference().hideCost).toBe(true);
+    expect(document.querySelector(".wc-hero-cost")).toBeNull();
+    expect(screen.queryByRole("tab", { name: /费用与缓存/ })).toBeNull();
+
+    // 总览卡无费用、Cursor 账号无费用
+    fireEvent.click(screen.getByRole("tab", { name: /总览/ }));
+    expect(document.querySelector('[data-wrapped-card="overview"]')?.textContent).not.toContain("$");
+
+    // 隐私打码同步脱敏 wrapped.models 与 cursor_account.redacted_models
+    fireEvent.click(screen.getByRole("switch", { name: "隐私打码" }));
+    const overviewText = document.querySelector('[data-wrapped-card="overview"]')?.textContent ?? "";
+    expect(overviewText).not.toContain("10.0.0.8");
+    expect(overviewText).not.toContain("corp.internal");
+    expect(overviewText).toContain("[URL]");
+
+    // 浓缩长图 SVG 同样零费用、零私有模型名
+    fireEvent.click(screen.getByRole("radio", { name: "浓缩长图" }));
+    fireEvent.click(screen.getByRole("button", { name: "导出矢量 SVG" }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole("status").textContent).toBe("已保存 SVG");
+      expect(screen.getByRole("radio", { name: "经典海报" }).hasAttribute("disabled")).toBe(false);
+    });
+    const [, longSvg] = exportSvgMock.mock.calls[0];
+    expect(longSvg).not.toContain("$2.50");
+    expect(longSvg).not.toContain("$1.50");
+    expect(longSvg).not.toContain("10.0.0.8");
+
+    // 经典海报：隐藏总费用、Cursor 费用，最贵会话降级为消耗最多的一次（Token 口径）
+    fireEvent.click(screen.getByRole("radio", { name: "经典海报" }));
+    const classicText = document.querySelector("#report-poster")?.textContent ?? "";
+    expect(classicText).not.toContain("$2.50");
+    expect(classicText).not.toContain("$1.50");
+    expect(classicText).toContain("消耗最多的一次");
+    expect(classicText).toContain("1.2M token");
+    expect(classicText).not.toContain("10.0.0.8");
+  });
+
+  it("strips interactive controls and expands all 3 debug acts during static PNG export in Story Deck", async () => {
+    const base = sampleReport();
+    const yearlyReport = sampleReport({
+      period_kind: "year",
+      start_date: "2026-01-01",
+      end_date: "2026-08-19",
+      wrapped: {
+        ...base.wrapped,
+      },
+    });
+    const richSemantic: ReportSemanticDto = {
+      period_key: "year:2026-01-01:2026-08-19",
+      start_date: "2026-01-01",
+      end_date: "2026-08-19",
+      analyzer_version: 2,
+      from_cache: false,
+      coverage: {
+        total_sessions: 8,
+        ready_sessions: 8,
+        sampled_sessions: 8,
+        unready_sessions: 0,
+        excluded_generated_sessions: 0,
+        bodyless_sources: [],
+        bodyless_source_count: 0,
+        is_sampled: false,
+        sample_cap: 3000,
+        filter_summary: {
+          total_user_turns: 20,
+          kept_user_turns: 18,
+          filtered_slash_commands: 1,
+          filtered_template_turns: 0,
+          filtered_mechanical_turns: 1,
+        },
+      },
+      top_tools: [],
+      vocabulary: {
+        top_terms: [
+          { key: "rust", text: { baseline: "Rust", privacy: "Rust" }, count: 12, session_count: 5, weight_tier: 3 },
+        ],
+        catchphrases: [],
+        languages: [{ name: "Rust", count: 12, session_count: 5, share_pct: 100 }],
+        prompt_style: {
+          id: "iterative_refiner",
+          avg_prompt_chars: 60,
+          median_prompt_chars: 50,
+          question_pct: 30,
+          polite_pct: 20,
+          code_block_pct: 10,
+          kept_turn_count: 18,
+          avg_turns_per_session: 3,
+        },
+      },
+      themes: null,
+      debug_story: {
+        date: "2026-08-12",
+        source: "claude",
+        project: { baseline: "secret-mabiao", privacy: "Project-01" },
+        project_alias: "Project-01",
+        turn_count: 6,
+        error_signal_count: 2,
+        verdict_id: "root_cause_hunter",
+        candidate_count: 1,
+        acts: [
+          { kind: "setup", turn_index: 1, excerpt: { baseline: "第一幕起因", privacy: "第一幕起因" } },
+          { kind: "twist", turn_index: 3, excerpt: { baseline: "第二幕转折", privacy: "第二幕转折" } },
+          { kind: "resolution", turn_index: 6, excerpt: { baseline: "第三幕破局", privacy: "第三幕破局" } },
+        ],
+      },
+      human_moments: null,
+      distilled_fingerprint: "c".repeat(64),
+      distilled_pack: {
+        period_key: "year:2026-01-01:2026-08-19",
+        start_date: "2026-01-01",
+        end_date: "2026-08-19",
+        sampled_sessions: 8,
+        top_terms: ["Rust"],
+        catchphrases: [],
+        languages: ["Rust"],
+        prompt_style: "iterative_refiner",
+        themes: [],
+        evolution_granularity: "none",
+        evolution_buckets: [],
+        debug_story: null,
+        human_moments: [],
+      },
+      cards_manifest: [
+        { id: "vocabulary", enabled: true },
+        { id: "themes", enabled: false },
+        { id: "debug_story", enabled: true },
+        { id: "human_moments", enabled: false },
+      ],
+    };
+
+    const reportReq = queue.enqueue<ReportDto>("get_report");
+    const semanticReq = queue.enqueue<ReportSemanticProgressDto>("start_report_semantic");
+    render(<ReportPage />);
+    await resolveAct(reportReq, yearlyReport);
+    await resolveAct(semanticReq, {
+      run_id: 11,
+      period_key: richSemantic.period_key,
+      status: "done",
+      done: 8,
+      total: 8,
+      error: "",
+      result: richSemantic,
+    });
+
+    // 1) 排障三幕剧：预览态仅显示第 1 幕 + 揭晓按钮；截图瞬间必须展开全部 3 幕且移除按钮
+    fireEvent.click(screen.getByRole("tab", { name: /排障三幕剧/ }));
+    expect(document.querySelectorAll("[data-debug-act]").length).toBe(1);
+    expect(document.querySelector("[data-debug-reveal-controls]")).not.toBeNull();
+
+    let capturedDebugSnapshot: { acts: number; hasControls: boolean; hasVerdict: boolean } | null = null;
+    capturePosterMock.mockImplementationOnce((node) => {
+      capturedDebugSnapshot = {
+        acts: node.querySelectorAll("[data-debug-act]").length,
+        hasControls: node.querySelector("[data-debug-reveal-controls]") !== null,
+        hasVerdict: node.querySelector("[data-debug-verdict]") !== null,
+      };
+      return Promise.resolve("data:image/png;base64,ZmFrZQ==");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "复制当前卡" }));
+    await vi.waitFor(() => expect(copyReportImageMock).toHaveBeenCalledTimes(1));
+    expect(capturedDebugSnapshot).toEqual({ acts: 3, hasControls: false, hasVerdict: true });
+
+    // 2) 年报热力图：预览态有着色切换按钮；截图瞬间必须隐藏 .wc-mode-toggle
+    fireEvent.click(screen.getByRole("tab", { name: /节奏/ }));
+    expect(document.querySelector(".wc-mode-toggle")).not.toBeNull();
+
+    let capturedHeatmapHasToggle: boolean | null = null;
+    capturePosterMock.mockImplementationOnce((node) => {
+      capturedHeatmapHasToggle = node.querySelector(".wc-mode-toggle") !== null;
+      return Promise.resolve("data:image/png;base64,ZmFrZQ==");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "复制当前卡" }));
+    await vi.waitFor(() => expect(copyReportImageMock).toHaveBeenCalledTimes(2));
+    expect(capturedHeatmapHasToggle).toBe(false);
+    // 导出结束后恢复交互按钮
+    expect(document.querySelector(".wc-mode-toggle")).not.toBeNull();
+  });
+
+  it("supports Morning Mist skin, PNG outer frame backdrop, 3:4 gallery aspect, quick highlight selection, and copyable social caption", async () => {
+    const writeTextMock = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    const base = sampleReport();
+    const reportWithMetrics = sampleReport({
+      wrapped: {
+        ...base.wrapped,
+        metrics: { cost_leaders: [], response_speed: [] },
+        cards_manifest: [
+          ...base.wrapped.cards_manifest.slice(0, 2),
+          { id: "cost_cache", enabled: true },
+          ...base.wrapped.cards_manifest.slice(2),
+        ],
+      },
+    });
+    const initial = queue.enqueue<ReportDto>("get_report");
+    render(<ReportPage />);
+    await resolveAct(initial, reportWithMetrics);
+
+    // 1) 切换「晨雾浅色」皮肤并开启「PNG 外框衬底」
+    fireEvent.click(screen.getByRole("radio", { name: "晨雾浅色" }));
+    expect(loadSharePreference().wrappedSkinId).toBe("wrapped-daylight");
+    expect(document.querySelector('[data-wrapped-skin="wrapped-daylight"]')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText("PNG 外框衬底"));
+    expect(loadSharePreference().pngBackdrop).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "复制当前卡" }));
+    await vi.waitFor(() => {
+      expect(capturePosterMock).toHaveBeenLastCalledWith(
+        document.querySelector('[data-wrapped-card="cover"]'),
+        { backdropColor: "#e4edf7" },
+      );
+      expect(screen.getByRole("status").textContent).toBe("已复制，可以去聊天窗口粘贴了");
+      expect(screen.getByRole("button", { name: "复制配文" }).hasAttribute("disabled")).toBe(false);
+    });
+
+    // 2) 一键「复制配文」遵循隐藏费用与个人署名
+    fireEvent.change(screen.getByLabelText("个人署名（可选）"), {
+      target: { value: "@coder_x" },
+    });
+    fireEvent.click(screen.getByRole("switch", { name: "隐藏费用" }));
+    fireEvent.click(screen.getByRole("button", { name: "复制配文" }));
+    await vi.waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("status").textContent).toBe("已复制配文，可直接粘贴分享");
+    });
+    const caption = writeTextMock.mock.calls[0]?.[0] ?? "";
+    expect(caption).toContain("本周 AI 编程回顾");
+    expect(caption).toContain("@coder_x");
+    expect(caption).toContain("https://mabiao.dev/");
+    expect(caption).not.toContain("$2.50");
+
+    // 3) 卡片墙支持 3:4 社媒画幅、精选导出快捷预设与未选卡片视觉淡化
+    fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
+    fireEvent.click(screen.getByRole("radio", { name: "3:4 社媒" }));
+    expect(loadSharePreference().galleryAspect).toBe("3:4");
+    expect(document.querySelector('[data-gallery-aspect="3:4"]')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "精选导出" }));
+    expect(
+      document.querySelector('[data-gallery-card="circadian"]')?.getAttribute("data-gallery-selected"),
+    ).toBe("false");
+    expect(document.querySelector('[data-gallery-card="circadian"]')?.className).toContain(
+      "is-excluded",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "全选" }));
+    expect(
+      document.querySelector('[data-gallery-card="circadian"]')?.getAttribute("data-gallery-selected"),
+    ).toBe("true");
+
+    // 卡片墙开启「只分享统计」后，复制配文同步隐藏模型名与费用
+    fireEvent.click(screen.getByLabelText("只分享统计"));
+    fireEvent.click(screen.getByRole("button", { name: "复制配文" }));
+    await vi.waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledTimes(2);
+    });
+    const statsCaption = writeTextMock.mock.calls[1]?.[0] ?? "";
+    expect(statsCaption).not.toContain("claude-sonnet-5");
+    expect(statsCaption).not.toContain("$2.50");
   });
 });

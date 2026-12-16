@@ -17,6 +17,8 @@ import {
 } from "../lib/reportPeriod";
 import {
   loadSharePreference,
+  MAX_SHARE_SIGNATURE_LENGTH,
+  sanitizeShareSignature,
   saveSharePreference,
   type GalleryAspectRatio,
   type ReportViewMode,
@@ -24,6 +26,7 @@ import {
 } from "../lib/sharePreference";
 import { semanticCoverageHint, toWrappedViewModel } from "../lib/wrappedCopy";
 import { buildAnnualCompactViewModel } from "../lib/wrappedAnnualCompact";
+import { compactLongExcluded, filterLongPosterViewModel } from "../lib/wrappedLongSections";
 import { ReportPoster } from "../report/ReportPoster";
 import type { ReportPosterStyleId } from "../report/posterStyleRegistry";
 import type { WrappedSkinId } from "../report/wrapped/skinRegistry";
@@ -37,6 +40,7 @@ import { EmptyState } from "./EmptyState";
 import { useReportExport } from "../hooks/useReportExport";
 import { statisticsGallery } from "../lib/wrappedAnnualCards";
 import { ReportCardGallery } from "./ReportCardGallery";
+import { ReportLongToolbar } from "./ReportLongToolbar";
 import { ReportNarrativePanel } from "./ReportNarrativePanel";
 import { ReportPeriodControls, type ReportPeriodQuery } from "./ReportPeriodControls";
 import { ReportPreviewFrame } from "./ReportPreviewFrame";
@@ -49,14 +53,7 @@ import { Segmented } from "./ui/Segmented";
 import { t, useI18n } from "../i18n/index";
 import { workNotesDtoForLanguage } from "../lib/workNotesPreference";
 
-const BASE_VIEW_MODE_OPTIONS: { value: ReportViewMode; label: string }[] = [
-  { value: "story", label: "故事流" },
-  { value: "gallery", label: "卡片墙" },
-  { value: "long", label: "浓缩长图" },
-  { value: "classic", label: "经典海报" },
-];
-
-const YEAR_VIEW_MODE_OPTIONS: { value: ReportViewMode; label: string }[] = [
+const VIEW_MODE_OPTIONS: { value: ReportViewMode; label: string }[] = [
   { value: "story", label: "故事流" },
   { value: "gallery", label: "卡片墙" },
   { value: "long", label: "浓缩长图" },
@@ -75,6 +72,7 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
   const [preference, setPreference] = useState<SharePreference>(loadSharePreference);
   const [storyCard, setStoryCard] = useState<ReportCardId>(initial?.card ?? "cover");
   const [excluded, setExcluded] = useState<ReportCardId[]>([]);
+  const [longExcluded, setLongExcluded] = useState<ReportCardId[]>([]);
   const [statsOnly, setStatsOnly] = useState(false);
   const [sourceMode, setSourceMode] = useState(initial?.sourceMode ?? false);
   const [query, setQuery] = useState<ReportPeriodQuery>(() => initial?.query ?? ({
@@ -108,13 +106,14 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
     ? periodRangeLabel(reportDto.start_date, reportDto.end_date)
     : t("正在解析周期…");
   const periodStatus = periodStatusCopy(query.kind);
-  const viewOptions = { privacyMask: preference.privacyMask };
+  const viewOptions = {
+    privacyMask: preference.privacyMask,
+    hideCost: preference.hideCost,
+    signature: preference.signature,
+  };
   const localeMatchedNarrative = workNotesDtoForLanguage(narrativeDto, locale);
   const activeNarrative = narrativeEnabled ? localeMatchedNarrative : null;
-  const isYearKind = query.kind === "year";
-  const activeViewMode: ReportViewMode =
-    !isYearKind && preference.viewMode === "compact" ? "story" : preference.viewMode;
-  const viewModeOptions = isYearKind ? YEAR_VIEW_MODE_OPTIONS : BASE_VIEW_MODE_OPTIONS;
+  const activeViewMode: ReportViewMode = preference.viewMode;
   const posterData = reportDto && !loading ? toPosterViewModel(reportDto, viewOptions) : null;
   const statsOnlyGallery = statsOnly && activeViewMode === "gallery";
   const effectiveReportDto =
@@ -139,32 +138,32 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
     rhythm: { ...preview.rhythm, sourceMode, onSourceModeChange: setSourceMode, openDay },
   } : preview;
   const annualCompactData =
-    isYearKind && effectiveReportDto && !loading && wrappedData
+    effectiveReportDto && !loading && wrappedData
       ? buildAnnualCompactViewModel(effectiveReportDto, wrappedData, semanticDto, viewOptions)
       : null;
+  const longExportData = wrappedData ? filterLongPosterViewModel(wrappedData, longExcluded) : null;
   const cards = wrappedData?.enabledCards ?? [];
   const selected = cards.filter((id) => !excluded.includes(id));
   const storyIndex = Math.max(0, cards.indexOf(storyCard));
-  const effectivePreference =
-    activeViewMode === preference.viewMode
-      ? preference
-      : { ...preference, viewMode: activeViewMode };
   const {
     posterRef, storyCardRef, longPosterRef, compactPosterRef, galleryCardNodesRef, copyingRef,
     imageAction, copying, galleryAction, copyStatus, setCopyStatus,
     batchExportGalleryPngs, batchButtonLabel, shareActiveImage, copyButtonLabel,
-    exportActiveSvg, shareGalleryCard, exportGalleryCardSvg,
+    exportActiveSvg, shareGalleryCard, exportGalleryCardSvg, copyShareCaption,
   } = useReportExport(
     reportDto,
-    wrappedData,
+    activeViewMode === "long" ? longExportData : wrappedData,
     annualCompactData,
-    effectivePreference,
+    preference,
     storyIndex,
     selected,
   );
   const previewData = copying && wrappedData?.rhythm
     ? { ...wrappedData, rhythm: { ...wrappedData.rhythm, onSourceModeChange: undefined, openDay: undefined } }
     : wrappedData;
+  const longPreviewData = previewData
+    ? filterLongPosterViewModel(previewData, longExcluded)
+    : null;
   const narrativePeriod = useMemo(
     () =>
       reportPeriodPayload(
@@ -202,6 +201,11 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
       : isStoryMode || isLongMode
         ? Boolean(wrappedData)
         : Boolean(posterData));
+  const canCopyCaption =
+    !loading &&
+    !copying &&
+    !reportError &&
+    Boolean(reportDto?.has_data);
   const canBatchExport =
     !loading &&
     !copying &&
@@ -226,6 +230,7 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
     }
     setStoryCard("cover");
     setExcluded([]);
+    setLongExcluded([]);
     setCopyStatus(null);
     setQuery(updater);
   }
@@ -310,6 +315,48 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
             }}
           />
         ) : null}
+        <div className="report-signature-field">
+          <label className="report-signature-label" htmlFor="report-signature-input">
+            {t("个人署名（可选）")}
+          </label>
+          <div className="report-signature-input-row">
+            <input
+              id="report-signature-input"
+              type="text"
+              className="report-signature-input"
+              value={preference.signature}
+              maxLength={MAX_SHARE_SIGNATURE_LENGTH}
+              placeholder="@yourname"
+              disabled={copying}
+              onChange={(event) =>
+                updatePreference({ signature: sanitizeShareSignature(event.target.value) })
+              }
+            />
+            {preference.signature ? (
+              <button
+                type="button"
+                className="report-signature-clear"
+                aria-label={t("清空署名")}
+                disabled={copying}
+                onClick={() => updatePreference({ signature: "" })}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <label
+          className="report-backdrop-toggle"
+          title={t("导出 PNG 时自动加配皮肤同色实底外框与投影，保留圆角且防微信/社媒黑边")}
+        >
+          <input
+            type="checkbox"
+            checked={preference.pngBackdrop}
+            disabled={copying}
+            onChange={(event) => updatePreference({ pngBackdrop: event.target.checked })}
+          />
+          <span>{t("PNG 外框衬底")}</span>
+        </label>
         <div className="report-dialog-copy">
           {isGalleryMode ? (
             <>
@@ -330,6 +377,9 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
               >
                 {batchButtonLabel}
               </Button>
+              <Button disabled={!canCopyCaption} onClick={() => void copyShareCaption(statsOnlyGallery)}>
+                {t("复制配文")}
+              </Button>
               {!loading && !reportError && wrappedData ? (
                 <p className="report-gallery-sidebar-hint">
                   {t("点击右侧任意卡片下方按钮，单独复制、另存 2× PNG 或导出矢量 SVG。")}
@@ -338,16 +388,6 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
             </>
           ) : (
             <>
-              <label className="report-gallery-sidebar-hint">
-                <input type="checkbox" checked={statsOnly} disabled={copying}
-                  onChange={(event) => {
-                    setStatsOnly(event.target.checked);
-                    setCopyStatus(null);
-                  }} /> {t("只分享统计")}
-              </label>
-              {statsOnly && <p className="report-gallery-sidebar-hint">
-                {t("仅保留统计卡，隐藏费用、项目和对话内容")}
-              </p>}
               <Button
                 variant="accent"
                 onClick={() => void shareActiveImage()}
@@ -364,6 +404,9 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
                   {imageAction === "svg" ? t("正在导出…") : t("导出矢量 SVG")}
                 </Button>
               ) : null}
+              <Button disabled={!canCopyCaption} onClick={() => void copyShareCaption(false)}>
+                {t("复制配文")}
+              </Button>
             </>
           )}
           {copyStatus ? (
@@ -397,10 +440,25 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
             <Segmented
               ariaLabel={t("报告视图")}
               value={activeViewMode}
-              options={viewModeOptions}
+              options={VIEW_MODE_OPTIONS}
               disabled={copying}
               onChange={(next) => updatePreference({ viewMode: next })}
             />
+            <button
+              type="button"
+              role="switch"
+              aria-checked={preference.hideCost}
+              className={
+                preference.hideCost
+                  ? "report-privacy-toggle is-active"
+                  : "report-privacy-toggle"
+              }
+              disabled={copying}
+              onClick={() => updatePreference({ hideCost: !preference.hideCost })}
+            >
+              <span className="report-privacy-dot" aria-hidden="true" />
+              <span>{t("隐藏费用")}</span>
+            </button>
             <button
               type="button"
               role="switch"
@@ -484,6 +542,14 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
                 setCopyStatus(null);
                 setExcluded((prev) => prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]);
               }}
+              onSelectAll={() => {
+                setCopyStatus(null);
+                setExcluded([]);
+              }}
+              onSelectCompact={() => {
+                setCopyStatus(null);
+                setExcluded(compactLongExcluded(cards));
+              }}
               activeAction={galleryAction}
               cardNodesRef={galleryCardNodesRef}
               onAspectChange={selectGalleryAspect}
@@ -491,14 +557,25 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
               onExportCardSvg={exportGalleryCardSvg}
             />
           ) : null}
-          {!loading && !reportError && isLongMode && previewData ? (
-            <ReportPreviewFrame fitMode="width">
-              <WrappedLongPoster
+          {!loading && !reportError && isLongMode && previewData && longPreviewData ? (
+            <div className="report-long-view">
+              <ReportLongToolbar
                 data={previewData}
-                skinId={preference.wrappedSkinId}
-                posterRef={longPosterRef}
+                excluded={longExcluded}
+                disabled={copying}
+                onChangeExcluded={(next) => {
+                  setCopyStatus(null);
+                  setLongExcluded(next);
+                }}
               />
-            </ReportPreviewFrame>
+              <ReportPreviewFrame fitMode="width">
+                <WrappedLongPoster
+                  data={longPreviewData}
+                  skinId={preference.wrappedSkinId}
+                  posterRef={longPosterRef}
+                />
+              </ReportPreviewFrame>
+            </div>
           ) : null}
           {!loading && !reportError && isCompactMode && annualCompactData ? (
             <ReportPreviewFrame fitMode="contain">

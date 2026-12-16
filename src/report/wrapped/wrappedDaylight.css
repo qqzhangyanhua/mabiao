@@ -1,0 +1,88 @@
+/* Wrapped 皮肤：晨雾浅色（通透清冷浅底无衬线）。与主样式表完全隔离，仅使用 --wc-* 与 --wab-* 局部令牌。 */
+
+.wrapped-skin-daylight {
+  --wc-bg: #f4f7fb;
+  --wc-fg: #0f172a;
+  --wc-soft: #334155;
+  --wc-muted: #64748b;
+  --wc-accent: #2563eb;
+  --wc-accent-fg: #1d4ed8;
+  --wc-accent-2: #0d9488;
+  --wc-accent-2-bg: rgba(13, 148, 136, 0.1);
+  --wc-accent-2-border: rgba(13, 148, 136, 0.3);
+  --wc-pos: #15803d;
+  --wc-pos-bg: rgba(21, 128, 61, 0.11);
+  --wc-neg: #dc2626;
+  --wc-neg-bg: rgba(220, 38, 38, 0.1);
+  --wc-hero-bg: linear-gradient(155deg, #ffffff 0%, #eaf2ff 100%);
+  --wc-hero-border: #bfdbfe;
+  --wc-panel-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
+  --wc-title-fg: #1e293b;
+  --wc-table-head-bg: rgba(37, 99, 235, 0.07);
+  --wc-table-peak-bg: rgba(13, 148, 136, 0.07);
+  --wc-panel: rgba(255, 255, 255, 0.94);
+  --wc-chip-bg: #eef3fa;
+  --wc-line: #dce5f1;
+  --wc-border: #cbd8ea;
+  --wc-track: #e2e8f0;
+  --wc-pill-bg: #e0ecff;
+  --wc-pill-border: #bfdbfe;
+  --wc-cursor-bg: #edf7f6;
+  --wc-cursor-border: #99d6cf;
+  --wc-persona-bg: linear-gradient(155deg, #ffffff 0%, #e7f0ff 100%);
+  --wc-backdrop:
+    radial-gradient(circle at 14% 8%, rgba(37, 99, 235, 0.12), transparent 44%),
+    radial-gradient(circle at 88% 20%, rgba(13, 148, 136, 0.1), transparent 40%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(244, 247, 251, 0));
+  --wc-font-display: "SF Pro Display", "PingFang SC", "Noto Sans SC", sans-serif;
+  --wc-font-body: "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;
+  --wc-heat-0: #e5edf6;
+  --wc-heat-1: #bfdbfe;
+  --wc-heat-2: #60a5fa;
+  --wc-heat-3: #2563eb;
+  --wc-heat-4: #0d9488;
+  --wc-circ-peak: #2563eb;
+  --wc-circ-quiet: #cbd5e1;
+  --wc-clock-bg: linear-gradient(160deg, #ffffff 0%, #eaf2ff 100%);
+  --wc-clock-glow: none;
+}
+
+.wrapped-skin-daylight .wc-bar-rect {
+  fill: #2563eb;
+}
+
+.wrapped-skin-daylight .wc-bar-rect.is-peak {
+  fill: #0d9488;
+}
+
+.wrapped-skin-daylight .wc-bar-rect.is-zero {
+  fill: #dce5f1;
+}
+
+.wrapped-annual-compact.wrapped-skin-daylight {
+  --wab-bg: #f4f7fb;
+  --wab-grid: rgba(37, 99, 235, 0.055);
+  --wab-card: rgba(255, 255, 255, 0.94);
+  --wab-card-border: #cbd8ea;
+  --wab-card-inner: rgba(255, 255, 255, 0.9);
+  --wab-pill-bg: #e0ecff;
+  --wab-pill-border: #93c5fd;
+  --wab-pill-fg: #1d4ed8;
+  --wab-lock-bg: #ecfdf5;
+  --wab-lock-border: #a7f3d0;
+  --wab-lock-fg: #065f46;
+  --wab-lock-icon: #059669;
+  --wab-hero-glow: none;
+  --wab-persona-bg: linear-gradient(160deg, #ffffff 0%, #e7f0ff 100%);
+  --wab-persona-border: #93c5fd;
+  --wab-persona-glow: 0 4px 16px rgba(37, 99, 235, 0.1);
+  --wab-bar-grad: linear-gradient(90deg, #2563eb 0%, #0ea5e9 55%, #0d9488 100%);
+  --wab-subpill-bg: #eef3fa;
+  --wab-subpill-border: #d5e1f0;
+  --wab-quote-bar: linear-gradient(180deg, #2563eb 0%, #0d9488 100%);
+  --wab-heat-0: #e5edf6;
+  --wab-heat-1: #bfdbfe;
+  --wab-heat-2: #60a5fa;
+  --wab-heat-3: #2563eb;
+  --wab-heat-4: #0d9488;
+}

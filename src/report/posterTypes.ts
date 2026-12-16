@@ -32,6 +32,7 @@ export type PosterCursorAccount = {
 export type PosterViewModel = {
   kicker: string;
   rangeLabel: string;
+  signature?: string | null;
   totalTokensLabel: string;
   totalUnit: string;
   totalCostLabel: string | null;

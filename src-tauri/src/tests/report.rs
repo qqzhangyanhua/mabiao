@@ -2113,3 +2113,38 @@ fn annual_persona_multi_model_scoring_golden_hour_fallback_and_marathon_medals()
         Some("Project-01")
     );
 }
+
+#[test]
+fn report_redacts_private_model_names_for_wrapped_and_cursor_account() {
+    let conn = store::open_memory().expect("open memory db");
+    let mut rec = usage(day(2026, 8, 12), 14, 0, 0, "s-priv-model", 2_000);
+    rec.project = "/Users/alice/work/phoenix-secret".to_string();
+    rec.model = "http://10.0.0.8:8000/phoenix-secret-v2".to_string();
+    store::insert_records(&conn, &[rec]).expect("insert usage");
+
+    let cursor_event = CursorUsageEvent {
+        occurred_at: local_time_iso(day(2026, 8, 12), 15, 0, 0),
+        model: "phoenix-secret-cursor@corp.internal".to_string(),
+        input_tokens: 500,
+        output_tokens: 500,
+        cache_read_tokens: 0,
+        cache_creation_tokens: 0,
+        is_headless: false,
+    };
+    store::upsert_cursor_account_events(&conn, &[cursor_event]).expect("insert cursor event");
+
+    let dto =
+        crate::report::build(&conn, &PriceTable::default(), week(0), now()).expect("build report");
+    assert_eq!(dto.wrapped.models.len(), 1);
+    assert_eq!(
+        dto.wrapped.models[0].baseline,
+        "http://10.0.0.8:8000/phoenix-secret-v2"
+    );
+    assert!(!dto.wrapped.models[0].privacy.contains("10.0.0.8"));
+    assert!(!dto.wrapped.models[0].privacy.contains("phoenix-secret"));
+
+    let cursor = dto.cursor_account.as_ref().expect("cursor account");
+    assert_eq!(cursor.redacted_models.len(), 1);
+    assert!(!cursor.redacted_models[0].privacy.contains("phoenix-secret"));
+    assert!(!cursor.redacted_models[0].privacy.contains("corp.internal"));
+}

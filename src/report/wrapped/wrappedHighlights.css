@@ -94,36 +94,161 @@
   text-align: center;
 }
 
-/* 3. 年度极值勋章（annual_moments） */
+/* 3. 年度极值勋章（annual_moments）：成就陈列铭牌 */
+.wc-body--moments {
+  justify-content: center;
+}
+
 .wc-medal-grid {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
 }
 
 .wc-medal-card {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 13px 15px;
-  border-radius: 15px;
+  gap: 7px;
+  padding: 15px 16px 13px;
+  border-radius: 18px;
   background: var(--wc-panel);
   border: 1px solid var(--wc-border);
-  border-left: 3.5px solid var(--wc-accent);
   box-shadow: var(--wc-panel-shadow);
+  min-width: 0;
+}
+
+.wc-medal-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--wc-accent), var(--wc-accent-2));
+  opacity: 0.9;
+}
+
+.wc-medal-card::after {
+  content: "";
+  position: absolute;
+  right: -24px;
+  bottom: -24px;
+  width: 92px;
+  height: 92px;
+  border-radius: 999px;
+  border: 1px solid var(--wc-pill-border);
+  box-shadow: inset 0 0 0 12px var(--wc-pill-bg);
+  opacity: 0.24;
+  pointer-events: none;
 }
 
 .wc-medal-card.is-secondary {
   border-color: var(--wc-accent-2-border);
-  border-left-color: var(--wc-accent-2);
 }
 
-.wc-medal-top {
+.wc-medal-card.is-secondary::before {
+  background: linear-gradient(90deg, var(--wc-accent-2), var(--wc-accent));
+}
+
+.wc-medal-card.is-secondary::after {
+  border-color: var(--wc-accent-2-border);
+  box-shadow: inset 0 0 0 12px var(--wc-accent-2-bg);
+}
+
+.wc-medal-head {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wc-medal-emblem {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--wc-pill-bg);
+  border: 1.5px solid var(--wc-pill-border);
+  box-shadow: 0 0 0 3px var(--wc-chip-bg);
+  color: var(--wc-accent-fg);
+}
+
+.wc-medal-card.is-secondary .wc-medal-emblem {
+  background: var(--wc-accent-2-bg);
+  border-color: var(--wc-accent-2-border);
+  color: var(--wc-accent-2);
+}
+
+.wc-medal-head-text {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.wc-medal-index {
+  flex-shrink: 0;
+  font-family: var(--wc-font-display);
+  font-size: 20px;
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--wc-muted);
+  opacity: 0.42;
+}
+
+.wc-medal-value {
+  position: relative;
+  z-index: 1;
+  margin: 2px 0 0;
+  font-family: var(--wc-font-display);
+  font-size: 24px;
+  font-weight: 850;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--wc-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-medal-desc {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.46;
+  color: var(--wc-soft);
+}
+
+.wc-medal-foot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px dashed var(--wc-line);
+  min-width: 0;
+}
+
+.wc-medal-meta-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--wc-accent);
+  flex-shrink: 0;
+}
+
+.wc-medal-card.is-secondary .wc-medal-meta-dot {
+  background: var(--wc-accent-2);
 }
 
 .wc-medal-meta {
@@ -131,23 +256,9 @@
   font-weight: 600;
   color: var(--wc-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.wc-medal-value {
-  margin: 1px 0 0;
-  font-family: var(--wc-font-display);
-  font-size: 22px;
-  font-weight: 800;
-  line-height: 1.18;
-  color: var(--wc-fg);
-  font-variant-numeric: tabular-nums;
-}
-
-.wc-medal-desc {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.44;
-  color: var(--wc-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 4. AI 搭档羁绊（annual_journey） */
@@ -215,13 +326,28 @@
   color: var(--wc-soft);
 }
 
-/* 5. 多画幅 1:1 / 16:9 与浓缩长图布局适配 */
+/* 5. 多画幅 3:4 / 1:1 / 16:9 与浓缩长图布局适配 */
+.wrapped-card--3-4 .wc-medal-grid,
 .wrapped-card--1-1 .wc-medal-grid,
 .wrapped-card--16-9 .wc-medal-grid,
 .wrapped-long-poster .wc-medal-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 11px;
+}
+
+.wrapped-card--3-4 .wc-medal-grid.is-single,
+.wrapped-card--1-1 .wc-medal-grid.is-single,
+.wrapped-card--16-9 .wc-medal-grid.is-single,
+.wrapped-long-poster .wc-medal-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wrapped-card--3-4 .wc-medal-card:last-child:nth-child(odd),
+.wrapped-card--1-1 .wc-medal-card:last-child:nth-child(odd),
+.wrapped-card--16-9 .wc-medal-card:last-child:nth-child(odd),
+.wrapped-long-poster .wc-medal-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .wrapped-card--16-9[data-wrapped-card="annual_moments"] .wc-card-head-block,
@@ -231,13 +357,40 @@
   grid-column: 1 / -1;
 }
 
+.wrapped-card--1-1 .wc-medal-card {
+  padding: 13px 14px 11px;
+  gap: 6px;
+}
+
+.wrapped-card--1-1 .wc-medal-value {
+  font-size: 21px;
+}
+
 .wrapped-card--16-9 .wc-medal-card {
-  padding: 10px 12px;
-  gap: 3px;
+  padding: 11px 13px 10px;
+  gap: 4px;
+}
+
+.wrapped-card--16-9 .wc-medal-emblem {
+  width: 32px;
+  height: 32px;
+}
+
+.wrapped-card--16-9 .wc-medal-index {
+  font-size: 16px;
 }
 
 .wrapped-card--16-9 .wc-medal-value {
-  font-size: 18px;
+  font-size: 19px;
+}
+
+.wrapped-card--16-9 .wc-medal-desc {
+  font-size: 11.5px;
+  line-height: 1.38;
+}
+
+.wrapped-card--16-9 .wc-medal-foot {
+  padding-top: 6px;
 }
 
 .wrapped-card--16-9[data-wrapped-card="persona"] .wc-kpi-grid {

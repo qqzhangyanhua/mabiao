@@ -20,28 +20,28 @@ export function RhythmHeatmapPanel({ rhythm }: { rhythm: WrappedRhythmViewModel 
     <section className="wc-panel">
       <div className="wc-panel-head">
         <h2 className="wc-panel-title">{t("构建热力图")}</h2>
-        <div className="wc-mode-toggle" role="radiogroup" aria-label={t("热力图着色模式")}>
-          <button
-            type="button"
-            role="radio"
-            disabled={locked}
-            aria-checked={colorMode === "classic"}
-            className={colorMode === "classic" ? "wc-mode-btn is-active" : "wc-mode-btn"}
-            onClick={() => changeMode(false)}
-          >
-            {t("经典色阶")}
-          </button>
-          <button
-            type="button"
-            role="radio"
-            disabled={locked}
-            aria-checked={colorMode === "source"}
-            className={colorMode === "source" ? "wc-mode-btn is-active" : "wc-mode-btn"}
-            onClick={() => changeMode(true)}
-          >
-            {t("按主力来源")}
-          </button>
-        </div>
+        {!locked ? (
+          <div className="wc-mode-toggle" role="radiogroup" aria-label={t("热力图着色模式")}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={colorMode === "classic"}
+              className={colorMode === "classic" ? "wc-mode-btn is-active" : "wc-mode-btn"}
+              onClick={() => changeMode(false)}
+            >
+              {t("经典色阶")}
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={colorMode === "source"}
+              className={colorMode === "source" ? "wc-mode-btn is-active" : "wc-mode-btn"}
+              onClick={() => changeMode(true)}
+            >
+              {t("按主力来源")}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <svg

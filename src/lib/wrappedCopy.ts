@@ -27,12 +27,14 @@ import {
   cursorAccountCopy,
   hourLabel,
   inProgressAnnotation,
-  namedModels,
   periodPhrases,
   periodRangeLabel,
   posterBars,
+  resolvedModels,
+  tokenAnalogyLabel,
   type ReportViewOptions,
 } from "./reportCopy";
+import { displayShareSignature } from "./sharePreference";
 import {
   buildCircadianViewModel,
   buildLateNightViewModel,
@@ -153,12 +155,14 @@ export type WrappedViewModel = {
   kicker: string;
   rangeLabel: string;
   inProgressLabel: string | null;
+  signature: string | null;
   cover: {
     title: string;
     subtitle: string;
     totalTokensLabel: string;
     totalUnit: string;
     totalCostLabel: string | null;
+    analogyLabel: string;
     sources: WrappedSourceItem[];
   };
   overview: {
@@ -418,11 +422,12 @@ export function toWrappedViewModel(
     return null;
   }
   const privacyMask = options.privacyMask === true;
+  const hideCost = options.hideCost === true;
   const rhythm = buildRhythmViewModel(dto, dto.wrapped.rhythm);
   const annualReview = buildAnnualReviewViewModel(dto);
   const annualMoments = buildAnnualMomentsViewModel(dto, privacyMask);
   const annualJourney = buildAnnualJourneyViewModel(dto, privacyMask);
-  const metricCards = buildMetricCards(dto, semantic, privacyMask);
+  const metricCards = buildMetricCards(dto, semantic, privacyMask, hideCost);
   const circadian = buildCircadianViewModel(dto.wrapped.circadian);
   const lateNight = buildLateNightViewModel(dto.wrapped.late_night, privacyMask, dto.period_kind);
   const vocabulary = buildVocabularyViewModel(semantic, privacyMask, dto.period_kind);
@@ -483,7 +488,9 @@ export function toWrappedViewModel(
   const coverTitle = coverTitleFor(dto.period_kind, dto.start_date);
   const totalTokensLabel = formatCompact(dto.totals.total_tokens);
   const totalCostLabel =
-    dto.totals.cost != null && dto.totals.cost > 0 ? formatUsdAmount(dto.totals.cost) : null;
+    !hideCost && dto.totals.cost != null && dto.totals.cost > 0
+      ? formatUsdAmount(dto.totals.cost)
+      : null;
   const sources: WrappedSourceItem[] = dto.sources
     .filter((slice) => slice.pct > 0)
     .map((slice, index) => ({
@@ -492,7 +499,7 @@ export function toWrappedViewModel(
       pct: slice.pct,
       color: sourceAccentColor(slice.name, index),
     }));
-  const models = namedModels(dto.models);
+  const models = resolvedModels(dto.models, dto.wrapped.models, privacyMask);
   const projects: WrappedProjectItem[] = dto.wrapped.top_projects.slice(0, 4).map((project) => {
     const label = privacyMask ? project.alias : projectLabel(project.name);
     return {
@@ -576,6 +583,7 @@ export function toWrappedViewModel(
     kicker: phrases.kicker,
     rangeLabel: periodRangeLabel(dto.start_date, dto.end_date, false),
     inProgressLabel: dto.is_in_progress ? inProgressAnnotation(dto.end_date) : null,
+    signature: displayShareSignature(options.signature),
     cover: {
       title: coverTitle,
       subtitle: t("{sessions} 场会话 · {days} 天活跃", {
@@ -585,6 +593,7 @@ export function toWrappedViewModel(
       totalTokensLabel,
       totalUnit: phrases.totalUnit,
       totalCostLabel,
+      analogyLabel: tokenAnalogyLabel(dto.totals.total_tokens),
       sources,
     },
     overview: {
@@ -596,7 +605,7 @@ export function toWrappedViewModel(
       sources,
       models,
       projects,
-      cursorAccount: cursorAccountCopy(dto.cursor_account),
+      cursorAccount: cursorAccountCopy(dto.cursor_account, { privacyMask, hideCost }),
     },
     rhythm,
     annualReview,

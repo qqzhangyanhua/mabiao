@@ -154,6 +154,7 @@ export function buildMetricCards(
   dto: ReportDto,
   semantic: ReportSemanticDto | null,
   privacyMask: boolean,
+  hideCost = false,
 ): WrappedMetricCards {
   const cards: WrappedMetricCards = {};
   const metrics = dto.wrapped.metrics;
@@ -161,7 +162,7 @@ export function buildMetricCards(
     cards.response_speed = responseCard(metrics.response_speed, privacyMask);
   }
   if (dto.period_kind !== "year") {
-    if (metrics) cards.cost_cache = costCard(dto);
+    if (metrics && !hideCost) cards.cost_cache = costCard(dto);
     const workflow = semantic && workflowCard(semantic);
     if (workflow) cards.tool_skill_usage = workflow;
   }

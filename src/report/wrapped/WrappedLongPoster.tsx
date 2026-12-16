@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from "react";
 import { t } from "../../i18n/index";
 import type { WrappedViewModel } from "../../lib/wrappedCopy";
 import { REPORT_METRIC_CARDS } from "../../lib/wrappedMetricCopy";
-import { posterSourceLabel } from "../posterFrame";
+import { WRAPPED_BRAND_LABEL, wrappedFooterRight } from "../posterFrame";
 import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
 import { AnnualReviewPanels } from "./WrappedAnnualReviewCard";
 import {
@@ -51,8 +51,22 @@ export function WrappedLongPoster({
     circadian,
     lateNight,
   } = data;
+  const enabled = new Set(data.enabledCards);
+  const showPersona = enabled.has("persona");
+  const showOverview = enabled.has("overview");
+  const showRhythm = Boolean(rhythm) && enabled.has("rhythm");
+  const showAnnualReview = Boolean(annualReview) && enabled.has("annual_review");
+  const showAnnualMoments = Boolean(annualMoments) && enabled.has("annual_moments");
+  const showAnnualJourney = Boolean(annualJourney) && enabled.has("annual_journey");
+  const showCircadian = Boolean(circadian) && enabled.has("circadian");
+  const showLateNight = Boolean(lateNight) && enabled.has("late_night");
+  const showVocabulary = Boolean(data.vocabulary) && enabled.has("vocabulary");
+  const visibleThemes = enabled.has("themes") ? data.themes : null;
+  const visibleDebugStory = enabled.has("debug_story") ? data.debugStory : null;
+  const visibleHumanMoments = enabled.has("human_moments") ? data.humanMoments : null;
   const maxProjectPct = Math.max(...overview.projects.map((project) => project.sharePct), 1);
-  const footRight = persona.footerTag ?? data.rangeLabel;
+  const footRightBase = showPersona ? (persona.footerTag ?? data.rangeLabel) : data.rangeLabel;
+  const footRight = wrappedFooterRight(footRightBase, data.signature);
 
   return (
     <article
@@ -69,7 +83,6 @@ export function WrappedLongPoster({
         <header className="wlp-section wlp-cover" data-long-section="cover">
           <div className="wc-head">
             <p className="wc-kicker">{data.kicker}</p>
-            <span className="wc-source">{posterSourceLabel()}</span>
           </div>
           <h1 className="wlp-title">{cover.title}</h1>
           <div className="wc-range-row">
@@ -86,134 +99,139 @@ export function WrappedLongPoster({
                 <p className="wc-hero-cost">{overview.totalCostLabel}</p>
               ) : null}
             </div>
+            <p className="wc-hero-analogy">{cover.analogyLabel}</p>
           </div>
         </header>
 
         {/* 2. 编程人格、双标签、五维风格光谱与实证特质 */}
-        <section className="wlp-section" data-long-section="persona">
-          <div className="wc-persona-banner">
-            <div className="wc-pill-row">
-              <span className="wc-pill">{persona.badgeLabel}</span>
-              {persona.secondaryBadge ? (
-                <span className="wc-pill wc-pill--secondary">{persona.secondaryBadge}</span>
+        {showPersona ? (
+          <section className="wlp-section" data-long-section="persona">
+            <div className="wc-persona-banner">
+              <div className="wc-pill-row">
+                <span className="wc-pill">{persona.badgeLabel}</span>
+                {persona.secondaryBadge ? (
+                  <span className="wc-pill wc-pill--secondary">{persona.secondaryBadge}</span>
+                ) : null}
+                <span className="wc-pill wc-pill--subtle">{persona.chronotypeTitle}</span>
+              </div>
+              <h2 className="wc-persona-title">{persona.title}</h2>
+              <p className="wc-persona-desc">{persona.description}</p>
+              {persona.loadoutLabel ? (
+                <p className="wc-persona-loadout">{persona.loadoutLabel}</p>
               ) : null}
-              <span className="wc-pill wc-pill--subtle">{persona.chronotypeTitle}</span>
             </div>
-            <h2 className="wc-persona-title">{persona.title}</h2>
-            <p className="wc-persona-desc">{persona.description}</p>
-            {persona.loadoutLabel ? (
-              <p className="wc-persona-loadout">{persona.loadoutLabel}</p>
+            {persona.spectrum.length > 0 ? (
+              <PersonaSpectrumPanel spectrum={persona.spectrum} />
             ) : null}
-          </div>
-          {persona.spectrum.length > 0 ? (
-            <PersonaSpectrumPanel spectrum={persona.spectrum} />
-          ) : null}
-          {persona.traits.length > 0 ? (
-            <ul className="wc-traits">
-              {persona.traits.slice(0, 3).map((trait) => (
-                <li key={trait} className="wc-trait">
-                  <span className="wc-trait-mark" aria-hidden="true" />
-                  <span>{trait}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {persona.closingQuote ? (
-            <blockquote className="wc-closing-quote" data-narrative-closing-quote="true">
-              “{persona.closingQuote}”
-            </blockquote>
-          ) : null}
-        </section>
-
-        {/* 3. 核心 KPI、来源占比、主力模型与高频项目 */}
-        <section className="wlp-section" data-long-section="kpis">
-          <h2 className="wc-panel-title">{t("核心指标")}</h2>
-          <div className="wlp-kpi-grid">
-            {overview.longKpis.map((kpi) => (
-              <div key={kpi.label} className="wc-kpi wc-kpi--compact">
-                <span className="wc-kpi-label">{kpi.label}</span>
-                <span className="wc-kpi-value">{kpi.value}</span>
-              </div>
-            ))}
-          </div>
-
-          {overview.sources.length > 0 ? (
-            <div className="wc-panel">
-              <h3 className="wc-panel-title">{t("来源占比")}</h3>
-              <div className="wc-share-bar">
-                {overview.sources.map((source) => (
-                  <span
-                    key={source.slug}
-                    className="wc-share-seg"
-                    style={{ width: `${source.pct}%`, background: source.color }}
-                  />
-                ))}
-              </div>
-              <ul className="wc-share-legend">
-                {overview.sources.map((source) => (
-                  <li key={source.slug}>
-                    <span className="wc-dot" style={{ background: source.color }} />
-                    <span>
-                      {source.label} {source.pct}%
-                    </span>
+            {persona.traits.length > 0 ? (
+              <ul className="wc-traits">
+                {persona.traits.slice(0, 3).map((trait) => (
+                  <li key={trait} className="wc-trait">
+                    <span className="wc-trait-mark" aria-hidden="true" />
+                    <span>{trait}</span>
                   </li>
                 ))}
               </ul>
-            </div>
-          ) : null}
+            ) : null}
+            {persona.closingQuote ? (
+              <blockquote className="wc-closing-quote" data-narrative-closing-quote="true">
+                “{persona.closingQuote}”
+              </blockquote>
+            ) : null}
+          </section>
+        ) : null}
 
-          {overview.models.length > 0 || overview.projects.length > 0 ? (
-            <div
-              className={
-                overview.models.length > 0 && overview.projects.length > 0
-                  ? "wlp-two-col"
-                  : "wlp-stack"
-              }
-            >
-              {overview.models.length > 0 ? (
-                <div className="wc-panel">
-                  <h3 className="wc-panel-title">{t("主力模型")}</h3>
-                  <ul className="wc-tags">
-                    {overview.models.map((model) => (
-                      <li key={model} className="wc-tag">
-                        {model}
-                      </li>
-                    ))}
-                  </ul>
+        {/* 3. 核心 KPI、来源占比、主力模型与高频项目 */}
+        {showOverview ? (
+          <section className="wlp-section" data-long-section="kpis">
+            <h2 className="wc-panel-title">{t("核心指标")}</h2>
+            <div className="wlp-kpi-grid">
+              {overview.longKpis.map((kpi) => (
+                <div key={kpi.label} className="wc-kpi wc-kpi--compact">
+                  <span className="wc-kpi-label">{kpi.label}</span>
+                  <span className="wc-kpi-value">{kpi.value}</span>
                 </div>
-              ) : null}
-
-              {overview.projects.length > 0 ? (
-                <div className="wc-panel">
-                  <h3 className="wc-panel-title">{t("高频项目")}</h3>
-                  <ul className="wc-projects">
-                    {overview.projects.map((project) => (
-                      <li key={project.key} className="wc-project-row">
-                        <div className="wc-project-meta">
-                          <span className="wc-project-name">{project.label}</span>
-                          <span className="wc-project-val">
-                            {project.tokensLabel} · {project.sharePct}%
-                          </span>
-                        </div>
-                        <div className="wc-project-track">
-                          <div
-                            className="wc-project-fill"
-                            style={{
-                              width: `${Math.max(8, Math.round((project.sharePct / maxProjectPct) * 100))}%`,
-                            }}
-                          />
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
+              ))}
             </div>
-          ) : null}
-        </section>
+
+            {overview.sources.length > 0 ? (
+              <div className="wc-panel">
+                <h3 className="wc-panel-title">{t("来源占比")}</h3>
+                <div className="wc-share-bar">
+                  {overview.sources.map((source) => (
+                    <span
+                      key={source.slug}
+                      className="wc-share-seg"
+                      style={{ width: `${source.pct}%`, background: source.color }}
+                    />
+                  ))}
+                </div>
+                <ul className="wc-share-legend">
+                  {overview.sources.map((source) => (
+                    <li key={source.slug}>
+                      <span className="wc-dot" style={{ background: source.color }} />
+                      <span>
+                        {source.label} {source.pct}%
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {overview.models.length > 0 || overview.projects.length > 0 ? (
+              <div
+                className={
+                  overview.models.length > 0 && overview.projects.length > 0
+                    ? "wlp-two-col"
+                    : "wlp-stack"
+                }
+              >
+                {overview.models.length > 0 ? (
+                  <div className="wc-panel">
+                    <h3 className="wc-panel-title">{t("主力模型")}</h3>
+                    <ul className="wc-tags">
+                      {overview.models.map((model) => (
+                        <li key={model} className="wc-tag">
+                          {model}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
+                {overview.projects.length > 0 ? (
+                  <div className="wc-panel">
+                    <h3 className="wc-panel-title">{t("高频项目")}</h3>
+                    <ul className="wc-projects">
+                      {overview.projects.map((project) => (
+                        <li key={project.key} className="wc-project-row">
+                          <div className="wc-project-meta">
+                            <span className="wc-project-name">{project.label}</span>
+                            <span className="wc-project-val">
+                              {project.tokensLabel} · {project.sharePct}%
+                            </span>
+                          </div>
+                          <div className="wc-project-track">
+                            <div
+                              className="wc-project-fill"
+                              style={{
+                                width: `${Math.max(8, Math.round((project.sharePct / maxProjectPct) * 100))}%`,
+                              }}
+                            />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
 
         {/* 4. 热力图 / 周期节奏 */}
-        {rhythm ? (
+        {showRhythm && rhythm ? (
           <section
             className="wlp-section"
             data-long-section="rhythm"
@@ -238,7 +256,7 @@ export function WrappedLongPoster({
           </section>
         ) : null}
 
-        {annualReview ? (
+        {showAnnualReview && annualReview ? (
           <section className="wlp-section" data-long-section="annual_review">
             <div className="wlp-section-head">
               <div className="wc-pill-row">
@@ -250,11 +268,14 @@ export function WrappedLongPoster({
           </section>
         ) : null}
 
-        {annualMoments ? (
+        {showAnnualMoments && annualMoments ? (
           <section className="wlp-section" data-long-section="annual_moments">
             <div className="wlp-section-head">
               <div className="wc-pill-row">
                 <span className="wc-pill">{t("年度回顾")}</span>
+                <span className="wc-pill wc-pill--secondary">
+                  {t("已解锁 {count} 枚", { count: annualMoments.medals.length })}
+                </span>
               </div>
               <h2 className="wlp-section-title">{annualMoments.title}</h2>
               <p className="wc-subtitle">{annualMoments.subtitle}</p>
@@ -263,7 +284,7 @@ export function WrappedLongPoster({
           </section>
         ) : null}
 
-        {annualJourney ? (
+        {showAnnualJourney && annualJourney ? (
           <section className="wlp-section" data-long-section="annual_journey">
             <div className="wlp-section-head">
               <div className="wc-pill-row">
@@ -280,7 +301,7 @@ export function WrappedLongPoster({
         ) : null}
 
         {/* 5. 24 小时生物钟 */}
-        {circadian ? (
+        {showCircadian && circadian ? (
           <section
             className="wlp-section"
             data-long-section="circadian"
@@ -317,7 +338,7 @@ export function WrappedLongPoster({
         ) : null}
 
         {/* 6. 黄金 / 破晓 / 不眠时刻（若有） */}
-        {lateNight ? (
+        {showLateNight && lateNight ? (
           <section
             className="wlp-section"
             data-long-section="late_night"
@@ -352,7 +373,7 @@ export function WrappedLongPoster({
         ) : null}
 
         {REPORT_METRIC_CARDS.map((id) => {
-          const card = data.metricCards[id];
+          const card = enabled.has(id) ? data.metricCards[id] : undefined;
           return card ? (
             <section key={id} className="wlp-section" data-long-section={id}>
               <div className="wlp-section-head">
@@ -371,7 +392,7 @@ export function WrappedLongPoster({
           <section className="wlp-section wlp-slot" data-long-slot="vocabulary">
             {slots.vocabulary}
           </section>
-        ) : data.vocabulary ? (
+        ) : showVocabulary && data.vocabulary ? (
           <section className="wlp-section wlp-slot" data-long-slot="vocabulary">
             <VocabularyLongSection vocabulary={data.vocabulary} />
           </section>
@@ -380,18 +401,18 @@ export function WrappedLongPoster({
           <section className="wlp-section wlp-slot" data-long-slot="highlights">
             {slots.highlights}
           </section>
-        ) : data.themes || data.debugStory || data.humanMoments ? (
+        ) : visibleThemes || visibleDebugStory || visibleHumanMoments ? (
           <section className="wlp-section wlp-slot" data-long-slot="highlights">
             <SemanticHighlightsLongSection
-              themes={data.themes}
-              debugStory={data.debugStory}
-              humanMoments={data.humanMoments}
+              themes={visibleThemes}
+              debugStory={visibleDebugStory}
+              humanMoments={visibleHumanMoments}
             />
           </section>
         ) : null}
 
         {/* 8. 独立 Cursor 账号用量分区（若有，不计入消耗总量） */}
-        {overview.cursorAccount ? (
+        {showOverview && overview.cursorAccount ? (
           <section className="wc-cursor-box" data-long-section="cursor_account">
             <h2 className="wc-panel-title">{t("Cursor 账号用量")}</h2>
             <p className="wc-cursor-val">
@@ -406,7 +427,7 @@ export function WrappedLongPoster({
         ) : null}
 
         <footer className="wc-foot">
-          <span>MABIAO</span>
+          <span>{WRAPPED_BRAND_LABEL}</span>
           <span className="wc-foot-right">{footRight}</span>
         </footer>
       </div>

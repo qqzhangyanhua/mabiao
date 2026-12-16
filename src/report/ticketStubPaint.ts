@@ -176,7 +176,7 @@ function drawContent(
   ctx.textAlign = "left";
 
   ctx.font = ticketFont(500, 13);
-  ctx.fillText(posterSourceLabel(), PAD_X, layout.y.kicker - 19);
+  ctx.fillText(posterSourceLabel(data.signature), PAD_X, layout.y.kicker - 19);
   ctx.font = ticketFont(600, 15);
   ctx.fillText(t(data.kicker), PAD_X, layout.y.kicker);
   if (layout.serial) {

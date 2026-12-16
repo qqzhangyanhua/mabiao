@@ -322,9 +322,125 @@ describe("WrappedAnnualCompactPoster", () => {
     expect(compactEn.partners.title).toBe("Top Partners");
   });
 
-  it("returns null for non-year periods", () => {
-    const dto = makeYearDto({ period_kind: "week" });
-    const wrapped = toWrappedViewModel(dto, { privacyMask: false }, null, null)!;
-    expect(buildAnnualCompactViewModel(dto, wrapped, null, { privacyMask: false })).toBeNull();
+  it("renders adaptive Brief posters for week, month, and custom periods with bar charts, mabiao.dev brand, and optional personal signature", () => {
+    const base = makeYearDto();
+    const weekDays = base.wrapped.rhythm!.days.slice(0, 7).map((day, idx) => ({
+      ...day,
+      date: `2026-08-${String(10 + idx).padStart(2, "0")}`,
+      total_tokens: idx === 2 ? 950_000 : idx % 2 === 0 ? 320_000 : 0,
+    }));
+    const weekDto = makeYearDto({
+      period_kind: "week",
+      start_date: "2026-08-10",
+      end_date: "2026-08-16",
+      is_in_progress: false,
+      days: weekDays.map((d) => ({ date: d.date, total_tokens: d.total_tokens })),
+      wrapped: {
+        ...base.wrapped,
+        annual_review: undefined,
+        rhythm: {
+          ...base.wrapped.rhythm!,
+          days: weekDays,
+          active_days: 4,
+          total_days: 7,
+          longest_streak: { days: 2, start_date: "2026-08-10", end_date: "2026-08-11" },
+        },
+      },
+    });
+    const weekWrapped = toWrappedViewModel(weekDto, { privacyMask: false, signature: "@yanhua" })!;
+    const weekCompact = buildAnnualCompactViewModel(weekDto, weekWrapped, null, {
+      privacyMask: false,
+      signature: "@yanhua",
+    })!;
+
+    expect(weekCompact.rewindBadge).toBe("08.10–08.16");
+    expect(weekCompact.title).toBe("本周 AI 协作档案");
+    expect(weekCompact.rhythm.heatmapColumns).toEqual([]);
+    expect(weekCompact.rhythm.bars).toHaveLength(7);
+    expect(weekCompact.footer.leftMeta).toContain("MABIAO · mabiao.dev");
+    expect(weekCompact.footer.rightMeta).toBe("@yanhua");
+
+    render(<WrappedAnnualCompactPoster data={weekCompact} skinId="wrapped-midnight" />);
+    expect(screen.getByText("08.10–08.16")).toBeTruthy();
+    expect(screen.getByText("本周 AI 协作档案")).toBeTruthy();
+    expect(screen.getByText("本周活跃节律")).toBeTruthy();
+    expect(screen.getByText("@yanhua")).toBeTruthy();
+    expect(document.querySelector('[data-compact-rhythm-mode="bars"]')).toBeTruthy();
+    expect(document.querySelector('[data-compact-rhythm-mode="heatmap"]')).toBeNull();
+
+    const weekSvg = renderWrappedAnnualCompactSvg(weekCompact, "wrapped-midnight");
+    const weekDoc = new DOMParser().parseFromString(weekSvg, "image/svg+xml");
+    expect(weekDoc.querySelector("parsererror")).toBeNull();
+    expect(weekSvg).toContain("MABIAO · mabiao.dev");
+    expect(weekSvg).toContain("@yanhua");
+    expect(weekSvg).toContain("950K");
+
+    // 月报与自定义周期同样支持简版
+    const monthDto = makeYearDto({
+      period_kind: "month",
+      start_date: "2026-07-01",
+      end_date: "2026-07-31",
+      is_in_progress: false,
+    });
+    const monthWrapped = toWrappedViewModel(monthDto, { privacyMask: false })!;
+    const monthCompact = buildAnnualCompactViewModel(monthDto, monthWrapped, null, {
+      privacyMask: false,
+    })!;
+    expect(monthCompact.rewindBadge).toBe("2026.07");
+    expect(monthCompact.title).toBe("月度 AI 协作档案");
+    expect(monthCompact.rhythm.bars.length).toBeGreaterThan(0);
+
+    const customDto = makeYearDto({
+      period_kind: "custom",
+      start_date: "2026-06-01",
+      end_date: "2026-06-15",
+      is_in_progress: false,
+    });
+    const customWrapped = toWrappedViewModel(customDto, { privacyMask: false })!;
+    const customCompact = buildAnnualCompactViewModel(customDto, customWrapped, null, {
+      privacyMask: false,
+    })!;
+    expect(customCompact.rewindBadge).toBe("06.01–06.15");
+    expect(customCompact.title).toBe("周期 AI 协作档案");
+  });
+
+  it("hides fallback cost when hideCost is enabled, deduplicates English card subtitles, prevents SVG header/title overlap, and wraps long quotes across lines", () => {
+    const dto = makeYearDto();
+    const wrapped = toWrappedViewModel(dto, { privacyMask: false, hideCost: true }, null, null)!;
+    const compact = buildAnnualCompactViewModel(dto, wrapped, null, {
+      privacyMask: false,
+      hideCost: true,
+    })!;
+    expect(compact.efficiency.detail2Value).not.toContain("$");
+    expect(compact.efficiency.detail2Label).toBe("覆盖项目");
+
+    // 英文模式：DOM 与 SVG 不重复渲染与主标题相同的英文副标题，且顶栏标题截断不撞上右侧徽章
+    setActiveLocale("en");
+    const wrappedEn = toWrappedViewModel(dto, { privacyMask: true, hideCost: true }, null, null)!;
+    const longQuote =
+      "Even at 4 AM, every response in the terminal turns ideas into reality while keeping local compute clean, fast, and verifiable across an entire year of shipping.";
+    const compactEn = buildAnnualCompactViewModel(dto, wrappedEn, null, {
+      privacyMask: true,
+      hideCost: true,
+    })!;
+    compactEn.footer.quote = longQuote;
+
+    render(<WrappedAnnualCompactPoster data={compactEn} skinId="wrapped-midnight" />);
+    expect(screen.queryByText("TOP PARTNERS")).toBeNull();
+    expect(screen.queryByText("LANGUAGE HABITS")).toBeNull();
+    expect(screen.queryByText("COOPERATION EFFICIENCY")).toBeNull();
+    expect(screen.queryByText("ANNUAL ACTIVITY RHYTHM")).toBeNull();
+
+    const svgEn = renderWrappedAnnualCompactSvg(compactEn, "wrapped-midnight");
+    expect(svgEn).not.toContain(">TOP PARTNERS<");
+    expect(svgEn).not.toContain(">LANGUAGE HABITS<");
+    expect(svgEn).not.toContain(">COOPERATION EFFICIENCY<");
+    expect(svgEn).not.toContain(">ANNUAL ACTIVITY RHYTHM<");
+
+    // 长金句应通过多个 <tspan> 折行展示，不再被单行强截断
+    const quoteTspans = svgEn.match(/<tspan /g) ?? [];
+    expect(quoteTspans.length).toBeGreaterThanOrEqual(2);
+    expect(svgEn).toContain("Even at 4 AM");
+    expect(svgEn).toContain("verifiable");
   });
 });

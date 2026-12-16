@@ -343,7 +343,7 @@ function drawBauhausPoster(
 
   ctx.fillStyle = INK;
   ctx.font = bauhausFont(600, 13);
-  ctx.fillText(posterSourceLabel(), PAD_L, layout.y.kicker - 23);
+  ctx.fillText(posterSourceLabel(data.signature), PAD_L, layout.y.kicker - 23);
   ctx.font = bauhausFont(900, KICKER);
   fillTracked(ctx, t(data.kicker), PAD_L, layout.y.kicker, -1.4);
 

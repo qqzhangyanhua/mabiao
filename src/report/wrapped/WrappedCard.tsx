@@ -5,7 +5,7 @@ import type { GalleryAspectRatio } from "../../lib/sharePreference";
 import type { WrappedViewModel } from "../../lib/wrappedCopy";
 import { isReportMetricCard } from "../../lib/wrappedMetricCopy";
 import type { ReportCardId } from "../../types";
-import { posterSourceLabel } from "../posterFrame";
+import { WRAPPED_BRAND_LABEL, wrappedFooterRight } from "../posterFrame";
 import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
 import {
   CircadianCardBody,
@@ -40,6 +40,7 @@ type WrappedCardProps = {
 
 const ASPECT_CLASS: Record<GalleryAspectRatio, string> = {
   "9:16": "wrapped-card--9-16",
+  "3:4": "wrapped-card--3-4",
   "1:1": "wrapped-card--1-1",
   "16:9": "wrapped-card--16-9",
 };
@@ -108,6 +109,7 @@ function CoverCardBody({ data }: { data: WrappedViewModel }) {
           <p className="wc-hero-unit">{cover.totalUnit}</p>
           {cover.totalCostLabel ? <p className="wc-hero-cost">{cover.totalCostLabel}</p> : null}
         </div>
+        <p className="wc-hero-analogy">{cover.analogyLabel}</p>
       </section>
 
       {cover.sources.length > 0 ? (
@@ -322,8 +324,9 @@ export function WrappedCard({
   const skin = resolveWrappedSkin(skinId);
   const CardBody = CARD_BODIES[cardId];
   const metric = isReportMetricCard(cardId) ? data.metricCards[cardId] : undefined;
-  const footRight =
+  const footRightBase =
     cardId === "persona" ? (data.persona.footerTag ?? data.rangeLabel) : data.rangeLabel;
+  const footRight = wrappedFooterRight(footRightBase, data.signature);
 
   return (
     <article
@@ -337,7 +340,6 @@ export function WrappedCard({
       <div className="wc-backdrop" aria-hidden="true" />
       <header className="wc-head">
         <p className="wc-kicker">{data.kicker}</p>
-        <span className="wc-source">{posterSourceLabel()}</span>
         <span className="wc-step">
           {String(stepIndex + 1).padStart(2, "0")} / {String(totalSteps).padStart(2, "0")}
         </span>
@@ -357,7 +359,7 @@ export function WrappedCard({
       ) : null}
 
       <footer className="wc-foot">
-        <span>MABIAO</span>
+        <span>{WRAPPED_BRAND_LABEL}</span>
         <span className="wc-foot-right">{footRight}</span>
       </footer>
     </article>

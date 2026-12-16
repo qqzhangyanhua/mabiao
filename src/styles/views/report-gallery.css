@@ -17,7 +17,8 @@
   flex-shrink: 0;
 }
 
-.report-gallery-aspect {
+.report-gallery-aspect,
+.report-gallery-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -52,6 +53,10 @@
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
 }
 
+.report-gallery-grid.is-aspect-3-4 {
+  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+}
+
 .report-gallery-grid.is-aspect-1-1 {
   grid-template-columns: repeat(auto-fill, minmax(276px, 1fr));
 }
@@ -69,6 +74,12 @@
   border-radius: 12px;
   background: var(--bg-panel);
   min-width: 0;
+  transition: opacity 140ms ease, border-color 140ms ease;
+}
+
+.report-gallery-tile.is-excluded {
+  opacity: 0.52;
+  border-style: dashed;
 }
 
 .report-gallery-preview {
@@ -83,6 +94,10 @@
 
 .report-gallery-preview.is-aspect-9-16 {
   aspect-ratio: 9 / 16;
+}
+
+.report-gallery-preview.is-aspect-3-4 {
+  aspect-ratio: 3 / 4;
 }
 
 .report-gallery-preview.is-aspect-1-1 {
@@ -113,6 +128,7 @@
   font-weight: 650;
   color: var(--text);
   min-width: 0;
+  cursor: pointer;
 }
 
 .report-gallery-tile-step {
@@ -167,4 +183,72 @@
   top: 0;
   left: 0;
   transform-origin: top left;
+}
+
+.report-long-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.report-long-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-panel);
+}
+
+.report-long-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.report-long-presets,
+.report-long-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.report-long-preset,
+.report-long-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.report-long-preset:hover:not(:disabled),
+.report-long-chip:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.report-long-preset.is-active,
+.report-long-chip.is-active {
+  border-color: var(--purple-fg);
+  background: rgba(139, 108, 255, 0.14);
+  color: var(--purple-fg);
+}
+
+.report-long-preset:disabled,
+.report-long-chip:disabled {
+  opacity: 0.6;
+  cursor: default;
 }

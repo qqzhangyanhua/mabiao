@@ -404,23 +404,8 @@ export function renderVocabularySection(opts: {
       compact: true,
     });
     parts.push(kpis.markup);
-    y += kpis.height + 10;
+    y += kpis.height + 6;
   }
-
-  const footText = vocabulary.filteredNote
-    ? `${vocabulary.coverageNote} · ${vocabulary.filteredNote}`
-    : vocabulary.coverageNote;
-  parts.push(
-    svgText({
-      x: opts.x,
-      y: y + 12,
-      text: truncateText(footText, opts.width, 10.5),
-      fill: palette.muted,
-      size: 10.5,
-      font: palette.fontBody,
-    }),
-  );
-  y += 18;
 
   return { markup: parts.join(""), height: y - opts.y };
 }
@@ -711,19 +696,7 @@ export function renderDebugStorySection(opts: {
       font: palette.fontBody,
     }),
   );
-  y += verdictH + 8;
-
-  parts.push(
-    svgText({
-      x: opts.x,
-      y: y + 12,
-      text: truncateText(debugStory.candidateNote, opts.width, 10.5),
-      fill: palette.muted,
-      size: 10.5,
-      font: palette.fontBody,
-    }),
-  );
-  y += 18;
+  y += verdictH + 4;
 
   return { markup: parts.join(""), height: y - opts.y };
 }
@@ -820,14 +793,7 @@ export function renderHumanMomentsSection(opts: {
   if (opts.longPoster) {
     if (humanMoments.moments.length > 0) {
       const p1 = svgPill({ x: opts.x, y, text: t("有趣人类发言录"), palette });
-      const p2 = svgPill({
-        x: opts.x + p1.width + 8,
-        y,
-        text: humanMoments.candidateNote,
-        palette,
-        subtle: true,
-      });
-      parts.push(p1.markup, p2.markup);
+      parts.push(p1.markup);
       y += p1.height + 10;
 
       parts.push(
@@ -929,18 +895,6 @@ export function renderHumanMomentsSection(opts: {
       tone: "meltdown",
     });
     parts.push(pMelt.markup);
-    pillX += pMelt.width + 8;
-  }
-
-  const p2 = svgPill({
-    x: pillX,
-    y,
-    text: humanMoments.candidateNote,
-    palette,
-    subtle: true,
-  });
-  if (pillX + p2.width <= opts.x + opts.width) {
-    parts.push(p2.markup);
   }
   y += p1.height + 10;
 

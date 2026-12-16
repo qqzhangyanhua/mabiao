@@ -55,7 +55,8 @@ describe("annual report review", () => {
         totalSteps={7}
       />,
     );
-    expect(screen.getByText("Source https://mabiao.dev/")).toBeTruthy();
+    expect(screen.getByText("MABIAO · mabiao.dev")).toBeTruthy();
+    expect(screen.queryByText("Source https://mabiao.dev/")).toBeNull();
     const comparison = screen.getByRole("table", { name: "Year-over-year comparison" });
     expect(within(comparison).getByText("+100%")).toBeTruthy();
     expect(within(comparison).getByText("-50%")).toBeTruthy();
@@ -64,7 +65,8 @@ describe("annual report review", () => {
     cleanup();
 
     render(<WrappedLongPoster data={data} skinId="wrapped-midnight" />);
-    expect(screen.getByText("Source https://mabiao.dev/")).toBeTruthy();
+    expect(screen.getByText("MABIAO · mabiao.dev")).toBeTruthy();
+    expect(screen.queryByText("Source https://mabiao.dev/")).toBeNull();
     expect(screen.getByText("Prior period · Jan 1 – Feb 28, 2023")).toBeTruthy();
     const exports = [
       renderWrappedCardSvg(data, "annual_review", "wrapped-midnight", "16:9"),
@@ -73,7 +75,8 @@ describe("annual report review", () => {
     for (const svg of exports) {
       const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
       expect(doc.querySelector("parsererror")).toBeNull();
-      expect(doc.documentElement.textContent).toContain("Source https://mabiao.dev/");
+      expect(doc.documentElement.textContent).toContain("MABIAO · mabiao.dev");
+      expect(doc.documentElement.textContent).not.toContain("Source https://mabiao.dev/");
       expect(doc.documentElement.textContent).toContain("Year-over-year comparison");
       expect(doc.documentElement.textContent).toContain("+100%");
     }
@@ -171,6 +174,10 @@ describe("annual report review", () => {
     expect(screen.getByText("记录较少，已隐藏同比百分比")).toBeTruthy();
     expect(screen.queryByText("+100%")).toBeNull();
     expect(screen.getByText("年度极值勋章")).toBeTruthy();
+    expect(screen.getByText("已解锁 4 枚")).toBeTruthy();
+    expect(document.querySelectorAll("[data-medal-kind]")).toHaveLength(4);
+    expect(document.querySelector('[data-medal-kind="milestone"] .wc-medal-emblem svg')).toBeTruthy();
+    expect(document.querySelector('[data-medal-kind="marathon"] .wc-medal-emblem svg')).toBeTruthy();
     expect(screen.getByText("第 100 个活跃日")).toBeTruthy();
     expect(screen.getByText("单日 8 场会话")).toBeTruthy();
     expect(screen.getByText("连续 42 轮拉锯")).toBeTruthy();
@@ -185,9 +192,10 @@ describe("annual report review", () => {
     expect(long).toContain("Model-02");
     expect(long).not.toMatch(/年度死磕项目|Project-99/);
     expect(long).toContain("连续 42 轮拉锯");
+    expect(long).toContain("已解锁 4 枚");
     expect(long).not.toContain("hidden-");
 
-    for (const aspect of ["1:1", "9:16", "16:9"] as const) {
+    for (const aspect of ["1:1", "3:4", "9:16", "16:9"] as const) {
       const journeySvg = renderWrappedCardSvg(data, "annual_journey", "wrapped-midnight", aspect);
       const journeyDoc = new DOMParser().parseFromString(journeySvg, "image/svg+xml");
       expect(journeyDoc.querySelector("parsererror")).toBeNull();
@@ -196,10 +204,11 @@ describe("annual report review", () => {
       expect(journeySvg).toContain("1–2 · Model-01");
       expect(journeySvg).not.toContain("hidden-");
 
-      const momentsSvg = renderWrappedCardSvg(data, "annual_moments", "wrapped-midnight", aspect);
+      const momentsSvg = renderWrappedCardSvg(data, "annual_moments", "wrapped-daylight", aspect);
       const momentsDoc = new DOMParser().parseFromString(momentsSvg, "image/svg+xml");
       expect(momentsDoc.querySelector("parsererror")).toBeNull();
       expect(momentsSvg).toContain("年度极值勋章");
+      expect(momentsSvg).toContain("已解锁 4 枚");
       expect(momentsSvg).toContain("连续 42 轮拉锯");
       expect(momentsSvg).not.toContain("hidden-");
     }

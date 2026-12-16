@@ -2,6 +2,7 @@ import type { Ref } from "react";
 import { t } from "../../i18n/index";
 import type { WrappedAnnualCompactViewModel } from "../../lib/wrappedAnnualCompact";
 import { SOURCE_LEVEL_OPACITY } from "../../lib/wrappedHeatmap";
+import { shouldShowBarLabel } from "../posterTypes";
 import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
 
 type WrappedAnnualCompactPosterProps = {
@@ -10,10 +11,28 @@ type WrappedAnnualCompactPosterProps = {
   posterRef?: Ref<HTMLElement | null>;
 };
 
+function showEnglishSubtitle(title: string, englishTitle: string): boolean {
+  return title.trim().toUpperCase() !== englishTitle.trim().toUpperCase();
+}
+
 function PersonaEmblem({ skinId }: { skinId: WrappedSkinId }) {
   const gradId = `wab-emblem-${skinId}`;
-  const c1 = skinId === "wrapped-editorial" ? "#c2410c" : skinId === "wrapped-terminal" ? "#34d399" : "#22d3ee";
-  const c2 = skinId === "wrapped-editorial" ? "#0f766e" : skinId === "wrapped-terminal" ? "#fbbf24" : "#a855f7";
+  const c1 =
+    skinId === "wrapped-daylight"
+      ? "#2563eb"
+      : skinId === "wrapped-editorial"
+        ? "#c2410c"
+        : skinId === "wrapped-terminal"
+          ? "#34d399"
+          : "#22d3ee";
+  const c2 =
+    skinId === "wrapped-daylight"
+      ? "#0d9488"
+      : skinId === "wrapped-editorial"
+        ? "#0f766e"
+        : skinId === "wrapped-terminal"
+          ? "#fbbf24"
+          : "#a855f7";
   return (
     <svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true">
       <defs>
@@ -113,17 +132,21 @@ function FlameIcon() {
 
 function StarRow({ stars, skinId }: { stars: number; skinId: WrappedSkinId }) {
   const activeFill =
-    skinId === "wrapped-editorial"
-      ? "#c2410c"
-      : skinId === "wrapped-terminal"
-        ? "#34d399"
-        : "#67e8f9";
+    skinId === "wrapped-daylight"
+      ? "#2563eb"
+      : skinId === "wrapped-editorial"
+        ? "#c2410c"
+        : skinId === "wrapped-terminal"
+          ? "#34d399"
+          : "#67e8f9";
   const mutedFill =
-    skinId === "wrapped-editorial"
-      ? "#d9cbb8"
-      : skinId === "wrapped-terminal"
-        ? "rgba(52, 211, 153, 0.25)"
-        : "rgba(148, 163, 198, 0.3)";
+    skinId === "wrapped-daylight"
+      ? "#cbd5e1"
+      : skinId === "wrapped-editorial"
+        ? "#d9cbb8"
+        : skinId === "wrapped-terminal"
+          ? "rgba(52, 211, 153, 0.25)"
+          : "rgba(148, 163, 198, 0.3)";
 
   return (
     <div className="wab-stars-row" aria-label={`${stars}/5`}>
@@ -165,6 +188,7 @@ function CompactHeatmap({ rhythm }: { rhythm: WrappedAnnualCompactViewModel["rhy
       viewBox={`0 0 ${svgWidth.toFixed(1)} ${svgHeight.toFixed(1)}`}
       role="img"
       aria-label={rhythm.title}
+      data-compact-rhythm-mode="heatmap"
     >
       {cols.map((column, colIndex) =>
         column.map((item, rowIndex) => {
@@ -198,6 +222,93 @@ function CompactHeatmap({ rhythm }: { rhythm: WrappedAnnualCompactViewModel["rhy
           {mark.label}
         </text>
       ))}
+    </svg>
+  );
+}
+
+function CompactRhythmBars({
+  rhythm,
+  skinId,
+}: {
+  rhythm: WrappedAnnualCompactViewModel["rhythm"];
+  skinId: WrappedSkinId;
+}) {
+  const { bars } = rhythm;
+  if (bars.length === 0) return null;
+  const max = Math.max(...bars.map((bar) => bar.tokens), 1);
+  const peakIndex = bars.findIndex((bar) => bar.tokens > 0 && bar.tokens === max);
+  const svgW = 548;
+  const topPad = 14;
+  const plotH = 52;
+  const bottomPad = 16;
+  const svgH = topPad + plotH + bottomPad;
+  const gap = bars.length > 20 ? 3 : bars.length > 10 ? 6 : 12;
+  const barW = Math.max(4, (svgW - gap * Math.max(bars.length - 1, 0)) / bars.length);
+  const showAllValues = bars.length <= 7;
+  const gradId = `wab-compact-bar-${skinId}`;
+  const c1 =
+    skinId === "wrapped-daylight"
+      ? "#0d9488"
+      : skinId === "wrapped-editorial"
+        ? "#0f766e"
+        : skinId === "wrapped-terminal"
+          ? "#fbbf24"
+          : "#38bdf8";
+  const c2 =
+    skinId === "wrapped-daylight"
+      ? "#2563eb"
+      : skinId === "wrapped-editorial"
+        ? "#c2410c"
+        : skinId === "wrapped-terminal"
+          ? "#34d399"
+          : "#a855f7";
+
+  return (
+    <svg
+      className="wab-bars-svg"
+      viewBox={`0 0 ${svgW} ${svgH}`}
+      role="img"
+      aria-label={rhythm.title}
+      data-compact-rhythm-mode="bars"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={c2} />
+          <stop offset="100%" stopColor={c1} />
+        </linearGradient>
+      </defs>
+      {bars.map((bar, index) => {
+        const isZero = bar.tokens <= 0;
+        const isPeak = !isZero && index === peakIndex;
+        const h = isZero ? 4 : Math.max(7, Math.round((bar.tokens / max) * plotH));
+        const x = index * (barW + gap);
+        const y = topPad + plotH - h;
+        const cx = x + barW / 2;
+        const showVal = !isZero && (showAllValues || isPeak);
+        return (
+          <g key={bar.key}>
+            <rect
+              className={isZero ? "wab-heat-cell is-l0" : isPeak ? "wab-heat-cell" : "wab-heat-cell is-l3"}
+              x={x.toFixed(1)}
+              y={y.toFixed(1)}
+              width={barW.toFixed(1)}
+              height={h}
+              rx={Math.min(4, barW / 2)}
+              fill={isPeak ? `url(#${gradId})` : undefined}
+            />
+            {showVal ? (
+              <text className="wab-bar-val" x={cx.toFixed(1)} y={Math.max(10, y - 4).toFixed(1)} textAnchor="middle">
+                {bar.tokensLabel}
+              </text>
+            ) : null}
+            {shouldShowBarLabel(index, bars.length, 10) ? (
+              <text className="wab-bar-label" x={cx.toFixed(1)} y={(topPad + plotH + 13).toFixed(1)} textAnchor="middle">
+                {bar.label}
+              </text>
+            ) : null}
+          </g>
+        );
+      })}
     </svg>
   );
 }
@@ -272,7 +383,9 @@ export function WrappedAnnualCompactPoster({
           <section className="wab-card wab-bento-card" data-compact-card="partners">
             <div className="wab-card-head">
               <h2 className="wab-card-title">{partners.title}</h2>
-              <span className="wab-card-en">{partners.englishTitle}</span>
+              {showEnglishSubtitle(partners.title, partners.englishTitle) ? (
+                <span className="wab-card-en">{partners.englishTitle}</span>
+              ) : null}
             </div>
             <div className="wab-partners-body">
               <div className="wab-icon-pair">
@@ -311,7 +424,9 @@ export function WrappedAnnualCompactPoster({
           <section className="wab-card wab-bento-card" data-compact-card="highlight">
             <div className="wab-card-head">
               <h2 className="wab-card-title">{highlight.title}</h2>
-              <span className="wab-card-en">{highlight.englishTitle}</span>
+              {showEnglishSubtitle(highlight.title, highlight.englishTitle) ? (
+                <span className="wab-card-en">{highlight.englishTitle}</span>
+              ) : null}
             </div>
             <div className="wab-big-row">
               <p className="wab-big-num">{highlight.bigValue}</p>
@@ -326,7 +441,9 @@ export function WrappedAnnualCompactPoster({
           <section className="wab-card wab-bento-card" data-compact-card="language_habits">
             <div className="wab-card-head">
               <h2 className="wab-card-title">{languageHabits.title}</h2>
-              <span className="wab-card-en">{languageHabits.englishTitle}</span>
+              {showEnglishSubtitle(languageHabits.title, languageHabits.englishTitle) ? (
+                <span className="wab-card-en">{languageHabits.englishTitle}</span>
+              ) : null}
             </div>
             <div className="wab-tags">
               {languageHabits.tags.map((tag) => (
@@ -347,7 +464,9 @@ export function WrappedAnnualCompactPoster({
           <section className="wab-card wab-bento-card" data-compact-card="efficiency">
             <div className="wab-card-head">
               <h2 className="wab-card-title">{efficiency.title}</h2>
-              <span className="wab-card-en">{efficiency.englishTitle}</span>
+              {showEnglishSubtitle(efficiency.title, efficiency.englishTitle) ? (
+                <span className="wab-card-en">{efficiency.englishTitle}</span>
+              ) : null}
             </div>
             <div className="wab-big-row">
               <p className="wab-big-num">{efficiency.bigValue}</p>
@@ -373,14 +492,20 @@ export function WrappedAnnualCompactPoster({
           <div className="wab-rhythm-head">
             <div className="wab-card-head">
               <h2 className="wab-card-title">{rhythm.title}</h2>
-              <span className="wab-card-en">{rhythm.englishTitle}</span>
+              {showEnglishSubtitle(rhythm.title, rhythm.englishTitle) ? (
+                <span className="wab-card-en">{rhythm.englishTitle}</span>
+              ) : null}
             </div>
             <span className="wab-streak">
               <span>{rhythm.longestStreakLabel}</span>
               <FlameIcon />
             </span>
           </div>
-          <CompactHeatmap rhythm={rhythm} />
+          {rhythm.heatmapColumns.length > 0 ? (
+            <CompactHeatmap rhythm={rhythm} />
+          ) : (
+            <CompactRhythmBars rhythm={rhythm} skinId={skin.id} />
+          )}
           {rhythm.cursorHeatmapOverlay ? (
             <p className="wab-cursor-note">
               {t("热力图已叠加 Cursor 账号活跃，不计入上方本机总 Token 与活跃天数")}

@@ -294,7 +294,7 @@ function drawContent(
   data: PosterViewModel,
   layout: CastConcreteLayout,
 ): void {
-  carveText(ctx, scratch, posterSourceLabel(), PAD_X, layout.y.title - 24, concreteFont(600, 14));
+  carveText(ctx, scratch, posterSourceLabel(data.signature), PAD_X, layout.y.title - 24, concreteFont(600, 14));
   carveText(ctx, scratch, t(data.kicker), PAD_X, layout.y.title, concreteFont(800, 70));
   let dateSize = 18;
   while (dateSize > 11) {

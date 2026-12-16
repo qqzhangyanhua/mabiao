@@ -1,4 +1,4 @@
-/* Wrapped 卡片多画幅适配样式表（9:16 竖版 / 1:1 方图 / 16:9 横版）。
+/* Wrapped 卡片多画幅适配样式表（9:16 竖版 / 3:4 社媒 / 1:1 方图 / 16:9 横版）。
  * 与应用主样式表完全隔离，仅使用 --wc-* 局部令牌。 */
 
 .wrapped-card--9-16 {
@@ -6,8 +6,72 @@
   height: 960px;
 }
 
-.wrapped-card--9-16 .wc-table-card {
+.wrapped-card--9-16 .wc-table-card,
+.wrapped-card--3-4 .wc-table-card {
   justify-content: center;
+}
+
+/* 3:4 社媒竖图（600×800，2× 导出 1200×1600，适配小红书 / 朋友圈多图） */
+.wrapped-card--3-4 {
+  width: 600px;
+  height: 800px;
+  padding: 28px 30px 24px;
+  gap: 13px;
+}
+
+.wrapped-card--3-4 .wc-body {
+  gap: 11px;
+}
+
+.wrapped-card--3-4 .wc-body--cover {
+  gap: 18px;
+}
+
+.wrapped-card--3-4 .wc-title {
+  font-size: 36px;
+}
+
+.wrapped-card--3-4 .wc-card-title,
+.wrapped-card--3-4 .wc-persona-title {
+  font-size: 28px;
+}
+
+.wrapped-card--3-4 .wc-hero {
+  padding: 15px 18px;
+}
+
+.wrapped-card--3-4 .wc-hero-num {
+  font-size: 50px;
+}
+
+.wrapped-card--3-4 .wc-panel {
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.wrapped-card--3-4 .wc-kpi {
+  padding: 10px 12px;
+}
+
+.wrapped-card--3-4 .wc-kpi-value {
+  font-size: 20px;
+}
+
+.wrapped-card--3-4 .wc-circ-svg {
+  width: 224px;
+  height: 224px;
+}
+
+.wrapped-card--3-4 .wc-clock-digits {
+  font-size: 76px;
+}
+
+.wrapped-card--3-4 .wc-bars-svg {
+  height: 100px;
+}
+
+.wrapped-card--3-4 .wc-bars-svg--tall {
+  height: 136px;
 }
 
 /* 1:1 方图（720×720，2× 导出 1440×1440） */

@@ -358,13 +358,16 @@
 
 .wab-rhythm { display: flex; flex-direction: column; gap: 10px; padding: 15px 18px; }
 .wab-streak { font-size: 12.5px; font-weight: 750; color: var(--wc-fg); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wab-heatmap-svg { display: block; width: 100%; height: auto; }
+.wab-heatmap-svg,
+.wab-bars-svg { display: block; width: 100%; height: auto; }
 .wab-heat-cell.is-l0 { fill: var(--wab-heat-0); }
 .wab-heat-cell.is-l1 { fill: var(--wab-heat-1); }
 .wab-heat-cell.is-l2 { fill: var(--wab-heat-2); }
 .wab-heat-cell.is-l3 { fill: var(--wab-heat-3); }
 .wab-heat-cell.is-l4 { fill: var(--wab-heat-4); }
-.wab-heat-month { font-size: 8.5px; font-weight: 600; fill: var(--wc-muted); }
+.wab-heat-month,
+.wab-bar-label { font-size: 8.5px; font-weight: 600; fill: var(--wc-muted); }
+.wab-bar-val { font-size: 9px; font-weight: 700; fill: var(--wc-soft); font-variant-numeric: tabular-nums; }
 .wab-cursor-note { margin: 0; font-size: 10.5px; color: var(--wc-muted); }
 
 .wab-quote { display: flex; align-items: center; gap: 12px; margin: 2px 0 0; padding: 4px 2px; }
@@ -372,6 +375,8 @@
 .wab-quote-text { margin: 0; font-size: 13.5px; font-weight: 600; font-style: italic; color: var(--wc-fg); }
 
 .wab-foot { padding-top: 12px; border-top: 1px solid var(--wc-line); font-size: 11px; font-weight: 600; color: var(--wc-muted); }
+.wab-foot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wab-foot-right { flex-shrink: 0; max-width: 46%; }
 .wab-brand-mark {
   display: inline-flex;
   align-items: center;

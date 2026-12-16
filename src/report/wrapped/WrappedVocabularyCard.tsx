@@ -190,17 +190,13 @@ function VocabularyLanguagesPanel({
   );
 }
 
-function VocabularyFootNote({ vocabulary }: { vocabulary: WrappedVocabularyViewModel }) {
-  return (
-    <p className="wc-vocab-foot-note">
-      {vocabulary.filteredNote
-        ? `${vocabulary.coverageNote} · ${vocabulary.filteredNote}`
-        : vocabulary.coverageNote}
-    </p>
-  );
-}
-
-export function VocabularyCardBody({ data }: { data: WrappedViewModel }) {
+export function VocabularyCardBody({
+  data,
+  interactive = false,
+}: {
+  data: WrappedViewModel;
+  interactive?: boolean;
+}) {
   const { vocabulary } = data;
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
@@ -245,7 +241,19 @@ export function VocabularyCardBody({ data }: { data: WrappedViewModel }) {
           <h2 className="wc-panel-title">{t("高频技术词")}</h2>
           <div className="wc-vocab-cloud" role="group" aria-label={t("高频技术词")}>
             {vocabulary.terms.slice(0, termLimit).map((term) => {
-              const isSelected = activeTerm.key === term.key;
+              const isSelected = interactive && activeTerm.key === term.key;
+              if (!interactive) {
+                return (
+                  <span
+                    key={term.key}
+                    data-vocab-term={term.key}
+                    className={`wc-vocab-chip is-tier-${term.weightTier}`}
+                  >
+                    <span>{term.label}</span>
+                    <span className="wc-vocab-chip-count">{term.count}</span>
+                  </span>
+                );
+              }
               return (
                 <button
                   key={term.key}
@@ -261,10 +269,12 @@ export function VocabularyCardBody({ data }: { data: WrappedViewModel }) {
               );
             })}
           </div>
-          <div className="wc-vocab-detail" data-vocab-term-detail="true" role="status">
-            <span className="wc-vocab-detail-term">{activeTerm.label}</span>
-            <span className="wc-vocab-detail-meta">{activeTerm.detailLabel}</span>
-          </div>
+          {interactive ? (
+            <div className="wc-vocab-detail" data-vocab-term-detail="true" role="status">
+              <span className="wc-vocab-detail-term">{activeTerm.label}</span>
+              <span className="wc-vocab-detail-meta">{activeTerm.detailLabel}</span>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -307,8 +317,6 @@ export function VocabularyCardBody({ data }: { data: WrappedViewModel }) {
           ))}
         </div>
       </section>
-
-      <VocabularyFootNote vocabulary={vocabulary} />
     </div>
   );
 }
@@ -390,8 +398,6 @@ export function VocabularyLongSection({ vocabulary }: { vocabulary: WrappedVocab
           ))}
         </div>
       </div>
-
-      <VocabularyFootNote vocabulary={vocabulary} />
     </div>
   );
 }

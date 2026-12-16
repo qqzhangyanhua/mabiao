@@ -1,7 +1,17 @@
 import { t } from "../i18n/runtime";
+import { displayShareSignature } from "../lib/sharePreference";
 
-export function posterSourceLabel(): string {
-  return `${t("来源")} https://mabiao.dev/`;
+export const WRAPPED_BRAND_LABEL = "MABIAO · mabiao.dev";
+
+export function posterSourceLabel(signature?: string | null): string {
+  const base = `${t("来源")} https://mabiao.dev/`;
+  const sig = displayShareSignature(signature);
+  return sig ? `${sig} · ${base}` : base;
+}
+
+export function wrappedFooterRight(base: string, signature?: string | null): string {
+  const sig = displayShareSignature(signature);
+  return sig ? `${sig} · ${base}` : base;
 }
 
 /** 周报海报逻辑宽度。各风格 CSS / canvas 都钉这个值。 */

@@ -1625,6 +1625,7 @@ export type ReportCursorAccount = {
   event_count: number;
   cost: number | null;
   models: string[];
+  redacted_models?: ReportRedactedText[];
 };
 
 export type ReportCardId =
@@ -1846,6 +1847,7 @@ export type ReportPersona = {
 
 export type ReportWrappedDto = {
   top_projects: ReportProjectRank[];
+  models?: ReportRedactedText[];
   rhythm: ReportRhythm | null;
   annual_review?: ReportAnnualReview;
   metrics?: ReportUsageMetrics;

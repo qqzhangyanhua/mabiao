@@ -1,7 +1,7 @@
 import { t } from "../../../i18n/runtime";
 import type { WrappedViewModel } from "../../../lib/wrappedCopy";
 import { REPORT_METRIC_CARDS } from "../../../lib/wrappedMetricCopy";
-import { posterSourceLabel } from "../../posterFrame";
+import { WRAPPED_BRAND_LABEL, wrappedFooterRight } from "../../posterFrame";
 import type { WrappedSkinId } from "../skinRegistry";
 import { svgPaletteFor } from "./palette";
 import { renderAnnualReviewSection } from "./renderAnnualReview";
@@ -55,6 +55,7 @@ export function renderWrappedLongPosterSvg(
   skinId: WrappedSkinId,
 ): string {
   const palette = svgPaletteFor(skinId);
+  const enabled = new Set(data.enabledCards);
   const idPrefix = "wlp";
   const parts: string[] = [];
   let y = 34;
@@ -70,16 +71,6 @@ export function renderWrappedLongPosterSvg(
       weight: 700,
       font: palette.fontBody,
       letterSpacing: 1.4,
-    }),
-    svgText({
-      x: LONG_WIDTH - PAD_X,
-      y: y + 12,
-      text: posterSourceLabel(),
-      fill: palette.muted,
-      size: 12,
-      weight: 500,
-      anchor: "end",
-      font: palette.fontBody,
     }),
   );
   y += 28;
@@ -140,93 +131,98 @@ export function renderWrappedLongPosterSvg(
     tokensLabel: data.overview.totalTokensLabel,
     unit: data.overview.totalUnit,
     costLabel: data.overview.totalCostLabel,
+    analogyLabel: data.cover.analogyLabel,
     palette,
   });
   parts.push(hero.markup);
   y += hero.height + SECTION_GAP;
 
   // 2. 编程人格、五维风格光谱与最多 3 条特质（含可选 Stage 3 收官金句）
-  parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
-  const personaBlock = renderPersonaBannerAndTraits({
-    x: PAD_X,
-    y,
-    width: CONTENT_W,
-    persona: data.persona,
-    palette,
-    idPrefix,
-    maxTraits: 3,
-    includeSpectrum: true,
-  });
-  parts.push(personaBlock.markup);
-  y += personaBlock.height + SECTION_GAP;
+  if (enabled.has("persona")) {
+    parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
+    const personaBlock = renderPersonaBannerAndTraits({
+      x: PAD_X,
+      y,
+      width: CONTENT_W,
+      persona: data.persona,
+      palette,
+      idPrefix,
+      maxTraits: 3,
+      includeSpectrum: true,
+    });
+    parts.push(personaBlock.markup);
+    y += personaBlock.height + SECTION_GAP;
+  }
 
   // 3. 核心指标、来源占比、主力模型与高频项目
-  parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
-  parts.push(
-    svgText({
-      x: PAD_X,
-      y: y + 12,
-      text: t("核心指标"),
-      fill: palette.muted,
-      size: 11,
-      weight: 700,
-      font: palette.fontBody,
-      letterSpacing: 1,
-    }),
-  );
-  y += 22;
+  if (enabled.has("overview")) {
+    parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
+    parts.push(
+      svgText({
+        x: PAD_X,
+        y: y + 12,
+        text: t("核心指标"),
+        fill: palette.muted,
+        size: 11,
+        weight: 700,
+        font: palette.fontBody,
+        letterSpacing: 1,
+      }),
+    );
+    y += 22;
 
-  const longKpis = renderKpiRow({
-    x: PAD_X,
-    y,
-    width: CONTENT_W,
-    kpis: data.overview.longKpis,
-    palette,
-    compact: true,
-  });
-  parts.push(longKpis.markup);
-  y += longKpis.height + 12;
-
-  if (data.overview.sources.length > 0) {
-    const share = renderShareBarPanel({
+    const longKpis = renderKpiRow({
       x: PAD_X,
       y,
       width: CONTENT_W,
-      title: t("来源占比"),
-      sources: data.overview.sources,
+      kpis: data.overview.longKpis,
       palette,
+      compact: true,
     });
-    parts.push(share.markup);
-    y += share.height + 12;
-  }
+    parts.push(longKpis.markup);
+    y += longKpis.height + 12;
 
-  if (data.overview.models.length > 0) {
-    const models = renderModelsPanel({
-      x: PAD_X,
-      y,
-      width: CONTENT_W,
-      models: data.overview.models,
-      palette,
-    });
-    parts.push(models.markup);
-    y += models.height + 12;
-  }
+    if (data.overview.sources.length > 0) {
+      const share = renderShareBarPanel({
+        x: PAD_X,
+        y,
+        width: CONTENT_W,
+        title: t("来源占比"),
+        sources: data.overview.sources,
+        palette,
+      });
+      parts.push(share.markup);
+      y += share.height + 12;
+    }
 
-  if (data.overview.projects.length > 0) {
-    const projects = renderProjectsPanel({
-      x: PAD_X,
-      y,
-      width: CONTENT_W,
-      projects: data.overview.projects,
-      palette,
-    });
-    parts.push(projects.markup);
-    y += projects.height + 12;
+    if (data.overview.models.length > 0) {
+      const models = renderModelsPanel({
+        x: PAD_X,
+        y,
+        width: CONTENT_W,
+        models: data.overview.models,
+        palette,
+      });
+      parts.push(models.markup);
+      y += models.height + 12;
+    }
+
+    if (data.overview.projects.length > 0) {
+      const projects = renderProjectsPanel({
+        x: PAD_X,
+        y,
+        width: CONTENT_W,
+        projects: data.overview.projects,
+        palette,
+      });
+      parts.push(projects.markup);
+      y += projects.height + 12;
+    }
+    y += SECTION_GAP - 12;
   }
-  y += SECTION_GAP - 12;
 
   // 4. 节奏 / 热力图
-  if (data.rhythm) {
+  if (data.rhythm && enabled.has("rhythm")) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const rhythmBlock = renderRhythmSection({
       x: PAD_X,
@@ -240,7 +236,7 @@ export function renderWrappedLongPosterSvg(
     y += rhythmBlock.height + SECTION_GAP;
   }
 
-  if (data.annualReview) {
+  if (data.annualReview && enabled.has("annual_review")) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const block = renderAnnualReviewSection(
       { x: PAD_X, y, width: CONTENT_W, palette },
@@ -250,7 +246,7 @@ export function renderWrappedLongPosterSvg(
     y += block.height + SECTION_GAP;
   }
 
-  if (data.annualMoments) {
+  if (data.annualMoments && enabled.has("annual_moments")) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const momentsBlock = renderAnnualMomentsSection({
       x: PAD_X,
@@ -263,7 +259,7 @@ export function renderWrappedLongPosterSvg(
     y += momentsBlock.height + SECTION_GAP;
   }
 
-  if (data.annualJourney) {
+  if (data.annualJourney && enabled.has("annual_journey")) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const journeyBlock = renderAnnualJourneySection({
       x: PAD_X,
@@ -277,7 +273,7 @@ export function renderWrappedLongPosterSvg(
   }
 
   // 5. 24 小时生物钟
-  if (data.circadian) {
+  if (data.circadian && enabled.has("circadian")) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const circadianBlock = renderCircadianSection({
       x: PAD_X,
@@ -292,7 +288,7 @@ export function renderWrappedLongPosterSvg(
   }
 
   // 6. 深夜最晚时刻
-  if (data.lateNight) {
+  if (data.lateNight && enabled.has("late_night")) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const lateBlock = renderLateNightSection({
       x: PAD_X,
@@ -307,7 +303,7 @@ export function renderWrappedLongPosterSvg(
   }
 
   for (const id of REPORT_METRIC_CARDS) {
-    const card = data.metricCards[id];
+    const card = enabled.has(id) ? data.metricCards[id] : undefined;
     if (!card) continue;
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const block = renderMetricsSection({ x: PAD_X, y, width: CONTENT_W, palette }, card);
@@ -316,7 +312,7 @@ export function renderWrappedLongPosterSvg(
   }
 
   // 7. 对话语义：高频词
-  if (data.vocabulary) {
+  if (data.vocabulary && enabled.has("vocabulary")) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const vocabBlock = renderVocabularySection({
       x: PAD_X,
@@ -331,7 +327,7 @@ export function renderWrappedLongPosterSvg(
   }
 
   // 8. 对话语义：探索方向、排障三幕剧、有趣人类发言录
-  if (data.themes) {
+  if (data.themes && enabled.has("themes")) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const themesBlock = renderThemesSection({
       x: PAD_X,
@@ -345,7 +341,7 @@ export function renderWrappedLongPosterSvg(
     y += themesBlock.height + SECTION_GAP;
   }
 
-  if (data.debugStory) {
+  if (data.debugStory && enabled.has("debug_story")) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const debugBlock = renderDebugStorySection({
       x: PAD_X,
@@ -358,7 +354,7 @@ export function renderWrappedLongPosterSvg(
     y += debugBlock.height + SECTION_GAP;
   }
 
-  if (data.humanMoments) {
+  if (data.humanMoments && enabled.has("human_moments")) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const momentsBlock = renderHumanMomentsSection({
       x: PAD_X,
@@ -373,7 +369,7 @@ export function renderWrappedLongPosterSvg(
   }
 
   // 9. 独立 Cursor 账号用量分区
-  if (data.overview.cursorAccount) {
+  if (enabled.has("overview") && data.overview.cursorAccount) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
     const cursor = renderCursorAccountBlock({
       x: PAD_X,
@@ -387,23 +383,26 @@ export function renderWrappedLongPosterSvg(
   }
 
   // 10. 页脚
-  const footRight = data.persona.footerTag ?? data.rangeLabel;
+  const footRightBase = enabled.has("persona")
+    ? (data.persona.footerTag ?? data.rangeLabel)
+    : data.rangeLabel;
+  const footRight = wrappedFooterRight(footRightBase, data.signature);
   parts.push(
     sectionDivider(y - 8, palette.line),
     svgText({
       x: PAD_X,
       y: y + 14,
-      text: "MABIAO",
+      text: WRAPPED_BRAND_LABEL,
       fill: palette.muted,
       size: 11,
       weight: 700,
       font: palette.fontBody,
-      letterSpacing: 1.2,
+      letterSpacing: 0.8,
     }),
     svgText({
       x: LONG_WIDTH - PAD_X,
       y: y + 14,
-      text: truncateText(footRight, CONTENT_W - 100, 11),
+      text: truncateText(footRight, CONTENT_W - 150, 11),
       fill: palette.muted,
       size: 11,
       anchor: "end",

@@ -170,7 +170,9 @@ describe("ReportCardGallery", () => {
       true,
     );
 
-    // 切换 1:1 / 16:9 画幅
+    // 切换 3:4 / 1:1 / 16:9 画幅
+    fireEvent.click(screen.getByRole("radio", { name: "3:4 社媒" }));
+    expect(onAspectChange).toHaveBeenCalledWith("3:4");
     fireEvent.click(screen.getByRole("radio", { name: "1:1 方图" }));
     expect(onAspectChange).toHaveBeenCalledWith("1:1");
     fireEvent.click(screen.getByRole("radio", { name: "16:9 横版" }));

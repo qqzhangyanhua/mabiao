@@ -243,8 +243,15 @@ pub(super) fn build_wrapped(input: WrappedInput<'_>) -> ReportWrappedDto {
     .map(|(id, enabled)| ReportCardManifestItem { id, enabled })
     .collect();
     let persona = input.has_data.then(|| build_persona(&input));
+    let models = super::top_models(input.model_rows)
+        .into_iter()
+        .map(|name| {
+            super::semantic::redact::redact_pair(name.trim(), &input.ranked_projects.aliases)
+        })
+        .collect();
     ReportWrappedDto {
         top_projects: input.ranked_projects.top_projects.clone(),
+        models,
         rhythm: input.rhythm,
         annual_review: input.annual_review,
         metrics: input.metrics,

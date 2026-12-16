@@ -47,7 +47,7 @@ export function LightGlassPoster({
       <LightGlassDecor />
       <p className="lg-kicker">
         {t(data.kicker)}
-        <span className="rp-source">{posterSourceLabel()}</span>
+        <span className="rp-source">{posterSourceLabel(data.signature)}</span>
       </p>
       <p className="lg-range">{data.rangeLabel}</p>
       <section className="lg-hero">

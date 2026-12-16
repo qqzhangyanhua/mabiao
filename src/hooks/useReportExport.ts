@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { t } from "../i18n/runtime";
 import { humanStatus } from "../lib/format";
 import type { GalleryAspectRatio, SharePreference } from "../lib/sharePreference";
@@ -8,7 +9,9 @@ import type { ReportCardId, ReportDto } from "../types";
 import type { GalleryCardAction } from "../components/ReportCardGallery";
 import { exportImage, exportReportPngBatch, exportSvg } from "../lib/exportFile";
 import { copyReportImage } from "../lib/copyReportImage";
+import { buildReportShareCaption } from "../lib/reportShareCaption";
 import { capturePoster } from "../report/capturePoster";
+import { resolveWrappedSkin } from "../report/wrapped/skinRegistry";
 import {
   renderWrappedAnnualCompactSvg,
   renderWrappedCardSvg,
@@ -58,6 +61,19 @@ function exportSvgFilenameFor(
   }
 }
 
+function captureBackdropColor(
+  preference: SharePreference,
+  target: ShareTarget,
+): string | null {
+  if (!preference.pngBackdrop) {
+    return null;
+  }
+  if (target.kind === "classic") {
+    return preference.posterStyleId === "dark-analytics" ? "#090d18" : "#ece6dc";
+  }
+  return resolveWrappedSkin(preference.wrappedSkinId).frameBackdrop;
+}
+
 export function useReportExport(
   reportDto: ReportDto | null,
   wrappedData: WrappedViewModel | null,
@@ -101,13 +117,19 @@ export function useReportExport(
     copyingRef.current = true;
     const run = ++copyRun.current;
     const actionKind = save ? "save" : "copy";
-    setImageAction(actionKind);
-    setGalleryAction(
-      target.kind === "gallery_card" ? { cardId: target.cardId, action: actionKind } : null,
-    );
-    setCopyStatus(null);
+    // 在调用光栅化之前同步刷新静态导出态，确保移除热力图切换按钮、展开三幕剧并清除词云选中态。
+    flushSync(() => {
+      setImageAction(actionKind);
+      setGalleryAction(
+        target.kind === "gallery_card" ? { cardId: target.cardId, action: actionKind } : null,
+      );
+      setCopyStatus(null);
+    });
     try {
-      const dataUrl = await capturePoster(node);
+      const backdropColor = captureBackdropColor(preference, target);
+      const dataUrl = backdropColor
+        ? await capturePoster(node, { backdropColor })
+        : await capturePoster(node);
       if (run !== copyRun.current) {
         return;
       }
@@ -253,10 +275,12 @@ export function useReportExport(
     copyingRef.current = true;
     const run = ++copyRun.current;
     const cards = selected;
-    setImageAction("batch");
-    setGalleryAction(null);
-    setBatchProgress({ done: 0, total: cards.length, phase: "capturing" });
-    setCopyStatus(null);
+    flushSync(() => {
+      setImageAction("batch");
+      setGalleryAction(null);
+      setBatchProgress({ done: 0, total: cards.length, phase: "capturing" });
+      setCopyStatus(null);
+    });
     try {
       const files: { filename: string; dataUrl: string }[] = [];
       for (let index = 0; index < cards.length; index += 1) {
@@ -269,7 +293,10 @@ export function useReportExport(
         if (!node) {
           throw new Error(t("找不到待导出的卡片节点"));
         }
-        const dataUrl = await capturePoster(node);
+        const backdropColor = captureBackdropColor(preference, { kind: "gallery_card", cardId });
+        const dataUrl = backdropColor
+          ? await capturePoster(node, { backdropColor })
+          : await capturePoster(node);
         if (run !== copyRun.current) {
           return;
         }
@@ -326,6 +353,28 @@ export function useReportExport(
             ? t("复制简版")
             : t("复制图片");
 
+  async function copyShareCaption(statsOnly = false) {
+    if (!reportDto?.has_data || copyingRef.current) {
+      return;
+    }
+    const caption = buildReportShareCaption(reportDto, wrappedData, {
+      privacyMask: preference.privacyMask,
+      hideCost: preference.hideCost,
+      statsOnly,
+      signature: preference.signature,
+    });
+    if (!caption) {
+      setCopyStatus({ tone: "error", text: t("没有可导出的报告数据") });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(caption);
+      setCopyStatus({ tone: "ok", text: t("已复制配文，可直接粘贴分享") });
+    } catch (caught: unknown) {
+      setCopyStatus({ tone: "error", text: humanStatus(caught) });
+    }
+  }
+
   return {
     posterRef,
     storyCardRef,
@@ -345,5 +394,6 @@ export function useReportExport(
     exportActiveSvg,
     shareGalleryCard,
     exportGalleryCardSvg,
+    copyShareCaption,
   };
 }

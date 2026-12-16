@@ -270,7 +270,7 @@ export function buildVocabularyViewModel(
     intentSummary,
     subtitle: isAnnual
       ? style.description
-      : t("只读本机已索引用户提问，提炼你的高频技术语汇与表达习惯。"),
+      : t("你在高频对话里最常提及的技术关键词与表达习惯。"),
     coverageNote,
     filteredNote,
     terms,

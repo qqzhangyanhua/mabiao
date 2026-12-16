@@ -1,15 +1,19 @@
 import { t } from "../i18n/runtime";
+import { WRAPPED_BRAND_LABEL } from "../report/posterFrame";
 import type {
   ReportDto,
+  ReportPeriodKind,
   ReportPersonaId,
   ReportSemanticDto,
   ReportUserIntent,
 } from "../types";
 import { formatCompact, formatTokens, formatUsdAmount, sourceLabel } from "./format";
-import { hourLabel, namedModels } from "./reportCopy";
-import type { WrappedHeatmapCell, WrappedViewModel } from "./wrappedCopy";
+import { hourLabel, posterBars, resolvedModels, tokenAnalogyLabel } from "./reportCopy";
+import { displayShareSignature } from "./sharePreference";
+import type { WrappedHeatmapCell, WrappedRhythmBar, WrappedViewModel } from "./wrappedCopy";
 
 export type WrappedAnnualCompactViewModel = {
+  periodKind: ReportPeriodKind;
   year: string;
   rewindBadge: string;
   title: string;
@@ -74,6 +78,7 @@ export type WrappedAnnualCompactViewModel = {
     longestStreakLabel: string;
     heatmapColumns: WrappedHeatmapCell[][];
     heatmapMonthLabels: { colIndex: number; label: string }[];
+    bars: WrappedRhythmBar[];
     sourceMode: boolean;
     cursorHeatmapOverlay: boolean;
   };
@@ -93,7 +98,7 @@ const PERSONA_ENGLISH_TITLES: Record<ReportPersonaId, string> = {
   focused_craftsman: "FOCUSED CRAFTSMAN",
 };
 
-function personaAnnualQuote(id: ReportPersonaId): string {
+function personaAnnualQuote(id: ReportPersonaId, periodKind: ReportPeriodKind): string {
   switch (id) {
     case "night_architect":
       return t("哪怕凌晨四点，终端里的每一次响应都在把想法变成现实。");
@@ -104,7 +109,9 @@ function personaAnnualQuote(id: ReportPersonaId): string {
     case "cache_alchemist":
       return t("克制而精准地复用每一份上下文，让算力以最优雅的方式持续产出。");
     case "sprint_builder":
-      return t("日拱一卒的持续构建，让每个平凡的提交日连成了不起的一年。");
+      return periodKind === "year"
+        ? t("日拱一卒的持续构建，让每个平凡的提交日连成了不起的一年。")
+        : t("日拱一卒的持续构建，让每个平凡的提交日连成扎实足迹。");
     case "focused_craftsman":
       return t("把注意力留给真正重要的代码，让每一次敲击都稳健落地。");
     default: {
@@ -137,15 +144,6 @@ function intentHashtag(intent: ReportUserIntent): string {
   }
 }
 
-function tokenAnalogyLabel(totalTokens: number): string {
-  if (totalTokens >= 200_000) {
-    const books = Math.max(1, Math.round(totalTokens / 200_000));
-    return t("≈ 相当于 {count} 本《三体》的信息体量", { count: formatCompact(books) });
-  }
-  const pages = Math.max(1, Math.round(totalTokens / 500));
-  return t("≈ 相当于 {count} 页技术文档的信息体量", { count: formatTokens(pages) });
-}
-
 function parseMonthDay(isoDate: string): { month: number; day: number } | null {
   const parts = isoDate.split("-");
   if (parts.length !== 3) return null;
@@ -170,7 +168,7 @@ function buildPartnersBlock(
   const leaders = dto.wrapped.annual_review?.leaders ?? [];
   const tokenLeader = leaders.find((item) => item.most_tokens) ?? leaders[0] ?? null;
   const personaModel = dto.wrapped.persona?.top_model ?? null;
-  const models = namedModels(dto.models);
+  const models = resolvedModels(dto.models, dto.wrapped.models, privacyMask);
   const topModelValue = tokenLeader
     ? privacyMask
       ? tokenLeader.model.privacy
@@ -264,7 +262,8 @@ function buildHighlightBlock(
         line1 = md
           ? t("{month}月{day}日", { month: md.month, day: md.day })
           : lateNight.calendar_date;
-        line2 = t("全年心流最澎湃一刻");
+        line2 =
+          dto.period_kind === "year" ? t("全年心流最澎湃一刻") : t("本周期心流最澎湃一刻");
         fallbackPill = t("同频 {days} 天 · 占比 {pct}%", {
           days: lateNight.late_night_days,
           pct: lateNight.late_night_pct,
@@ -361,6 +360,7 @@ function buildLanguageHabitsBlock(
     }
   }
 
+  const isYear = dto.period_kind === "year";
   const topCatchphrase = wrapped.vocabulary?.catchphrases[0] ?? null;
   const topFrequent = wrapped.vocabulary?.frequentPrompts[0] ?? null;
   const recurring = annualDialogue?.recurring_phrase ?? null;
@@ -371,7 +371,7 @@ function buildLanguageHabitsBlock(
       title: t("语言印记"),
       englishTitle: "LANGUAGE HABITS",
       tags,
-      primaryLabel: t("年度口头禅"),
+      primaryLabel: isYear ? t("年度口头禅") : t("高频口头禅"),
       primaryValue: `「${topCatchphrase.label}」`,
       secondaryText: t("累计出现 {count} 次", { count: formatTokens(topCatchphrase.count) }),
     };
@@ -391,7 +391,7 @@ function buildLanguageHabitsBlock(
       title: t("语言印记"),
       englishTitle: "LANGUAGE HABITS",
       tags,
-      primaryLabel: t("年度口头禅"),
+      primaryLabel: isYear ? t("年度口头禅") : t("高频口头禅"),
       primaryValue: `「${recurring.label}」`,
       secondaryText: t("跨 {sessions} 场会话", { sessions: formatTokens(recurring.sessions) }),
     };
@@ -403,14 +403,16 @@ function buildLanguageHabitsBlock(
       tags,
       primaryLabel: t("头号项目"),
       primaryValue: topProject.label,
-      secondaryText: t("占全年 {pct}% 算力", { pct: topProject.sharePct }),
+      secondaryText: isYear
+        ? t("占全年 {pct}% 算力", { pct: topProject.sharePct })
+        : t("占本周期 {pct}% 算力", { pct: topProject.sharePct }),
     };
   }
   return {
     title: t("语言印记"),
     englishTitle: "LANGUAGE HABITS",
     tags,
-    primaryLabel: t("年度协作人格"),
+    primaryLabel: isYear ? t("年度协作人格") : t("协作人格"),
     primaryValue: wrapped.persona.title,
     secondaryText: t("多源协同 · 共 {count} 个来源", {
       count: Math.max(dto.sources.length, dto.wrapped.persona?.source_count ?? 1),
@@ -421,6 +423,7 @@ function buildLanguageHabitsBlock(
 function buildEfficiencyBlock(
   dto: ReportDto,
   semantic: ReportSemanticDto | null,
+  hideCost: boolean,
 ): WrappedAnnualCompactViewModel["efficiency"] {
   const persona = dto.wrapped.persona!;
   const hasCache = persona.cache_hit_pct != null && persona.cache_hit_pct > 0;
@@ -430,7 +433,11 @@ function buildEfficiencyBlock(
       : 0;
 
   const bigValue = hasCache ? `${persona.cache_hit_pct}%` : `${activePct}%`;
-  const labelLine1 = hasCache ? t("缓存命中率") : t("年度出勤率");
+  const labelLine1 = hasCache
+    ? t("缓存命中率")
+    : dto.period_kind === "year"
+      ? t("年度出勤率")
+      : t("周期出勤率");
   const labelLine2 = hasCache
     ? t("(上下文复用)")
     : t("({active}/{total} 天)", {
@@ -450,7 +457,7 @@ function buildEfficiencyBlock(
   } else if (promptStyle && promptStyle.avg_turns_per_session > 0) {
     detail2Label = t("场均对话");
     detail2Value = t("{turns} 轮", { turns: promptStyle.avg_turns_per_session.toFixed(1) });
-  } else if (dto.totals.cost != null && dto.totals.cost > 0) {
+  } else if (!hideCost && dto.totals.cost != null && dto.totals.cost > 0) {
     detail2Label = t("估算费用");
     detail2Value = formatUsdAmount(dto.totals.cost);
   } else {
@@ -471,29 +478,120 @@ function buildEfficiencyBlock(
   };
 }
 
+function briefBadgeFor(dto: ReportDto): string {
+  const startY = dto.start_date.slice(0, 4);
+  const startM = dto.start_date.slice(5, 7);
+  const startD = dto.start_date.slice(8, 10);
+  const endY = dto.end_date.slice(0, 4);
+  const endM = dto.end_date.slice(5, 7);
+  const endD = dto.end_date.slice(8, 10);
+  if (dto.period_kind === "year") {
+    return `${startY} REWIND`;
+  }
+  if (dto.period_kind === "month") {
+    return `${startY}.${startM}`;
+  }
+  if (startY !== endY) {
+    return `${startY.slice(2)}.${startM}–${endY.slice(2)}.${endM}`;
+  }
+  return `${startM}.${startD}–${endM}.${endD}`;
+}
+
+function briefPeriodCopy(kind: ReportPeriodKind): {
+  title: string;
+  heroKicker: string;
+  personaKicker: string;
+  rhythmTitle: string;
+  rhythmEnglishTitle: string;
+} {
+  if (kind === "year") {
+    return {
+      title: t("年度 AI 协作档案"),
+      heroKicker: t("年度累计吞吐 Tokens"),
+      personaKicker: t("年度协作人格"),
+      rhythmTitle: t("全年活跃节律"),
+      rhythmEnglishTitle: "ANNUAL ACTIVITY RHYTHM",
+    };
+  }
+  if (kind === "month") {
+    return {
+      title: t("月度 AI 协作档案"),
+      heroKicker: t("本月累计吞吐 Tokens"),
+      personaKicker: t("月度协作人格"),
+      rhythmTitle: t("本月活跃节律"),
+      rhythmEnglishTitle: "MONTHLY ACTIVITY RHYTHM",
+    };
+  }
+  if (kind === "week") {
+    return {
+      title: t("本周 AI 协作档案"),
+      heroKicker: t("本周累计吞吐 Tokens"),
+      personaKicker: t("本周协作人格"),
+      rhythmTitle: t("本周活跃节律"),
+      rhythmEnglishTitle: "WEEKLY ACTIVITY RHYTHM",
+    };
+  }
+  return {
+    title: t("周期 AI 协作档案"),
+    heroKicker: t("周期累计吞吐 Tokens"),
+    personaKicker: t("周期协作人格"),
+    rhythmTitle: t("周期活跃节律"),
+    rhythmEnglishTitle: "PERIOD ACTIVITY RHYTHM",
+  };
+}
+
+function fallbackRhythmBars(dto: ReportDto): WrappedRhythmBar[] {
+  const { days } = posterBars(dto);
+  return days.map((bar, index) => ({
+    key: `${index}-${bar.label}`,
+    label: bar.label,
+    tokens: bar.tokens,
+    tokensLabel: formatCompact(bar.tokens),
+    topSourceSlug: null,
+    topSourceLabel: null,
+    topSourceColor: null,
+  }));
+}
+
 export function buildAnnualCompactViewModel(
   dto: ReportDto,
   wrapped: WrappedViewModel,
   semantic: ReportSemanticDto | null,
-  options: { privacyMask: boolean },
+  options: { privacyMask: boolean; hideCost?: boolean; signature?: string },
 ): WrappedAnnualCompactViewModel | null {
-  if (dto.period_kind !== "year" || !dto.has_data || !dto.wrapped.persona) {
+  if (!dto.has_data || !dto.wrapped.persona) {
     return null;
   }
-  const { privacyMask } = options;
+  const { privacyMask, hideCost = false } = options;
   const persona = dto.wrapped.persona;
   const year = dto.start_date.slice(0, 4);
   const longestStreak = dto.wrapped.rhythm?.longest_streak?.days ?? persona.longest_streak_days;
+  const copy = briefPeriodCopy(dto.period_kind);
+  const rewindBadge = briefBadgeFor(dto);
+  const useHeatmap =
+    (wrapped.rhythm?.layout === "year" || wrapped.rhythm?.layout === "custom_heatmap") &&
+    (wrapped.rhythm.heatmapColumns.length ?? 0) > 0;
+  const bars = useHeatmap
+    ? []
+    : wrapped.rhythm && wrapped.rhythm.bars.length > 0
+      ? wrapped.rhythm.bars
+      : fallbackRhythmBars(dto);
+  const signature = displayShareSignature(options.signature);
+  const footerLeftMeta =
+    dto.period_kind === "year"
+      ? `${WRAPPED_BRAND_LABEL} · ${year} REWIND`
+      : `${WRAPPED_BRAND_LABEL} · ${wrapped.rangeLabel}`;
 
   return {
+    periodKind: dto.period_kind,
     year,
-    rewindBadge: `${year} REWIND`,
-    title: t("年度 AI 协作档案"),
+    rewindBadge,
+    title: copy.title,
     inProgressLabel: dto.is_in_progress ? t("截至 {date}", { date: dto.end_date }) : null,
     privacyBadge: privacyMask ? t("LOCAL-FIRST · 已脱敏") : t("LOCAL-FIRST · 本机生成"),
     privacyActive: privacyMask,
     hero: {
-      kicker: t("年度累计吞吐 Tokens"),
+      kicker: copy.heroKicker,
       totalTokensLabel: formatCompact(dto.totals.total_tokens),
       analogyLabel: tokenAnalogyLabel(dto.totals.total_tokens),
       activeDaysLabel: t("累计活跃 {days} 天", { days: persona.active_days }),
@@ -504,7 +602,7 @@ export function buildAnnualCompactViewModel(
         persona.project_count > 0 ? t("{count} 个项目", { count: persona.project_count }) : null,
       persona: {
         id: persona.id,
-        kicker: t("年度协作人格"),
+        kicker: copy.personaKicker,
         title: wrapped.persona.title,
         englishTitle: PERSONA_ENGLISH_TITLES[persona.id],
         stars: computePersonaStars(wrapped),
@@ -513,20 +611,21 @@ export function buildAnnualCompactViewModel(
     partners: buildPartnersBlock(dto, wrapped, privacyMask),
     highlight: buildHighlightBlock(dto, semantic),
     languageHabits: buildLanguageHabitsBlock(dto, wrapped, semantic, privacyMask),
-    efficiency: buildEfficiencyBlock(dto, semantic),
+    efficiency: buildEfficiencyBlock(dto, semantic, hideCost),
     rhythm: {
-      title: t("全年活跃节律"),
-      englishTitle: "ANNUAL ACTIVITY RHYTHM",
+      title: copy.rhythmTitle,
+      englishTitle: copy.rhythmEnglishTitle,
       longestStreakLabel: t("最长连续 {days} 天", { days: longestStreak }),
-      heatmapColumns: wrapped.rhythm?.heatmapColumns ?? [],
-      heatmapMonthLabels: wrapped.rhythm?.heatmapMonthLabels ?? [],
+      heatmapColumns: useHeatmap ? (wrapped.rhythm?.heatmapColumns ?? []) : [],
+      heatmapMonthLabels: useHeatmap ? (wrapped.rhythm?.heatmapMonthLabels ?? []) : [],
+      bars,
       sourceMode: wrapped.rhythm?.sourceMode === true,
-      cursorHeatmapOverlay: wrapped.rhythm?.cursorHeatmapOverlay === true,
+      cursorHeatmapOverlay: useHeatmap && wrapped.rhythm?.cursorHeatmapOverlay === true,
     },
     footer: {
-      quote: wrapped.persona.closingQuote ?? personaAnnualQuote(persona.id),
-      leftMeta: `Generated locally by Mabiao · ${year} REWIND`,
-      rightMeta: t("本机离线生成 · 数据不出设备"),
+      quote: wrapped.persona.closingQuote ?? personaAnnualQuote(persona.id, dto.period_kind),
+      leftMeta: footerLeftMeta,
+      rightMeta: signature ?? t("本机离线生成 · 数据不出设备"),
     },
   };
 }

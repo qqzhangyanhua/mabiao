@@ -3,6 +3,7 @@ import { Icon } from "../icons";
 import { t } from "../i18n/index";
 import type { GalleryAspectRatio } from "../lib/sharePreference";
 import { wrappedCardLabel, type WrappedViewModel } from "../lib/wrappedCopy";
+import { compactLongExcluded, isSameCardExclusion } from "../lib/wrappedLongSections";
 import type { WrappedSkinId } from "../report/wrapped/skinRegistry";
 import { WrappedCard } from "../report/wrapped/WrappedCard";
 import type { ReportCardId } from "../types";
@@ -17,6 +18,7 @@ export type GalleryCardAction = {
 
 const ASPECT_OPTIONS: readonly SegmentedOption<GalleryAspectRatio>[] = [
   { value: "9:16", label: "9:16 竖版" },
+  { value: "3:4", label: "3:4 社媒" },
   { value: "1:1", label: "1:1 方图" },
   { value: "16:9", label: "16:9 横版" },
 ];
@@ -28,6 +30,8 @@ export function ReportCardGallery({
   disabled,
   selected,
   onToggle,
+  onSelectAll,
+  onSelectCompact,
   activeAction,
   cardNodesRef,
   onAspectChange,
@@ -40,6 +44,8 @@ export function ReportCardGallery({
   disabled: boolean;
   selected?: ReportCardId[];
   onToggle?: (id: ReportCardId) => void;
+  onSelectAll?: () => void;
+  onSelectCompact?: () => void;
   activeAction: GalleryCardAction;
   cardNodesRef?: RefObject<Map<ReportCardId, HTMLElement>>;
   onAspectChange: (next: GalleryAspectRatio) => void;
@@ -54,6 +60,13 @@ export function ReportCardGallery({
     return null;
   }
 
+  const selectedList = selected ?? cards;
+  const excludedList = cards.filter((id) => !selectedList.includes(id));
+  const compactExcluded = compactLongExcluded(cards);
+  const isAllSelected = selectedList.length === cards.length;
+  const isCompactSelected =
+    compactExcluded.length > 0 && isSameCardExclusion(cards, excludedList, compactExcluded);
+
   return (
     <div className="report-gallery" data-gallery-aspect={aspect}>
       <div className="report-gallery-topbar">
@@ -67,15 +80,47 @@ export function ReportCardGallery({
             onChange={onAspectChange}
           />
         </div>
-        <span className="report-gallery-count">
-          {t("共 {count} 张卡片", { count: cards.length })}
-        </span>
+        <div className="report-gallery-meta">
+          {onToggle && onSelectAll && onSelectCompact ? (
+            <div className="report-long-presets" role="group" aria-label={t("批量导出预设")}>
+              <button
+                type="button"
+                className={isAllSelected ? "report-long-preset is-active" : "report-long-preset"}
+                aria-pressed={isAllSelected}
+                disabled={disabled}
+                onClick={onSelectAll}
+              >
+                {t("全选")}
+              </button>
+              {compactExcluded.length > 0 ? (
+                <button
+                  type="button"
+                  className={isCompactSelected ? "report-long-preset is-active" : "report-long-preset"}
+                  aria-pressed={isCompactSelected}
+                  disabled={disabled}
+                  onClick={onSelectCompact}
+                >
+                  {t("精选导出")}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          <span className="report-gallery-count">
+            {selected && selected.length !== cards.length
+              ? t("已选 {selected} / {total} 张", {
+                  selected: selected.length,
+                  total: cards.length,
+                })
+              : t("共 {count} 张卡片", { count: cards.length })}
+          </span>
+        </div>
       </div>
 
       <div className="report-gallery-scroll">
         <div className={`report-gallery-grid is-aspect-${aspect.replace(":", "-")}`}>
           {cards.map((cardId, index) => {
             const label = wrappedCardLabel(cardId, data);
+            const isSelected = selected ? selected.includes(cardId) : true;
             const isCopyingThis =
               activeAction?.cardId === cardId && activeAction.action === "copy";
             const isSavingThis =
@@ -84,7 +129,12 @@ export function ReportCardGallery({
               activeAction?.cardId === cardId && activeAction.action === "svg";
 
             return (
-              <section key={cardId} className="report-gallery-tile" data-gallery-card={cardId}>
+              <section
+                key={cardId}
+                className={isSelected ? "report-gallery-tile" : "report-gallery-tile is-excluded"}
+                data-gallery-card={cardId}
+                data-gallery-selected={isSelected ? "true" : "false"}
+              >
                 <div className={`report-gallery-preview is-aspect-${aspect.replace(":", "-")}`}>
                   <ReportPreviewFrame>
                     <WrappedCard
@@ -107,19 +157,28 @@ export function ReportCardGallery({
                 </div>
 
                 <div className="report-gallery-tile-foot">
-                  <span className="report-gallery-tile-title">
-                    {onToggle && <input
-                      type="checkbox"
-                      checked={selected?.includes(cardId) ?? true}
-                      aria-label={t("选择导出「{card}」", { card: label })}
-                      disabled={disabled}
-                      onChange={() => onToggle(cardId)}
-                    />}
-                    <span className="report-gallery-tile-step">
-                      {String(index + 1).padStart(2, "0")}
+                  {onToggle ? (
+                    <label className="report-gallery-tile-title">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        aria-label={t("选择导出「{card}」", { card: label })}
+                        disabled={disabled}
+                        onChange={() => onToggle(cardId)}
+                      />
+                      <span className="report-gallery-tile-step">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span>{label}</span>
+                    </label>
+                  ) : (
+                    <span className="report-gallery-tile-title">
+                      <span className="report-gallery-tile-step">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span>{label}</span>
                     </span>
-                    <span>{label}</span>
-                  </span>
+                  )}
                   <div className="report-gallery-tile-actions">
                     <Button
                       aria-label={t("复制「{card}」PNG", { card: label })}

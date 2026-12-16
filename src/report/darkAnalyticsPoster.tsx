@@ -16,7 +16,7 @@ export function DarkAnalyticsPoster({
     <article ref={posterRef} id={posterId} className="report-poster">
       <p className="rp-kicker">
         {t(data.kicker)}
-        <span className="rp-source">{posterSourceLabel()}</span>
+        <span className="rp-source">{posterSourceLabel(data.signature)}</span>
       </p>
       <p className="rp-range">{data.rangeLabel}</p>
       <p className="rp-total">{data.totalTokensLabel}</p>

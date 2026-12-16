@@ -3,8 +3,16 @@ import type { ReportCardId, ReportDto, ReportRedactedText } from "../types";
 import { formatCompact, projectLabel, sourceLabel } from "./format";
 import type { WrappedViewModel } from "./wrappedCopy";
 
+export type WrappedAnnualMedalKind =
+  | "milestone"
+  | "sessions"
+  | "streak"
+  | "marathon"
+  | "peak";
+
 export type WrappedAnnualMedalItem = {
   key: string;
+  kind: WrappedAnnualMedalKind;
   badge: string;
   value: string;
   date: string;
@@ -77,6 +85,7 @@ export function buildAnnualMomentsViewModel(
     if (h.milestone != null) {
       medals.push({
         key: `milestone-${h.date}`,
+        kind: "milestone",
         badge: t("里程碑印章"),
         value: t("第 {n} 个活跃日", { n: h.milestone }),
         date: h.date,
@@ -88,6 +97,7 @@ export function buildAnnualMomentsViewModel(
     if (h.sessions != null) {
       medals.push({
         key: `sessions-${h.date}`,
+        kind: "sessions",
         badge: h.tied ? `${t("火力全开日")} · ${t("并列")}` : t("火力全开日"),
         value: t("单日 {n} 场会话", { n: h.sessions }),
         date: h.date,
@@ -103,6 +113,7 @@ export function buildAnnualMomentsViewModel(
           : h.date;
       medals.push({
         key: `streak-${h.date}`,
+        kind: "streak",
         badge: t("不断更连击"),
         value: t("连续 {n} 天", { n: h.streak }),
         date: h.date,
@@ -127,6 +138,7 @@ export function buildAnnualMomentsViewModel(
     const tokensText = formatCompact(m.total_tokens);
     medals.push({
       key: `marathon-${m.date}-${m.source}`,
+      kind: "marathon",
       badge: t("最长马拉松"),
       value:
         m.turn_count >= 2
@@ -152,6 +164,7 @@ export function buildAnnualMomentsViewModel(
       const src = peak.top_source ? sourceLabel(peak.top_source) : null;
       medals.push({
         key: `peak-${peak.date}`,
+        kind: "peak",
         badge: t("单日算力巅峰"),
         value: `${formatCompact(peak.total_tokens)} Token`,
         date: peak.date,

@@ -255,8 +255,8 @@ export function buildThemesViewModel(
 
   return {
     title: t("探索方向与阶段演进"),
-    subtitle: t("基于本机有效对话的本地 TF-IDF 聚类，呈现本周期核心探索方向。"),
-    clusteredNote: t("覆盖 {count} 场聚类会话", { count: dto.clustered_sessions }),
+    subtitle: t("本周期与 AI 并肩攻坚的核心方向与阶段重心。"),
+    clusteredNote: t("聚焦 {count} 场核心对话", { count: dto.clustered_sessions }),
     themes,
     evolutionGranularity: dto.evolution_granularity,
     evolutionTitle: evolutionTitleFor(dto.evolution_granularity),
@@ -331,7 +331,7 @@ export function buildDebugStoryViewModel(
 
   return {
     title: t("硬核排障三幕剧"),
-    subtitle: t("从多轮报错与定位对话中自动蒸馏出的本周期代表性排障实录。"),
+    subtitle: t("本周期最具代表性的一次深度排障实录。"),
     date: story.date,
     sourceLabel: sourceLabel(story.source),
     projectLabel,
@@ -444,8 +444,8 @@ export function buildHumanMomentsViewModel(
   return {
     title: meltdownOnly ? t("用户破防瞬间") : t("有趣人类发言录"),
     subtitle: meltdownOnly
-      ? t("按措辞筛选并去重，玩笑和反问也可能入选。")
-      : t("剔除模板与短确认后，精选本周期最有辨识度的人类原话瞬间。"),
+      ? t("那些卡壳瞬间的真实情绪，回头看往往会心一笑。")
+      : t("本周期最有记忆点的真实发言瞬间。"),
     candidateNote: t("从 {count} 条高光候选中精选", { count: dto.candidate_count }),
     moments,
     meltdowns,

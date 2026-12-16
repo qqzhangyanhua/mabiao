@@ -491,7 +491,9 @@ describe("pure TS Wrapped SVG generator", () => {
       expect(root.getAttribute("data-wrapped-skin")).toBe("wrapped-midnight");
     }
 
-    // 多画幅 1:1 / 16:9 同样输出合法 SVG
+    // 多画幅 3:4 / 1:1 / 16:9 同样输出合法 SVG
+    const social = parseSvgStrict(renderWrappedCardSvg(vm!, "cover", "wrapped-daylight", "3:4"));
+    expect(social.getAttribute("viewBox")).toBe("0 0 600 800");
     const square = parseSvgStrict(renderWrappedCardSvg(vm!, "cover", "wrapped-editorial", "1:1"));
     expect(square.getAttribute("viewBox")).toBe("0 0 720 720");
     const wide = parseSvgStrict(renderWrappedCardSvg(vm!, "overview", "wrapped-terminal", "16:9"));
@@ -504,10 +506,11 @@ describe("pure TS Wrapped SVG generator", () => {
     expect(longSvg).toContain("MABIAO");
   });
 
-  it("applies all 3 Wrapped skin palettes accurately", () => {
+  it("applies all 4 Wrapped skin palettes accurately", () => {
     const vm = toWrappedViewModel(buildFullReportDto(), { privacyMask: false }, buildFullSemanticDto())!;
     const expectations: Record<WrappedSkinId, { bg: string; accent: string }> = {
       "wrapped-midnight": { bg: "#080c1c", accent: "#8b6cff" },
+      "wrapped-daylight": { bg: "#f4f7fb", accent: "#2563eb" },
       "wrapped-editorial": { bg: "#f8f4ec", accent: "#c2410c" },
       "wrapped-terminal": { bg: "#060d09", accent: "#34d399" },
     };

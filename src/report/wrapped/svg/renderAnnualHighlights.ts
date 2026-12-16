@@ -1,4 +1,5 @@
 import { t } from "../../../i18n/runtime";
+import type { WrappedAnnualMedalKind } from "../../../lib/wrappedAnnualCards";
 import type {
   WrappedAnnualJourneyViewModel,
   WrappedAnnualMomentsViewModel,
@@ -112,6 +113,45 @@ export function renderPersonaSpectrumSvg(opts: {
   return { markup: parts.join(""), height: panelH };
 }
 
+function renderMedalEmblemSvg(opts: {
+  cx: number;
+  cy: number;
+  radius: number;
+  kind: WrappedAnnualMedalKind;
+  strokeColor: string;
+  bgColor: string;
+  ringColor: string;
+  haloColor: string;
+}): string {
+  const { cx, cy, radius, kind, strokeColor, bgColor, ringColor, haloColor } = opts;
+  const scale = (radius * 1.18) / 24;
+  const tx = cx - 12 * scale;
+  const ty = cy - 12 * scale;
+  let glyph: string;
+  switch (kind) {
+    case "milestone":
+      glyph = `<path d="M12 3.8l2.2 4.7 5.1.7-3.7 3.6.9 5.1-4.5-2.4-4.5 2.4.9-5.1-3.7-3.6 5.1-.7L12 3.8Z" fill="${strokeColor}" fill-opacity="0.22" stroke="${strokeColor}" stroke-width="1.6" stroke-linejoin="round"/>`;
+      break;
+    case "sessions":
+      glyph = `<path d="M13.2 3.5L6.5 13h4.7l-.8 7.5 7.1-9.8h-4.7l.4-7.2Z" fill="${strokeColor}" fill-opacity="0.22" stroke="${strokeColor}" stroke-width="1.6" stroke-linejoin="round"/>`;
+      break;
+    case "streak":
+      glyph = `<path d="M12.6 3.5c.6 2.8-1.4 4.4-2.4 5.9-.9 1.3-1.3 2.5-.8 3.7.7-1.4 1.9-2 2.7-2.2.2 1.8 1.5 2.9 1.5 4.8 0 1.7-1.3 3.1-3 3.1-1.9 0-3.2-1.5-3.2-3.5 0-.6.1-1.1.3-1.6-1.7 1.2-2.7 2.8-2.7 4.7 0 1.4 2.9 2.6 6.8 2.6 4.1 0 6.7-2.7 6.7-6.6 0-4.4-3-8.4-5.9-10.9Z" fill="${strokeColor}" fill-opacity="0.24" stroke="${strokeColor}" stroke-width="1.45" stroke-linejoin="round"/>`;
+      break;
+    case "marathon":
+      glyph = `<path d="M7.5 4.8h9v4.6a4.5 4.5 0 0 1-9 0V4.8Z" fill="${strokeColor}" fill-opacity="0.22" stroke="${strokeColor}" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 6.4H5.2a1.7 1.7 0 0 0 0 3.4h2.3M16.5 6.4h2.3a1.7 1.7 0 0 1 0 3.4h-2.3M12 13.9v3.8M8.8 19.2h6.4" fill="none" stroke="${strokeColor}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+      break;
+    case "peak":
+      glyph = `<path d="M3.8 18.2l5.3-8.6 3.2 4.6 2.8-3.8 5.1 7.8H3.8Z" fill="${strokeColor}" fill-opacity="0.22" stroke="${strokeColor}" stroke-width="1.6" stroke-linejoin="round"/><path d="M14.8 4.4l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7.7-1.6Z" fill="${strokeColor}"/>`;
+      break;
+  }
+  return [
+    `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(radius + 3).toFixed(1)}" fill="${haloColor}"/>`,
+    `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius.toFixed(1)}" fill="${bgColor}" stroke="${ringColor}" stroke-width="1.4"/>`,
+    `<g transform="translate(${tx.toFixed(1)}, ${ty.toFixed(1)}) scale(${scale.toFixed(3)})">${glyph}</g>`,
+  ].join("");
+}
+
 export function renderAnnualMomentsSection(opts: {
   x: number;
   y: number;
@@ -124,9 +164,15 @@ export function renderAnnualMomentsSection(opts: {
   const parts: string[] = [];
   let cursorY = opts.y;
 
-  const pill = svgPill({ x: opts.x, y: cursorY, text: t("年度回顾"), palette });
-  parts.push(pill.markup);
-  cursorY += pill.height + 10;
+  const p1 = svgPill({ x: opts.x, y: cursorY, text: t("年度回顾"), palette });
+  const p2 = svgSecondaryPill({
+    x: opts.x + p1.width + 8,
+    y: cursorY,
+    text: t("已解锁 {count} 枚", { count: moments.medals.length }),
+    palette,
+  });
+  parts.push(p1.markup, p2.markup);
+  cursorY += p1.height + 10;
 
   parts.push(
     svgText({
@@ -149,66 +195,111 @@ export function renderAnnualMomentsSection(opts: {
   );
   cursorY += 56;
 
-  const twoCols = opts.width >= 560 || opts.compact === true;
-  const gap = 10;
+  const total = moments.medals.length;
+  const twoCols = total > 1 && (opts.width >= 520 || opts.compact === true);
+  const gap = 11;
   const cols = twoCols ? 2 : 1;
-  const cardW = twoCols ? (opts.width - gap) / 2 : opts.width;
-  const cardH = opts.compact ? 104 : 114;
+  const colW = twoCols ? (opts.width - gap) / 2 : opts.width;
+  const isCompact = opts.compact === true;
+  const cardH = isCompact ? 148 : 154;
+  const emblemR = isCompact ? 16 : 18;
 
   moments.medals.forEach((medal, idx) => {
-    const col = idx % cols;
+    const isFullRow = twoCols && idx === total - 1 && total % 2 === 1;
+    const col = isFullRow ? 0 : idx % cols;
     const row = Math.floor(idx / cols);
-    const cx = opts.x + col * (cardW + gap);
+    const cx = opts.x + col * (colW + gap);
     const cy = cursorY + row * (cardH + gap);
+    const cw = isFullRow ? opts.width : colW;
     const isSec = medal.accent === "secondary";
+    const accentColor = isSec ? palette.accentSecondary : palette.accent;
+    const accentFg = isSec ? palette.accentSecondary : palette.accentFg;
+    const accentBg = isSec ? palette.accentSecondaryBg : palette.pillBg;
+    const accentBorder = isSec ? palette.accentSecondaryBorder : palette.pillBorder;
+
+    const badgeX = cx + 16 + emblemR * 2 + 12;
+    const badgeMaxW = Math.max(64, cw - emblemR * 2 - 76);
+    const badgeLabel = truncateText(medal.badge, badgeMaxW, 11);
     const badge = isSec
-      ? svgSecondaryPill({ x: cx + 14, y: cy + 12, text: medal.badge, palette })
-      : svgPill({ x: cx + 14, y: cy + 12, text: medal.badge, palette });
-    const descLines = wrapText(medal.description, cardW - 28, 11.5, 2);
+      ? svgSecondaryPill({ x: badgeX, y: cy + (isCompact ? 15 : 17), text: badgeLabel, palette })
+      : svgPill({ x: badgeX, y: cy + (isCompact ? 15 : 17), text: badgeLabel, palette });
+    const descLines = wrapText(medal.description, cw - 32, 11.5, 2);
+    const footY = cy + cardH - 13;
+    const footLineY = footY - 17;
+    const valSize = isCompact ? 20 : 23;
+    const clipId = `wc-medal-clip-${idx}-${Math.round(cx)}-${Math.round(cy)}`;
 
     parts.push(
+      `<clipPath id="${clipId}"><rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${cw.toFixed(1)}" height="${cardH.toFixed(1)}" rx="18"/></clipPath>`,
       svgPanelRect({
         x: cx,
         y: cy,
-        width: cardW,
+        width: cw,
         height: cardH,
         palette,
         stroke: isSec ? palette.accentSecondaryBorder : palette.border,
+        radius: 18,
       }),
-      `<rect x="${cx.toFixed(1)}" y="${(cy + 3).toFixed(1)}" width="3.5" height="${cardH - 6}" rx="1.75" fill="${isSec ? palette.accentSecondary : palette.accent}"/>`,
+      `<g clip-path="url(#${clipId})">`,
+      `<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${cw.toFixed(1)}" height="3" fill="${accentColor}" fill-opacity="0.92"/>`,
+      `<circle cx="${(cx + cw - 10).toFixed(1)}" cy="${(cy + cardH - 10).toFixed(1)}" r="42" fill="none" stroke="${accentBorder}" stroke-width="1" stroke-opacity="0.28"/>`,
+      `<circle cx="${(cx + cw - 10).toFixed(1)}" cy="${(cy + cardH - 10).toFixed(1)}" r="26" fill="${accentBg}" fill-opacity="0.24"/>`,
+      `</g>`,
+      renderMedalEmblemSvg({
+        cx: cx + 16 + emblemR,
+        cy: cy + (isCompact ? 26 : 29),
+        radius: emblemR,
+        kind: medal.kind,
+        strokeColor: accentFg,
+        bgColor: accentBg,
+        ringColor: accentBorder,
+        haloColor: palette.chipBg,
+      }),
       badge.markup,
       svgText({
-        x: cx + cardW - 14,
-        y: cy + 27,
-        text: truncateText(medal.meta, Math.max(60, cardW - badge.width - 36), 10.5),
+        x: cx + cw - 16,
+        y: cy + (isCompact ? 32 : 35),
+        text: String(idx + 1).padStart(2, "0"),
         fill: palette.muted,
-        size: 10.5,
-        weight: 600,
+        size: isCompact ? 17 : 19,
+        weight: 800,
         anchor: "end",
-        font: palette.fontBody,
+        font: palette.fontDisplay,
+        opacity: 0.42,
       }),
       svgText({
-        x: cx + 14,
-        y: cy + 60,
-        text: truncateText(medal.value, cardW - 28, opts.compact ? 19 : 21),
+        x: cx + 16,
+        y: cy + (isCompact ? 73 : 78),
+        text: truncateText(medal.value, cw - 32, valSize),
         fill: palette.fg,
-        size: opts.compact ? 19 : 21,
+        size: valSize,
         weight: 800,
         font: palette.fontDisplay,
       }),
       svgWrappedText({
-        x: cx + 14,
-        y: cy + 80,
+        x: cx + 16,
+        y: cy + (isCompact ? 93 : 99),
         lines: descLines,
         lineHeight: 15,
         fill: palette.soft,
         size: 11.5,
         font: palette.fontBody,
       }),
+      `<line x1="${(cx + 16).toFixed(1)}" y1="${footLineY.toFixed(1)}" x2="${(cx + cw - 16).toFixed(1)}" y2="${footLineY.toFixed(1)}" stroke="${palette.line}" stroke-dasharray="3 3"/>`,
+      `<circle cx="${(cx + 19).toFixed(1)}" cy="${(footY - 3.5).toFixed(1)}" r="3" fill="${accentColor}"/>`,
+      svgText({
+        x: cx + 28,
+        y: footY,
+        text: truncateText(medal.meta, cw - 44, 10.5),
+        fill: palette.muted,
+        size: 10.5,
+        weight: 600,
+        font: palette.fontBody,
+      }),
     );
   });
 
-  const totalRows = Math.ceil(moments.medals.length / cols);
+  const totalRows = Math.ceil(total / cols);
   cursorY += totalRows * cardH + Math.max(0, totalRows - 1) * gap;
 
   return { markup: parts.join(""), height: cursorY - opts.y };

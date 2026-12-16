@@ -3,10 +3,13 @@ import { REPORT_POSTER_STYLES } from "../report/posterStyleRegistry";
 import { WRAPPED_SKINS } from "../report/wrapped/skinRegistry";
 import {
   defaultSharePreference,
+  displayShareSignature,
   GALLERY_ASPECT_RATIOS,
   loadSharePreference,
+  MAX_SHARE_SIGNATURE_LENGTH,
   parseSharePreference,
   REPORT_VIEW_MODES,
+  sanitizeShareSignature,
   saveSharePreference,
   SHARE_PREFERENCE_STORAGE_KEY,
   serializeSharePreference,
@@ -44,12 +47,15 @@ function installMemoryStorage() {
 describe("parseSharePreference", () => {
   it("defaults to story mode, wrapped-midnight skin, 9:16 gallery aspect, privacyMask off, and dark-analytics classic style", () => {
     expect(REPORT_VIEW_MODES).toEqual(["story", "gallery", "long", "compact", "classic"]);
-    expect(GALLERY_ASPECT_RATIOS).toEqual(["9:16", "1:1", "16:9"]);
+    expect(GALLERY_ASPECT_RATIOS).toEqual(["9:16", "3:4", "1:1", "16:9"]);
     expect(defaultSharePreference()).toEqual({
       viewMode: "story",
       wrappedSkinId: "wrapped-midnight",
       galleryAspect: "9:16",
       privacyMask: false,
+      hideCost: false,
+      pngBackdrop: false,
+      signature: "",
       posterStyleId: "dark-analytics",
     });
     expect(parseSharePreference(null)).toEqual(defaultSharePreference());
@@ -91,6 +97,9 @@ describe("parseSharePreference", () => {
       wrappedSkinId: "wrapped-editorial",
       galleryAspect: "9:16",
       privacyMask: true,
+      hideCost: false,
+      pngBackdrop: false,
+      signature: "",
       posterStyleId: "light-glass",
     });
   });
@@ -133,20 +142,36 @@ describe("parseSharePreference", () => {
           galleryAspect: "4:3",
           wrappedSkinId: "neon-custom",
           privacyMask: "yes",
+          hideCost: "yes",
+          pngBackdrop: "yes",
+          signature: 12345,
           posterStyleId: "not-a-style",
         }),
       ),
     ).toEqual(defaultSharePreference());
   });
+
+  it("sanitizes, trims, and caps optional personal signature safely", () => {
+    expect(displayShareSignature("   ")).toBeNull();
+    expect(displayShareSignature("  @dev\n\tteam  ")).toBe("@dev team");
+    const overlong = `@${"码".repeat(MAX_SHARE_SIGNATURE_LENGTH + 10)}`;
+    expect(Array.from(sanitizeShareSignature(overlong))).toHaveLength(MAX_SHARE_SIGNATURE_LENGTH);
+    expect(
+      parseSharePreference(JSON.stringify({ signature: `  ${overlong}  ` })).signature,
+    ).toHaveLength(MAX_SHARE_SIGNATURE_LENGTH - 2);
+  });
 });
 
 describe("serializeSharePreference", () => {
-  it("writes viewMode, wrappedSkinId, galleryAspect, privacyMask, and posterStyleId without ever persisting period or offset", () => {
+  it("writes viewMode, wrappedSkinId, galleryAspect, privacyMask, hideCost, signature, and posterStyleId without ever persisting period or offset", () => {
     const pref: SharePreference = {
       viewMode: "long",
       wrappedSkinId: "wrapped-editorial",
-      galleryAspect: "1:1",
+      galleryAspect: "3:4",
       privacyMask: true,
+      hideCost: true,
+      pngBackdrop: true,
+      signature: " @yanhua ",
       posterStyleId: "light-glass",
     };
     const serialized = serializeSharePreference(pref);
@@ -155,8 +180,11 @@ describe("serializeSharePreference", () => {
       quotaProvider: null,
       viewMode: "long",
       wrappedSkinId: "wrapped-editorial",
-      galleryAspect: "1:1",
+      galleryAspect: "3:4",
       privacyMask: true,
+      hideCost: true,
+      pngBackdrop: true,
+      signature: "@yanhua",
       posterStyleId: "light-glass",
     });
     expect(serialized).not.toContain("offset");
@@ -182,6 +210,9 @@ describe("share preference round-trip", () => {
           wrappedSkinId: skin.id,
           galleryAspect,
           privacyMask: skin.id === "wrapped-terminal",
+          hideCost: skin.id === "wrapped-editorial",
+          pngBackdrop: skin.id === "wrapped-daylight",
+          signature: skin.id === "wrapped-midnight" ? "@alice" : "",
           posterStyleId: "ink-wash",
         };
         expect(parseSharePreference(serializeSharePreference(preference))).toEqual(preference);
@@ -194,9 +225,12 @@ describe("share preference round-trip", () => {
 
     const saved: SharePreference = {
       viewMode: "long",
-      wrappedSkinId: "wrapped-terminal",
-      galleryAspect: "16:9",
+      wrappedSkinId: "wrapped-daylight",
+      galleryAspect: "3:4",
       privacyMask: true,
+      hideCost: true,
+      pngBackdrop: true,
+      signature: "@mabiao",
       posterStyleId: "bauhaus-print",
     };
     saveSharePreference(saved);

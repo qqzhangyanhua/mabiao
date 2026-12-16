@@ -3,7 +3,7 @@ import type { GalleryAspectRatio } from "../../../lib/sharePreference";
 import type { WrappedViewModel } from "../../../lib/wrappedCopy";
 import { isReportMetricCard } from "../../../lib/wrappedMetricCopy";
 import type { ReportCardId } from "../../../types";
-import { posterSourceLabel } from "../../posterFrame";
+import { WRAPPED_BRAND_LABEL, wrappedFooterRight } from "../../posterFrame";
 import type { WrappedSkinId } from "../skinRegistry";
 import { svgPaletteFor } from "./palette";
 import { escapeXml, svgBackdrop, svgDocumentDefs, svgText, truncateText } from "./primitives";
@@ -35,6 +35,7 @@ export { renderWrappedAnnualCompactSvg } from "./renderAnnualCompact";
 
 const ASPECT_DIMENSIONS: Record<GalleryAspectRatio, { width: number; height: number; padX: number; padY: number }> = {
   "9:16": { width: 540, height: 960, padX: 34, padY: 34 },
+  "3:4": { width: 600, height: 800, padX: 30, padY: 28 },
   "1:1": { width: 720, height: 720, padX: 28, padY: 26 },
   "16:9": { width: 960, height: 540, padX: 28, padY: 22 },
 };
@@ -196,8 +197,9 @@ export function renderWrappedCardSvg(
   const stepNum = stepIdx + 1;
   const totalSteps = Math.max(data.enabledCards.length, 1);
   const stepText = `${String(stepNum).padStart(2, "0")} / ${String(totalSteps).padStart(2, "0")}`;
-  const footRight =
+  const footRightBase =
     cardId === "persona" ? (data.persona.footerTag ?? data.rangeLabel) : data.rangeLabel;
+  const footRight = wrappedFooterRight(footRightBase, data.signature);
 
   const headY = dim.padY + 12;
   const bodyY = dim.padY + 34;
@@ -231,16 +233,6 @@ export function renderWrappedCardSvg(
       letterSpacing: 1.4,
     }),
     svgText({
-      x: dim.width - dim.padX - 76,
-      y: headY,
-      text: posterSourceLabel(),
-      fill: palette.muted,
-      size: 12,
-      weight: 500,
-      anchor: "end",
-      font: palette.fontBody,
-    }),
-    svgText({
       x: dim.width - dim.padX,
       y: headY,
       text: stepText,
@@ -256,17 +248,17 @@ export function renderWrappedCardSvg(
     svgText({
       x: dim.padX,
       y: footY,
-      text: "MABIAO",
+      text: WRAPPED_BRAND_LABEL,
       fill: palette.muted,
       size: 11,
       weight: 700,
       font: palette.fontBody,
-      letterSpacing: 1.2,
+      letterSpacing: 0.8,
     }),
     svgText({
       x: dim.width - dim.padX,
       y: footY,
-      text: truncateText(footRight, contentWidth - 100, 11),
+      text: truncateText(footRight, contentWidth - 150, 11),
       fill: palette.muted,
       size: 11,
       anchor: "end",

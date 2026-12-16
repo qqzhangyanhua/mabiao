@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setActiveLocale } from "../../i18n/runtime";
 import { emptyReportTotals, weekDays } from "../../lib/reportExtremeFixtures";
 import { toWrappedViewModel } from "../../lib/wrappedCopy";
+import { compactLongExcluded, filterLongPosterViewModel } from "../../lib/wrappedLongSections";
 import type { ReportDto, ReportPeriodKind, ReportRhythmDay } from "../../types";
+import { renderWrappedLongPosterSvg } from "./svg";
 import { WrappedLongPoster } from "./WrappedLongPoster";
 
 function buildRhythmDays(startDate: string, count: number): ReportRhythmDay[] {
@@ -252,5 +254,39 @@ describe("WrappedLongPoster", () => {
     expect(screen.getByText("Cursor account usage")).toBeTruthy();
     expect(screen.queryByText(/secret-mabiao/)).toBeNull();
     expect(screen.getAllByText("Project-01").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("filters excluded sections identically across DOM and SVG while keeping cover, analogy, brand footer, and signature", () => {
+    const dto = makeDto({
+      kind: "week",
+      startDate: "2026-08-10",
+      endDate: "2026-08-16",
+      dayCount: 7,
+      includeLateNight: true,
+      includeCursor: true,
+    });
+    const vm = toWrappedViewModel(dto, { privacyMask: false, signature: "@builder" })!;
+    const compactExcluded = compactLongExcluded(vm.enabledCards);
+    expect(compactExcluded).toEqual(["circadian"]);
+
+    const filtered = filterLongPosterViewModel(vm, ["circadian", "late_night", "cover"]);
+    expect(filtered.enabledCards).toContain("cover");
+    expect(filtered.enabledCards).not.toContain("circadian");
+    expect(filtered.enabledCards).not.toContain("late_night");
+
+    render(<WrappedLongPoster data={filtered} skinId="wrapped-midnight" />);
+    expect(document.querySelector('[data-long-section="cover"]')).toBeTruthy();
+    expect(document.querySelector('[data-long-section="circadian"]')).toBeNull();
+    expect(document.querySelector('[data-long-section="late_night"]')).toBeNull();
+    expect(screen.getByText(/≈ 相当于/)).toBeTruthy();
+    expect(screen.getByText("MABIAO · mabiao.dev")).toBeTruthy();
+    expect(screen.getByText(/@builder/)).toBeTruthy();
+
+    const svg = renderWrappedLongPosterSvg(filtered, "wrapped-midnight");
+    expect(svg).toContain("MABIAO · mabiao.dev");
+    expect(svg).toContain("@builder");
+    expect(svg).toContain("≈ 相当于");
+    expect(svg).not.toContain("24 小时生物钟");
+    expect(svg).not.toContain("03:42");
   });
 });

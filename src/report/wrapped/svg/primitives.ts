@@ -100,6 +100,7 @@ export function svgText(opts: {
   font?: string;
   anchor?: "start" | "middle" | "end";
   letterSpacing?: number;
+  opacity?: number;
 }): string {
   const attrs = [
     `x="${opts.x.toFixed(1)}"`,
@@ -110,6 +111,7 @@ export function svgText(opts: {
     opts.font ? `font-family="${escapeXml(opts.font)}"` : "",
     opts.anchor ? `text-anchor="${opts.anchor}"` : "",
     opts.letterSpacing ? `letter-spacing="${opts.letterSpacing}"` : "",
+    opts.opacity != null ? `fill-opacity="${opts.opacity}"` : "",
   ]
     .filter(Boolean)
     .join(" ");

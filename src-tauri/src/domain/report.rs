@@ -394,6 +394,8 @@ pub struct ReportPersona {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportWrappedDto {
     pub top_projects: Vec<ReportProjectRank>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<super::ReportRedactedText>,
     pub rhythm: Option<ReportRhythm>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annual_review: Option<ReportAnnualReview>,
@@ -479,6 +481,9 @@ pub struct ReportCursorAccount {
     pub cost: Option<f64>,
     /// 按 token 降序最多三条具名模型。
     pub models: Vec<String>,
+    /// 成对脱敏后的模型名（供前端 0ms 隐私打码切换）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub redacted_models: Vec<super::ReportRedactedText>,
 }
 
 /// 报告占比条上的一段。`name` 是来源标识；`pct` 是整数百分比。

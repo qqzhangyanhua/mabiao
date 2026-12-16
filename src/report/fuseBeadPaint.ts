@@ -328,7 +328,7 @@ function drawContent(
   layout: FuseBeadLayout,
 ): void {
   drawBeadBorder(ctx, layout.height);
-  fillLabel(ctx, posterSourceLabel(), FUSE_W / 2, 15, 13, INK, "center");
+  fillLabel(ctx, posterSourceLabel(data.signature), FUSE_W / 2, 15, 13, INK, "center");
   drawTitle(ctx, t(data.kicker), layout.y.title);
   drawDate(ctx, data.rangeLabel, layout.y.date);
   drawHero(ctx, data, layout);

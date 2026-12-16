@@ -236,7 +236,23 @@ impl NarrativeQuantContext {
             .take(5)
             .map(|slice| (slice.name.clone(), slice.pct))
             .collect();
-        let top_models = report.models.iter().take(4).cloned().collect();
+        let top_models = if !report.wrapped.models.is_empty() {
+            report
+                .wrapped
+                .models
+                .iter()
+                .take(4)
+                .map(|item| item.privacy.clone())
+                .collect()
+        } else {
+            let empty_aliases = BTreeMap::new();
+            report
+                .models
+                .iter()
+                .take(4)
+                .map(|name| sanitize_outbound_text(name, &empty_aliases))
+                .collect()
+        };
         Self {
             period_kind: report.period_kind,
             start_date: report.start_date.clone(),

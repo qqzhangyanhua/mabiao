@@ -184,7 +184,7 @@ pub fn build(
         circadian,
         late_night,
     });
-    let cursor_account = cursor_account_slice(&cursor_events, prices);
+    let cursor_account = cursor_account_slice(&cursor_events, prices, &ranked_projects.aliases);
     Ok(ReportDto {
         period_kind: period.kind,
         offset: resolved.offset,
@@ -205,6 +205,7 @@ pub fn build(
 fn cursor_account_slice(
     events: &[CursorUsageEvent],
     prices: &PriceTable,
+    project_aliases: &BTreeMap<String, String>,
 ) -> Option<ReportCursorAccount> {
     let total_tokens: i64 = events.iter().map(CursorUsageEvent::total_tokens).sum();
     if total_tokens <= 0 {
@@ -212,11 +213,17 @@ fn cursor_account_slice(
     }
     let refs: Vec<&CursorUsageEvent> = events.iter().collect();
     let (cost, _) = sum_cursor_event_costs(&refs, prices);
+    let models = cursor_models(events);
+    let redacted_models = models
+        .iter()
+        .map(|name| semantic::redact::redact_pair(name, project_aliases))
+        .collect();
     Some(ReportCursorAccount {
         total_tokens,
         event_count: i64::try_from(events.len()).unwrap_or(i64::MAX),
         cost: cost.filter(|amount| *amount > 0.0),
-        models: cursor_models(events),
+        models,
+        redacted_models,
     })
 }
 

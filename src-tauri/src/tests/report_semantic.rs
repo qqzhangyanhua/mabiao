@@ -16,7 +16,8 @@ use crate::report::semantic::cache::ANALYZER_VERSION;
 use crate::report::semantic::filter::{classify_user_turn, TurnDisposition};
 use crate::report::semantic::job::ReportSemanticJob;
 use crate::report::semantic::redact::{
-    redact_baseline, redact_pair, redact_privacy, EMAIL_PLACEHOLDER, PRIVATE_IP_PLACEHOLDER,
+    redact_baseline, redact_pair, redact_privacy, EMAIL_PLACEHOLDER, INTERNAL_HOST_PLACEHOLDER,
+    PHONE_PLACEHOLDER, PRIVATE_IP_PLACEHOLDER, URL_PLACEHOLDER,
 };
 use crate::report::semantic::{analyze, stratified_sample, SemanticError, MAX_SAMPLED_SESSIONS};
 use crate::store;
@@ -641,6 +642,54 @@ fn redaction_pipeline_masks_secrets_in_baseline_and_pii_projects_in_privacy_with
     assert!(benign_pair.privacy.contains("v10.0.0.1"));
     assert!(benign_pair.privacy.contains("8.8.8.8"));
     assert!(benign_pair.privacy.contains("/Users/Shared/data"));
+
+    // 新增规则：URL、内网主机名、中国大陆手机号脱敏，且通用目录名（api/claude）不误伤正文普通词
+    let mut mixed_aliases = aliases.clone();
+    mixed_aliases.insert(
+        "/Users/alice/work/api".to_string(),
+        "Project-03".to_string(),
+    );
+    mixed_aliases.insert(
+        "/Users/alice/work/claude".to_string(),
+        "Project-04".to_string(),
+    );
+    let share_sample = concat!(
+        "请查 https://gitlab.acme-corp.com/team/apollo-core/issues/42. ",
+        "内网连 jira.internal:8443 和 localhost:3000，紧急联系 13812345678；",
+        "路径 /Users/alice/work/api 需要改，但正文里的 api 和 claude 不要误伤，",
+        "保留时间戳 1712345678901 和方法调用 ctx.local()。"
+    );
+    let share_pair = redact_pair(share_sample, &mixed_aliases);
+    for leaked in [
+        "https://gitlab.acme-corp.com",
+        "acme-corp",
+        "jira.internal:8443",
+        "localhost:3000",
+        "13812345678",
+        "/Users/alice/work/api",
+    ] {
+        assert!(
+            !share_pair.privacy.contains(leaked),
+            "隐私分享脱敏漏打 {leaked} -> {}",
+            share_pair.privacy
+        );
+    }
+    assert!(share_pair.privacy.contains(URL_PLACEHOLDER));
+    assert!(share_pair.privacy.contains(INTERNAL_HOST_PLACEHOLDER));
+    assert!(share_pair.privacy.contains(PHONE_PLACEHOLDER));
+    assert!(share_pair.privacy.contains("Project-03"));
+    // 尾随句点不被 URL 吞掉，且通用词 api / claude、13 位时间戳与 ctx.local() 保持原样
+    assert!(share_pair.privacy.contains("[URL]."));
+    assert!(share_pair
+        .privacy
+        .contains("正文里的 api 和 claude 不要误伤"));
+    assert!(share_pair.privacy.contains("1712345678901"));
+    assert!(share_pair.privacy.contains("ctx.local()"));
+    // 严格幂等
+    assert_eq!(
+        redact_privacy(&share_pair.privacy, &mixed_aliases),
+        share_pair.privacy
+    );
 }
 
 #[test]

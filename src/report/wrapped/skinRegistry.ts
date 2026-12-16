@@ -9,6 +9,7 @@ import "./wrappedVocabulary.css";
 import "./wrappedSemantic.css";
 import "./wrappedMidnight.css";
 import "./wrappedEditorial.css";
+import "./wrappedDaylight.css";
 import "./wrappedTerminal.css";
 
 /** 开发者维护的 Wrapped 内置皮肤色板，不跟随应用主题。 */
@@ -24,9 +25,21 @@ export const WRAPPED_SKINS = [
     /** 相对 `src/report/` 的样式表；CSS 门禁从注册表读这份清单。 */
     stylesheet: "wrapped/wrappedMidnight.css",
     className: "wrapped-skin-midnight",
+    frameBackdrop: "#050814",
     swatch: {
       background: "#090d1f",
       accent: "#8b6cff",
+    },
+  },
+  {
+    id: "wrapped-daylight",
+    label: "晨雾浅色",
+    stylesheet: "wrapped/wrappedDaylight.css",
+    className: "wrapped-skin-daylight",
+    frameBackdrop: "#e4edf7",
+    swatch: {
+      background: "#f4f7fb",
+      accent: "#2563eb",
     },
   },
   {
@@ -34,6 +47,7 @@ export const WRAPPED_SKINS = [
     label: "画报白纸",
     stylesheet: "wrapped/wrappedEditorial.css",
     className: "wrapped-skin-editorial",
+    frameBackdrop: "#ece3d4",
     swatch: {
       background: "#f8f4ec",
       accent: "#c2410c",
@@ -44,6 +58,7 @@ export const WRAPPED_SKINS = [
     label: "终端绿",
     stylesheet: "wrapped/wrappedTerminal.css",
     className: "wrapped-skin-terminal",
+    frameBackdrop: "#030805",
     swatch: {
       background: "#060d09",
       accent: "#34d399",
@@ -60,6 +75,7 @@ export type WrappedSkin = {
   label: string;
   stylesheet: string;
   className: string;
+  frameBackdrop: string;
   swatch: WrappedSkinSwatch;
 };
 

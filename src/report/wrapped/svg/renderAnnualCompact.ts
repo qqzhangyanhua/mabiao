@@ -1,9 +1,17 @@
 import { t } from "../../../i18n/runtime";
 import type { WrappedAnnualCompactViewModel } from "../../../lib/wrappedAnnualCompact";
 import { SOURCE_LEVEL_OPACITY } from "../../../lib/wrappedHeatmap";
+import { shouldShowBarLabel } from "../../posterTypes";
 import type { WrappedSkinId } from "../skinRegistry";
 import { svgPaletteFor } from "./palette";
-import { escapeXml, estimateTextWidth, svgText, truncateText } from "./primitives";
+import {
+  escapeXml,
+  estimateTextWidth,
+  svgText,
+  svgWrappedText,
+  truncateText,
+  wrapText,
+} from "./primitives";
 
 const WIDTH = 640;
 const PAD_X = 28;
@@ -33,6 +41,30 @@ type CompactTheme = {
 };
 
 function compactThemeFor(skinId: WrappedSkinId): CompactTheme {
+  if (skinId === "wrapped-daylight") {
+    return {
+      bg: "#f4f7fb",
+      grid: "rgba(37, 99, 235, 0.055)",
+      card: "#ffffff",
+      cardBorder: "#cbd8ea",
+      pillBg: "#e0ecff",
+      pillBorder: "#93c5fd",
+      pillFg: "#1d4ed8",
+      lockBg: "#ecfdf5",
+      lockBorder: "#a7f3d0",
+      lockFg: "#065f46",
+      subpillBg: "#eef3fa",
+      subpillBorder: "#d5e1f0",
+      personaBg1: "#ffffff",
+      personaBg2: "#e7f0ff",
+      personaBorder: "#93c5fd",
+      emblem1: "#2563eb",
+      emblem2: "#0d9488",
+      starActive: "#2563eb",
+      starMuted: "#cbd5e1",
+      heat: ["#e5edf6", "#bfdbfe", "#60a5fa", "#2563eb", "#0d9488"],
+    };
+  }
   if (skinId === "wrapped-editorial") {
     return {
       bg: "#f8f4ec",
@@ -121,6 +153,51 @@ function cardRect(x: number, y: number, w: number, h: number, theme: CompactThem
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${theme.card}" stroke="${theme.cardBorder}" stroke-width="1"/>`;
 }
 
+function renderCardTitleSvg(opts: {
+  x: number;
+  y: number;
+  maxRight: number;
+  title: string;
+  englishTitle: string;
+  fg: string;
+  muted: string;
+  font: string;
+}): string[] {
+  const maxWidth = Math.max(60, opts.maxRight - opts.x);
+  const titleText = truncateText(opts.title, maxWidth, 14);
+  const out = [
+    svgText({
+      x: opts.x,
+      y: opts.y,
+      text: titleText,
+      fill: opts.fg,
+      size: 14,
+      weight: 750,
+      font: opts.font,
+    }),
+  ];
+  const sameText = opts.title.trim().toUpperCase() === opts.englishTitle.trim().toUpperCase();
+  if (!sameText) {
+    const enX = opts.x + estimateTextWidth(titleText, 14) + 8;
+    const enMaxW = opts.maxRight - enX;
+    if (enMaxW >= 24) {
+      out.push(
+        svgText({
+          x: enX,
+          y: opts.y,
+          text: truncateText(opts.englishTitle, enMaxW, 9.5),
+          fill: opts.muted,
+          size: 9.5,
+          weight: 700,
+          font: opts.font,
+          letterSpacing: 0.7,
+        }),
+      );
+    }
+  }
+  return out;
+}
+
 /** 零 DOM 依赖纯 TypeScript 生成年报简版单图纯矢量 SVG。 */
 export function renderWrappedAnnualCompactSvg(
   data: WrappedAnnualCompactViewModel,
@@ -131,9 +208,16 @@ export function renderWrappedAnnualCompactSvg(
   const { hero, partners, highlight, languageHabits, efficiency, rhythm, footer } = data;
   const parts: string[] = [];
 
-  // 1. 顶栏
+  // 1. 顶栏（先测量右侧徽章边界，确保进行中标注与英文标题绝不重叠）
   const yHeader = 28;
   const badgeW = Math.max(106, estimateTextWidth(data.rewindBadge, 12) + 24);
+  const lockW = Math.max(122, estimateTextWidth(data.privacyBadge, 10.5) + 24);
+  const lockX = WIDTH - PAD_X - lockW;
+  const progW = data.inProgressLabel ? estimateTextWidth(data.inProgressLabel, 10) + 16 : 0;
+  const progX = data.inProgressLabel ? lockX - progW - 8 : lockX;
+  const titleX = PAD_X + badgeW + 12;
+  const titleMaxW = Math.max(72, progX - titleX - 10);
+
   parts.push(
     `<rect x="${PAD_X}" y="${yHeader}" width="${badgeW}" height="26" rx="13" fill="${theme.pillBg}" stroke="${theme.pillBorder}" stroke-width="1.4"/>`,
     svgText({
@@ -148,19 +232,14 @@ export function renderWrappedAnnualCompactSvg(
       letterSpacing: 1,
     }),
     svgText({
-      x: PAD_X + badgeW + 12,
+      x: titleX,
       y: yHeader + 19,
-      text: truncateText(data.title, 220, 18),
+      text: truncateText(data.title, titleMaxW, 18),
       fill: palette.fg,
       size: 18,
       weight: 800,
       font: palette.fontDisplay,
     }),
-  );
-
-  const lockW = Math.max(122, estimateTextWidth(data.privacyBadge, 10.5) + 28);
-  const lockX = WIDTH - PAD_X - lockW;
-  parts.push(
     `<rect x="${lockX}" y="${yHeader + 1}" width="${lockW}" height="24" rx="12" fill="${theme.lockBg}" stroke="${theme.lockBorder}" stroke-width="1"/>`,
     svgText({
       x: lockX + lockW / 2,
@@ -175,8 +254,6 @@ export function renderWrappedAnnualCompactSvg(
     }),
   );
   if (data.inProgressLabel) {
-    const progW = estimateTextWidth(data.inProgressLabel, 10) + 16;
-    const progX = lockX - progW - 8;
     parts.push(
       `<rect x="${progX}" y="${yHeader + 3}" width="${progW}" height="20" rx="10" fill="${theme.subpillBg}" stroke="${theme.subpillBorder}" stroke-width="1"/>`,
       svgText({
@@ -314,8 +391,16 @@ export function renderWrappedAnnualCompactSvg(
   // Card 1: 最佳拍档
   parts.push(
     cardRect(xLeft, yRow1, colW, cardH, theme),
-    svgText({ x: xLeft + 18, y: yRow1 + 28, text: partners.title, fill: palette.fg, size: 14, weight: 750, font: palette.fontBody }),
-    svgText({ x: xLeft + 84, y: yRow1 + 28, text: partners.englishTitle, fill: palette.muted, size: 9.5, weight: 700, font: palette.fontBody, letterSpacing: 0.8 }),
+    ...renderCardTitleSvg({
+      x: xLeft + 18,
+      y: yRow1 + 28,
+      maxRight: xLeft + colW - 18,
+      title: partners.title,
+      englishTitle: partners.englishTitle,
+      fg: palette.fg,
+      muted: palette.muted,
+      font: palette.fontBody,
+    }),
     svgText({
       x: xLeft + 18,
       y: yRow1 + 64,
@@ -341,13 +426,24 @@ export function renderWrappedAnnualCompactSvg(
   );
 
   // Card 2: 深夜高光 / 黄金时刻
+  const hlSideOffset = Math.min(136, Math.max(96, estimateTextWidth(highlight.bigValue, 38) + 12));
+  const hlSideX = xRight + 18 + hlSideOffset;
+  const hlSideMaxW = Math.max(64, colW - 36 - hlSideOffset);
   parts.push(
     cardRect(xRight, yRow1, colW, cardH, theme),
-    svgText({ x: xRight + 18, y: yRow1 + 28, text: highlight.title, fill: palette.fg, size: 14, weight: 750, font: palette.fontBody }),
-    svgText({ x: xRight + 84, y: yRow1 + 28, text: truncateText(highlight.englishTitle, colW - 102, 9.5), fill: palette.muted, size: 9.5, weight: 700, font: palette.fontBody, letterSpacing: 0.7 }),
+    ...renderCardTitleSvg({
+      x: xRight + 18,
+      y: yRow1 + 28,
+      maxRight: xRight + colW - 18,
+      title: highlight.title,
+      englishTitle: highlight.englishTitle,
+      fg: palette.fg,
+      muted: palette.muted,
+      font: palette.fontBody,
+    }),
     svgText({ x: xRight + 18, y: yRow1 + 84, text: highlight.bigValue, fill: palette.fg, size: 38, weight: 800, font: palette.fontDisplay }),
-    svgText({ x: xRight + 132, y: yRow1 + 66, text: truncateText(highlight.line1, colW - 150, 12), fill: palette.fg, size: 12, weight: 700, font: palette.fontBody }),
-    svgText({ x: xRight + 132, y: yRow1 + 85, text: truncateText(highlight.line2, colW - 150, 11.5), fill: palette.soft, size: 11.5, font: palette.fontBody }),
+    svgText({ x: hlSideX, y: yRow1 + 66, text: truncateText(highlight.line1, hlSideMaxW, 12), fill: palette.fg, size: 12, weight: 700, font: palette.fontBody }),
+    svgText({ x: hlSideX, y: yRow1 + 85, text: truncateText(highlight.line2, hlSideMaxW, 11.5), fill: palette.soft, size: 11.5, font: palette.fontBody }),
     `<rect x="${xRight + 18}" y="${yRow1 + 106}" width="${colW - 36}" height="26" rx="9" fill="${theme.subpillBg}" stroke="${theme.subpillBorder}" stroke-width="1"/>`,
     svgText({
       x: xRight + 28,
@@ -363,8 +459,16 @@ export function renderWrappedAnnualCompactSvg(
   // Card 3: 语言印记
   parts.push(
     cardRect(xLeft, yRow2, colW, cardH, theme),
-    svgText({ x: xLeft + 18, y: yRow2 + 28, text: languageHabits.title, fill: palette.fg, size: 14, weight: 750, font: palette.fontBody }),
-    svgText({ x: xLeft + 84, y: yRow2 + 28, text: languageHabits.englishTitle, fill: palette.muted, size: 9.5, weight: 700, font: palette.fontBody, letterSpacing: 0.8 }),
+    ...renderCardTitleSvg({
+      x: xLeft + 18,
+      y: yRow2 + 28,
+      maxRight: xLeft + colW - 18,
+      title: languageHabits.title,
+      englishTitle: languageHabits.englishTitle,
+      fg: palette.fg,
+      muted: palette.muted,
+      font: palette.fontBody,
+    }),
   );
   let tagX = xLeft + 18;
   for (const tag of languageHabits.tags.slice(0, 3)) {
@@ -406,13 +510,24 @@ export function renderWrappedAnnualCompactSvg(
   );
 
   // Card 4: 协作默契
+  const effSideOffset = Math.min(136, Math.max(96, estimateTextWidth(efficiency.bigValue, 38) + 12));
+  const effSideX = xRight + 18 + effSideOffset;
+  const effSideMaxW = Math.max(64, colW - 36 - effSideOffset);
   parts.push(
     cardRect(xRight, yRow2, colW, cardH, theme),
-    svgText({ x: xRight + 18, y: yRow2 + 28, text: efficiency.title, fill: palette.fg, size: 14, weight: 750, font: palette.fontBody }),
-    svgText({ x: xRight + 84, y: yRow2 + 28, text: truncateText(efficiency.englishTitle, colW - 102, 9.5), fill: palette.muted, size: 9.5, weight: 700, font: palette.fontBody, letterSpacing: 0.7 }),
+    ...renderCardTitleSvg({
+      x: xRight + 18,
+      y: yRow2 + 28,
+      maxRight: xRight + colW - 18,
+      title: efficiency.title,
+      englishTitle: efficiency.englishTitle,
+      fg: palette.fg,
+      muted: palette.muted,
+      font: palette.fontBody,
+    }),
     svgText({ x: xRight + 18, y: yRow2 + 82, text: efficiency.bigValue, fill: palette.fg, size: 38, weight: 800, font: palette.fontDisplay }),
-    svgText({ x: xRight + 124, y: yRow2 + 64, text: truncateText(efficiency.labelLine1, colW - 142, 12), fill: palette.fg, size: 12, weight: 700, font: palette.fontBody }),
-    svgText({ x: xRight + 124, y: yRow2 + 83, text: truncateText(efficiency.labelLine2, colW - 142, 11.5), fill: palette.soft, size: 11.5, font: palette.fontBody }),
+    svgText({ x: effSideX, y: yRow2 + 64, text: truncateText(efficiency.labelLine1, effSideMaxW, 12), fill: palette.fg, size: 12, weight: 700, font: palette.fontBody }),
+    svgText({ x: effSideX, y: yRow2 + 83, text: truncateText(efficiency.labelLine2, effSideMaxW, 11.5), fill: palette.soft, size: 11.5, font: palette.fontBody }),
     svgText({
       x: xRight + 18,
       y: yRow2 + 108,
@@ -433,71 +548,137 @@ export function renderWrappedAnnualCompactSvg(
     }),
   );
 
-  // 4. 全年活跃节律热力图
+  // 4. 活跃节律（长周期热力图 / 短周期柱状图）
   const yRhythm = yRow2 + cardH + gap;
   const cols = rhythm.heatmapColumns;
+  const useHeatmap = cols.length > 0;
   const innerHeatW = CONTENT_W - 36;
   const heatGap = 2.1;
-  const heatCell = cols.length > 0 ? Math.min(8.4, Math.max(4, (innerHeatW - heatGap * (cols.length - 1)) / cols.length)) : 8;
+  const heatCell = useHeatmap ? Math.min(8.4, Math.max(4, (innerHeatW - heatGap * (cols.length - 1)) / cols.length)) : 8;
   const heatStep = heatCell + heatGap;
-  const heatGridH = Math.ceil(7 * heatStep);
-  const rhythmH = 56 + heatGridH + (rhythm.cursorHeatmapOverlay ? 18 : 0);
+  const heatGridH = useHeatmap ? Math.ceil(7 * heatStep) : 82;
+  const rhythmH = 56 + heatGridH + (useHeatmap && rhythm.cursorHeatmapOverlay ? 18 : 0);
+  const rhythmTitleMaxRight =
+    WIDTH - PAD_X - 18 - estimateTextWidth(rhythm.longestStreakLabel, 12) - 12;
 
   parts.push(
     cardRect(PAD_X, yRhythm, CONTENT_W, rhythmH, theme),
-    svgText({ x: PAD_X + 18, y: yRhythm + 26, text: rhythm.title, fill: palette.fg, size: 14, weight: 750, font: palette.fontBody }),
-    svgText({ x: PAD_X + 114, y: yRhythm + 26, text: rhythm.englishTitle, fill: palette.muted, size: 9.5, weight: 700, font: palette.fontBody, letterSpacing: 0.8 }),
+    ...renderCardTitleSvg({
+      x: PAD_X + 18,
+      y: yRhythm + 26,
+      maxRight: rhythmTitleMaxRight,
+      title: rhythm.title,
+      englishTitle: rhythm.englishTitle,
+      fg: palette.fg,
+      muted: palette.muted,
+      font: palette.fontBody,
+    }),
     svgText({ x: WIDTH - PAD_X - 18, y: yRhythm + 26, text: rhythm.longestStreakLabel, fill: palette.fg, size: 12, weight: 750, anchor: "end", font: palette.fontBody }),
   );
 
   const heatStartX = PAD_X + 18;
   const heatStartY = yRhythm + 38;
-  cols.forEach((column, colIndex) => {
-    column.forEach((item, rowIndex) => {
-      if (!item.inRange) return;
-      const level = Math.min(Math.max(item.level, 0), 4);
-      const source = rhythm.sourceMode && item.tokens > 0 && item.topSourceColor;
-      const fill = source || theme.heat[level] || theme.heat[0];
-      const opacity = source ? SOURCE_LEVEL_OPACITY[level] : 1;
-      parts.push(
-        `<rect x="${(heatStartX + colIndex * heatStep).toFixed(1)}" y="${(heatStartY + rowIndex * heatStep).toFixed(1)}" width="${heatCell.toFixed(1)}" height="${heatCell.toFixed(1)}" rx="2" fill="${escapeXml(fill)}" fill-opacity="${opacity}"/>`,
-      );
+  if (useHeatmap) {
+    cols.forEach((column, colIndex) => {
+      column.forEach((item, rowIndex) => {
+        if (!item.inRange) return;
+        const level = Math.min(Math.max(item.level, 0), 4);
+        const source = rhythm.sourceMode && item.tokens > 0 && item.topSourceColor;
+        const fill = source || theme.heat[level] || theme.heat[0];
+        const opacity = source ? SOURCE_LEVEL_OPACITY[level] : 1;
+        parts.push(
+          `<rect x="${(heatStartX + colIndex * heatStep).toFixed(1)}" y="${(heatStartY + rowIndex * heatStep).toFixed(1)}" width="${heatCell.toFixed(1)}" height="${heatCell.toFixed(1)}" rx="2" fill="${escapeXml(fill)}" fill-opacity="${opacity}"/>`,
+        );
+      });
     });
-  });
-  for (const mark of rhythm.heatmapMonthLabels) {
-    parts.push(
-      svgText({
-        x: heatStartX + mark.colIndex * heatStep,
-        y: heatStartY + heatGridH + 10,
-        text: mark.label,
-        fill: palette.muted,
-        size: 8.5,
-        weight: 600,
-        font: palette.fontBody,
-      }),
-    );
-  }
-  if (rhythm.cursorHeatmapOverlay) {
-    parts.push(
-      svgText({
-        x: heatStartX,
-        y: yRhythm + rhythmH - 10,
-        text: truncateText(t("热力图已叠加 Cursor 账号活跃，不计入上方本机总 Token 与活跃天数"), innerHeatW, 10),
-        fill: palette.muted,
-        size: 10,
-        font: palette.fontBody,
-      }),
-    );
+    for (const mark of rhythm.heatmapMonthLabels) {
+      parts.push(
+        svgText({
+          x: heatStartX + mark.colIndex * heatStep,
+          y: heatStartY + heatGridH + 10,
+          text: mark.label,
+          fill: palette.muted,
+          size: 8.5,
+          weight: 600,
+          font: palette.fontBody,
+        }),
+      );
+    }
+    if (rhythm.cursorHeatmapOverlay) {
+      parts.push(
+        svgText({
+          x: heatStartX,
+          y: yRhythm + rhythmH - 10,
+          text: truncateText(t("热力图已叠加 Cursor 账号活跃，不计入上方本机总 Token 与活跃天数"), innerHeatW, 10),
+          fill: palette.muted,
+          size: 10,
+          font: palette.fontBody,
+        }),
+      );
+    }
+  } else if (rhythm.bars.length > 0) {
+    const { bars } = rhythm;
+    const maxVal = Math.max(...bars.map((b) => b.tokens), 1);
+    const peakIndex = bars.findIndex((b) => b.tokens > 0 && b.tokens === maxVal);
+    const barGap = bars.length > 20 ? 3 : bars.length > 10 ? 6 : 12;
+    const barW = Math.max(4, (innerHeatW - barGap * Math.max(bars.length - 1, 0)) / bars.length);
+    const topPad = 14;
+    const plotH = 52;
+    const showAllValues = bars.length <= 7;
+    bars.forEach((bar, index) => {
+      const isZero = bar.tokens <= 0;
+      const isPeak = !isZero && index === peakIndex;
+      const h = isZero ? 4 : Math.max(7, Math.round((bar.tokens / maxVal) * plotH));
+      const bx = heatStartX + index * (barW + barGap);
+      const by = heatStartY + topPad + plotH - h;
+      const cx = bx + barW / 2;
+      const fill = isZero ? theme.heat[0] : isPeak ? "url(#wab-bar-grad)" : theme.heat[3];
+      parts.push(
+        `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${h}" rx="${Math.min(4, barW / 2).toFixed(1)}" fill="${fill}"/>`,
+      );
+      if (!isZero && (showAllValues || isPeak)) {
+        parts.push(
+          svgText({
+            x: cx,
+            y: Math.max(heatStartY + 10, by - 4),
+            text: bar.tokensLabel,
+            fill: palette.soft,
+            size: 9,
+            weight: 700,
+            anchor: "middle",
+            font: palette.fontBody,
+          }),
+        );
+      }
+      if (shouldShowBarLabel(index, bars.length, 10)) {
+        parts.push(
+          svgText({
+            x: cx,
+            y: heatStartY + topPad + plotH + 13,
+            text: bar.label,
+            fill: palette.muted,
+            size: 8.5,
+            weight: 600,
+            anchor: "middle",
+            font: palette.fontBody,
+          }),
+        );
+      }
+    });
   }
 
-  // 5. 底部金句与本机脚注
+  // 5. 底部金句（多行折行，避免截断）与本机脚注
   const yQuote = yRhythm + rhythmH + 18;
+  const quoteLines = wrapText(`“${footer.quote}”`, CONTENT_W - 22, 13, 3);
+  const quoteLineH = 19;
+  const quoteH = Math.max(22, quoteLines.length * quoteLineH);
   parts.push(
-    `<rect x="${PAD_X + 2}" y="${yQuote}" width="3" height="22" rx="1.5" fill="url(#wab-emblem)"/>`,
-    svgText({
+    `<rect x="${PAD_X + 2}" y="${yQuote}" width="3" height="${quoteH}" rx="1.5" fill="url(#wab-emblem)"/>`,
+    svgWrappedText({
       x: PAD_X + 16,
-      y: yQuote + 16,
-      text: truncateText(`“${footer.quote}”`, CONTENT_W - 20, 13),
+      y: yQuote + 15,
+      lines: quoteLines,
+      lineHeight: quoteLineH,
       fill: palette.fg,
       size: 13,
       weight: 600,
@@ -505,13 +686,16 @@ export function renderWrappedAnnualCompactSvg(
     }),
   );
 
-  const yFoot = yQuote + 38;
+  const yFoot = yQuote + quoteH + 16;
+  const rightMetaText = truncateText(footer.rightMeta, 240, 11);
+  const rightMetaW = estimateTextWidth(rightMetaText, 11);
+  const leftMetaMaxW = Math.max(140, CONTENT_W - rightMetaW - 18);
   parts.push(
     `<line x1="${PAD_X}" y1="${yFoot}" x2="${WIDTH - PAD_X}" y2="${yFoot}" stroke="${palette.line}" stroke-width="1"/>`,
     svgText({
       x: PAD_X,
       y: yFoot + 22,
-      text: footer.leftMeta,
+      text: truncateText(footer.leftMeta, leftMetaMaxW, 11),
       fill: palette.muted,
       size: 11,
       weight: 600,
@@ -520,7 +704,7 @@ export function renderWrappedAnnualCompactSvg(
     svgText({
       x: WIDTH - PAD_X,
       y: yFoot + 22,
-      text: footer.rightMeta,
+      text: rightMetaText,
       fill: palette.muted,
       size: 11,
       weight: 600,

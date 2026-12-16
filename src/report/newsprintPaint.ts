@@ -292,7 +292,7 @@ function drawContent(
   ctx.fillStyle = INK;
 
   ctx.font = newsprintFont(500, 13);
-  ctx.fillText(posterSourceLabel(), PAD, layout.y.title - 20);
+  ctx.fillText(posterSourceLabel(data.signature), PAD, layout.y.title - 20);
   drawMasthead(ctx, t(data.kicker), layout.y.title);
   drawRule(ctx, PAD, layout.y.titleRule, CONTENT_W, 2.2);
 

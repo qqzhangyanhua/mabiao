@@ -154,7 +154,7 @@ export function ReportStoryDeck({
               skinId={skinId}
               stepIndex={safeIndex}
               totalSteps={count}
-              interactive
+              interactive={!disabled}
               cardRef={cardRef}
             />
           </ReportPreviewFrame>

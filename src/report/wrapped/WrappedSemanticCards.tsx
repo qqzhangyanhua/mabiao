@@ -276,8 +276,6 @@ export function DebugStoryCardBody({
       ) : (
         <DebugVerdictBox verdict={debugStory.verdict} />
       )}
-
-      <p className="wc-vocab-foot-note">{debugStory.candidateNote}</p>
     </div>
   );
 }
@@ -305,7 +303,6 @@ export function HumanMomentsCardBody({ data }: { data: WrappedViewModel }) {
           {humanMoments.meltdownCountLabel ? (
             <span className="wc-pill wc-pill--meltdown">{humanMoments.meltdownCountLabel}</span>
           ) : null}
-          <span className="wc-pill wc-pill--subtle">{humanMoments.candidateNote}</span>
         </div>
         <h1 className="wc-card-title">{humanMoments.title}</h1>
         <p className="wc-subtitle">{humanMoments.subtitle}</p>
@@ -372,7 +369,6 @@ export function SemanticHighlightsLongSection({
               <div className="wlp-section-head">
                 <div className="wc-pill-row">
                   <span className="wc-pill">{t("有趣人类发言录")}</span>
-                  <span className="wc-pill wc-pill--subtle">{humanMoments.candidateNote}</span>
                 </div>
               </div>
               <HumanMomentsList moments={humanMoments.moments} withMarkers={false} />

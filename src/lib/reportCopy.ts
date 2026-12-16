@@ -1,8 +1,9 @@
 import type { PosterCursorAccount, PosterStat, PosterViewModel } from "../report/posterTypes";
 import { activeLocale, t } from "../i18n/runtime";
-import type { ReportDto, ReportInsight, ReportPeriodKind } from "../types";
-import { formatCompact, formatUsdAmount, projectLabel, sourceLabel } from "./format";
+import type { ReportDto, ReportInsight, ReportPeriodKind, ReportRedactedText } from "../types";
+import { formatCompact, formatTokens, formatUsdAmount, projectLabel, sourceLabel } from "./format";
 import { CUSTOM_PERIOD_MAX_DAYS } from "./reportPeriod";
+import { displayShareSignature } from "./sharePreference";
 
 export const REPORT_KICKER = "码表 · 周报";
 export const REPORT_TOTAL_UNIT = "本周 token";
@@ -14,7 +15,18 @@ export type InsightCopy = {
 
 export type ReportViewOptions = {
   privacyMask?: boolean;
+  hideCost?: boolean;
+  signature?: string;
 };
+
+export function tokenAnalogyLabel(totalTokens: number): string {
+  if (totalTokens >= 200_000) {
+    const books = Math.max(1, Math.round(totalTokens / 200_000));
+    return t("≈ 相当于 {count} 本《三体》的信息体量", { count: formatCompact(books) });
+  }
+  const pages = Math.max(1, Math.round(totalTokens / 500));
+  return t("≈ 相当于 {count} 页技术文档的信息体量", { count: formatTokens(pages) });
+}
 
 const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as const;
 const BAR_LABELS = ["一", "二", "三", "四", "五", "六", "日"] as const;
@@ -159,6 +171,7 @@ export function insightCopy(
   options: ReportViewOptions = {},
 ): InsightCopy {
   const privacyMask = options.privacyMask === true;
+  const hideCost = options.hideCost === true;
   switch (insight.kind) {
     case "night_share": {
       if (insight.night_tokens === 0) {
@@ -185,10 +198,10 @@ export function insightCopy(
       return { headline: t("最忙的一天"), comment: day };
     }
     case "top_session": {
-      const headline = insight.by === "cost" ? t("最贵的一次") : t("消耗最多的一次");
-      const amount = topSessionAmount(insight);
-      const quantity =
-        insight.by === "cost" && insight.cost != null ? amount : t("{amount} token", { amount });
+      const showCost = !hideCost && insight.by === "cost" && insight.cost != null;
+      const headline = showCost ? t("最贵的一次") : t("消耗最多的一次");
+      const amount = topSessionAmount(insight, hideCost);
+      const quantity = showCost ? amount : t("{amount} token", { amount });
       const project = topSessionProject(insight, privacyMask);
       return {
         headline,
@@ -210,6 +223,7 @@ export function toPosterViewModel(
     return null;
   }
   const privacyMask = options.privacyMask === true;
+  const hideCost = options.hideCost === true;
   const comments = [totalsComment(dto.totals.total_tokens, dto.period_kind)];
   const night = dto.insights.find((insight) => insight.kind === "night_share");
   const peak = dto.insights.find((insight) => insight.kind === "peak_hours");
@@ -226,7 +240,7 @@ export function toPosterViewModel(
     const copy = insightCopy(busiest, options);
     stats.push({ kind: "busiest_day", label: copy.headline, value: copy.comment });
   }
-  const models = namedModels(dto.models);
+  const models = resolvedModels(dto.models, dto.wrapped?.models, privacyMask);
   if (models.length > 0) {
     stats.push({
       kind: "models",
@@ -241,7 +255,7 @@ export function toPosterViewModel(
       kind: "top_session",
       label: copy.headline,
       value: copy.comment,
-      amount: topSessionAmount(topSession),
+      amount: topSessionAmount(topSession, hideCost),
       project: topSessionProject(topSession, privacyMask),
     });
   }
@@ -250,10 +264,13 @@ export function toPosterViewModel(
   return {
     kicker: phrases.kicker,
     rangeLabel: periodRangeLabel(dto.start_date, dto.end_date, dto.is_in_progress),
+    signature: displayShareSignature(options.signature),
     totalTokensLabel: formatCompact(dto.totals.total_tokens),
     totalUnit: phrases.totalUnit,
     totalCostLabel:
-      dto.totals.cost != null && dto.totals.cost > 0 ? formatUsdAmount(dto.totals.cost) : null,
+      !hideCost && dto.totals.cost != null && dto.totals.cost > 0
+        ? formatUsdAmount(dto.totals.cost)
+        : null,
     comments,
     days,
     barsTitle,
@@ -266,17 +283,22 @@ export function toPosterViewModel(
         color: SHARE_COLORS[index % SHARE_COLORS.length] ?? SHARE_COLORS[0],
       })),
     stats,
-    cursorAccount: cursorAccountCopy(dto.cursor_account),
+    cursorAccount: cursorAccountCopy(dto.cursor_account, options),
   };
 }
 
-export function cursorAccountCopy(row: ReportDto["cursor_account"]): PosterCursorAccount | null {
+export function cursorAccountCopy(
+  row: ReportDto["cursor_account"],
+  options: ReportViewOptions = {},
+): PosterCursorAccount | null {
   if (row == null || row.total_tokens <= 0) {
     return null;
   }
+  const privacyMask = options.privacyMask === true;
+  const hideCost = options.hideCost === true;
   const tokensLabel = formatCompact(row.total_tokens);
-  const costLabel = row.cost != null && row.cost > 0 ? formatUsdAmount(row.cost) : null;
-  const named = namedModels(row.models);
+  const costLabel = !hideCost && row.cost != null && row.cost > 0 ? formatUsdAmount(row.cost) : null;
+  const named = resolvedModels(row.models, row.redacted_models, privacyMask);
   const costPart = costLabel ? t("（{cost}）", { cost: costLabel }) : "";
   return {
     tokensLabel,
@@ -290,8 +312,11 @@ export function cursorAccountCopy(row: ReportDto["cursor_account"]): PosterCurso
   };
 }
 
-function topSessionAmount(insight: Extract<ReportInsight, { kind: "top_session" }>): string {
-  if (insight.by === "cost" && insight.cost != null) {
+function topSessionAmount(
+  insight: Extract<ReportInsight, { kind: "top_session" }>,
+  hideCost = false,
+): string {
+  if (!hideCost && insight.by === "cost" && insight.cost != null) {
     return formatUsdAmount(insight.cost);
   }
   return formatCompact(insight.total_tokens);
@@ -311,6 +336,17 @@ function topSessionProject(
 
 export function namedModels(models: string[]): string[] {
   return models.filter((name) => name !== "" && name !== "（未标注）");
+}
+
+export function resolvedModels(
+  rawModels: string[],
+  redactedModels: ReportRedactedText[] | undefined,
+  privacyMask: boolean,
+): string[] {
+  if (redactedModels && redactedModels.length > 0) {
+    return namedModels(redactedModels.map((item) => (privacyMask ? item.privacy : item.baseline)));
+  }
+  return namedModels(rawModels);
 }
 
 function modelRankLabel(count: number): string {
