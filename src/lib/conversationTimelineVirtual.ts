@@ -61,10 +61,19 @@ export function timelineVisibleRange({
   estimate?: number;
   preferEnd?: boolean;
 }): TimelineVirtualRange {
-  const totalHeight = timelineOffsetAt(keys, keys.length, measured, estimate);
-  if (keys.length === 0) {
+  const n = keys.length;
+  if (n === 0) {
     return { start: 0, end: 0, paddingTop: 0, paddingBottom: 0, totalHeight: 0 };
   }
+
+  // 单遍前缀和 + 二分查找：把原来的 4 遍 O(N) 扫描降为 1 遍 O(N) + O(log N)。
+  const offsets = new Float64Array(n + 1);
+  let totalHeight = 0;
+  for (let i = 0; i < n; i += 1) {
+    offsets[i] = totalHeight;
+    totalHeight += measured.get(keys[i]) ?? estimate;
+  }
+  offsets[n] = totalHeight;
 
   let viewH = viewportHeight;
   let top = scrollTop;
@@ -76,29 +85,29 @@ export function timelineVisibleRange({
   }
   top = Math.min(Math.max(0, top), Math.max(0, totalHeight));
 
-  let offset = 0;
-  let start = keys.length;
-  for (let i = 0; i < keys.length; i += 1) {
-    const height = timelineRowHeight(keys[i], measured, estimate);
-    if (offset + height > top) {
-      start = i;
-      break;
+  // 第一个满足 offsets[i + 1] > top 的下标
+  let lo = 0;
+  let hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (offsets[mid + 1] > top) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
     }
-    offset += height;
   }
+  let start = lo;
 
   const viewEnd = top + viewH;
   let end = start;
-  let running = timelineOffsetAt(keys, start, measured, estimate);
-  while (end < keys.length && running < viewEnd) {
-    running += timelineRowHeight(keys[end], measured, estimate);
+  while (end < n && offsets[end] < viewEnd) {
     end += 1;
   }
 
   start = Math.max(0, start - overscan);
-  end = Math.min(keys.length, end + overscan);
-  const paddingTop = timelineOffsetAt(keys, start, measured, estimate);
-  const afterEnd = timelineOffsetAt(keys, end, measured, estimate);
+  end = Math.min(n, end + overscan);
+  const paddingTop = offsets[start];
+  const afterEnd = offsets[end];
   return {
     start,
     end,
@@ -279,6 +288,20 @@ export function timelineHighlightIndex(
 }
 
 /** 计算当前滚动位置对应的锚定事件 sequence（供轮次导航定位当前所处人类轮次）。 */
+const sequenceIndexCache = new WeakMap<readonly ConversationEvent[], Map<string, number>>();
+
+function sequenceMapFor(events: readonly ConversationEvent[]): Map<string, number> {
+  let cached = sequenceIndexCache.get(events);
+  if (!cached) {
+    cached = new Map<string, number>();
+    for (const event of events) {
+      cached.set(event.event_id, event.sequence);
+    }
+    sequenceIndexCache.set(events, cached);
+  }
+  return cached;
+}
+
 export function timelineVisibleSequence({
   rows,
   keys,
@@ -304,10 +327,7 @@ export function timelineVisibleSequence({
   if (preferEnd && (viewportHeight <= 0 || scrollTop <= 0)) {
     return events[events.length - 1]?.sequence ?? null;
   }
-  const sequenceById = new Map<string, number>();
-  for (const event of events) {
-    sequenceById.set(event.event_id, event.sequence);
-  }
+  const sequenceById = sequenceMapFor(events);
   const rowSequence = (row: TimelineRow): number | null => {
     if (row.type === "chat") {
       for (const id of row.turn.eventIds) {

@@ -19,8 +19,12 @@ export default defineConfig(async () => ({
         codeSplitting: {
           groups: [
             {
+              name: "react-vendor",
+              test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/,
+            },
+            {
               name: "echarts",
-              test: /node_modules[\\/](?:echarts|echarts-for-react)[\\/]/,
+              test: /node_modules[\\/](?:echarts|echarts-for-react|zrender)[\\/]/,
             },
           ],
         },

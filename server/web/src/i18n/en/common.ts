@@ -274,4 +274,10 @@ export const enCommon = {
     team_price_deleted: "Team price deleted",
     price_snapshot_refreshed: "Builtin price snapshot refreshed",
   },
+  errorBoundary: {
+    title: "Something went wrong",
+    hint: "An unexpected rendering error occurred. Try again or reload the page.",
+    retry: "Retry",
+    reload: "Reload page",
+  },
 } satisfies Widen<typeof zhCommon>;

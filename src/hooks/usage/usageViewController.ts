@@ -112,6 +112,7 @@ export {
 };
 
 const OVERVIEW_TOP_SESSIONS_LIMIT = 8;
+const OFFICIAL_QUOTA_REFRESH_COOLDOWN_MS = 60_000;
 
 type StateUpdater<T> = T | ((prev: T) => T);
 
@@ -250,6 +251,7 @@ export class UsageViewController {
   private ingestOperationInFlight = false;
   private reclaimedActiveView = false;
   private quotaVisibilityGeneration = 0;
+  private lastOfficialQuotaRefreshAt: number | null = null;
   private tokenBasis: TokenDisplayBasis;
 
   private state: InternalState;
@@ -555,7 +557,11 @@ export class UsageViewController {
     this.applyTrayNavigationTarget(pending);
     const nextView = this.state.view;
     const scope = this.activeScope(nextView);
-    if (!isEntryFresh(this.freshness[nextView], nextView, scope, this.state.grain, this.revisions)) {
+    if (
+      !isEntryFresh(this.freshness[nextView], nextView, scope, this.state.grain, this.revisions, {
+        tokenBasis: this.tokenBasis,
+      })
+    ) {
       await this.refreshActiveView();
     }
     return pending;
@@ -793,6 +799,9 @@ export class UsageViewController {
     if (this.ingestOperationInFlight) {
       return;
     }
+    if (label !== "启动摄取") {
+      this.lastOfficialQuotaRefreshAt = null;
+    }
     this.onClearSessionDetailCache();
     this.ingestOperationInFlight = true;
     this.requestGeneration += 1;
@@ -944,13 +953,14 @@ export class UsageViewController {
     }
 
     const capturedRevisions: FreshnessRevisions = { ...this.revisions };
+    const capturedTokenBasis = this.tokenBasis;
     const overviewStampedBefore = isEntryFresh(
       this.freshness.overview,
       "overview",
       usedScope,
       grain,
       capturedRevisions,
-      { ignoreGrain: true },
+      { ignoreGrain: true, tokenBasis: capturedTokenBasis },
     );
     const generation = ++this.requestGeneration;
     const commit = (update: Partial<InternalState>) => {
@@ -993,19 +1003,24 @@ export class UsageViewController {
       if (generation === this.requestGeneration) {
         this.patch({ loading: false });
         if (view === "overview" || view === "trend") {
-          this.markHydrated("trend", usedScope, grain, capturedRevisions);
+          this.markHydrated("trend", usedScope, grain, capturedRevisions, capturedTokenBasis);
           if (overviewStampedBefore) {
             this.freshness = {
               ...this.freshness,
-              overview: createFreshnessEntry(usedScope, grain, capturedRevisions),
+              overview: createFreshnessEntry(
+                usedScope,
+                grain,
+                capturedRevisions,
+                capturedTokenBasis,
+              ),
             };
           }
         }
         if (view === "application") {
-          this.markHydrated("application", usedScope, grain, capturedRevisions);
+          this.markHydrated("application", usedScope, grain, capturedRevisions, capturedTokenBasis);
         }
         if (view === "provider") {
-          this.markHydrated("provider", usedScope, grain, capturedRevisions);
+          this.markHydrated("provider", usedScope, grain, capturedRevisions, capturedTokenBasis);
         }
       }
     }
@@ -1184,6 +1199,7 @@ export class UsageViewController {
     used: ViewScope,
     grain: Grain,
     capturedRevisions: FreshnessRevisions,
+    tokenBasis: TokenDisplayBasis = this.tokenBasis,
   ): void {
     const next = stampHydratedViews(
       this.freshness,
@@ -1193,6 +1209,7 @@ export class UsageViewController {
       used,
       grain,
       capturedRevisions,
+      tokenBasis,
     );
     this.freshness = next.freshness;
     this.hydratedViews = next.hydratedViews;
@@ -1206,7 +1223,11 @@ export class UsageViewController {
       ...(next !== "worktime" ? { worktimeDay: null } : {}),
     });
     const scope = this.activeScope(next);
-    if (isEntryFresh(this.freshness[next], next, scope, this.state.grain, this.revisions)) {
+    if (
+      isEntryFresh(this.freshness[next], next, scope, this.state.grain, this.revisions, {
+        tokenBasis: this.tokenBasis,
+      })
+    ) {
       return;
     }
     await this.refreshActiveView();
@@ -1273,6 +1294,7 @@ export class UsageViewController {
   };
 
   refreshOfficialQuota = async (): Promise<void> => {
+    this.lastOfficialQuotaRefreshAt = Date.now();
     const refreshed = await this.backend.refreshOfficialQuota();
     this.setOfficialQuota(refreshed);
   };
@@ -1391,6 +1413,7 @@ export class UsageViewController {
     const generation = ++this.requestGeneration;
     this.wideRefreshGeneration = generation;
     const capturedRevisions: FreshnessRevisions = { ...this.revisions };
+    const capturedTokenBasis = this.tokenBasis;
 
     const localOnly = LOCAL_ONLY_VIEWS.has(view);
     if (!localOnly && !this.hydratedViews.has(view)) {
@@ -1448,12 +1471,19 @@ export class UsageViewController {
         this.backend.getOfficialQuota().then(async (officialQuota) => {
           const reconciled = await this.reconcileLegacyOfficialProviders(officialQuota);
           commit({ officialQuota: reconciled });
-          void this.backend
-            .refreshOfficialQuota()
-            .then((refreshed) => {
-              commit({ officialQuota: refreshed });
-            })
-            .catch(() => undefined);
+          const now = Date.now();
+          if (
+            this.lastOfficialQuotaRefreshAt === null ||
+            now - this.lastOfficialQuotaRefreshAt >= OFFICIAL_QUOTA_REFRESH_COOLDOWN_MS
+          ) {
+            this.lastOfficialQuotaRefreshAt = now;
+            void this.backend
+              .refreshOfficialQuota()
+              .then((refreshed) => {
+                commit({ officialQuota: refreshed });
+              })
+              .catch(() => undefined);
+          }
         }),
       );
     } else {
@@ -1569,7 +1599,7 @@ export class UsageViewController {
         await Promise.all(tasks);
       }
       if (generation === this.requestGeneration) {
-        this.markHydrated(view, usedScope, grain, capturedRevisions);
+        this.markHydrated(view, usedScope, grain, capturedRevisions, capturedTokenBasis);
       }
     } finally {
       if (this.wideRefreshGeneration === generation) {

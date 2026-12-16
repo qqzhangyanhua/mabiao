@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export interface AsyncState<T> {
   data: T | undefined;
@@ -42,12 +42,13 @@ export function useAsync<T>(load: (() => Promise<T>) | null): AsyncState<T> {
     };
   }, [load, nonce]);
 
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
   const current = load !== null && settled?.source === load ? settled : null;
   return {
     data: current?.data,
     error: current?.error,
     loading: load !== null && current === null,
-    reload: () => setNonce((n) => n + 1),
+    reload,
   };
 }
 

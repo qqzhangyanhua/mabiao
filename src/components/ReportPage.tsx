@@ -85,9 +85,13 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
   useEffect(() => {
     if (initial) onResume?.();
   }, [initial, onResume]);
-  const openDay = onOpenDay
-    ? (date: string) => onOpenDay(date, { query, card: storyCard, sourceMode })
-    : undefined;
+  const openDay = useMemo(
+    () =>
+      onOpenDay
+        ? (date: string) => onOpenDay(date, { query, card: storyCard, sourceMode })
+        : undefined,
+    [onOpenDay, query, storyCard, sourceMode],
+  );
   const { reportDto, loading, reportError, semanticProgress, semanticDto,
     narrativeDto, setNarrativeDto, narrativeEnabled, setNarrativeEnabled } = useReportData(query);
   const syncedDto = reportDto && reportDto.period_kind === query.kind ? reportDto : null;
@@ -106,44 +110,75 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
     ? periodRangeLabel(reportDto.start_date, reportDto.end_date)
     : t("正在解析周期…");
   const periodStatus = periodStatusCopy(query.kind);
-  const viewOptions = {
-    privacyMask: preference.privacyMask,
-    hideCost: preference.hideCost,
-    signature: preference.signature,
-  };
-  const localeMatchedNarrative = workNotesDtoForLanguage(narrativeDto, locale);
+  const viewOptions = useMemo(
+    () => ({
+      privacyMask: preference.privacyMask,
+      hideCost: preference.hideCost,
+      signature: preference.signature,
+    }),
+    [preference.privacyMask, preference.hideCost, preference.signature],
+  );
+  const localeMatchedNarrative = useMemo(
+    () => workNotesDtoForLanguage(narrativeDto, locale),
+    [narrativeDto, locale],
+  );
   const activeNarrative = narrativeEnabled ? localeMatchedNarrative : null;
   const activeViewMode: ReportViewMode = preference.viewMode;
-  const posterData = reportDto && !loading ? toPosterViewModel(reportDto, viewOptions) : null;
+  const posterData = useMemo(
+    () => (reportDto && !loading ? toPosterViewModel(reportDto, viewOptions) : null),
+    [reportDto, loading, viewOptions],
+  );
   const statsOnlyGallery = statsOnly && activeViewMode === "gallery";
-  const effectiveReportDto =
-    reportDto && statsOnlyGallery && reportDto.wrapped.rhythm?.heatmap_days
-      ? {
-          ...reportDto,
-          wrapped: {
-            ...reportDto.wrapped,
-            rhythm: { ...reportDto.wrapped.rhythm, heatmap_days: null },
-          },
-        }
-      : reportDto;
-  const fullData =
-    effectiveReportDto && !loading
-      ? toWrappedViewModel(effectiveReportDto, viewOptions, semanticDto, activeNarrative)
-      : null;
-  const preview = fullData && statsOnlyGallery
-    ? statisticsGallery(fullData)
-    : fullData;
-  const wrappedData = preview?.rhythm ? {
-    ...preview,
-    rhythm: { ...preview.rhythm, sourceMode, onSourceModeChange: setSourceMode, openDay },
-  } : preview;
-  const annualCompactData =
-    effectiveReportDto && !loading && wrappedData
-      ? buildAnnualCompactViewModel(effectiveReportDto, wrappedData, semanticDto, viewOptions)
-      : null;
-  const longExportData = wrappedData ? filterLongPosterViewModel(wrappedData, longExcluded) : null;
-  const cards = wrappedData?.enabledCards ?? [];
-  const selected = cards.filter((id) => !excluded.includes(id));
+  const effectiveReportDto = useMemo(
+    () =>
+      reportDto && statsOnlyGallery && reportDto.wrapped.rhythm?.heatmap_days
+        ? {
+            ...reportDto,
+            wrapped: {
+              ...reportDto.wrapped,
+              rhythm: { ...reportDto.wrapped.rhythm, heatmap_days: null },
+            },
+          }
+        : reportDto,
+    [reportDto, statsOnlyGallery],
+  );
+  const fullData = useMemo(
+    () =>
+      effectiveReportDto && !loading
+        ? toWrappedViewModel(effectiveReportDto, viewOptions, semanticDto, activeNarrative)
+        : null,
+    [effectiveReportDto, loading, viewOptions, semanticDto, activeNarrative],
+  );
+  const preview = useMemo(
+    () => (fullData && statsOnlyGallery ? statisticsGallery(fullData) : fullData),
+    [fullData, statsOnlyGallery],
+  );
+  const wrappedData = useMemo(
+    () =>
+      preview?.rhythm
+        ? {
+            ...preview,
+            rhythm: { ...preview.rhythm, sourceMode, onSourceModeChange: setSourceMode, openDay },
+          }
+        : preview,
+    [preview, sourceMode, openDay],
+  );
+  const annualCompactData = useMemo(
+    () =>
+      effectiveReportDto && !loading && wrappedData
+        ? buildAnnualCompactViewModel(effectiveReportDto, wrappedData, semanticDto, viewOptions)
+        : null,
+    [effectiveReportDto, loading, wrappedData, semanticDto, viewOptions],
+  );
+  const longExportData = useMemo(
+    () => (wrappedData ? filterLongPosterViewModel(wrappedData, longExcluded) : null),
+    [wrappedData, longExcluded],
+  );
+  const cards = useMemo(() => wrappedData?.enabledCards ?? [], [wrappedData?.enabledCards]);
+  const selected = useMemo(
+    () => cards.filter((id) => !excluded.includes(id)),
+    [cards, excluded],
+  );
   const storyIndex = Math.max(0, cards.indexOf(storyCard));
   const {
     posterRef, storyCardRef, longPosterRef, compactPosterRef, galleryCardNodesRef, copyingRef,
@@ -158,12 +193,20 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
     storyIndex,
     selected,
   );
-  const previewData = copying && wrappedData?.rhythm
-    ? { ...wrappedData, rhythm: { ...wrappedData.rhythm, onSourceModeChange: undefined, openDay: undefined } }
-    : wrappedData;
-  const longPreviewData = previewData
-    ? filterLongPosterViewModel(previewData, longExcluded)
-    : null;
+  const previewData = useMemo(
+    () =>
+      copying && wrappedData?.rhythm
+        ? {
+            ...wrappedData,
+            rhythm: { ...wrappedData.rhythm, onSourceModeChange: undefined, openDay: undefined },
+          }
+        : wrappedData,
+    [copying, wrappedData],
+  );
+  const longPreviewData = useMemo(
+    () => (previewData ? filterLongPosterViewModel(previewData, longExcluded) : null),
+    [previewData, longExcluded],
+  );
   const narrativePeriod = useMemo(
     () =>
       reportPeriodPayload(

@@ -13,10 +13,23 @@ export const BillingWindows = memo(function BillingWindows({
 }) { useI18n();
   const [, setTick] = useState(0);
   useEffect(() => {
-    const id = window.setInterval(() => {
+    const bump = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
       setTick((value) => value + 1);
-    }, TICK_MS);
-    return () => window.clearInterval(id);
+    };
+    const id = window.setInterval(bump, TICK_MS);
+    const onVisibility = () => {
+      if (!document.hidden) {
+        setTick((value) => value + 1);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   const current = data?.current ?? [];

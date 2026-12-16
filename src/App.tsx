@@ -1,6 +1,5 @@
-import { Suspense, useCallback, useState } from "react";
+import { Suspense, useCallback, useMemo, useState } from "react";
 import type { ReportPosition } from "./components/ReportPage";
-import { CommandPalette } from "./components/CommandPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { InlinePriceDialog } from "./components/InlinePriceDialog";
 import { LoadingOverlay } from "./components/LoadingOverlay";
@@ -37,6 +36,7 @@ import {
   LazySettings,
   LazyTrend,
   LazyReportPage,
+  LazyCommandPalette,
   LazyWorkTimeline,
   LazyWorkNotes,
 } from "./views/lazyViews";
@@ -56,19 +56,26 @@ export default function App() {
   const [inlinePriceTarget, setInlinePriceTarget] = useState<InlinePriceTarget | null>(null);
   const { view } = data;
   const [reportReturn, setReportReturn] = useState<ReportPosition>();
-  const detectedSources = data.diagnostics.filter((row) => row.detected).map((row) => row.source);
+  const detectedSources = useMemo(
+    () => data.diagnostics.filter((row) => row.detected).map((row) => row.source),
+    [data.diagnostics],
+  );
   useOfficialQuotaUpdates(data.setOfficialQuota);
+
+  const handleOpenSettings = useCallback(() => {
+    setPaletteOpen(false);
+    data.navigate("settings");
+  }, [data]);
+  const handleTogglePalette = useCallback(() => setPaletteOpen((open) => !open), []);
+  const handleRefresh = useCallback(() => {
+    void data.runIngest("刷新");
+  }, [data]);
 
   useKeyboardShortcuts({
     onNavigate: data.navigate,
-    onOpenSettings: () => {
-      setPaletteOpen(false);
-      data.navigate("settings");
-    },
-    onToggleCommandPalette: () => setPaletteOpen((open) => !open),
-    onRefresh: () => {
-      void data.runIngest("刷新");
-    },
+    onOpenSettings: handleOpenSettings,
+    onToggleCommandPalette: handleTogglePalette,
+    onRefresh: handleRefresh,
     onClearFilters: data.clearDimensionFilters,
   });
 
@@ -143,7 +150,7 @@ export default function App() {
               view !== "work-notes"
             }
           >
-            <ErrorBoundary fullscreen={false}>
+            <ErrorBoundary key={view} fullscreen={false}>
               <Suspense fallback={<ViewFallback />}>
                 {view === "overview" ? (
                   <LazyOverview
@@ -386,42 +393,44 @@ export default function App() {
           </LoadingOverlay>
         </main>
       </div>
-      <CommandPalette
-        open={paletteOpen}
-        view={view}
-        filter={data.filter}
-        options={data.options}
-        filterPresets={filterPresets.presets}
-        onClose={() => setPaletteOpen(false)}
-        onNavigate={data.navigate}
-        onOpenSettingsAnchor={data.openSettingsAnchor}
-        onRefresh={() => {
-          void data.runIngest("刷新");
-        }}
-        onClearFilters={data.clearDimensionFilters}
-        onRestoreOnboarding={() => {
-          onboarding.restore();
-          data.navigate("overview");
-        }}
-        onApplyFilterPreset={data.applyFilterPreset}
-        onApplyDimensionFilter={(nextFilter, targetView) => {
-          if (targetView !== view) {
-            data.applyLentFilter(diffDimensionPatch(data.filter, nextFilter), {
-              targetView,
-              origin: "deeplink",
-            });
-          } else {
-            data.applyFilter(nextFilter);
-          }
-        }}
-        onOpenConversation={(session) => data.openConversations(session)}
-        onApplyRangePreset={data.applyPreset}
-        onSetThemeMode={setThemeMode}
-        onRefreshOfficialQuota={() => {
-          void data.refreshOfficialQuota().catch(data.reportError);
-        }}
-        onOpenReportShare={() => data.navigate("report")}
-      />
+      {paletteOpen ? (
+        <Suspense fallback={null}>
+          <LazyCommandPalette
+            open={paletteOpen}
+            view={view}
+            filter={data.filter}
+            options={data.options}
+            filterPresets={filterPresets.presets}
+            onClose={() => setPaletteOpen(false)}
+            onNavigate={data.navigate}
+            onOpenSettingsAnchor={data.openSettingsAnchor}
+            onRefresh={handleRefresh}
+            onClearFilters={data.clearDimensionFilters}
+            onRestoreOnboarding={() => {
+              onboarding.restore();
+              data.navigate("overview");
+            }}
+            onApplyFilterPreset={data.applyFilterPreset}
+            onApplyDimensionFilter={(nextFilter, targetView) => {
+              if (targetView !== view) {
+                data.applyLentFilter(diffDimensionPatch(data.filter, nextFilter), {
+                  targetView,
+                  origin: "deeplink",
+                });
+              } else {
+                data.applyFilter(nextFilter);
+              }
+            }}
+            onOpenConversation={(session) => data.openConversations(session)}
+            onApplyRangePreset={data.applyPreset}
+            onSetThemeMode={setThemeMode}
+            onRefreshOfficialQuota={() => {
+              void data.refreshOfficialQuota().catch(data.reportError);
+            }}
+            onOpenReportShare={() => data.navigate("report")}
+          />
+        </Suspense>
+      ) : null}
       {inlinePriceTarget ? (
         <InlinePriceDialog
           target={inlinePriceTarget}

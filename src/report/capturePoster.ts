@@ -1,4 +1,3 @@
-import { domToPng } from "modern-screenshot";
 import { t } from "../i18n/index";
 
 function waitTwoFrames(): Promise<void> {
@@ -102,6 +101,7 @@ export async function capturePoster(
   } else {
     const width = node.offsetWidth;
     const height = node.offsetHeight;
+    const { domToPng } = await import("modern-screenshot");
     dataUrl = await domToPng(node, {
       scale: 2,
       // 预览父级可能有 transform:scale。必须传布局尺寸，库默认走 getBoundingClientRect 会把缩放算进去。

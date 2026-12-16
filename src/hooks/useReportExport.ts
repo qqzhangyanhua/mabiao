@@ -12,11 +12,6 @@ import { copyReportImage } from "../lib/copyReportImage";
 import { buildReportShareCaption } from "../lib/reportShareCaption";
 import { capturePoster } from "../report/capturePoster";
 import { resolveWrappedSkin } from "../report/wrapped/skinRegistry";
-import {
-  renderWrappedAnnualCompactSvg,
-  renderWrappedCardSvg,
-  renderWrappedLongPosterSvg,
-} from "../report/wrapped/svg";
 type CopyStatus = { tone: "ok" | "error"; text: string };
 
 type ShareTarget =
@@ -213,6 +208,11 @@ export function useReportExport(
     );
     setCopyStatus(null);
     try {
+      const {
+        renderWrappedAnnualCompactSvg,
+        renderWrappedCardSvg,
+        renderWrappedLongPosterSvg,
+      } = await import("../report/wrapped/svg");
       let svg: string;
       if (target.kind === "compact") {
         if (!annualCompactData) {

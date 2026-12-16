@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { memo, useMemo, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { SessionEvent } from "../api/types";
 import { useI18n } from "../i18n/provider";
 import { formatDateTime } from "../lib/format";
@@ -12,7 +12,7 @@ import {
 import { cn } from "../lib/cn";
 import { panelClass } from "./ui/card";
 
-export function EventTimeline({
+export const EventTimeline = memo(function EventTimeline({
   events,
   selectedId,
   onSelect,
@@ -28,10 +28,36 @@ export function EventTimeline({
   headingOf: (event: SessionEvent) => string;
 }) {
   const rail = useRef<HTMLDivElement>(null);
-  const span = timelineSpan(events, startedAt, endedAt);
-  const ticks = timelineTicks(events, span);
-  const selected = events.find((event) => event.event_id === selectedId);
-  const index = Math.max(0, events.findIndex((event) => event.event_id === selectedId));
+  const { m, locale } = useI18n();
+
+  const { ticks, eventById, indexById, from, to } = useMemo(() => {
+    const span = timelineSpan(events, startedAt, endedAt);
+    const computedTicks = timelineTicks(events, span);
+    const byId = new Map<string, SessionEvent>();
+    const idxById = new Map<string, number>();
+    let firstAt: string | null = null;
+    let lastAt: string | null = null;
+    for (let i = 0; i < events.length; i += 1) {
+      const ev = events[i];
+      if (!ev) continue;
+      byId.set(ev.event_id, ev);
+      idxById.set(ev.event_id, i);
+      if (ev.occurred_at) {
+        if (!firstAt) firstAt = ev.occurred_at;
+        lastAt = ev.occurred_at;
+      }
+    }
+    return {
+      ticks: computedTicks,
+      eventById: byId,
+      indexById: idxById,
+      from: startedAt ?? firstAt,
+      to: endedAt ?? lastAt,
+    };
+  }, [events, startedAt, endedAt]);
+
+  const selected = selectedId ? eventById.get(selectedId) : undefined;
+  const index = selectedId ? (indexById.get(selectedId) ?? 0) : 0;
 
   function pickAt(clientX: number) {
     const box = rail.current?.getBoundingClientRect();
@@ -63,13 +89,6 @@ export function EventTimeline({
     }
   }
 
-  const { m, locale } = useI18n();
-  const from = startedAt ?? events.find((event) => event.occurred_at)?.occurred_at ?? null;
-  const to =
-    endedAt ??
-    [...events].reverse().find((event) => event.occurred_at)?.occurred_at ??
-    null;
-
   return (
     <div className={cn(panelClass, "p-4")}>
       <div className="mb-2 flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
@@ -99,7 +118,7 @@ export function EventTimeline({
         >
           <div className="pointer-events-none absolute inset-x-3 top-1/2 h-px -translate-y-1/2 bg-border" />
           {ticks.map((tick) => {
-            const event = events.find((item) => item.event_id === tick.event_id);
+            const event = eventById.get(tick.event_id);
             const active = tick.event_id === selectedId;
             const time = event?.occurred_at ? formatDateTime(event.occurred_at, locale) : "";
             return (
@@ -136,4 +155,4 @@ export function EventTimeline({
       )}
     </div>
   );
-}
+});

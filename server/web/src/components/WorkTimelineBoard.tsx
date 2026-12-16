@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { WorkDay, WorkSegment } from "../api/types";
 import { sliceColor } from "../lib/chart";
 import { formatCost, formatTokens } from "../lib/format";
@@ -40,26 +40,34 @@ export function WorkTimelineBoard({ days, mode }: { days: WorkDay[]; mode: CostM
   const { m } = useI18n();
   const [hovered, setHovered] = useState<WorkSegment | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
+  const hoveredRef = useRef<WorkSegment | null>(null);
+
+  const enter = useCallback((event: MouseEvent, item: LaneSegment) => {
+    hoveredRef.current = item.segment;
+    setHovered(item.segment);
+    setTooltipPos({ x: event.clientX, y: event.clientY });
+  }, []);
+
+  const move = useCallback((event: MouseEvent) => {
+    if (hoveredRef.current) {
+      setTooltipPos({ x: event.clientX, y: event.clientY });
+    }
+  }, []);
+
+  const leave = useCallback(() => {
+    hoveredRef.current = null;
+    setHovered(null);
+    setTooltipPos(null);
+  }, []);
+
+  const sources = useMemo(
+    () => [...new Set(days.flatMap((day) => day.segments.map((seg) => seg.source)))],
+    [days],
+  );
 
   if (days.length === 0) {
     return <Empty>{m.timeline.empty}</Empty>;
   }
-
-  function enter(event: MouseEvent, item: LaneSegment) {
-    setHovered(item.segment);
-    setTooltipPos({ x: event.clientX, y: event.clientY });
-  }
-
-  function move(event: MouseEvent) {
-    if (hovered) setTooltipPos({ x: event.clientX, y: event.clientY });
-  }
-
-  function leave() {
-    setHovered(null);
-    setTooltipPos(null);
-  }
-
-  const sources = [...new Set(days.flatMap((day) => day.segments.map((seg) => seg.source)))];
 
   return (
     <div className="flex flex-col gap-4">
@@ -94,7 +102,7 @@ export function WorkTimelineBoard({ days, mode }: { days: WorkDay[]; mode: CostM
   );
 }
 
-function DayRow({
+const DayRow = memo(function DayRow({
   day,
   mode,
   sessionHref,
@@ -111,9 +119,11 @@ function DayRow({
 }) {
   const { m, locale } = useI18n();
   const t = m.timeline;
-  const origin = dayStartIso(day.day);
-  const layout = layoutSegments(day.segments, origin);
-  const lanes = Math.max(1, laneCount(layout));
+  const layout = useMemo(
+    () => layoutSegments(day.segments, dayStartIso(day.day)),
+    [day.segments, day.day],
+  );
+  const lanes = useMemo(() => Math.max(1, laneCount(layout)), [layout]);
   const cost = costOf({ unified_cost: day.unified_cost, cost_snapshot: day.cost_snapshot }, mode);
 
   const [, month = "", dom = ""] = day.day.split("-");
@@ -212,7 +222,7 @@ function DayRow({
       </div>
     </section>
   );
-}
+});
 
 function SegmentTooltip({
   segment,

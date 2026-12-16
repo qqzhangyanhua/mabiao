@@ -1,7 +1,16 @@
-import ReactMarkdown from "react-markdown";
+import { memo } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 const SAFE_PROTOCOL = /^(https?:|mailto:)/i;
+const REMARK_PLUGINS = [remarkGfm];
+const MARKDOWN_COMPONENTS: Components = {
+  a: ({ children, ...props }) => (
+    <a {...props} target="_blank" rel="noreferrer noopener">
+      {children}
+    </a>
+  ),
+};
 
 export function safeMarkdownUrl(url: string): string {
   const trimmed = url.trim();
@@ -11,23 +20,21 @@ export function safeMarkdownUrl(url: string): string {
   return "";
 }
 
-export function ConversationMarkdown({ markdown }: { markdown: string }) {
+export const ConversationMarkdown = memo(function ConversationMarkdown({
+  markdown,
+}: {
+  markdown: string;
+}) {
   return (
     <div className="conversation-markdown">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={REMARK_PLUGINS}
         skipHtml
         urlTransform={safeMarkdownUrl}
-        components={{
-          a: ({ children, ...props }) => (
-            <a {...props} target="_blank" rel="noreferrer noopener">
-              {children}
-            </a>
-          ),
-        }}
+        components={MARKDOWN_COMPONENTS}
       >
         {markdown}
       </ReactMarkdown>
     </div>
   );
-}
+});

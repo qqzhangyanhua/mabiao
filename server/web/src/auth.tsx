@@ -85,8 +85,14 @@ export function AuthProvider({
     [api],
   );
 
-  if (!profile) {
-    return <GuestContext.Provider value={{ api, signIn }}>{signedOut}</GuestContext.Provider>;
+  const guestValue = useMemo<GuestValue>(() => ({ api, signIn }), [api, signIn]);
+  const authValue = useMemo<AuthValue | null>(
+    () => (profile ? { api, profile, logout, clearLogin } : null),
+    [api, profile, logout, clearLogin],
+  );
+
+  if (!authValue) {
+    return <GuestContext.Provider value={guestValue}>{signedOut}</GuestContext.Provider>;
   }
-  return <AuthContext.Provider value={{ api, profile, logout, clearLogin }}>{signedIn}</AuthContext.Provider>;
+  return <AuthContext.Provider value={authValue}>{signedIn}</AuthContext.Provider>;
 }

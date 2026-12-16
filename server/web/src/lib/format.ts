@@ -70,6 +70,21 @@ export function formatCacheHitRate(value: number): string {
   return `${percent.toFixed(1)}%`;
 }
 
+const EN_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+});
+
+const EN_DATETIME_FORMAT = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
 /** 相对「最后活动」：今天 / N 天前 / 本地日期。 */
 export function formatRelativeDay(
   value: string | null,
@@ -86,7 +101,7 @@ export function formatRelativeDay(
     if (days <= 0) return "Today";
     if (days === 1) return "Yesterday";
     if (days < 14) return `${days} days ago`;
-    return new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric" }).format(date);
+    return EN_DATE_FORMAT.format(date);
   }
   if (days <= 0) return "今天";
   if (days === 1) return "昨天";
@@ -111,14 +126,7 @@ export function formatDateTime(value: string | null, locale: Locale = "zh-CN"): 
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   if (locale === "en") {
-    return new Intl.DateTimeFormat("en-US", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(date);
+    return EN_DATETIME_FORMAT.format(date);
   }
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;

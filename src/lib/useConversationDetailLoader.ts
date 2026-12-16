@@ -93,13 +93,23 @@ export function useConversationDetailLoader({
       detailsRef.current = { ...detailsRef.current, [key]: result };
       setDetails(detailsRef.current);
       observedDetailRevisions.current.set(key, result.revision);
-      setFileAvailableByKey((current) => ({ ...current, [key]: result.session.file_available }));
+      setFileAvailableByKey((current) =>
+        current[key] === result.session.file_available
+          ? current
+          : { ...current, [key]: result.session.file_available },
+      );
       setDetailErrorsByKey((current) => {
+        if (!(key in current)) {
+          return current;
+        }
         const next = { ...current };
         delete next[key];
         return next;
       });
       setPollErrorsByKey((current) => {
+        if (!(key in current)) {
+          return current;
+        }
         const next = { ...current };
         delete next[key];
         return next;
@@ -163,16 +173,23 @@ export function useConversationDetailLoader({
       const acquired = !shouldRequest || gate.acquire();
       const generation = (detailGenerations.current.get(key) ?? 0) + 1;
       detailGenerations.current.set(key, generation);
-      setFileAvailableByKey((current) => ({
-        ...current,
-        [key]: session.file_available,
-      }));
+      setFileAvailableByKey((current) =>
+        current[key] === session.file_available
+          ? current
+          : { ...current, [key]: session.file_available },
+      );
       setDetailErrorsByKey((current) => {
+        if (!(key in current)) {
+          return current;
+        }
         const next = { ...current };
         delete next[key];
         return next;
       });
       setPollErrorsByKey((current) => {
+        if (!(key in current)) {
+          return current;
+        }
         const next = { ...current };
         delete next[key];
         return next;
@@ -204,6 +221,9 @@ export function useConversationDetailLoader({
 
     let cancelled = false;
     const poll = async () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
       const gate = getDetailRequestGate(selectedKey);
       if (!gate.acquire()) {
         return;
@@ -225,11 +245,15 @@ export function useConversationDetailLoader({
           fileAvailable: state.file_available,
         });
         observedDetailRevisions.current.set(selectedKey, revisionPollState.knownRevision);
-        setFileAvailableByKey((current) => ({
-          ...current,
-          [selectedKey]: state.file_available,
-        }));
+        setFileAvailableByKey((current) =>
+          current[selectedKey] === state.file_available
+            ? current
+            : { ...current, [selectedKey]: state.file_available },
+        );
         setPollErrorsByKey((current) => {
+          if (!(selectedKey in current)) {
+            return current;
+          }
           const next = { ...current };
           delete next[selectedKey];
           return next;

@@ -263,4 +263,10 @@ export const zhCommon = {
     team_price_deleted: "删除团队价目",
     price_snapshot_refreshed: "刷新内置价格快照",
   },
+  errorBoundary: {
+    title: "页面出现异常",
+    hint: "界面渲染时发生了一个未预期的错误，你可以尝试重试或刷新页面。",
+    retry: "重试",
+    reload: "刷新页面",
+  },
 } as const;

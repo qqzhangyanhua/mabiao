@@ -55,3 +55,7 @@ export const LazyReportPage = namedLazy(
   () => import("../components/ReportPage"),
   "ReportPage",
 );
+export const LazyCommandPalette = namedLazy(
+  () => import("../components/CommandPalette"),
+  "CommandPalette",
+);

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { memo, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { TimelineRow } from "../lib/conversationTimelineVirtual";
 import { firstUseItemKey, firstUseMarkerText } from "../lib/conversationContext";
 import type {
@@ -14,7 +14,24 @@ import { Spinner } from "./Spinner";
 import { Button } from "./ui/Button";
 import { t } from "../i18n/index";
 
-export function TimelineVirtualRow({
+// 所有挂载行共享一个 ResizeObserver，避免 50 个虚拟行各自建 observer。
+const rowResizeCallbacks = new WeakMap<Element, () => void>();
+let sharedRowObserver: ResizeObserver | null = null;
+function getSharedRowObserver(): ResizeObserver | null {
+  if (typeof ResizeObserver === "undefined") {
+    return null;
+  }
+  if (!sharedRowObserver) {
+    sharedRowObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        rowResizeCallbacks.get(entry.target)?.();
+      }
+    });
+  }
+  return sharedRowObserver;
+}
+
+export const TimelineVirtualRow = memo(function TimelineVirtualRow({
   rowKey,
   onMeasure,
   children,
@@ -31,18 +48,25 @@ export function TimelineVirtualRow({
     }
     const report = () => onMeasure(rowKey, node.offsetHeight);
     report();
-    const observer = new ResizeObserver(report);
+    const observer = getSharedRowObserver();
+    if (!observer) {
+      return;
+    }
+    rowResizeCallbacks.set(node, report);
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      observer.unobserve(node);
+      rowResizeCallbacks.delete(node);
+    };
   }, [onMeasure, rowKey]);
   return (
     <div className="conversation-timeline-row" ref={ref}>
       {children}
     </div>
   );
-}
+});
 
-export function TimelineRowView({
+export const TimelineRowView = memo(function TimelineRowView({
   row,
   source,
   sessionId,
@@ -186,4 +210,4 @@ export function TimelineRowView({
     );
   }
   return renderTimelineEvent(row.event);
-}
+});

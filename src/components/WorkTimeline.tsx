@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { hashForWorktime, parseWorktimeDay, replaceLocationHash } from "../lib/viewHash";
 import { toDateValue } from "../lib/calendar";
@@ -215,23 +215,39 @@ export function WorkTimeline({
     };
   }, [isBrushing]);
 
-  const segments = data?.segments ?? [];
-  const facets = extractTimelineFacets(segments);
+  const segments = useMemo(() => data?.segments ?? [], [data?.segments]);
+  const facets = useMemo(() => extractTimelineFacets(segments), [segments]);
   const isFiltered = filter.source != null || filter.project != null;
-  const filteredSegments = filterSegments(segments, filter);
+  const filteredSegments = useMemo(() => filterSegments(segments, filter), [segments, filter]);
   const minuteSpan = viewport.endMin - viewport.startMin;
   const isFullDay = minuteSpan === DAY_MINUTES;
-  const ticks = axisTicks(viewport, Math.max(2, Math.floor(lanesWidth / 50)));
-  const layout = layoutSegments(filteredSegments, dayStartIso(day), minVisibleMinutes(minuteSpan));
-  const projected = projectSegments(layout, viewport, lanesWidth);
-  const lanes = Math.max(1, laneCount(projected.map(({ item }) => item)));
+  const ticks = useMemo(
+    () => axisTicks(viewport, Math.max(2, Math.floor(lanesWidth / 50))),
+    [viewport, lanesWidth],
+  );
+  const layout = useMemo(
+    () => layoutSegments(filteredSegments, dayStartIso(day), minVisibleMinutes(minuteSpan)),
+    [filteredSegments, day, minuteSpan],
+  );
+  const projected = useMemo(
+    () => projectSegments(layout, viewport, lanesWidth),
+    [layout, viewport, lanesWidth],
+  );
+  const lanes = useMemo(
+    () => Math.max(1, laneCount(projected.map(({ item }) => item))),
+    [projected],
+  );
   const visiblePreview =
     preview && projected.some(({ item }) => item.segment === preview.segment) ? preview : null;
   const weekReady = span === "week" && week?.anchor === day;
-  const exportRows = timelineExportRows(
-    weekReady && week
-      ? week.days.map((item) => ({ day: item.day, segments: item.segments }))
-      : [{ day, segments: filteredSegments }],
+  const exportRows = useMemo(
+    () =>
+      timelineExportRows(
+        weekReady && week
+          ? week.days.map((item) => ({ day: item.day, segments: item.segments }))
+          : [{ day, segments: filteredSegments }],
+      ),
+    [weekReady, week, day, filteredSegments],
   );
   const highlight: TimelineHighlight | null = visiblePreview
     ? {

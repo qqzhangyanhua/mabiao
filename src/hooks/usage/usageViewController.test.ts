@@ -1434,4 +1434,23 @@ describe("UsageViewController — Lent Filters lifecycle", () => {
     expect(loaded.prices.length).toBeGreaterThan(0);
     expect(controller.getSnapshot().prices.prices).toEqual(loaded.prices);
   });
+
+  it("invalidates view freshness across views when tokenBasis changes and throttles overview quota refresh", async () => {
+    const backend = new StatefulUsageBackendFake();
+    const controller = makeController(backend, "overview");
+    await controller.refreshActiveView();
+    expect(backend.count("refreshOfficialQuota")).toBe(1);
+
+    // Changing filter on overview within cooldown should not spam refreshOfficialQuota
+    await controller.applyExplicitDimension("source", ["claude"]);
+    expect(backend.count("refreshOfficialQuota")).toBe(1);
+
+    // Warm model view under with_cache, then switch to without_cache on model view and navigate back to overview
+    await controller.navigate("model");
+    backend.resetCounts();
+    await controller.setTokenBasis("without_cache");
+    expect(backend.count("getBreakdown")).toBe(1);
+    await controller.navigate("overview");
+    expect(backend.count("getOverviewBundle")).toBe(1);
+  });
 });

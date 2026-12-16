@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import type { SessionEvent, SessionUsage } from "../api/types";
 import type { Catalog } from "../i18n/catalog";
 import { useI18n } from "../i18n/provider";
@@ -29,28 +29,79 @@ function eventDomId(eventId: string): string {
   return `session-event-${eventId}`;
 }
 
-function TurnBlock({
+function turnContainsEvent(turn: SessionChatTurn, eventId: string | undefined): boolean {
+  if (!eventId) return false;
+  return turn.parts.some((part) =>
+    part.type === "tools"
+      ? part.steps.some(
+          (step) => step.call.event_id === eventId || step.result?.event_id === eventId,
+        )
+      : part.event.event_id === eventId,
+  );
+}
+
+function ToolStepsDetails({
+  steps,
+  names,
+  summaryLabel,
+  hasSelectedStep,
+}: {
+  steps: Extract<SessionChatTurn["parts"][number], { type: "tools" }>["steps"];
+  names: string;
+  summaryLabel: string;
+  hasSelectedStep: boolean;
+}) {
+  const [opened, setOpened] = useState(false);
+  const showBody = opened || hasSelectedStep;
+  return (
+    <details
+      className="w-full min-w-0 max-w-full text-sm"
+      open={hasSelectedStep ? true : undefined}
+      onToggle={(event) => {
+        if (event.currentTarget.open && !opened) {
+          setOpened(true);
+        }
+      }}
+    >
+      <summary className="cursor-pointer">
+        {summaryLabel}
+        {names ? ` · ${names}` : ""}
+      </summary>
+      {showBody && (
+        <div className="mt-2 space-y-2 border-l border-border pl-3">
+          {steps.map((step) => (
+            <div key={step.call.event_id} id={eventDomId(step.call.event_id)}>
+              {step.call.name && <p className="text-xs text-muted-foreground">{step.call.name}</p>}
+              {step.call.text && <SafeMarkdown text={step.call.text} />}
+              {step.result?.text && (
+                <div className="text-muted-foreground">
+                  <SafeMarkdown text={step.result.text} />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </details>
+  );
+}
+
+const TurnBlock = memo(function TurnBlock({
   turn,
   source,
   sessionId,
-  selectedId,
+  selectedEventId,
 }: {
   turn: SessionChatTurn;
   source: string;
   sessionId: string;
-  selectedId: string | undefined;
+  selectedEventId: string | undefined;
 }) {
   const { m, locale } = useI18n();
   const steps = sessionStepCount(turn);
   const [stepsOpen, setStepsOpen] = useState(true);
   const user = turn.role === "user";
-  const selected = turn.parts.some((part) =>
-    part.type === "tools"
-      ? part.steps.some(
-          (step) => step.call.event_id === selectedId || step.result?.event_id === selectedId,
-        )
-      : part.event.event_id === selectedId,
-  );
+  const selected = selectedEventId !== undefined;
   return (
     <li className={cn("flex min-w-0 max-w-full scroll-mt-4 items-start gap-2.5", user && "flex-row-reverse")}>
       <div className="shrink-0">
@@ -88,28 +139,21 @@ function TurnBlock({
                 .filter((name): name is string => Boolean(name))
                 .slice(0, 3)
                 .join(locale === "en" ? ", " : "、");
+              const hasSelectedStep =
+                selectedEventId !== undefined &&
+                part.steps.some(
+                  (step) =>
+                    step.call.event_id === selectedEventId ||
+                    step.result?.event_id === selectedEventId,
+                );
               return (
-                <details key={part.steps[0]?.call.event_id} className="w-full min-w-0 max-w-full text-sm">
-                  <summary className="cursor-pointer">
-                    {m.events.stepsDone(part.steps.length)}
-                    {names ? ` · ${names}` : ""}
-                  </summary>
-                  <div className="mt-2 space-y-2 border-l border-border pl-3">
-                    {part.steps.map((step) => (
-                      <div key={step.call.event_id} id={eventDomId(step.call.event_id)}>
-                        {step.call.name && (
-                          <p className="text-xs text-muted-foreground">{step.call.name}</p>
-                        )}
-                        {step.call.text && <SafeMarkdown text={step.call.text} />}
-                        {step.result?.text && (
-                          <div className="text-muted-foreground">
-                            <SafeMarkdown text={step.result.text} />
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </details>
+                <ToolStepsDetails
+                  key={part.steps[0]?.call.event_id}
+                  steps={part.steps}
+                  names={names}
+                  summaryLabel={m.events.stepsDone(part.steps.length)}
+                  hasSelectedStep={hasSelectedStep}
+                />
               );
             }
             const prose = part.type === "prose";
@@ -146,7 +190,7 @@ function TurnBlock({
       </div>
     </li>
   );
-}
+});
 
 export function EventList({
   events,
@@ -167,18 +211,24 @@ export function EventList({
 }) {
   const { m } = useI18n();
   const [pickedId, setPickedId] = useState<string | undefined>(events[0]?.event_id);
-  const selected = events.find((event) => event.event_id === pickedId) ?? events[0];
-  const selectedId = selected?.event_id;
+  const turns = useMemo(() => groupSessionTurns(events), [events]);
+  const eventIdSet = useMemo(() => new Set(events.map((e) => e.event_id)), [events]);
+  const selectedId = pickedId && eventIdSet.has(pickedId) ? pickedId : events[0]?.event_id;
   const totals = usage.totals;
   const cost = mode === "unified" ? totals.unified_cost_total : totals.cost_snapshot_total;
 
-  function select(eventId: string) {
+  const select = useCallback((eventId: string) => {
     setPickedId(eventId);
     const node = document.getElementById(eventDomId(eventId));
     if (node && typeof node.scrollIntoView === "function") {
       node.scrollIntoView({ block: "nearest" });
     }
-  }
+  }, []);
+
+  const formatHeading = useCallback(
+    (event: SessionEvent) => headingOf(event, m.events, m.common.user),
+    [m.events, m.common.user],
+  );
 
   return (
     <div className="min-w-0 space-y-3">
@@ -209,7 +259,7 @@ export function EventList({
         onSelect={select}
         startedAt={startedAt}
         endedAt={endedAt}
-        headingOf={(event) => headingOf(event, m.events, m.common.user)}
+        headingOf={formatHeading}
       />
 
       <section className={cn(panelClass, "min-w-0 p-4")}>
@@ -217,13 +267,13 @@ export function EventList({
           <p className="py-4 text-sm text-muted-foreground">{m.events.noEvents}</p>
         ) : (
           <ol className="min-w-0 space-y-5">
-            {groupSessionTurns(events).map((turn) => (
+            {turns.map((turn) => (
               <TurnBlock
                 key={turn.id}
                 turn={turn}
                 source={source}
                 sessionId={sessionId}
-                selectedId={selectedId}
+                selectedEventId={turnContainsEvent(turn, selectedId) ? selectedId : undefined}
               />
             ))}
           </ol>

@@ -66,6 +66,7 @@ export function ConversationEventItem({
   const [thumbnailUrls, setThumbnailUrls] = useState<Record<string, ObjectUrlEntry>>({});
   const requestedThumbnails = useRef(new Map<string, string>());
   const [openImage, setOpenImage] = useState<{ name: string; url: string } | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const liveObjectUrls = useRef<{
     thumbnails: Record<string, ObjectUrlEntry>;
     image: { name: string; url: string } | null;
@@ -293,9 +294,12 @@ export function ConversationEventItem({
             </div>
           ) : null}
           {showDetails ? (
-            <details className="conversation-event-details">
+            <details
+              className="conversation-event-details"
+              onToggle={(e) => setDetailsOpen(e.currentTarget.open)}
+            >
               <summary>{event.kind === "unadapted" ? t("查看原始事件") : t("查看详细数据")}</summary>
-              <pre>{prettyDetails(event.details)}</pre>
+              {detailsOpen ? <pre>{prettyDetails(event.details)}</pre> : null}
             </details>
           ) : null}
           {event.attachments.length > 0 ? (

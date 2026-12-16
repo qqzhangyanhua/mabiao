@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { CostMode } from "./lib/cost";
 import { parseViewQuery } from "./lib/query";
 import {
@@ -34,45 +34,65 @@ export function useView(): ViewState {
 
 /** 带上当前区间 / 费用口径，换页不丢日期。 */
 export function useHref(): (next: Route) => string {
-  const view = useView();
-  const query = {
-    preset: view.preset,
-    mode: view.mode,
-    fromDay: view.fromDay,
-    toDay: view.toDay,
-  };
-  return (next) => buildHash(next, query);
+  const { preset, mode, fromDay, toDay } = useView();
+  return useCallback(
+    (next: Route) => buildHash(next, { preset, mode, fromDay, toDay }),
+    [preset, mode, fromDay, toDay],
+  );
 }
 
 /** 区间与费用口径跟 hash 查询串走，换页不丢。 */
 export function ViewProvider({ route, hash, children }: { route: Route; hash: string; children: ReactNode }) {
   const [now] = useState(() => new Date());
   const offset = useMemo(() => localOffsetMinutes(now), [now]);
-  const parsed = parseViewQuery(hash);
+  const parsed = useMemo(() => parseViewQuery(hash), [hash]);
   const preset = parsed.preset ?? "30d";
   const mode = parsed.mode ?? "unified";
-  const fallback = presetRange(preset === "custom" ? "30d" : preset, now, offset);
+  const fallback = useMemo(
+    () => presetRange(preset === "custom" ? "30d" : preset, now, offset),
+    [preset, now, offset],
+  );
   const fromDay = preset === "custom" ? (parsed.fromDay ?? fallback.fromDay) : fallback.fromDay;
   const toDay = preset === "custom" ? (parsed.toDay ?? fallback.toDay) : fallback.toDay;
   const bounds = useMemo(() => queryBounds({ fromDay, toDay }, offset), [fromDay, toDay, offset]);
 
-  function write(next: { preset: RangePreset; mode: CostMode; fromDay: string; toDay: string }) {
-    const nextHash = buildHash(route, next);
-    if (window.location.hash !== nextHash) window.location.hash = nextHash;
-  }
+  const write = useCallback(
+    (next: { preset: RangePreset; mode: CostMode; fromDay: string; toDay: string }) => {
+      const nextHash = buildHash(route, next);
+      if (window.location.hash !== nextHash) window.location.hash = nextHash;
+    },
+    [route],
+  );
 
-  const value: ViewState = {
-    preset,
-    setPreset: (next) => write({ preset: next, mode, fromDay, toDay }),
-    custom: { fromDay, toDay },
-    setCustom: (range) => write({ preset: "custom", mode, fromDay: range.fromDay, toDay: range.toDay }),
-    mode,
-    setMode: (next) => write({ preset, mode: next, fromDay, toDay }),
-    bounds,
-    offset,
-    fromDay,
-    toDay,
-  };
+  const setPreset = useCallback(
+    (next: RangePreset) => write({ preset: next, mode, fromDay, toDay }),
+    [write, mode, fromDay, toDay],
+  );
+  const setCustom = useCallback(
+    (range: DayRange) => write({ preset: "custom", mode, fromDay: range.fromDay, toDay: range.toDay }),
+    [write, mode],
+  );
+  const setMode = useCallback(
+    (next: CostMode) => write({ preset, mode: next, fromDay, toDay }),
+    [write, preset, fromDay, toDay],
+  );
+  const custom = useMemo(() => ({ fromDay, toDay }), [fromDay, toDay]);
+
+  const value = useMemo<ViewState>(
+    () => ({
+      preset,
+      setPreset,
+      custom,
+      setCustom,
+      mode,
+      setMode,
+      bounds,
+      offset,
+      fromDay,
+      toDay,
+    }),
+    [preset, setPreset, custom, setCustom, mode, setMode, bounds, offset, fromDay, toDay],
+  );
 
   return <ViewContext.Provider value={value}>{children}</ViewContext.Provider>;
 }

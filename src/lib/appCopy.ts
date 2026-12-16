@@ -1,16 +1,18 @@
-import { zh } from "../i18n/messages";
-import { t } from "../i18n/runtime";
+import { activeLocale, hasEnMessage, t } from "../i18n/runtime";
 
 /**
- * 界面上的后端原句。词条整句优先；中文值与键相同，所以中文仍是原句。
- * 带数字、路径或错误后缀的句子按稳定句式填空，不改 Rust 原文。
+ * 界面上的后端原句。词条整句优先；中文值与键相同，所以中文直接原样返回，零词典零正则开销。
+ * 带数字、路径或错误后缀的句子在英文下按稳定句式填空，不改 Rust 原文。
  */
 export function appCopy(text: string): string {
+  if (activeLocale() === "zh-CN") {
+    return text;
+  }
   return copy(text, 0);
 }
 
 function copy(text: string, depth: number): string {
-  if (Object.prototype.hasOwnProperty.call(zh, text)) {
+  if (hasEnMessage(text)) {
     return t(text);
   }
   if (depth > 1) {

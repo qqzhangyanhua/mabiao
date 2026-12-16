@@ -1,4 +1,5 @@
 import { rangeFromPreset } from "../../lib/format";
+import type { TokenDisplayBasis } from "../../lib/tokenDisplayBasis";
 import { views } from "../../lib/viewHash";
 import type { Filter, Grain, View } from "../../types";
 import { emptyFilter } from "./constants";
@@ -24,6 +25,7 @@ export type ViewFreshnessEntry = {
   scope: ViewScope;
   grain: Grain;
   revisions: FreshnessRevisions;
+  tokenBasis?: TokenDisplayBasis;
 };
 
 export type ViewFreshnessMap = Partial<Record<View, ViewFreshnessEntry>>;
@@ -101,11 +103,13 @@ export function createFreshnessEntry(
   scope: ViewScope,
   grain: Grain,
   revisions: FreshnessRevisions,
+  tokenBasis?: TokenDisplayBasis,
 ): ViewFreshnessEntry {
   return {
     scope: cloneScope(scope),
     grain,
     revisions: { ...revisions },
+    ...(tokenBasis !== undefined ? { tokenBasis } : {}),
   };
 }
 
@@ -192,12 +196,19 @@ export function isEntryFresh(
   scope: ViewScope,
   grain: Grain,
   revisions: FreshnessRevisions,
-  options?: { ignoreGrain?: boolean },
+  options?: { ignoreGrain?: boolean; tokenBasis?: TokenDisplayBasis },
 ): boolean {
   if (!entry) {
     return false;
   }
   if (entry.revisions.data !== revisions.data) {
+    return false;
+  }
+  if (
+    options?.tokenBasis !== undefined &&
+    entry.tokenBasis !== undefined &&
+    entry.tokenBasis !== options.tokenBasis
+  ) {
     return false;
   }
   if (!scopesEqual(entry.scope, scope)) {
@@ -224,6 +235,7 @@ export function stampHydratedViews(
   used: ViewScope,
   grain: Grain,
   capturedRevisions: FreshnessRevisions,
+  tokenBasis?: TokenDisplayBasis,
 ): { freshness: ViewFreshnessMap; hydratedViews: Set<View> } {
   const nextFreshness: ViewFreshnessMap = { ...freshness };
   const nextHydrated = new Set(hydratedViews);
@@ -231,7 +243,7 @@ export function stampHydratedViews(
   for (const warmed of viewsWarmedBy(target)) {
     const scope = warmed === target ? used : viewScopes[warmed];
     if (scopesEqual(scope, used)) {
-      nextFreshness[warmed] = createFreshnessEntry(scope, grain, capturedRevisions);
+      nextFreshness[warmed] = createFreshnessEntry(scope, grain, capturedRevisions, tokenBasis);
       nextHydrated.add(warmed);
     }
   }

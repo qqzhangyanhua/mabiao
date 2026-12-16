@@ -11,6 +11,7 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
+          setupFiles: ["src/i18n/vitestSetup.ts"],
           include: ["src/**/*.test.ts"],
         },
       },
@@ -18,6 +19,7 @@ export default defineConfig({
         test: {
           name: "hooks",
           environment: "jsdom",
+          setupFiles: ["src/i18n/vitestSetup.ts"],
           include: ["src/**/*.hook.test.tsx"],
         },
       },

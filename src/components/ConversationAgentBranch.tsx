@@ -249,6 +249,9 @@ function NestedConversationTimeline({
     }
     let cancelled = false;
     const poll = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
       void invoke<ConversationDetailStateDto>("get_conversation_detail_state", {
         source,
         sessionId,
