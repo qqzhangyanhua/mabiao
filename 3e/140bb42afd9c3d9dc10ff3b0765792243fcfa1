@@ -1,0 +1,84 @@
+server/web/src/App.tsx
+  h_4132837b09b7e7 1,3,13-30,39-53,64-66
+server/web/src/auth.tsx
+  h_4132837b09b7e7 88-95,97
+server/web/src/components/ErrorBoundary.tsx
+  h_4132837b09b7e7 1-79
+server/web/src/components/EventList.tsx
+  h_4132837b09b7e7 1,32-89,93,98,104,142-148,150-156,193,214-216,220,226-231,262,270,276
+server/web/src/components/EventTimeline.tsx
+  h_4132837b09b7e7 1,15,31-60,121,158
+server/web/src/components/WorkTimelineBoard.tsx
+  h_4132837b09b7e7 1,43,45-46,49,51-55,57-58,61,63-70,105,122-126,225
+server/web/src/hooks.ts
+  h_4132837b09b7e7 1,45,51
+server/web/src/i18n/en/common.ts
+  h_4132837b09b7e7 277-282
+server/web/src/i18n/zh/common.ts
+  h_4132837b09b7e7 266-271
+server/web/src/index.css
+  h_4132837b09b7e7 5,28-29
+server/web/src/lib/format.ts
+  h_4132837b09b7e7 73-87,104,129
+server/web/src/view.tsx
+  h_4132837b09b7e7 1,37-41,48,51-54,59-65,67-95
+src/App.tsx
+  h_4132837b09b7e7 1,39,59-62,65-73,76-78,153,396-433
+src/components/BillingWindows.tsx
+  h_4132837b09b7e7 16-19,21-32
+src/components/ConversationAgentBranch.tsx
+  h_4132837b09b7e7 252-254
+src/components/ConversationEventItem.tsx
+  h_4132837b09b7e7 69,297-300,302
+src/components/ConversationTimelineRow.tsx
+  h_4132837b09b7e7 1,17-34,51-55,57-60,67,69,213
+src/components/ReportPage.tsx
+  h_4132837b09b7e7 88-94,113-124,127-130,132-181,196-209
+src/components/WorkTimeline.tsx
+  h_4132837b09b7e7 1,218-219,221,224-239,243-250
+src/hooks/usage/usageViewController.test.ts
+  h_4132837b09b7e7 1437-1455
+src/hooks/usage/usageViewController.ts
+  h_4132837b09b7e7 115,254,560-564,802-804,956,963,1006,1010-1015,1020,1023,1202,1212,1226-1230,1297,1416,1474-1486,1602
+src/hooks/usage/viewFreshness.ts
+  h_4132837b09b7e7 2,28,106,112,199,207-213,238,246
+src/hooks/useReportExport.ts
+  h_4132837b09b7e7 211-215
+src/hooks/useTickingNow.ts
+  h_4132837b09b7e7 9-24
+src/i18n/messages/enOnly.ts
+  h_4132837b09b7e7 1-46
+src/i18n/provider.tsx
+  h_4132837b09b7e7 10,27,31-45,70-72
+src/i18n/runtime.ts
+  h_4132837b09b7e7 4-5,15-39,53-57
+src/i18n/vitestSetup.ts
+  h_4132837b09b7e7 1-4
+src/lib/appCopy.ts
+  h_4132837b09b7e7 1,4-5,8-10,15
+src/lib/conversationMarkdown.tsx
+  h_4132837b09b7e7 1-2,6-13,23-27,31,34,40
+src/lib/conversationTimelineVirtual.ts
+  h_4132837b09b7e7 64-65,69-77,88-96,99,103,108-110,291-304,330
+src/lib/useConversationDetailLoader.ts
+  h_4132837b09b7e7 96-100,102-104,110-112,176-180,182-184,190-192,224-226,248-252,254-256
+src/report/capturePoster.ts
+  h_4132837b09b7e7 104
+src/views/lazyViews.tsx
+  h_4132837b09b7e7 58-61
+vite.config.ts
+  h_4132837b09b7e7 21-24,27
+vitest.config.ts
+  h_4132837b09b7e7 14,22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "3e140bb42afd9c3d9dc10ff3b0765792243fcfa1",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
