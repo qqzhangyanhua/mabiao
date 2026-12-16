@@ -1,5 +1,5 @@
 import { shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
-import { framePosterLayout, sizePosterCanvas } from "./posterFrame";
+import { framePosterLayout, posterSourceLabel, sizePosterCanvas } from "./posterFrame";
 import {
   BODY,
   BOX_H,
@@ -291,6 +291,8 @@ function drawContent(
   ctx.textAlign = "left";
   ctx.fillStyle = INK;
 
+  ctx.font = newsprintFont(500, 13);
+  ctx.fillText(posterSourceLabel(), PAD, layout.y.title - 20);
   drawMasthead(ctx, t(data.kicker), layout.y.title);
   drawRule(ctx, PAD, layout.y.titleRule, CONTENT_W, 2.2);
 

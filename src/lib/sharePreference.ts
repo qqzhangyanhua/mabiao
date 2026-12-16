@@ -12,7 +12,7 @@ import {
 /** 本机 webview 偏好：报告视图模式、Wrapped 皮肤、卡片墙画幅、隐私打码开关与经典海报风格。不进备份，不记忆周期与 offset。 */
 export const SHARE_PREFERENCE_STORAGE_KEY = "mabiao:share-preference";
 
-export const REPORT_VIEW_MODES = ["story", "gallery", "long", "classic"] as const;
+export const REPORT_VIEW_MODES = ["story", "gallery", "long", "compact", "classic"] as const;
 export type ReportViewMode = (typeof REPORT_VIEW_MODES)[number];
 export const DEFAULT_REPORT_VIEW_MODE = "story" satisfies ReportViewMode;
 
@@ -43,7 +43,11 @@ function isLegacyShareKind(value: unknown): boolean {
 }
 
 export function resolveReportViewMode(value: unknown): ReportViewMode {
-  return value === "story" || value === "gallery" || value === "long" || value === "classic"
+  return value === "story" ||
+    value === "gallery" ||
+    value === "long" ||
+    value === "compact" ||
+    value === "classic"
     ? value
     : DEFAULT_REPORT_VIEW_MODE;
 }

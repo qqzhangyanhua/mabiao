@@ -127,21 +127,22 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 5px;
 }
 
 .report-story-seg {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   padding: 2px 0;
   border: none;
   background: transparent;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+  min-width: 0;
 }
 
 .report-story-seg:hover:not(:disabled) {
@@ -158,7 +159,7 @@
   height: 4px;
   border-radius: 99px;
   background: var(--line);
-  transition: background 180ms ease;
+  transition: background 180ms ease, transform 180ms ease;
 }
 
 .report-story-seg.is-passed .report-story-seg-bar {
@@ -167,6 +168,7 @@
 
 .report-story-seg.is-active .report-story-seg-bar {
   background: var(--purple-fg);
+  height: 5px;
 }
 
 .report-story-seg-label {
@@ -248,4 +250,21 @@
   font-size: 11px;
   color: var(--muted);
   flex-shrink: 0;
+}
+
+.report-annual-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.report-annual-actions select {
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
 }

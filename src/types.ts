@@ -1631,9 +1631,15 @@ export type ReportCardId =
   | "cover"
   | "overview"
   | "rhythm"
+  | "annual_review"
+  | "annual_moments"
+  | "annual_journey"
+  | "cost_cache"
+  | "response_speed"
   | "circadian"
   | "late_night"
   | "vocabulary"
+  | "tool_skill_usage"
   | "themes"
   | "debug_story"
   | "human_moments"
@@ -1692,11 +1698,64 @@ export type ReportStreakSpan = {
 
 export type ReportRhythm = {
   days: ReportRhythmDay[];
+  heatmap_days?: ReportRhythmDay[] | null;
   months: ReportRhythmMonth[];
   active_days: number;
   total_days: number;
   longest_streak: ReportStreakSpan | null;
   peak_day: ReportRhythmDay | null;
+};
+
+export type ReportAnnualMetric = {
+  current: number;
+  previous: number;
+  change_ratio: number | null;
+};
+
+export type ReportAnnualReview = {
+  sparse_comparison?: boolean;
+  history?: {
+    year: number;
+    active_months: number;
+    active_days: number;
+    total_tokens: number;
+    daily_average: number | null;
+  }[];
+  highlights?: {
+    date: string;
+    milestone: number | null;
+    sessions: number | null;
+    streak: number | null;
+    tied: boolean;
+  }[];
+  marathon?: {
+    date: string;
+    source: string;
+    turn_count: number;
+    total_tokens: number;
+    duration_minutes: number;
+    project?: ReportRedactedText | null;
+  } | null;
+  leaders?: {
+    model: ReportRedactedText;
+    active_days: number;
+    total_tokens: number;
+    share_pct: number;
+    most_days: boolean;
+    most_tokens: boolean;
+  }[];
+  projects?: { name: ReportRedactedText; monthly_days: number[]; consecutive_years: number }[];
+  monthly_models?: (ReportRedactedText | null)[];
+  quiz_month?: number | null;
+  quarters: { quarter: number; total_tokens: number; active_days: number }[];
+  comparison: {
+    start_date: string;
+    end_date: string;
+    total_tokens: ReportAnnualMetric;
+    output_tokens: ReportAnnualMetric;
+    sessions: ReportAnnualMetric;
+    active_days: ReportAnnualMetric;
+  } | null;
 };
 
 export type ReportCircadian = {
@@ -1719,7 +1778,11 @@ export type ReportCircadian = {
   chronotype: ReportChronotypeId;
 };
 
-export type ReportLateNightKind = "deep_grind" | "early_inspiration";
+export type ReportLateNightKind =
+  | "deep_grind"
+  | "early_inspiration"
+  | "golden_dawn"
+  | "golden_peak";
 
 export type ReportLateNight = {
   latest_time: string;
@@ -1743,13 +1806,28 @@ export type ReportPersonaTrait =
   | { kind: "night_owl_ratio"; night_pct: number }
   | { kind: "peak_focus_window"; start_hour: number; end_hour: number }
   | { kind: "source_diversity"; source_count: number; top_source: string; top_source_pct: number }
+  | {
+      kind: "model_diversity";
+      model_count: number;
+      top_model: ReportRedactedText;
+      top_model_pct: number;
+    }
   | { kind: "single_source_loyalty"; source: string; pct: number }
   | { kind: "cache_efficiency"; cache_hit_pct: number }
   | { kind: "session_depth"; avg_tokens: number; session_count: number }
   | { kind: "project_focus"; project_count: number; top_project_pct: number };
 
+export type ReportPersonaSpectrum = {
+  orchestration: number;
+  depth: number;
+  night_flow: number;
+  cache_craft: number;
+  cadence: number;
+};
+
 export type ReportPersona = {
   id: ReportPersonaId;
+  secondary_id?: ReportPersonaId | null;
   traits: ReportPersonaTrait[];
   active_days: number;
   total_days: number;
@@ -1758,17 +1836,53 @@ export type ReportPersona = {
   avg_tokens_per_session: number;
   cache_hit_pct: number | null;
   source_count: number;
+  model_count?: number;
+  top_source?: string | null;
+  top_model?: ReportRedactedText | null;
   project_count: number;
   night_pct: number;
+  spectrum?: ReportPersonaSpectrum;
 };
 
 export type ReportWrappedDto = {
   top_projects: ReportProjectRank[];
   rhythm: ReportRhythm | null;
+  annual_review?: ReportAnnualReview;
+  metrics?: ReportUsageMetrics;
   circadian: ReportCircadian | null;
   late_night: ReportLateNight | null;
   persona: ReportPersona | null;
   cards_manifest: ReportCardManifestItem[];
+};
+
+export type ReportUsageMetrics = {
+  cost_leaders: { kind: "model" | "project"; name: ReportRedactedText; cost: number }[];
+  response_speed: {
+    source: string;
+    model: ReportRedactedText;
+    ttft_ms: LatencyQuantiles;
+    tokens_per_second: LatencyQuantiles;
+  }[];
+};
+
+export type ReportUsageChange<T> = { item: T; calls: [number, number] };
+
+export type ReportToolSkillUsage = {
+  split_date: string;
+  sessions: [number, number];
+  tools: ReportUsageChange<BehaviorToolCategory>[];
+  skills: ReportUsageChange<ReportRedactedText>[];
+};
+
+export type WrappedReportTable = {
+  labelRatio?: number;
+  monthlyActivity?: boolean;
+  barRatios?: number[];
+  changeTrends?: ("up" | "down" | "flat" | null)[];
+  highlightRowIndex?: number;
+  title: string;
+  columns: string[];
+  rows: string[][];
 };
 
 export type ReportDto = {
@@ -1861,9 +1975,37 @@ export type ReportToolCount = {
   session_count: number;
 };
 
+export type ReportFrequentPromptKind = "nudge" | "command" | "phrase";
+
+export type ReportFrequentPrompt = {
+  text: ReportRedactedText;
+  kind: ReportFrequentPromptKind;
+  count: number;
+  session_count: number;
+};
+
+export type ReportSlashCommandCount = {
+  command: ReportRedactedText;
+  count: number;
+  session_count: number;
+};
+
+export type ReportDialogueHabits = {
+  total_user_turns: number;
+  assistant_turn_count: number;
+  nudge_turn_count: number;
+  nudge_pct: number;
+  slash_command_count: number;
+  longest_session_turns: number;
+};
+
 export type ReportVocabularyDto = {
   top_terms: ReportVocabularyTerm[];
   catchphrases: ReportCatchphrase[];
+  ai_catchphrases?: ReportCatchphrase[];
+  frequent_prompts?: ReportFrequentPrompt[];
+  slash_commands?: ReportSlashCommandCount[];
+  dialogue_habits?: ReportDialogueHabits | null;
   languages: ReportMentionedLanguage[];
   prompt_style: ReportPromptStyleProfile;
 };
@@ -1950,7 +2092,8 @@ export type ReportHumanMomentTagId =
   | "plot_twist"
   | "soul_question"
   | "strict_constraint"
-  | "humorous_banter";
+  | "humorous_banter"
+  | "meltdown";
 
 export type ReportHumanMomentItem = {
   id: string;
@@ -1964,6 +2107,8 @@ export type ReportHumanMomentItem = {
 
 export type ReportHumanMomentsDto = {
   moments: ReportHumanMomentItem[];
+  meltdown_moments?: ReportHumanMomentItem[];
+  meltdown_count?: number;
   candidate_count: number;
 };
 
@@ -2005,6 +2150,26 @@ export type ReportDistilledHumanMoment = {
   quote: string;
 };
 
+export type ReportUserIntent =
+  | "plan_first"
+  | "limit_scope"
+  | "verify"
+  | "investigate"
+  | "simplify"
+  | "review"
+  | "implement";
+
+export type ReportAnnualDialogue = {
+  top_intents: { intent: ReportUserIntent; sessions: number }[];
+  sessions: number;
+  user_turns: number;
+  question_pct: number;
+  polite_pct: number;
+  avg_prompt_chars: number;
+  longest_session_turns: number;
+  recurring_phrase: { label: string; turns: number; sessions: number } | null;
+};
+
 export type ReportDistilledPack = {
   period_key: string;
   start_date: string;
@@ -2012,8 +2177,12 @@ export type ReportDistilledPack = {
   sampled_sessions: number;
   top_terms: string[];
   catchphrases: string[];
+  ai_catchphrases?: string[];
+  frequent_prompts?: string[];
+  slash_commands?: string[];
   languages: string[];
   prompt_style: ReportPromptStyleId | null;
+  annual_dialogue?: ReportAnnualDialogue | null;
   themes: ReportDistilledTheme[];
   evolution_granularity: ReportEvolutionGranularity;
   evolution_buckets: ReportDistilledEvolutionBucket[];
@@ -2029,6 +2198,7 @@ export type ReportSemanticDto = {
   from_cache: boolean;
   coverage: ReportSemanticCoverage;
   top_tools: ReportToolCount[];
+  tool_skill_usage?: ReportToolSkillUsage;
   vocabulary: ReportVocabularyDto | null;
   themes: ReportThemesDto | null;
   debug_story: ReportDebugStoryDto | null;
@@ -2106,6 +2276,7 @@ export type ReportNarrativeHighlightsSection = {
 export type ReportNarrativePersonaSection = {
   title: string;
   description: string;
+  language_habits?: string | null;
   traits: string[];
   closing_quote: string;
 };

@@ -361,3 +361,37 @@
   line-height: 1.45;
   color: var(--wc-muted);
 }
+.wc-report-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--wc-fg);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-report-table th,
+.wc-report-table td {
+  padding: 8px 0 8px 6px;
+  text-align: right;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.wc-report-table th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.wc-report-table thead {
+  color: var(--wc-muted);
+  font-size: 12px;
+}
+
+.wc-report-table tbody tr {
+  border-top: 1px solid var(--wc-line);
+}
+
+.wc-report-table td:nth-child(2) {
+  color: var(--wc-accent-fg);
+  font-weight: 700;
+}

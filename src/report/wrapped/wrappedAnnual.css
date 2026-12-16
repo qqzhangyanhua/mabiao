@@ -1,0 +1,352 @@
+/* Wrapped 年报视觉增强、标题层次与表格隔离样式表：
+ * 与主样式表完全隔离，仅使用 --wc-* 局部令牌，严格 ≤ 400 行。 */
+
+.wc-hero {
+  background: var(--wc-hero-bg);
+  border-color: var(--wc-hero-border);
+  box-shadow: var(--wc-panel-shadow);
+}
+
+.wc-panel,
+.wc-kpi,
+.wc-persona-banner,
+.wc-moment-card,
+.wc-act-card {
+  box-shadow: var(--wc-panel-shadow);
+}
+
+/* 统一卡片与分区标题高对比度与左侧主题色条 */
+.wc-title,
+.wc-card-title,
+.wc-persona-title,
+.wlp-title,
+.wlp-section-title {
+  color: var(--wc-fg);
+}
+
+.wc-panel-title {
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  color: var(--wc-title-fg);
+}
+
+.wc-panel > .wc-panel-title,
+.wc-panel-head > .wc-panel-title,
+.wc-cursor-box > .wc-panel-title,
+.wlp-section > .wc-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.wc-panel > .wc-panel-title::before,
+.wc-panel-head > .wc-panel-title::before,
+.wc-cursor-box > .wc-panel-title::before,
+.wlp-section > .wc-panel-title::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 11px;
+  border-radius: 99px;
+  background: var(--wc-accent);
+  flex-shrink: 0;
+}
+
+.wc-cursor-box > .wc-panel-title::before {
+  background: var(--wc-accent-2);
+}
+
+.wc-pill--secondary {
+  background: var(--wc-accent-2-bg);
+  border-color: var(--wc-accent-2-border);
+  color: var(--wc-accent-2);
+}
+
+/* 年报摘要条：左侧主题色条 + 柔和层次底色 */
+.wc-annual-summary-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--wc-panel);
+  border: 1px solid var(--wc-line);
+  border-left: 3px solid var(--wc-accent);
+  box-shadow: var(--wc-panel-shadow);
+}
+
+.wc-annual-summary-line {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--wc-fg);
+  font-weight: 600;
+}
+
+.wc-annual-summary-line + .wc-annual-summary-line {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--wc-soft);
+}
+
+/* 彻底隔离全局 table.css（阻断浅色表头底色、sticky、浅灰 th 与紫灰 hover 渗入） */
+.wc-table-card {
+  gap: 12px;
+}
+
+.wc-table-card .wc-panel {
+  gap: 10px;
+  padding: 15px 16px;
+}
+
+.wrapped-card .wc-report-table,
+.wrapped-long-poster .wc-report-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--wc-fg);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wrapped-card .wc-report-table th,
+.wrapped-card .wc-report-table td,
+.wrapped-long-poster .wc-report-table th,
+.wrapped-long-poster .wc-report-table td {
+  position: static;
+  top: auto;
+  z-index: auto;
+  background: transparent;
+  border: 0;
+  padding: 9px 8px;
+  text-align: right;
+  color: var(--wc-fg);
+  font-size: inherit;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.wrapped-card .wc-report-table thead th,
+.wrapped-long-poster .wc-report-table thead th {
+  padding: 7px 8px;
+  background: var(--wc-table-head-bg);
+  color: var(--wc-soft);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--wc-line);
+}
+
+.wrapped-card .wc-report-table thead th:first-child,
+.wrapped-long-poster .wc-report-table thead th:first-child {
+  text-align: left;
+  border-radius: 8px 0 0 8px;
+}
+
+.wrapped-card .wc-report-table thead th:last-child,
+.wrapped-long-poster .wc-report-table thead th:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.wrapped-card .wc-report-table tbody tr,
+.wrapped-long-poster .wc-report-table tbody tr {
+  border: 0;
+  background: transparent;
+}
+
+.wrapped-card .wc-report-table tbody tr:hover,
+.wrapped-long-poster .wc-report-table tbody tr:hover {
+  background: transparent;
+}
+
+.wrapped-card .wc-report-table tbody tr + tr > th,
+.wrapped-card .wc-report-table tbody tr + tr > td,
+.wrapped-long-poster .wc-report-table tbody tr + tr > th,
+.wrapped-long-poster .wc-report-table tbody tr + tr > td {
+  border-top: 1px solid var(--wc-line);
+}
+
+.wrapped-card .wc-report-table tbody th,
+.wrapped-long-poster .wc-report-table tbody th {
+  text-align: left;
+  color: var(--wc-fg);
+  font-weight: 700;
+}
+
+.wrapped-card .wc-report-table tbody td:nth-child(2),
+.wrapped-long-poster .wc-report-table tbody td:nth-child(2) {
+  color: var(--wc-accent-fg);
+  font-weight: 750;
+}
+
+.wrapped-card .wc-report-table tbody tr.is-peak-row > th,
+.wrapped-card .wc-report-table tbody tr.is-peak-row > td,
+.wrapped-long-poster .wc-report-table tbody tr.is-peak-row > th,
+.wrapped-long-poster .wc-report-table tbody tr.is-peak-row > td {
+  background: var(--wc-table-peak-bg);
+}
+
+.wrapped-card .wc-report-table tbody tr.is-peak-row > th:first-child,
+.wrapped-long-poster .wc-report-table tbody tr.is-peak-row > th:first-child {
+  color: var(--wc-accent-2);
+  border-radius: 8px 0 0 8px;
+}
+
+.wrapped-card .wc-report-table tbody tr.is-peak-row > td:last-child,
+.wrapped-long-poster .wc-report-table tbody tr.is-peak-row > td:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.wrapped-card .wc-report-table tbody tr.is-peak-row > td:nth-child(2),
+.wrapped-long-poster .wc-report-table tbody tr.is-peak-row > td:nth-child(2) {
+  color: var(--wc-accent-2);
+}
+
+/* 逐月活跃天数热力表列宽与居中修正 */
+.wrapped-card .wc-report-table[data-monthly] tr > :not(:first-child),
+.wrapped-long-poster .wc-report-table[data-monthly] tr > :not(:first-child) {
+  padding-inline: 1px;
+  text-align: center;
+  font-size: 11px;
+}
+
+.wrapped-card .wc-report-table[data-monthly] tbody td:nth-child(2),
+.wrapped-long-poster .wc-report-table[data-monthly] tbody td:nth-child(2) {
+  color: var(--wc-fg);
+  font-weight: 600;
+}
+
+.wrapped-card .wc-report-table[data-monthly] tr > :last-child,
+.wrapped-long-poster .wc-report-table[data-monthly] tr > :last-child {
+  padding-right: 6px;
+}
+
+.wc-table-bar-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.wc-table-bar-track {
+  width: 100%;
+  max-width: 116px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--wc-track);
+  overflow: hidden;
+}
+
+.wc-table-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--wc-accent);
+}
+
+.wc-table-bar-fill.is-peak {
+  background: var(--wc-accent-2);
+}
+
+.wc-delta-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-delta-pill.is-up {
+  background: var(--wc-pos-bg);
+  color: var(--wc-pos);
+}
+
+.wc-delta-pill.is-down {
+  background: var(--wc-neg-bg);
+  color: var(--wc-neg);
+}
+
+.wc-delta-pill.is-flat {
+  background: var(--wc-chip-bg);
+  color: var(--wc-soft);
+}
+
+/* 逐月活跃天数热力格 */
+.wc-month-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-month-value.is-zero {
+  background: transparent;
+  color: var(--wc-muted);
+  opacity: 0.45;
+  font-weight: 500;
+}
+
+.wc-table-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--wc-chip-bg);
+  border: 1px solid var(--wc-line);
+}
+
+.wc-table-notes .wc-metric-note {
+  color: var(--wc-soft);
+  font-size: 11px;
+  line-height: 1.48;
+}
+
+.wc-panel-foot-note {
+  margin: 2px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--wc-line);
+  font-size: 11px;
+  color: var(--wc-muted);
+}
+
+/* 多画幅 1:1 / 16:9 年报表格卡片紧凑适配 */
+.wrapped-card--1-1 .wc-annual-summary-strip,
+.wrapped-card--16-9 .wc-annual-summary-strip {
+  padding: 8px 12px;
+  gap: 3px;
+}
+
+.wrapped-card--1-1 .wc-annual-summary-line,
+.wrapped-card--16-9 .wc-annual-summary-line {
+  font-size: 12px;
+}
+
+.wrapped-card--16-9 .wc-table-card > .wc-card-head-block,
+.wrapped-card--16-9 .wc-table-card > .wc-annual-summary-strip,
+.wrapped-card--16-9 .wc-table-card > .wc-table-notes {
+  grid-column: 1 / -1;
+}
+
+.wrapped-card--16-9 .wc-table-bar-track {
+  max-width: 84px;
+  height: 4px;
+}
+
+.wrapped-card--16-9 .wc-delta-pill {
+  padding: 1px 6px;
+  font-size: 11px;
+}
+
+.wrapped-card--1-1 .wc-report-table,
+.wrapped-card--16-9 .wc-report-table {
+  font-size: 12.5px;
+}
+
+.wrapped-card--16-9 .wc-report-table th,
+.wrapped-card--16-9 .wc-report-table td {
+  padding-block: 6px;
+}

@@ -1,5 +1,5 @@
 import { posterNarrativeLines, shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
-import { framePosterLayout, sizePosterCanvas } from "./posterFrame";
+import { framePosterLayout, posterSourceLabel, sizePosterCanvas } from "./posterFrame";
 import { t } from "../i18n/index";
 
 export const BAUHAUS_CSS_WIDTH = 720;
@@ -342,6 +342,8 @@ function drawBauhausPoster(
   drawDecor(ctx, layout.height);
 
   ctx.fillStyle = INK;
+  ctx.font = bauhausFont(600, 13);
+  ctx.fillText(posterSourceLabel(), PAD_L, layout.y.kicker - 23);
   ctx.font = bauhausFont(900, KICKER);
   fillTracked(ctx, t(data.kicker), PAD_L, layout.y.kicker, -1.4);
 

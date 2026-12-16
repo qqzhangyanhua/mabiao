@@ -501,6 +501,31 @@ pub(crate) const CATCHPHRASE_SPECS: &[CatchphraseSpec] = &[
         needles: &["直接改吧", "直接修改", "直接动手", "按这个方案"],
     },
     CatchphraseSpec {
+        id: "zh_confirm_again",
+        display: "确认一下",
+        needles: &["确认一下", "确认下", "再确认一下", "核对一下"],
+    },
+    CatchphraseSpec {
+        id: "zh_look_first",
+        display: "先看看",
+        needles: &["先看看", "先看下", "先看一下"],
+    },
+    CatchphraseSpec {
+        id: "zh_keep_unchanged",
+        display: "不要动",
+        needles: &["不要动", "别动", "保持不变", "先不动"],
+    },
+    CatchphraseSpec {
+        id: "en_plan_first",
+        display: "plan first",
+        needles: &[
+            "plan first",
+            "start with a plan",
+            "don't edit yet",
+            "do not edit yet",
+        ],
+    },
+    CatchphraseSpec {
         id: "en_make_sure",
         display: "make sure",
         needles: &["make sure"],

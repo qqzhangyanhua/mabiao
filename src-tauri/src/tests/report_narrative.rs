@@ -290,8 +290,12 @@ fn seed_usage_and_semantic(conn: &Connection, dirty_pack: bool, fingerprint: &st
         sampled_sessions: 12,
         top_terms: vec!["SQLite".to_string(), "Rust".to_string()],
         catchphrases: vec!["先跑单测".to_string()],
+        ai_catchphrases: vec!["让我先看看".to_string()],
+        frequent_prompts: vec!["继续".to_string()],
+        slash_commands: vec!["/commit".to_string()],
         languages: vec!["Rust".to_string(), "TypeScript".to_string()],
         prompt_style: Some(ReportPromptStyleId::DetailedArchitect),
+        annual_dialogue: None,
         themes: vec![ReportDistilledTheme {
             id: "theme-1".to_string(),
             domain: ReportThemeDomainId::DataStorage,
@@ -350,6 +354,7 @@ fn seed_usage_and_semantic(conn: &Connection, dirty_pack: bool, fingerprint: &st
             ..ReportSemanticCoverage::default()
         },
         top_tools: Vec::new(),
+        tool_skill_usage: None,
         vocabulary: None,
         themes: None,
         debug_story: None,

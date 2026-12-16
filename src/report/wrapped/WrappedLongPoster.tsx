@@ -1,7 +1,16 @@
 import type { ReactNode, Ref } from "react";
 import { t } from "../../i18n/index";
 import type { WrappedViewModel } from "../../lib/wrappedCopy";
+import { REPORT_METRIC_CARDS } from "../../lib/wrappedMetricCopy";
+import { posterSourceLabel } from "../posterFrame";
 import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
+import { AnnualReviewPanels } from "./WrappedAnnualReviewCard";
+import {
+  AnnualJourneyPanels,
+  AnnualMomentsPanels,
+  PersonaSpectrumPanel,
+} from "./WrappedAnnualHighlightsCards";
+import { MetricPanels } from "./WrappedMetricCard";
 import {
   CircadianRadialSvg,
   CircadianWeekdayComparePanel,
@@ -31,7 +40,17 @@ export function WrappedLongPoster({
   slots,
 }: WrappedLongPosterProps) {
   const skin = resolveWrappedSkin(skinId);
-  const { cover, overview, persona, rhythm, circadian, lateNight } = data;
+  const {
+    cover,
+    overview,
+    persona,
+    rhythm,
+    annualReview,
+    annualMoments,
+    annualJourney,
+    circadian,
+    lateNight,
+  } = data;
   const maxProjectPct = Math.max(...overview.projects.map((project) => project.sharePct), 1);
   const footRight = persona.footerTag ?? data.rangeLabel;
 
@@ -50,7 +69,7 @@ export function WrappedLongPoster({
         <header className="wlp-section wlp-cover" data-long-section="cover">
           <div className="wc-head">
             <p className="wc-kicker">{data.kicker}</p>
-            <span className="wc-step">MABIAO</span>
+            <span className="wc-source">{posterSourceLabel()}</span>
           </div>
           <h1 className="wlp-title">{cover.title}</h1>
           <div className="wc-range-row">
@@ -70,16 +89,25 @@ export function WrappedLongPoster({
           </div>
         </header>
 
-        {/* 2. 编程人格与 3 条实证特质 */}
+        {/* 2. 编程人格、双标签、五维风格光谱与实证特质 */}
         <section className="wlp-section" data-long-section="persona">
           <div className="wc-persona-banner">
             <div className="wc-pill-row">
-              <span className="wc-pill">{t("编程人格")}</span>
+              <span className="wc-pill">{persona.badgeLabel}</span>
+              {persona.secondaryBadge ? (
+                <span className="wc-pill wc-pill--secondary">{persona.secondaryBadge}</span>
+              ) : null}
               <span className="wc-pill wc-pill--subtle">{persona.chronotypeTitle}</span>
             </div>
             <h2 className="wc-persona-title">{persona.title}</h2>
             <p className="wc-persona-desc">{persona.description}</p>
+            {persona.loadoutLabel ? (
+              <p className="wc-persona-loadout">{persona.loadoutLabel}</p>
+            ) : null}
           </div>
+          {persona.spectrum.length > 0 ? (
+            <PersonaSpectrumPanel spectrum={persona.spectrum} />
+          ) : null}
           {persona.traits.length > 0 ? (
             <ul className="wc-traits">
               {persona.traits.slice(0, 3).map((trait) => (
@@ -210,6 +238,47 @@ export function WrappedLongPoster({
           </section>
         ) : null}
 
+        {annualReview ? (
+          <section className="wlp-section" data-long-section="annual_review">
+            <div className="wlp-section-head">
+              <div className="wc-pill-row">
+                <span className="wc-pill">{t("年度回顾")}</span>
+              </div>
+              <h2 className="wlp-section-title">{annualReview.title}</h2>
+            </div>
+            <AnnualReviewPanels review={annualReview} />
+          </section>
+        ) : null}
+
+        {annualMoments ? (
+          <section className="wlp-section" data-long-section="annual_moments">
+            <div className="wlp-section-head">
+              <div className="wc-pill-row">
+                <span className="wc-pill">{t("年度回顾")}</span>
+              </div>
+              <h2 className="wlp-section-title">{annualMoments.title}</h2>
+              <p className="wc-subtitle">{annualMoments.subtitle}</p>
+            </div>
+            <AnnualMomentsPanels moments={annualMoments} />
+          </section>
+        ) : null}
+
+        {annualJourney ? (
+          <section className="wlp-section" data-long-section="annual_journey">
+            <div className="wlp-section-head">
+              <div className="wc-pill-row">
+                <span className="wc-pill">{t("年度回顾")}</span>
+                <span className="wc-pill wc-pill--secondary">
+                  {annualJourney.partnerStyleBadge}
+                </span>
+              </div>
+              <h2 className="wlp-section-title">{annualJourney.title}</h2>
+              <p className="wc-subtitle">{annualJourney.subtitle}</p>
+            </div>
+            <AnnualJourneyPanels journey={annualJourney} />
+          </section>
+        ) : null}
+
         {/* 5. 24 小时生物钟 */}
         {circadian ? (
           <section
@@ -247,7 +316,7 @@ export function WrappedLongPoster({
           </section>
         ) : null}
 
-        {/* 6. 深夜记录（若有） */}
+        {/* 6. 黄金 / 破晓 / 不眠时刻（若有） */}
         {lateNight ? (
           <section
             className="wlp-section"
@@ -255,15 +324,15 @@ export function WrappedLongPoster({
             data-late-night-kind={lateNight.kind}
           >
             <div className="wc-pill-row">
-              <span className="wc-pill">{t("深夜最晚时刻")}</span>
+              <span className="wc-pill">{lateNight.cardPill}</span>
               <span className="wc-pill wc-pill--subtle">{lateNight.kindBadge}</span>
             </div>
 
             <div className="wlp-late-grid">
               <div className="wc-clock-hero wlp-clock-hero">
+                <p className="wc-clock-eyebrow">{lateNight.dateContextLabel}</p>
                 <p className="wc-clock-digits wlp-clock-digits">{lateNight.latestTime}</p>
-                <p className="wc-clock-cutoff">{lateNight.cutoffAnnotation}</p>
-                <p className="wc-clock-desc">{lateNight.kindDescription}</p>
+                <p className="wc-clock-story">{lateNight.storyHeadline}</p>
               </div>
               <div className="wlp-late-side">
                 <div className="wc-kpi-grid wc-kpi-grid--3">
@@ -278,11 +347,24 @@ export function WrappedLongPoster({
               </div>
             </div>
 
-            <p className="wlp-late-note">
-              {t("口径说明：深夜最晚时刻仅本区块按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。")}
-            </p>
+            <p className="wlp-late-note">{lateNight.cutoffAnnotation}</p>
           </section>
         ) : null}
+
+        {REPORT_METRIC_CARDS.map((id) => {
+          const card = data.metricCards[id];
+          return card ? (
+            <section key={id} className="wlp-section" data-long-section={id}>
+              <div className="wlp-section-head">
+                <div className="wc-pill-row">
+                  <span className="wc-pill">{t("数据维度")}</span>
+                </div>
+                <h2 className="wlp-section-title">{card.title}</h2>
+              </div>
+              <MetricPanels card={card} />
+            </section>
+          ) : null;
+        })}
 
         {/* 7. 对话语义高频词/口头禅与预留高光区块插槽 */}
         {slots?.vocabulary ? (

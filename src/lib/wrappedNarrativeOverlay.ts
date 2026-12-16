@@ -121,23 +121,28 @@ export function applyNarrativeOverlay(
 
     if (base.humanMoments) {
       const momentsById = new Map(nh.human_moments.map((item) => [item.id, item]));
-      const updatedMoments = base.humanMoments.moments.map((moment) => {
-        const match = momentsById.get(moment.id);
-        if (!match) {
-          return moment;
-        }
-        const nextBadge = nonEmpty(match.badge);
-        const nextNote = nonEmpty(match.note);
-        if (!nextBadge && !nextNote) {
-          return moment;
-        }
-        applied = true;
-        return {
-          ...moment,
-          badge: nextBadge ?? moment.badge,
-          note: nextNote ?? moment.note,
-        };
-      });
+      const applyMomentOverlay = (
+        items: typeof base.humanMoments.moments,
+      ): typeof base.humanMoments.moments =>
+        items.map((moment) => {
+          const match = momentsById.get(moment.id);
+          if (!match) {
+            return moment;
+          }
+          const nextBadge = nonEmpty(match.badge);
+          const nextNote = nonEmpty(match.note);
+          if (!nextBadge && !nextNote) {
+            return moment;
+          }
+          applied = true;
+          return {
+            ...moment,
+            badge: nextBadge ?? moment.badge,
+            note: nextNote ?? moment.note,
+          };
+        });
+      const updatedMoments = applyMomentOverlay(base.humanMoments.moments);
+      const updatedMeltdowns = applyMomentOverlay(base.humanMoments.meltdowns);
       const nextMomentsTitle = nonEmpty(nh.human_moments_title);
       const nextMomentsSubtitle = nonEmpty(nh.human_moments_subtitle);
       if (nextMomentsTitle || nextMomentsSubtitle) {
@@ -148,14 +153,24 @@ export function applyNarrativeOverlay(
         title: nextMomentsTitle ?? base.humanMoments.title,
         subtitle: nextMomentsSubtitle ?? base.humanMoments.subtitle,
         moments: updatedMoments,
+        meltdowns: updatedMeltdowns,
       };
     }
   }
 
   // Call 3：编程人格称号、特质文案与收官金句
   let nextPersona = base.persona;
+  let nextVocabulary = base.vocabulary;
   if (narrative.persona) {
     const np = narrative.persona;
+    const habits = nonEmpty(np.language_habits);
+    if (nextVocabulary?.intentSummary && habits && habits.length <= 90 && !/[0-9%“”「」"]/.test(habits)) {
+      nextVocabulary = {
+        ...nextVocabulary,
+        promptStyle: { ...nextVocabulary.promptStyle, description: habits },
+      };
+      applied = true;
+    }
     const nextTitle = nonEmpty(np.title);
     const nextDescription = nonEmpty(np.description);
     const nextClosingQuote = nonEmpty(np.closing_quote);
@@ -179,6 +194,7 @@ export function applyNarrativeOverlay(
   return {
     ...base,
     narrativeApplied: true,
+    vocabulary: nextVocabulary,
     themes: nextThemes,
     debugStory: nextDebugStory,
     humanMoments: nextHumanMoments,

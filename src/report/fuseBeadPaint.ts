@@ -1,5 +1,5 @@
 import { findPosterStat, shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
-import { POSTER_FRAME_HEIGHT, POSTER_FRAME_WIDTH, framePosterLayout } from "./posterFrame";
+import { POSTER_FRAME_HEIGHT, POSTER_FRAME_WIDTH, framePosterLayout, posterSourceLabel } from "./posterFrame";
 import {
   BEAD,
   DATE_PILL_H,
@@ -328,6 +328,7 @@ function drawContent(
   layout: FuseBeadLayout,
 ): void {
   drawBeadBorder(ctx, layout.height);
+  fillLabel(ctx, posterSourceLabel(), FUSE_W / 2, 15, 13, INK, "center");
   drawTitle(ctx, t(data.kicker), layout.y.title);
   drawDate(ctx, data.rangeLabel, layout.y.date);
   drawHero(ctx, data, layout);

@@ -193,6 +193,7 @@ fn prepare(
                     end_date: &report.end_date,
                     sampled_sessions: 0,
                     vocabulary: None,
+                    annual_dialogue: None,
                     themes: None,
                     debug_story: None,
                     human_moments: None,

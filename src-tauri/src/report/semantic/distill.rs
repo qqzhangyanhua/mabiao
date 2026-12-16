@@ -8,7 +8,7 @@ use regex::Regex;
 use sha2::{Digest, Sha256};
 
 use crate::domain::{
-    ReportDebugStoryDto, ReportDistilledDebugAct, ReportDistilledDebugStory,
+    ReportAnnualDialogue, ReportDebugStoryDto, ReportDistilledDebugAct, ReportDistilledDebugStory,
     ReportDistilledEvolutionBucket, ReportDistilledHumanMoment, ReportDistilledPack,
     ReportDistilledTheme, ReportEvolutionGranularity, ReportHumanMomentsDto, ReportRedactedText,
     ReportThemesDto, ReportVocabularyDto,
@@ -178,6 +178,7 @@ pub(crate) struct DistillInput<'a> {
     pub(crate) end_date: &'a str,
     pub(crate) sampled_sessions: u32,
     pub(crate) vocabulary: Option<&'a ReportVocabularyDto>,
+    pub(crate) annual_dialogue: Option<ReportAnnualDialogue>,
     pub(crate) themes: Option<&'a ReportThemesDto>,
     pub(crate) debug_story: Option<&'a ReportDebugStoryDto>,
     pub(crate) human_moments: Option<&'a ReportHumanMomentsDto>,
@@ -194,6 +195,7 @@ pub(crate) fn build_distilled_pack_and_fingerprint(
         end_date,
         sampled_sessions,
         vocabulary,
+        annual_dialogue,
         themes,
         debug_story,
         human_moments,
@@ -213,6 +215,33 @@ pub(crate) fn build_distilled_pack_and_fingerprint(
                 .iter()
                 .take(5)
                 .map(|item| item.text.privacy.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let ai_catchphrases = vocabulary
+        .map(|v| {
+            v.ai_catchphrases
+                .iter()
+                .take(5)
+                .map(|item| item.text.privacy.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let frequent_prompts = vocabulary
+        .map(|v| {
+            v.frequent_prompts
+                .iter()
+                .take(6)
+                .map(|item| item.text.privacy.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let slash_commands = vocabulary
+        .map(|v| {
+            v.slash_commands
+                .iter()
+                .take(5)
+                .map(|item| item.command.privacy.clone())
                 .collect()
         })
         .unwrap_or_default();
@@ -287,6 +316,7 @@ pub(crate) fn build_distilled_pack_and_fingerprint(
         .map(|hm| {
             hm.moments
                 .iter()
+                .chain(hm.meltdown_moments.iter())
                 .map(|item| ReportDistilledHumanMoment {
                     id: item.id.clone(),
                     tag: item.tag,
@@ -305,8 +335,12 @@ pub(crate) fn build_distilled_pack_and_fingerprint(
         sampled_sessions,
         top_terms,
         catchphrases,
+        ai_catchphrases,
+        frequent_prompts,
+        slash_commands,
         languages,
         prompt_style,
+        annual_dialogue,
         themes: distilled_themes,
         evolution_granularity,
         evolution_buckets,

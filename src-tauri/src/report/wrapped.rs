@@ -4,10 +4,10 @@
 use std::collections::BTreeMap;
 
 use crate::domain::{
-    cache_hit_rate, OverviewDto, ProjectUsageRow, ReportCardId, ReportCardManifestItem,
-    ReportChronotypeId, ReportCircadian, ReportDayPoint, ReportLateNight, ReportPersona,
-    ReportPersonaId, ReportPersonaTrait, ReportProjectRank, ReportRhythm, ReportShareSlice,
-    ReportWrappedDto,
+    cache_hit_rate, NamedAmount, OverviewDto, ProjectUsageRow, ReportAnnualReview, ReportCardId,
+    ReportCardManifestItem, ReportChronotypeId, ReportCircadian, ReportDayPoint, ReportLateNight,
+    ReportPersona, ReportPersonaId, ReportPersonaSpectrum, ReportPersonaTrait, ReportProjectRank,
+    ReportRedactedText, ReportRhythm, ReportShareSlice, ReportUsageMetrics, ReportWrappedDto,
 };
 
 const TOP_PROJECTS_LIMIT: usize = 5;
@@ -195,61 +195,62 @@ pub(super) struct WrappedInput<'a> {
     pub totals: &'a OverviewDto,
     pub days: &'a [ReportDayPoint],
     pub sources: &'a [ReportShareSlice],
+    pub model_rows: &'a [NamedAmount],
     pub night_pct: i64,
     pub peak_start_hour: u8,
     pub peak_end_hour: u8,
     pub ranked_projects: &'a RankedProjects,
     pub rhythm: Option<ReportRhythm>,
+    pub annual_review: Option<ReportAnnualReview>,
+    pub metrics: Option<ReportUsageMetrics>,
     pub circadian: Option<ReportCircadian>,
     pub late_night: Option<ReportLateNight>,
 }
 
 pub(super) fn build_wrapped(input: WrappedInput<'_>) -> ReportWrappedDto {
-    let has_late_night = input.has_data && input.late_night.is_some();
-    let cards_manifest = vec![
-        ReportCardManifestItem {
-            id: ReportCardId::Cover,
-            enabled: input.has_data,
-        },
-        ReportCardManifestItem {
-            id: ReportCardId::Overview,
-            enabled: input.has_data,
-        },
-        ReportCardManifestItem {
-            id: ReportCardId::Rhythm,
-            enabled: input.has_data,
-        },
-        ReportCardManifestItem {
-            id: ReportCardId::Circadian,
-            enabled: input.has_data,
-        },
-        ReportCardManifestItem {
-            id: ReportCardId::LateNight,
-            enabled: has_late_night,
-        },
-        ReportCardManifestItem {
-            id: ReportCardId::Persona,
-            enabled: input.has_data,
-        },
-    ];
-    if !input.has_data {
-        return ReportWrappedDto {
-            top_projects: Vec::new(),
-            rhythm: None,
-            circadian: None,
-            late_night: None,
-            persona: None,
-            cards_manifest,
-        };
-    }
-
-    let persona = build_persona(&input);
+    let cards_manifest = [
+        (ReportCardId::Cover, input.has_data),
+        (ReportCardId::Overview, input.has_data),
+        (ReportCardId::CostCache, input.metrics.is_some()),
+        (
+            ReportCardId::ResponseSpeed,
+            input
+                .metrics
+                .as_ref()
+                .is_some_and(|m| !m.response_speed.is_empty()),
+        ),
+        (ReportCardId::Rhythm, input.has_data),
+        (ReportCardId::AnnualReview, input.annual_review.is_some()),
+        (
+            ReportCardId::AnnualMoments,
+            input
+                .annual_review
+                .as_ref()
+                .is_some_and(|a| !a.highlights.is_empty() || a.marathon.is_some()),
+        ),
+        (
+            ReportCardId::AnnualJourney,
+            input
+                .annual_review
+                .as_ref()
+                .is_some_and(|a| !a.leaders.is_empty() || !a.projects.is_empty()),
+        ),
+        (ReportCardId::Circadian, input.has_data),
+        (ReportCardId::LateNight, input.late_night.is_some()),
+        (ReportCardId::Persona, input.has_data),
+    ]
+    .into_iter()
+    .map(|(id, enabled)| ReportCardManifestItem { id, enabled })
+    .collect();
+    let persona = input.has_data.then(|| build_persona(&input));
     ReportWrappedDto {
         top_projects: input.ranked_projects.top_projects.clone(),
         rhythm: input.rhythm,
+        annual_review: input.annual_review,
+        metrics: input.metrics,
         circadian: input.circadian,
         late_night: input.late_night,
-        persona: Some(persona),
+        persona,
         cards_manifest,
     }
 }
@@ -271,6 +272,8 @@ struct PersonaMetrics<'a> {
     source_count: u32,
     top_source: Option<&'a ReportShareSlice>,
     top_source_pct: i64,
+    model_count: u32,
+    top_model_pct: i64,
     project_count: u32,
     top_project_pct: i64,
 }
@@ -323,6 +326,20 @@ fn build_persona(input: &WrappedInput<'_>) -> ReportPersona {
     )
     .map(|ratio| (ratio * 100.0).round().clamp(0.0, 100.0) as i64);
     let top_source = input.sources.first();
+    let named_models: Vec<&NamedAmount> = input
+        .model_rows
+        .iter()
+        .filter(|row| row.total_tokens > 0 && !super::unlabeled_model(row.name.trim()))
+        .collect();
+    let model_count = u32::try_from(named_models.len()).unwrap_or(u32::MAX);
+    let top_model_raw = named_models.first().copied();
+    let top_model_pct = top_model_raw
+        .map(|row| share_pct(row.total_tokens, input.totals.total_tokens))
+        .unwrap_or(0);
+    let top_model = top_model_raw.map(|row| {
+        super::semantic::redact::redact_pair(row.name.trim(), &input.ranked_projects.aliases)
+    });
+
     let metrics = PersonaMetrics {
         active_days,
         total_days,
@@ -340,6 +357,8 @@ fn build_persona(input: &WrappedInput<'_>) -> ReportPersona {
         source_count: u32::try_from(input.sources.len()).unwrap_or(u32::MAX),
         top_source,
         top_source_pct: top_source.map(|s| s.pct).unwrap_or(0),
+        model_count,
+        top_model_pct,
         project_count: input.ranked_projects.valid_project_count,
         top_project_pct: input
             .ranked_projects
@@ -349,11 +368,13 @@ fn build_persona(input: &WrappedInput<'_>) -> ReportPersona {
             .unwrap_or(0),
     };
 
-    let id = classify_persona(&metrics);
-    let traits = pick_persona_traits(id, &metrics);
+    let spectrum = compute_persona_spectrum(&metrics);
+    let (id, secondary_id) = classify_persona_with_secondary(&metrics, &spectrum);
+    let traits = pick_persona_traits(id, &metrics, top_model.as_ref());
 
     ReportPersona {
         id,
+        secondary_id,
         traits,
         active_days: metrics.active_days,
         total_days: metrics.total_days,
@@ -362,33 +383,114 @@ fn build_persona(input: &WrappedInput<'_>) -> ReportPersona {
         avg_tokens_per_session: metrics.avg_tokens_per_session,
         cache_hit_pct: metrics.cache_hit_pct,
         source_count: metrics.source_count,
+        model_count: metrics.model_count,
+        top_source: top_source.map(|s| s.name.clone()),
+        top_model,
         project_count: metrics.project_count,
         night_pct: metrics.night_pct,
+        spectrum,
     }
 }
 
-fn classify_persona(m: &PersonaMetrics<'_>) -> ReportPersonaId {
-    if m.night_pct >= 25 {
-        return ReportPersonaId::NightArchitect;
+fn compute_persona_spectrum(m: &PersonaMetrics<'_>) -> ReportPersonaSpectrum {
+    let source_pts = i64::from(m.source_count.saturating_sub(1) * 28).min(56);
+    let model_pts = i64::from(m.model_count.saturating_sub(1) * 14).min(42);
+    let balance_bonus = if m.source_count >= 2 {
+        (100 - m.top_source_pct).clamp(0, 60) * 20 / 60
+    } else if m.model_count >= 2 {
+        (100 - m.top_model_pct).clamp(0, 60) * 20 / 60
+    } else {
+        0
+    };
+    let orchestration = (12 + source_pts + model_pts + balance_bonus).clamp(0, 100) as u8;
+
+    let session_pts = ((m.avg_tokens_per_session.clamp(0, 600_000) * 85) / 500_000).min(88);
+    let reasoning_pts = ((m.reasoning_pct.clamp(0, 25) * 85) / 15).min(88);
+    let depth = (10 + session_pts.max(reasoning_pts)).clamp(0, 100) as u8;
+
+    let night_flow = if m.night_pct <= 0 {
+        6
+    } else {
+        (15 + (m.night_pct.clamp(0, 45) * 85) / 35).clamp(0, 100) as u8
+    };
+
+    let raw_cache = m.cache_hit_pct.unwrap_or(0);
+    let cache_craft = if raw_cache <= 0 {
+        8
+    } else if m.total_tokens < 100_000 {
+        (raw_cache * 55 / 100).clamp(8, 100) as u8
+    } else {
+        raw_cache.clamp(8, 100) as u8
+    };
+
+    let active_pts = (m.active_days_pct * 75 / 100).clamp(0, 75);
+    let streak_pts = (i64::from(m.longest_streak_days.min(21)) * 25 / 14).clamp(0, 25);
+    let cadence = (10 + active_pts + streak_pts).clamp(10, 100) as u8;
+
+    ReportPersonaSpectrum {
+        orchestration,
+        depth,
+        night_flow,
+        cache_craft,
+        cadence,
     }
-    if m.source_count >= 3 && m.top_source_pct <= 65 {
-        return ReportPersonaId::PolyglotOrchestrator;
+}
+
+fn is_orchestrator(m: &PersonaMetrics<'_>) -> bool {
+    (m.source_count >= 3 && m.top_source_pct <= 65)
+        || (m.model_count >= 4 && m.top_model_pct <= 70)
+        || (m.source_count >= 2
+            && m.model_count >= 3
+            && m.top_source_pct <= 75
+            && m.top_model_pct <= 75)
+}
+
+fn classify_persona_with_secondary(
+    m: &PersonaMetrics<'_>,
+    spectrum: &ReportPersonaSpectrum,
+) -> (ReportPersonaId, Option<ReportPersonaId>) {
+    let mut candidates: Vec<(ReportPersonaId, u8, u8)> = Vec::with_capacity(5);
+    if m.night_pct >= 25 {
+        candidates.push((
+            ReportPersonaId::NightArchitect,
+            spectrum.night_flow.max(75),
+            0,
+        ));
+    }
+    if is_orchestrator(m) {
+        candidates.push((
+            ReportPersonaId::PolyglotOrchestrator,
+            spectrum.orchestration.max(76),
+            1,
+        ));
     }
     if m.avg_tokens_per_session >= 500_000 || m.reasoning_pct >= 15 {
-        return ReportPersonaId::DeepDiver;
+        candidates.push((ReportPersonaId::DeepDiver, spectrum.depth.max(74), 2));
     }
     if m.cache_hit_pct.is_some_and(|pct| pct >= 75) && m.total_tokens >= 100_000 {
-        return ReportPersonaId::CacheAlchemist;
+        candidates.push((
+            ReportPersonaId::CacheAlchemist,
+            spectrum.cache_craft.max(73),
+            3,
+        ));
     }
     if m.active_days_pct >= 70 && m.session_count >= 5 {
-        return ReportPersonaId::SprintBuilder;
+        candidates.push((ReportPersonaId::SprintBuilder, spectrum.cadence.max(72), 4));
     }
-    ReportPersonaId::FocusedCraftsman
+
+    candidates.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.cmp(&b.2)));
+    let primary = candidates
+        .first()
+        .map(|(id, _, _)| *id)
+        .unwrap_or(ReportPersonaId::FocusedCraftsman);
+    let secondary = candidates.get(1).map(|(id, _, _)| *id);
+    (primary, secondary)
 }
 
 fn pick_persona_traits(
     persona: ReportPersonaId,
     m: &PersonaMetrics<'_>,
+    top_model: Option<&ReportRedactedText>,
 ) -> Vec<ReportPersonaTrait> {
     let mut traits: Vec<ReportPersonaTrait> = Vec::with_capacity(3);
     let mut push_unique = |candidate: ReportPersonaTrait| {
@@ -409,12 +511,23 @@ fn pick_persona_traits(
             });
         }
         ReportPersonaId::PolyglotOrchestrator => {
-            if let Some(top) = m.top_source {
-                push_unique(ReportPersonaTrait::SourceDiversity {
-                    source_count: m.source_count,
-                    top_source: top.name.clone(),
-                    top_source_pct: top.pct,
-                });
+            if m.source_count >= 2 {
+                if let Some(top) = m.top_source {
+                    push_unique(ReportPersonaTrait::SourceDiversity {
+                        source_count: m.source_count,
+                        top_source: top.name.clone(),
+                        top_source_pct: top.pct,
+                    });
+                }
+            }
+            if m.model_count >= 3 {
+                if let Some(model) = top_model {
+                    push_unique(ReportPersonaTrait::ModelDiversity {
+                        model_count: m.model_count,
+                        top_model: model.clone(),
+                        top_model_pct: m.top_model_pct,
+                    });
+                }
             }
         }
         ReportPersonaId::DeepDiver => {
@@ -447,6 +560,15 @@ fn pick_persona_traits(
     }
 
     // 按信号强度补足到 3 条不重复实证特质
+    if m.model_count >= 3 {
+        if let Some(model) = top_model {
+            push_unique(ReportPersonaTrait::ModelDiversity {
+                model_count: m.model_count,
+                top_model: model.clone(),
+                top_model_pct: m.top_model_pct,
+            });
+        }
+    }
     if m.night_pct >= 15 {
         push_unique(ReportPersonaTrait::NightOwlRatio {
             night_pct: m.night_pct,

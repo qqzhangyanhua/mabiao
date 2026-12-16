@@ -396,7 +396,8 @@ describe("ReportPage", () => {
   it("renders yearly heatmap color-mode toggle, 24h circadian SVG, and conditional late_night clock with 0ms privacy mask", async () => {
     const base = sampleReport();
     const initial = queue.enqueue<ReportDto>("get_report");
-    render(<ReportPage />);
+    const openDay = vi.fn();
+    render(<ReportPage onOpenDay={openDay} />);
     await resolveAct(
       initial,
       sampleReport({
@@ -445,6 +446,10 @@ describe("ReportPage", () => {
       "source",
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "打开 2026-08-12 工作时间线" }));
+    expect(openDay).toHaveBeenCalledWith("2026-08-12", expect.objectContaining({
+      card: "rhythm", sourceMode: true,
+    }));
     // 切到第 4 卡 circadian：渲染手写 24 小时径向 SVG（无 ECharts）
     fireEvent.click(screen.getByRole("tab", { name: "4. 生物钟" }));
     expect(screen.getByRole("img", { name: "24 小时径向生物钟图" })).toBeTruthy();
@@ -1079,6 +1084,7 @@ describe("ReportPage", () => {
     render(<ReportPage />);
 
     await resolveAct(reportReq, sampleReport());
+    fireEvent.click(screen.getByRole("tab", { name: /编程人格/ }));
     await resolveAct(semanticStartReq, {
       run_id: 9,
       period_key: richSemantic.period_key,
@@ -1089,6 +1095,7 @@ describe("ReportPage", () => {
       result: richSemantic,
     });
 
+    expect(screen.getByRole("tab", { name: /编程人格/ }).getAttribute("aria-selected")).toBe("true");
     // 1) 故事流「探索方向」卡 + 演进时间轴
     fireEvent.click(screen.getByRole("tab", { name: /探索方向/ }));
     expect(document.querySelector('[data-wrapped-card="themes"]')).not.toBeNull();
@@ -1197,6 +1204,24 @@ describe("ReportPage", () => {
     expect(screen.queryByRole("button", { name: /SVG/ })).toBeNull();
   });
 
+  it("exports a selected statistics-only subset without costs or project names", async () => {
+    exportReportPngBatchMock.mockClear();
+    const initial = queue.enqueue<ReportDto>("get_report");
+    render(<ReportPage />);
+    await resolveAct(initial, sampleReport());
+    fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
+    expect(screen.getByText("secret-mabiao")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("只分享统计"));
+    expect(screen.queryByText("secret-mabiao")).toBeNull();
+    expect(document.querySelector(".wc-hero-cost")).toBeNull();
+    fireEvent.click(screen.getByLabelText("选择导出「节奏」"));
+    fireEvent.click(screen.getByRole("button", { name: "导出已选 3 张 (PNG)" }));
+    await vi.waitFor(() => expect(exportReportPngBatchMock).toHaveBeenCalledTimes(1));
+    expect(exportReportPngBatchMock.mock.calls[0][1].map((f) => f.filename)).toEqual([
+      "01-cover.png", "02-overview.png", "03-circadian.png",
+    ]);
+  });
+
   it("batch exports only enabled Gallery cards as sequential PNGs, locks controls while running, and disables on empty periods", async () => {
     exportReportPngBatchMock.mockClear();
     capturePosterMock.mockClear();
@@ -1281,5 +1306,73 @@ describe("ReportPage", () => {
     expect(
       screen.getByRole("button", { name: "批量导出全部卡片 (PNG)" }).hasAttribute("disabled"),
     ).toBe(true);
+  });
+
+  it("exposes annual Brief (简版) view only in year mode with PNG copy/save, SVG export, and safe fallback on week switch", async () => {
+    const initial = queue.enqueue<ReportDto>("get_report");
+    render(<ReportPage />);
+    await resolveAct(initial, sampleReport());
+
+    // 周报下不显示「简版」视图按钮
+    expect(screen.queryByRole("radio", { name: "简版" })).toBeNull();
+
+    // 切到年报后出现「简版」
+    const yearly = queue.enqueue<ReportDto>("get_report");
+    fireEvent.click(screen.getByRole("radio", { name: "年报" }));
+    await resolveAct(
+      yearly,
+      sampleReport({
+        period_kind: "year",
+        start_date: "2026-01-01",
+        end_date: "2026-12-16",
+        is_in_progress: true,
+      }),
+    );
+
+    const compactRadio = screen.getByRole("radio", { name: "简版" });
+    expect(compactRadio).toBeTruthy();
+
+    fireEvent.click(compactRadio);
+    expect(document.querySelector("[data-wrapped-annual-compact]")).toBeTruthy();
+    expect(screen.getByText("2026 REWIND")).toBeTruthy();
+    expect(screen.getByText("年度 AI 协作档案")).toBeTruthy();
+    expect(loadSharePreference().viewMode).toBe("compact");
+
+    // 复制简版 PNG
+    fireEvent.click(screen.getByRole("button", { name: "复制简版" }));
+    await vi.waitFor(() => {
+      expect(copyReportImageMock).toHaveBeenCalledTimes(1);
+    });
+    expect(capturePosterMock).toHaveBeenLastCalledWith(
+      document.querySelector("[data-wrapped-annual-compact]"),
+    );
+
+    // 另存简版 PNG
+    fireEvent.click(screen.getByRole("button", { name: "另存 PNG" }));
+    await vi.waitFor(() => {
+      expect(exportImageMock).toHaveBeenCalledWith(
+        "码表报告-2026-简版.png",
+        "data:image/png;base64,ZmFrZQ==",
+      );
+    });
+
+    // 导出简版矢量 SVG
+    fireEvent.click(screen.getByRole("button", { name: "导出矢量 SVG" }));
+    await vi.waitFor(() => {
+      expect(exportSvgMock).toHaveBeenCalledWith(
+        "码表报告-2026-简版.svg",
+        expect.stringContaining('data-wrapped-annual-compact="true"'),
+      );
+      expect(screen.getByRole("status").textContent).toContain("已保存 SVG");
+    });
+
+    // 切回周报时优雅回退到故事流，不残留空白视图
+    const backToWeek = queue.enqueue<ReportDto>("get_report");
+    fireEvent.click(screen.getByRole("radio", { name: "周报" }));
+    await resolveAct(backToWeek, sampleReport());
+    expect(screen.queryByRole("radio", { name: "简版" })).toBeNull();
+    expect(document.querySelector("[data-wrapped-card]")?.getAttribute("data-wrapped-card")).toBe(
+      "cover",
+    );
   });
 });

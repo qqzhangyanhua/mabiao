@@ -1,10 +1,13 @@
 import { t } from "../i18n/runtime";
 import type {
+  ReportFrequentPromptKind,
+  ReportPeriodKind,
   ReportPromptStyleId,
   ReportSemanticCoverage,
   ReportSemanticDto,
 } from "../types";
 import { sourceLabel } from "./format";
+import { annualIntentSummary } from "./wrappedAnnualCopy";
 import type { WrappedKpiItem } from "./wrappedTemporalCopy";
 
 export type WrappedVocabularyTermItem = {
@@ -23,6 +26,28 @@ export type WrappedCatchphraseItem = {
   sessionCount: number;
 };
 
+export type WrappedFrequentPromptItem = {
+  label: string;
+  kind: ReportFrequentPromptKind;
+  count: number;
+  sessionCount: number;
+};
+
+export type WrappedSlashCommandItem = {
+  command: string;
+  count: number;
+  sessionCount: number;
+};
+
+export type WrappedDialogueHabitsItem = {
+  totalUserTurns: number;
+  assistantTurnCount: number;
+  nudgePct: number;
+  slashCommandCount: number;
+  longestSessionTurns: number;
+  kpis: WrappedKpiItem[];
+};
+
 export type WrappedLanguageItem = {
   name: string;
   count: number;
@@ -33,10 +58,15 @@ export type WrappedLanguageItem = {
 export type WrappedVocabularyViewModel = {
   title: string;
   subtitle: string;
+  intentSummary: string | null;
   coverageNote: string;
   filteredNote: string | null;
   terms: WrappedVocabularyTermItem[];
   catchphrases: WrappedCatchphraseItem[];
+  aiCatchphrases: WrappedCatchphraseItem[];
+  frequentPrompts: WrappedFrequentPromptItem[];
+  slashCommands: WrappedSlashCommandItem[];
+  dialogueHabits: WrappedDialogueHabitsItem | null;
   languages: WrappedLanguageItem[];
   promptStyle: {
     id: ReportPromptStyleId;
@@ -99,6 +129,7 @@ function filteredTurnsCount(coverage: ReportSemanticCoverage): number {
 export function buildVocabularyViewModel(
   semantic: ReportSemanticDto | null | undefined,
   privacyMask: boolean,
+  periodKind?: ReportPeriodKind,
 ): WrappedVocabularyViewModel | null {
   if (!semantic?.vocabulary) {
     return null;
@@ -106,7 +137,8 @@ export function buildVocabularyViewModel(
   const enabled = semantic.cards_manifest.some(
     (item) => item.id === "vocabulary" && item.enabled,
   );
-  if (!enabled || semantic.vocabulary.top_terms.length === 0) {
+  const isAnnual = periodKind === "year";
+  if (!enabled || (!isAnnual && semantic.vocabulary.top_terms.length === 0)) {
     return null;
   }
 
@@ -114,7 +146,8 @@ export function buildVocabularyViewModel(
   const style = promptStyleCopy(vocabulary.prompt_style.id);
   const filteredCount = filteredTurnsCount(coverage);
 
-  const terms: WrappedVocabularyTermItem[] = vocabulary.top_terms.map((term) => {
+  const topTerms = isAnnual ? [] : vocabulary.top_terms;
+  const terms: WrappedVocabularyTermItem[] = topTerms.map((term) => {
     const label = privacyMask ? term.text.privacy : term.text.baseline;
     return {
       key: term.key,
@@ -135,6 +168,62 @@ export function buildVocabularyViewModel(
     count: item.count,
     sessionCount: item.session_count,
   }));
+
+  const aiCatchphrases: WrappedCatchphraseItem[] = (vocabulary.ai_catchphrases ?? []).map(
+    (item) => ({
+      id: item.id,
+      label: privacyMask ? item.text.privacy : item.text.baseline,
+      count: item.count,
+      sessionCount: item.session_count,
+    }),
+  );
+
+  const frequentPrompts: WrappedFrequentPromptItem[] = (vocabulary.frequent_prompts ?? []).map(
+    (item) => ({
+      label: privacyMask ? item.text.privacy : item.text.baseline,
+      kind: item.kind,
+      count: item.count,
+      sessionCount: item.session_count,
+    }),
+  );
+
+  const slashCommands: WrappedSlashCommandItem[] = (vocabulary.slash_commands ?? []).map(
+    (item) => ({
+      command: privacyMask ? item.command.privacy : item.command.baseline,
+      count: item.count,
+      sessionCount: item.session_count,
+    }),
+  );
+
+  const rawHabits = vocabulary.dialogue_habits ?? null;
+  const dialogueHabits: WrappedDialogueHabitsItem | null = rawHabits
+    ? {
+        totalUserTurns: rawHabits.total_user_turns,
+        assistantTurnCount: rawHabits.assistant_turn_count,
+        nudgePct: rawHabits.nudge_pct,
+        slashCommandCount: rawHabits.slash_command_count,
+        longestSessionTurns: rawHabits.longest_session_turns,
+        kpis: [
+          {
+            label: t("均句长度"),
+            value: t("{chars} 字", { chars: vocabulary.prompt_style.avg_prompt_chars }),
+          },
+          {
+            label: t("追问比例"),
+            value: `${vocabulary.prompt_style.question_pct}%`,
+          },
+          rawHabits.longest_session_turns > 1
+            ? {
+                label: t("最长单场"),
+                value: t("{n} 轮", { n: rawHabits.longest_session_turns }),
+              }
+            : {
+                label: t("有效轮次"),
+                value: String(vocabulary.prompt_style.kept_turn_count),
+              },
+        ],
+      }
+    : null;
 
   const languages: WrappedLanguageItem[] = vocabulary.languages.map((lang) => ({
     name: lang.name,
@@ -157,28 +246,39 @@ export function buildVocabularyViewModel(
       ? t("已过滤 {count} 条常规命令与机械轮次", { count: filteredCount })
       : null;
 
-  const kpis: WrappedKpiItem[] = [
-    {
-      label: t("均句长度"),
-      value: t("{chars} 字", { chars: vocabulary.prompt_style.avg_prompt_chars }),
-    },
-    {
-      label: t("追问比例"),
-      value: `${vocabulary.prompt_style.question_pct}%`,
-    },
-    {
-      label: t("有效轮次"),
-      value: String(vocabulary.prompt_style.kept_turn_count),
-    },
-  ];
+  const kpis: WrappedKpiItem[] = dialogueHabits
+    ? dialogueHabits.kpis
+    : [
+        {
+          label: t("均句长度"),
+          value: t("{chars} 字", { chars: vocabulary.prompt_style.avg_prompt_chars }),
+        },
+        {
+          label: t("追问比例"),
+          value: `${vocabulary.prompt_style.question_pct}%`,
+        },
+        {
+          label: t("有效轮次"),
+          value: String(vocabulary.prompt_style.kept_turn_count),
+        },
+      ];
 
+  const annual = semantic.distilled_pack.annual_dialogue;
+  const intentSummary = annual ? annualIntentSummary(annual) : null;
   return {
-    title: t("高频词与口头禅"),
-    subtitle: t("只读本机已索引用户提问，提炼你的高频技术语汇与表达习惯。"),
+    title: isAnnual || intentSummary ? t("高频意图与语言习惯") : t("高频词与口头禅"),
+    intentSummary,
+    subtitle: isAnnual
+      ? style.description
+      : t("只读本机已索引用户提问，提炼你的高频技术语汇与表达习惯。"),
     coverageNote,
     filteredNote,
     terms,
     catchphrases,
+    aiCatchphrases,
+    frequentPrompts,
+    slashCommands,
+    dialogueHabits,
     languages,
     promptStyle: {
       id: vocabulary.prompt_style.id,

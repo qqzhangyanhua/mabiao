@@ -1,10 +1,19 @@
 /* Wrapped「高频词与口头禅」卡片样式表：与应用主样式表完全隔离，仅使用 --wc-* 局部令牌。 */
 
+.wc-body--vocab-dense {
+  gap: 10px;
+}
+
+.wc-body--vocab-dense .wc-panel {
+  gap: 7px;
+  padding: 11px 14px;
+}
+
 .wc-vocab-cloud {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .wc-vocab-chip {
@@ -12,13 +21,13 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
+  padding: 4px 9px;
   border-radius: 999px;
   background: var(--wc-chip-bg);
   border: 1px solid var(--wc-line);
   color: var(--wc-fg);
   font-family: var(--wc-font-body);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1.25;
   cursor: pointer;
@@ -26,8 +35,8 @@
 }
 
 .wc-vocab-chip.is-tier-3 {
-  padding: 6px 12px;
-  font-size: 14px;
+  padding: 5px 11px;
+  font-size: 13.5px;
   font-weight: 750;
   border-color: var(--wc-pill-border);
   background: var(--wc-pill-bg);
@@ -35,7 +44,7 @@
 }
 
 .wc-vocab-chip.is-tier-2 {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 650;
 }
 
@@ -57,11 +66,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 11px;
+  padding: 6px 10px;
   border-radius: 10px;
   background: var(--wc-chip-bg);
   border: 1px solid var(--wc-pill-border);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .wc-vocab-detail-term {
@@ -78,10 +87,128 @@
   color: var(--wc-soft);
 }
 
+/* 用户最常发给 AI & 高频 /命令 */
+.wc-prompt-list,
+.wc-slash-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wc-prompt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: var(--wc-chip-bg);
+  border: 1px solid var(--wc-line);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--wc-fg);
+  max-width: 100%;
+}
+
+.wc-prompt-pill.is-nudge {
+  background: var(--wc-pill-bg);
+  border-color: var(--wc-pill-border);
+}
+
+.wc-prompt-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wc-prompt-count {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--wc-accent-fg);
+}
+
+.wc-slash-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wc-slash-block.has-divider {
+  padding-top: 7px;
+  border-top: 1px dashed var(--wc-line);
+}
+
+.wc-slash-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: var(--wc-accent-2-bg);
+  border: 1px solid var(--wc-accent-2-border);
+  font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--wc-accent-2);
+}
+
+.wc-slash-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wc-slash-count {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+/* 双向口头禅对比（你的口头禅 vs AI 口头禅） */
+.wc-catch-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wc-catch-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wc-catch-split .wc-catch-col + .wc-catch-col {
+  padding-left: 10px;
+  border-left: 1px solid var(--wc-line);
+}
+
+.wc-catch-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wc-catch-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  flex-shrink: 0;
+  background: var(--wc-accent);
+}
+
+.wc-catch-col.is-ai .wc-catch-dot {
+  background: var(--wc-accent-2);
+}
+
 .wc-catchphrase-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 5px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -90,26 +217,45 @@
 .wc-catchphrase-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 10px;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 9px;
   background: var(--wc-chip-bg);
   border: 1px solid var(--wc-line);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--wc-soft);
+  max-width: 100%;
+}
+
+.wc-catchphrase-item.is-ai {
+  background: var(--wc-accent-2-bg);
+  border-color: var(--wc-accent-2-border);
+  color: var(--wc-fg);
+}
+
+.wc-catchphrase-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wc-catchphrase-count {
-  font-size: 11px;
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--wc-accent-fg);
+}
+
+.wc-catchphrase-item.is-ai .wc-catchphrase-count {
+  color: var(--wc-accent-2);
 }
 
 .wc-lang-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -140,6 +286,13 @@
   color: var(--wc-muted);
 }
 
+.wc-vocab-habit-meta {
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--wc-accent-fg);
+}
+
 .wc-vocab-style-desc {
   margin: 0;
   font-size: 12px;
@@ -157,9 +310,9 @@
 .wrapped-card--1-1[data-wrapped-card="vocabulary"] .wc-body,
 .wrapped-card--16-9[data-wrapped-card="vocabulary"] .wc-body {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
+  grid-template-columns: 1.12fr 0.88fr;
   align-content: start;
-  gap: 10px 12px;
+  gap: 8px 12px;
 }
 
 .wrapped-card--1-1[data-wrapped-card="vocabulary"] .wc-card-head-block,
@@ -169,12 +322,14 @@
   grid-column: 1 / -1;
 }
 
-.wrapped-card--16-9[data-wrapped-card="vocabulary"] .wc-vocab-chip {
-  padding: 4px 8px;
-  font-size: 11px;
+.wrapped-card--16-9[data-wrapped-card="vocabulary"] .wc-vocab-chip,
+.wrapped-card--16-9[data-wrapped-card="vocabulary"] .wc-prompt-pill,
+.wrapped-card--16-9[data-wrapped-card="vocabulary"] .wc-catchphrase-item {
+  padding: 3px 7px;
+  font-size: 10.5px;
 }
 
 .wrapped-card--16-9[data-wrapped-card="vocabulary"] .wc-vocab-chip.is-tier-3 {
-  padding: 4px 9px;
-  font-size: 12px;
+  padding: 4px 8px;
+  font-size: 11.5px;
 }

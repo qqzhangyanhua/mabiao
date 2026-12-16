@@ -26,6 +26,8 @@ export function ReportCardGallery({
   skinId,
   aspect,
   disabled,
+  selected,
+  onToggle,
   activeAction,
   cardNodesRef,
   onAspectChange,
@@ -36,6 +38,8 @@ export function ReportCardGallery({
   skinId: WrappedSkinId;
   aspect: GalleryAspectRatio;
   disabled: boolean;
+  selected?: ReportCardId[];
+  onToggle?: (id: ReportCardId) => void;
   activeAction: GalleryCardAction;
   cardNodesRef?: RefObject<Map<ReportCardId, HTMLElement>>;
   onAspectChange: (next: GalleryAspectRatio) => void;
@@ -71,7 +75,7 @@ export function ReportCardGallery({
       <div className="report-gallery-scroll">
         <div className={`report-gallery-grid is-aspect-${aspect.replace(":", "-")}`}>
           {cards.map((cardId, index) => {
-            const label = wrappedCardLabel(cardId);
+            const label = wrappedCardLabel(cardId, data);
             const isCopyingThis =
               activeAction?.cardId === cardId && activeAction.action === "copy";
             const isSavingThis =
@@ -104,6 +108,13 @@ export function ReportCardGallery({
 
                 <div className="report-gallery-tile-foot">
                   <span className="report-gallery-tile-title">
+                    {onToggle && <input
+                      type="checkbox"
+                      checked={selected?.includes(cardId) ?? true}
+                      aria-label={t("选择导出「{card}」", { card: label })}
+                      disabled={disabled}
+                      onChange={() => onToggle(cardId)}
+                    />}
                     <span className="report-gallery-tile-step">
                       {String(index + 1).padStart(2, "0")}
                     </span>

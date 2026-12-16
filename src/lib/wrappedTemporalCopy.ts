@@ -1,4 +1,5 @@
-import { BRAND_BY_SLUG, BRAND_CHART_COLORS } from "../generated/displayIdentity";
+import { sourceAccentColor, buildHeatmapGrid, buildCalendarWeeks, parseIsoDate, monthShortLabel } from "./wrappedHeatmap";
+export { sourceAccentColor } from "./wrappedHeatmap";
 import { activeLocale, t } from "../i18n/runtime";
 import type {
   ReportChronotypeId,
@@ -8,15 +9,12 @@ import type {
   ReportLateNightKind,
   ReportPeriodKind,
   ReportRhythm,
-  ReportRhythmDay,
 } from "../types";
 import { formatCompact, projectLabel, sourceLabel } from "./format";
-import { hourLabel, SHARE_COLORS } from "./reportCopy";
+import { hourLabel } from "./reportCopy";
 
 const ZH_WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"] as const;
 const EN_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
-const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
-
 const CUSTOM_BARS_MAX_DAYS = 14;
 const CUSTOM_CALENDAR_MAX_DAYS = 62;
 
@@ -34,6 +32,7 @@ export type WrappedRhythmLayout =
   | "custom_heatmap";
 
 export type WrappedRhythmBar = {
+  future?: boolean;
   key: string;
   label: string;
   tokens: number;
@@ -64,6 +63,9 @@ export type WrappedCalendarCell = {
 };
 
 export type WrappedRhythmViewModel = {
+  sourceMode?: boolean;
+  onSourceModeChange?: (mode: boolean) => void;
+  openDay?: (date: string) => void;
   layout: WrappedRhythmLayout;
   title: string;
   subtitle: string;
@@ -74,6 +76,7 @@ export type WrappedRhythmViewModel = {
   heatmapColumns: WrappedHeatmapCell[][];
   heatmapMonthLabels: { colIndex: number; label: string }[];
   heatmapSources: { slug: string; label: string; color: string }[];
+  cursorHeatmapOverlay?: boolean;
   calendarWeeks: WrappedCalendarCell[][];
   weekdayShortLabels: string[];
 };
@@ -104,9 +107,12 @@ export type WrappedCircadianViewModel = {
 };
 
 export type WrappedLateNightViewModel = {
+  cardPill: string;
   latestTime: string;
+  dateContextLabel: string;
   kind: ReportLateNightKind;
   kindBadge: string;
+  storyHeadline: string;
   kindDescription: string;
   cutoffAnnotation: string;
   kpis: WrappedKpiItem[];
@@ -115,20 +121,6 @@ export type WrappedLateNightViewModel = {
   sourceColor: string;
   projectLabel: string | null;
 };
-
-export function sourceAccentColor(slug: string, fallbackIndex = 0): string {
-  if (Object.hasOwn(BRAND_BY_SLUG, slug)) {
-    const brand = BRAND_BY_SLUG[slug as keyof typeof BRAND_BY_SLUG];
-    if (brand && Object.hasOwn(BRAND_CHART_COLORS, brand)) {
-      return BRAND_CHART_COLORS[brand];
-    }
-  }
-  let hash = fallbackIndex;
-  for (let i = 0; i < slug.length; i += 1) {
-    hash = (hash * 31 + slug.charCodeAt(i)) >>> 0;
-  }
-  return SHARE_COLORS[hash % SHARE_COLORS.length] ?? SHARE_COLORS[0];
-}
 
 export function chronotypeCopy(id: ReportChronotypeId): { title: string; description: string } {
   switch (id) {
@@ -157,26 +149,6 @@ export function chronotypeCopy(id: ReportChronotypeId): { title: string; descrip
       return exhausted;
     }
   }
-}
-
-function parseIsoDate(iso: string): { year: number; month: number; day: number; weekdayMon0: number } | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!match) {
-    return null;
-  }
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const utc = new Date(Date.UTC(year, month - 1, day));
-  const weekdayMon0 = (utc.getUTCDay() + 6) % 7;
-  return { year, month, day, weekdayMon0 };
-}
-
-function monthShortLabel(monthNum: number): string {
-  if (activeLocale() === "en") {
-    return EN_MONTHS[monthNum - 1] ?? String(monthNum);
-  }
-  return `${monthNum}月`;
 }
 
 function resolveRhythmLayout(periodKind: ReportPeriodKind, dayCount: number): WrappedRhythmLayout {
@@ -211,154 +183,6 @@ function rhythmTitleFor(kind: ReportPeriodKind): string {
   return t("本周构建节奏");
 }
 
-function padToMondayWeeks<T>(
-  firstDate: string,
-  items: T[],
-  makePad: (key: string) => T,
-): T[][] {
-  const firstParsed = parseIsoDate(firstDate);
-  const leadingPad = firstParsed ? firstParsed.weekdayMon0 : 0;
-  const flat: T[] = [];
-  for (let i = 0; i < leadingPad; i += 1) {
-    flat.push(makePad(`pad-start-${i}`));
-  }
-  flat.push(...items);
-  while (flat.length % 7 !== 0) {
-    flat.push(makePad(`pad-end-${flat.length}`));
-  }
-  const chunks: T[][] = [];
-  for (let i = 0; i < flat.length; i += 7) {
-    chunks.push(flat.slice(i, i + 7));
-  }
-  return chunks;
-}
-
-function expandYearHeatmapDays(days: ReportRhythmDay[], startDate: string): ReportRhythmDay[] {
-  const parsed = parseIsoDate(startDate);
-  if (!parsed) {
-    return days;
-  }
-  const byDate = new Map(days.map((d) => [d.date, d]));
-  const startMs = Date.UTC(parsed.year, 0, 1);
-  const endMs = Date.UTC(parsed.year, 11, 31);
-  const fullYear: ReportRhythmDay[] = [];
-  for (let ms = startMs; ms <= endMs; ms += 86_400_000) {
-    const iso = new Date(ms).toISOString().slice(0, 10);
-    fullYear.push(
-      byDate.get(iso) ?? {
-        date: iso,
-        total_tokens: 0,
-        session_count: 0,
-        top_source: null,
-        level: 0,
-      },
-    );
-  }
-  return fullYear;
-}
-
-function buildHeatmapGrid(
-  dto: ReportDto,
-  days: ReportRhythmDay[],
-): {
-  columns: WrappedHeatmapCell[][];
-  monthLabels: { colIndex: number; label: string }[];
-  sources: { slug: string; label: string; color: string }[];
-} {
-  if (days.length === 0) {
-    return { columns: [], monthLabels: [], sources: [] };
-  }
-  const gridDays =
-    dto.period_kind === "year" ? expandYearHeatmapDays(days, dto.start_date) : days;
-  const activeSourceSlugs = new Set<string>();
-  const cells: WrappedHeatmapCell[] = gridDays.map((day) => {
-    const slug = day.top_source;
-    if (slug && day.total_tokens > 0) {
-      activeSourceSlugs.add(slug);
-    }
-    return {
-      key: day.date,
-      date: day.date,
-      inRange: true,
-      level: day.level,
-      tokens: day.total_tokens,
-      topSourceSlug: slug,
-      topSourceColor: slug ? sourceAccentColor(slug) : null,
-    };
-  });
-
-  const columns = padToMondayWeeks(gridDays[0].date, cells, (key) => ({
-    key,
-    date: null,
-    inRange: false,
-    level: 0,
-    tokens: 0,
-    topSourceSlug: null,
-    topSourceColor: null,
-  }));
-
-  const monthLabels: { colIndex: number; label: string }[] = [];
-  let lastMonthKey = "";
-  columns.forEach((slice, col) => {
-    const firstInRange = slice.find((cell) => cell.inRange && cell.date);
-    if (firstInRange?.date) {
-      const monthKey = firstInRange.date.slice(0, 7);
-      if (monthKey !== lastMonthKey) {
-        const monthNum = Number(firstInRange.date.slice(5, 7));
-        monthLabels.push({ colIndex: col, label: monthShortLabel(monthNum) });
-        lastMonthKey = monthKey;
-      }
-    }
-  });
-
-  // 复用 Rust 已排好序的 dto.sources 顺序，并与热力图单元格共享同一 sourceAccentColor(slug)
-  const orderedSlugs: string[] = [];
-  for (const slice of dto.sources) {
-    if (activeSourceSlugs.has(slice.name)) {
-      orderedSlugs.push(slice.name);
-    }
-  }
-  for (const slug of activeSourceSlugs) {
-    if (!orderedSlugs.includes(slug)) {
-      orderedSlugs.push(slug);
-    }
-  }
-  const sources = orderedSlugs.slice(0, 5).map((slug) => ({
-    slug,
-    label: sourceLabel(slug),
-    color: sourceAccentColor(slug),
-  }));
-
-  return { columns, monthLabels, sources };
-}
-
-function buildCalendarWeeks(days: ReportRhythmDay[]): WrappedCalendarCell[][] {
-  if (days.length === 0) {
-    return [];
-  }
-  const cells: WrappedCalendarCell[] = days.map((day) => {
-    const parsed = parseIsoDate(day.date);
-    return {
-      key: day.date,
-      date: day.date,
-      dayNum: parsed ? String(parsed.day) : day.date.slice(-2),
-      inRange: true,
-      level: day.level,
-      tokens: day.total_tokens,
-      topSourceColor: day.top_source ? sourceAccentColor(day.top_source) : null,
-    };
-  });
-  return padToMondayWeeks(days[0].date, cells, (key) => ({
-    key,
-    date: null,
-    dayNum: "",
-    inRange: false,
-    level: 0,
-    tokens: 0,
-    topSourceColor: null,
-  }));
-}
-
 export function buildRhythmViewModel(
   dto: ReportDto,
   rhythm: ReportRhythm | null,
@@ -385,6 +209,7 @@ export function buildRhythmViewModel(
         const monthNum = Number(m.month.slice(5, 7));
         return {
           key: m.month,
+          future: m.month > dto.end_date.slice(0, 7),
           label: monthShortLabel(monthNum),
           tokens: m.total_tokens,
           tokensLabel: formatCompact(m.total_tokens),
@@ -413,11 +238,13 @@ export function buildRhythmViewModel(
         };
       });
 
+  const heatmapDays = rhythm.heatmap_days?.length ? rhythm.heatmap_days : rhythm.days;
+  const cursorHeatmapOverlay = Boolean(rhythm.heatmap_days?.length);
   const heatmap = useMonthlyBars
-    ? buildHeatmapGrid(dto, rhythm.days)
+    ? buildHeatmapGrid(dto, heatmapDays)
     : { columns: [], monthLabels: [], sources: [] };
   const calendarWeeks =
-    layout === "month" || layout === "custom_calendar" ? buildCalendarWeeks(rhythm.days) : [];
+    layout === "month" || layout === "custom_calendar" ? buildCalendarWeeks(heatmapDays) : [];
 
   return {
     layout,
@@ -431,11 +258,14 @@ export function buildRhythmViewModel(
     streakNote: rhythm.longest_streak
       ? `${rhythm.longest_streak.start_date} – ${rhythm.longest_streak.end_date}`
       : null,
-    barsTitle: useMonthlyBars ? t("按月节奏") : t("按天节奏"),
+    barsTitle: layout === "year" && dto.is_in_progress
+      ? t("按月节奏") + " · " + t("截至 {date}", { date: dto.end_date })
+      : useMonthlyBars ? t("按月节奏") : t("按天节奏"),
     bars,
     heatmapColumns: heatmap.columns,
     heatmapMonthLabels: heatmap.monthLabels,
     heatmapSources: heatmap.sources,
+    cursorHeatmapOverlay,
     calendarWeeks,
     weekdayShortLabels,
   };
@@ -522,35 +352,104 @@ export function buildCircadianViewModel(
 export function buildLateNightViewModel(
   lateNight: ReportLateNight | null,
   privacyMask: boolean,
+  periodKind: ReportPeriodKind = "week",
 ): WrappedLateNightViewModel | null {
   if (!lateNight) {
     return null;
   }
-  const isDeepGrind = lateNight.kind === "deep_grind";
+  const srcLabel = sourceLabel(lateNight.source);
+  const isYear = periodKind === "year";
   const resolvedProject = privacyMask
     ? lateNight.project_alias?.trim() || null
     : lateNight.project?.trim()
       ? projectLabel(lateNight.project)
       : null;
 
+  let cardPill: string;
+  let kindBadge: string;
+  let storyHeadline: string;
+  let kpis: WrappedKpiItem[];
+  let cutoffAnnotation: string;
+
+  switch (lateNight.kind) {
+    case "deep_grind":
+      cardPill = isYear ? t("年度黄金时刻 · 不眠") : t("深夜最晚时刻");
+      kindBadge = t("深夜连轴转");
+      storyHeadline = t("万籁俱寂的深夜，你与 {source} 还在并肩攻坚。", { source: srcLabel });
+      kpis = [
+        { label: t("不眠之夜"), value: t("{days} 夜", { days: lateNight.late_night_days }) },
+        { label: t("凌晨占比"), value: `${lateNight.late_night_pct}%` },
+        { label: t("凌晨消耗"), value: formatCompact(lateNight.late_night_tokens) },
+      ];
+      cutoffAnnotation = t(
+        "按 05:00 逻辑编码日切分 · 归属 {logical} 夜（实际 {calendar}），不改动核心每日汇总。",
+        {
+          logical: lateNight.logical_date,
+          calendar: lateNight.calendar_date,
+        },
+      );
+      break;
+    case "early_inspiration":
+      cardPill = isYear ? t("年度黄金时刻 · 破晓") : t("破晓灵感时刻");
+      kindBadge = t("凌晨早醒灵感");
+      storyHeadline = t("当城市还在沉睡，你已经开始了新的开发任务。");
+      kpis = [
+        { label: t("破晓早启"), value: t("{days} 天", { days: lateNight.late_night_days }) },
+        { label: t("凌晨占比"), value: `${lateNight.late_night_pct}%` },
+        { label: t("破晓消耗"), value: formatCompact(lateNight.late_night_tokens) },
+      ];
+      cutoffAnnotation = t(
+        "按 05:00 逻辑编码日切分 · 归属 {logical} 夜（实际 {calendar}），不改动核心每日汇总。",
+        {
+          logical: lateNight.logical_date,
+          calendar: lateNight.calendar_date,
+        },
+      );
+      break;
+    case "golden_dawn":
+      cardPill = isYear ? t("年度黄金时刻 · 晨光") : t("黄金心流时刻");
+      kindBadge = t("清晨第一行代码");
+      storyHeadline = t("晨光初现、世界刚醒，你已敲下当天的第一轮思绪。");
+      kpis = [
+        { label: t("晨间活跃"), value: t("{days} 天", { days: lateNight.late_night_days }) },
+        { label: t("晨间占比"), value: `${lateNight.late_night_pct}%` },
+        { label: t("晨间消耗"), value: formatCompact(lateNight.late_night_tokens) },
+      ];
+      cutoffAnnotation = t(
+        "全年无 00:00–04:59 熬夜记录 · 作息规律稳健，按本地日历时刻提取黄金瞬间。",
+      );
+      break;
+    case "golden_peak":
+      cardPill = isYear ? t("年度黄金时刻 · 心流") : t("黄金心流时刻");
+      kindBadge = t("巅峰心流时刻");
+      storyHeadline = t("这是全年心流最澎湃的一刻，创造力在此达到顶峰。");
+      kpis = [
+        { label: t("同频天数"), value: t("{days} 天", { days: lateNight.late_night_days }) },
+        { label: t("时段占比"), value: `${lateNight.late_night_pct}%` },
+        { label: t("时段消耗"), value: formatCompact(lateNight.late_night_tokens) },
+      ];
+      cutoffAnnotation = t(
+        "全年无 00:00–04:59 熬夜记录 · 作息规律稳健，按本地日历时刻提取黄金瞬间。",
+      );
+      break;
+    default: {
+      const exhausted: never = lateNight.kind;
+      return exhausted;
+    }
+  }
+
   return {
+    cardPill,
     latestTime: lateNight.latest_time,
+    dateContextLabel: `${lateNight.calendar_date} · ${srcLabel}`,
     kind: lateNight.kind,
-    kindBadge: isDeepGrind ? t("深夜连轴转") : t("凌晨早醒灵感"),
-    kindDescription: isDeepGrind
-      ? t("会话从前一夜跨午夜一路延续至此，沉浸式拉满。")
-      : t("并非通宵连轴转，而是在凌晨新起的早醒灵感会话。"),
-    cutoffAnnotation: t("按 05:00 逻辑编码日切分 · 归属 {logical} 夜（实际 {calendar}）", {
-      logical: lateNight.logical_date,
-      calendar: lateNight.calendar_date,
-    }),
-    kpis: [
-      { label: t("熬夜总天数"), value: t("{days} 夜", { days: lateNight.late_night_days }) },
-      { label: t("凌晨占比"), value: `${lateNight.late_night_pct}%` },
-      { label: t("凌晨消耗"), value: formatCompact(lateNight.late_night_tokens) },
-    ],
+    kindBadge,
+    storyHeadline,
+    kindDescription: storyHeadline,
+    cutoffAnnotation,
+    kpis,
     sourceSlug: lateNight.source,
-    sourceLabel: sourceLabel(lateNight.source),
+    sourceLabel: srcLabel,
     sourceColor: sourceAccentColor(lateNight.source),
     projectLabel: resolvedProject,
   };

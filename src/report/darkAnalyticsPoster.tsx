@@ -1,5 +1,6 @@
 import { CursorAccountSlot } from "./CursorAccountSlot";
 import { DailyBarChart } from "./DailyBarChart";
+import { posterSourceLabel } from "./posterFrame";
 import type { ReportPosterRenderProps } from "./posterStyleRegistry";
 import { ShareBar } from "./ShareBar";
 import "./poster.css";
@@ -13,7 +14,10 @@ export function DarkAnalyticsPoster({
 }: ReportPosterRenderProps) {
   return (
     <article ref={posterRef} id={posterId} className="report-poster">
-      <p className="rp-kicker">{t(data.kicker)}</p>
+      <p className="rp-kicker">
+        {t(data.kicker)}
+        <span className="rp-source">{posterSourceLabel()}</span>
+      </p>
       <p className="rp-range">{data.rangeLabel}</p>
       <p className="rp-total">{data.totalTokensLabel}</p>
       <p className="rp-unit">{data.totalUnit}</p>

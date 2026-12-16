@@ -3,22 +3,27 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{Datelike, Duration, NaiveDate};
+use chrono::{Datelike, Duration, Local, NaiveDate};
 
+use crate::billing_window;
 use crate::domain::{
-    LateNightQuerySummary, LocalDayActivityRow, ReportChronotypeId, ReportCircadian,
-    ReportLateNight, ReportLateNightKind, ReportPeriodKind, ReportRhythm, ReportRhythmDay,
-    ReportRhythmMonth, ReportStreakSpan, ReportWeekdayBalanceId,
+    CursorUsageEvent, GoldenMomentKind, GoldenMomentQuerySummary, LateNightQuerySummary,
+    LocalDayActivityRow, ReportChronotypeId, ReportCircadian, ReportLateNight, ReportLateNightKind,
+    ReportPeriodKind, ReportRhythm, ReportRhythmDay, ReportRhythmMonth, ReportStreakSpan,
+    ReportWeekdayBalanceId,
 };
 
 use super::wrapped::{project_alias_for, share_pct};
 
 /// 基于本地 00:00 日历日活动明细构造节奏卡数据（含非零日动态分位数色阶 0–4、月度汇总与最长连击）。
+/// 若周期内存在已缓存的 Cursor 账号用量事件，则额外构造 `heatmap_days` 供构建热力图叠加展示，
+/// 不改动 `days`、`months`、`active_days`、`longest_streak` 与 `peak_day` 的本机消耗记录口径。
 pub(super) fn build_rhythm(
     period_kind: ReportPeriodKind,
     start: NaiveDate,
     end_inclusive: NaiveDate,
     sparse: &[LocalDayActivityRow],
+    cursor_events: &[CursorUsageEvent],
 ) -> ReportRhythm {
     let lookup: BTreeMap<&str, &LocalDayActivityRow> =
         sparse.iter().map(|row| (row.date.as_str(), row)).collect();
@@ -60,6 +65,7 @@ pub(super) fn build_rhythm(
         )
         .collect();
 
+    let heatmap_days = build_cursor_overlay_heatmap_days(&days, cursor_events);
     let total_days = u32::try_from(days.len()).unwrap_or(u32::MAX);
     let active_days =
         u32::try_from(days.iter().filter(|d| d.total_tokens > 0).count()).unwrap_or(u32::MAX);
@@ -77,12 +83,97 @@ pub(super) fn build_rhythm(
 
     ReportRhythm {
         days,
+        heatmap_days,
         months,
         active_days,
         total_days,
         longest_streak,
         peak_day,
     }
+}
+
+fn cursor_local_day(occurred_at: &str) -> Option<String> {
+    if let Some(dt) = billing_window::parse_occurred_at(occurred_at) {
+        return Some(dt.with_timezone(&Local).format("%Y-%m-%d").to_string());
+    }
+    occurred_at.get(0..10).map(str::to_string)
+}
+
+fn build_cursor_overlay_heatmap_days(
+    local_days: &[ReportRhythmDay],
+    cursor_events: &[CursorUsageEvent],
+) -> Option<Vec<ReportRhythmDay>> {
+    if cursor_events.is_empty() || local_days.is_empty() {
+        return None;
+    }
+    let first_date = local_days.first()?.date.as_str();
+    let last_date = local_days.last()?.date.as_str();
+    let mut cursor_by_day: BTreeMap<String, i64> = BTreeMap::new();
+    for event in cursor_events {
+        let tokens = event.total_tokens();
+        if tokens <= 0 {
+            continue;
+        }
+        let Some(date) = cursor_local_day(&event.occurred_at) else {
+            continue;
+        };
+        if date.as_str() < first_date || date.as_str() > last_date {
+            continue;
+        }
+        *cursor_by_day.entry(date).or_insert(0) += tokens;
+    }
+    if cursor_by_day.is_empty() {
+        return None;
+    }
+
+    let mut merged: Vec<(String, i64, i64, Option<String>)> = Vec::with_capacity(local_days.len());
+    for day in local_days {
+        let cursor_tokens = cursor_by_day.get(&day.date).copied().unwrap_or(0);
+        let total_tokens = day.total_tokens + cursor_tokens;
+        let top_source = if cursor_tokens > 0 {
+            match &day.top_source {
+                None => Some(billing_window::CURSOR_WEEKLY_SOURCE.to_string()),
+                Some(local_top)
+                    if cursor_tokens > day.total_tokens
+                        || (cursor_tokens == day.total_tokens
+                            && billing_window::CURSOR_WEEKLY_SOURCE < local_top.as_str()) =>
+                {
+                    Some(billing_window::CURSOR_WEEKLY_SOURCE.to_string())
+                }
+                Some(local_top) => Some(local_top.clone()),
+            }
+        } else {
+            day.top_source.clone()
+        };
+        merged.push((
+            day.date.clone(),
+            total_tokens,
+            day.session_count,
+            top_source,
+        ));
+    }
+
+    let mut positive: Vec<i64> = merged
+        .iter()
+        .map(|(_, tokens, _, _)| *tokens)
+        .filter(|tokens| *tokens > 0)
+        .collect();
+    positive.sort_unstable();
+
+    Some(
+        merged
+            .into_iter()
+            .map(
+                |(date, total_tokens, session_count, top_source)| ReportRhythmDay {
+                    level: quantile_level(total_tokens, &positive),
+                    date,
+                    total_tokens,
+                    session_count,
+                    top_source,
+                },
+            )
+            .collect(),
+    )
 }
 
 fn quantile(sorted: &[i64], p: f64) -> f64 {
@@ -358,6 +449,41 @@ pub(super) fn build_late_night(
         late_night_pct: share_pct(summary.late_night_tokens, period_total_tokens),
         kind,
         source: summary.latest_source,
+        project,
+        project_alias,
+    })
+}
+
+/// 年报在全年无 00:00–04:59 记录时的黄金时刻兜底（晨光开局或心流巅峰）。
+pub(super) fn build_golden_moment(
+    summary: Option<GoldenMomentQuerySummary>,
+    period_total_tokens: i64,
+    project_aliases: &BTreeMap<String, String>,
+) -> Option<ReportLateNight> {
+    let summary = summary?;
+    let trimmed_project = summary.project.trim();
+    let project = if trimmed_project.is_empty() {
+        None
+    } else {
+        Some(trimmed_project.to_string())
+    };
+    let project_alias = project_alias_for(trimmed_project, project_aliases);
+    let kind = match summary.kind {
+        GoldenMomentKind::Dawn => ReportLateNightKind::GoldenDawn,
+        GoldenMomentKind::Peak => ReportLateNightKind::GoldenPeak,
+    };
+
+    Some(ReportLateNight {
+        latest_time: format!("{:02}:{:02}", summary.hour, summary.minute),
+        latest_hour: summary.hour,
+        latest_minute: summary.minute,
+        calendar_date: summary.calendar_date.clone(),
+        logical_date: summary.calendar_date,
+        late_night_days: summary.window_days,
+        late_night_tokens: summary.window_tokens,
+        late_night_pct: share_pct(summary.window_tokens, period_total_tokens),
+        kind,
+        source: summary.source,
         project,
         project_alias,
     })

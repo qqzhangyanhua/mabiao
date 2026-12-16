@@ -1,6 +1,7 @@
 import { t } from "../../../i18n/runtime";
 import type { WrappedViewModel } from "../../../lib/wrappedCopy";
 import type { WrappedSvgPalette } from "./palette";
+import { renderPersonaSpectrumSvg } from "./renderAnnualHighlights";
 import {
   escapeXml,
   estimateTextWidth,
@@ -913,12 +914,25 @@ export function renderLateNightSection(opts: {
   let y = opts.y;
   const gap = 12;
 
-  const p1 = svgPill({ x: opts.x, y, text: t("深夜最晚时刻"), palette });
-  const p2 = svgPill({ x: opts.x + p1.width + 8, y, text: lateNight.kindBadge, palette, subtle: true });
+  const p1 = svgPill({ x: opts.x, y, text: lateNight.cardPill, palette });
+  const p2 = svgPill({
+    x: opts.x + p1.width + 8,
+    y,
+    text: lateNight.kindBadge,
+    palette,
+    subtle: true,
+  });
   parts.push(p1.markup, p2.markup);
   y += p1.height + 12;
 
-  const clockH = 148;
+  const storyLines = wrapText(lateNight.storyHeadline, opts.width - 44, 13, 2);
+  const clockH = 140 + storyLines.length * 18;
+  const eyebrowW = Math.min(
+    opts.width - 44,
+    Math.max(96, Math.ceil(estimateTextWidth(lateNight.dateContextLabel, 11) + 22)),
+  );
+  const eyebrowX = opts.x + (opts.width - eyebrowW) / 2;
+
   parts.push(
     svgPanelRect({
       x: opts.x,
@@ -930,32 +944,35 @@ export function renderLateNightSection(opts: {
       stroke: palette.border,
       radius: Math.min(20, palette.panelRadius + 4),
     }),
+    `<rect x="${eyebrowX.toFixed(1)}" y="${(y + 16).toFixed(1)}" width="${eyebrowW}" height="22" rx="11" fill="${palette.chipBg}" stroke="${palette.line}" stroke-width="1"/>`,
     svgText({
       x: opts.x + opts.width / 2,
-      y: y + 72,
-      text: lateNight.latestTime,
-      fill: palette.fg,
-      size: 62,
-      weight: 800,
-      anchor: "middle",
-      font: palette.fontDisplay,
-    }),
-    svgText({
-      x: opts.x + opts.width / 2,
-      y: y + 102,
-      text: truncateText(lateNight.cutoffAnnotation, opts.width - 32, 11.5),
+      y: y + 31,
+      text: truncateText(lateNight.dateContextLabel, eyebrowW - 14, 11),
       fill: palette.accentFg,
-      size: 11.5,
-      weight: 600,
+      size: 11,
+      weight: 650,
       anchor: "middle",
       font: palette.fontBody,
     }),
     svgText({
       x: opts.x + opts.width / 2,
-      y: y + 126,
-      text: truncateText(lateNight.kindDescription, opts.width - 32, 12),
-      fill: palette.soft,
-      size: 12,
+      y: y + 102,
+      text: lateNight.latestTime,
+      fill: palette.fg,
+      size: 64,
+      weight: 800,
+      anchor: "middle",
+      font: palette.fontDisplay,
+    }),
+    svgWrappedText({
+      x: opts.x + opts.width / 2,
+      y: y + 132,
+      lines: storyLines,
+      lineHeight: 18,
+      fill: palette.fg,
+      size: 13,
+      weight: 650,
       anchor: "middle",
       font: palette.fontBody,
     }),
@@ -1010,12 +1027,7 @@ export function renderLateNightSection(opts: {
   }
   y += attrH + 10;
 
-  const noteLines = wrapText(
-    t("口径说明：仅本卡按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。"),
-    opts.width,
-    10.5,
-    2,
-  );
+  const noteLines = wrapText(lateNight.cutoffAnnotation, opts.width, 10.5, 2);
   parts.push(
     svgWrappedText({
       x: opts.x,
@@ -1043,6 +1055,7 @@ export function renderPersonaBannerAndTraits(opts: {
   palette: WrappedSvgPalette;
   idPrefix: string;
   maxTraits?: number;
+  includeSpectrum?: boolean;
 }): { markup: string; height: number } {
   const { persona, palette } = opts;
   const parts: string[] = [];
@@ -1050,7 +1063,8 @@ export function renderPersonaBannerAndTraits(opts: {
   const gap = 10;
 
   const descLines = wrapText(persona.description, opts.width - 36, 13, 3);
-  const bannerH = 92 + descLines.length * 19;
+  const loadoutExtra = persona.loadoutLabel ? 28 : 0;
+  const bannerH = 92 + descLines.length * 19 + loadoutExtra;
   parts.push(
     svgPanelRect({
       x: opts.x,
@@ -1063,15 +1077,38 @@ export function renderPersonaBannerAndTraits(opts: {
       radius: Math.min(20, palette.panelRadius + 4),
     }),
   );
-  const p1 = svgPill({ x: opts.x + 18, y: y + 16, text: t("编程人格"), palette });
-  const p2 = svgPill({
-    x: opts.x + 18 + p1.width + 8,
+  const p1 = svgPill({ x: opts.x + 18, y: y + 16, text: persona.badgeLabel, palette });
+  parts.push(p1.markup);
+  let pillCursorX = opts.x + 18 + p1.width + 8;
+  if (persona.secondaryBadge) {
+    const secW = Math.max(48, Math.ceil(estimateTextWidth(persona.secondaryBadge, 11) + 20));
+    if (pillCursorX + secW <= opts.x + opts.width - 18) {
+      parts.push(
+        `<rect x="${pillCursorX.toFixed(1)}" y="${(y + 16).toFixed(1)}" width="${secW}" height="22" rx="11" fill="${palette.accentSecondaryBg}" stroke="${palette.accentSecondaryBorder}" stroke-width="1"/>`,
+        svgText({
+          x: pillCursorX + secW / 2,
+          y: y + 31,
+          text: persona.secondaryBadge,
+          fill: palette.accentSecondary,
+          size: 11,
+          weight: 700,
+          anchor: "middle",
+          font: palette.fontBody,
+        }),
+      );
+      pillCursorX += secW + 8;
+    }
+  }
+  const pChrono = svgPill({
+    x: pillCursorX,
     y: y + 16,
     text: persona.chronotypeTitle,
     palette,
     subtle: true,
   });
-  parts.push(p1.markup, p2.markup);
+  if (pillCursorX + pChrono.width <= opts.x + opts.width - 14) {
+    parts.push(pChrono.markup);
+  }
   parts.push(
     svgText({
       x: opts.x + 18,
@@ -1092,7 +1129,40 @@ export function renderPersonaBannerAndTraits(opts: {
       font: palette.fontBody,
     }),
   );
+  if (persona.loadoutLabel) {
+    const loadY = y + 88 + descLines.length * 19;
+    const loadText = truncateText(persona.loadoutLabel, opts.width - 56, 11);
+    const loadW = Math.min(
+      opts.width - 36,
+      Math.max(88, Math.ceil(estimateTextWidth(loadText, 11) + 22)),
+    );
+    parts.push(
+      `<rect x="${(opts.x + 18).toFixed(1)}" y="${loadY.toFixed(1)}" width="${loadW}" height="22" rx="11" fill="${palette.chipBg}" stroke="${palette.line}" stroke-width="1"/>`,
+      svgText({
+        x: opts.x + 29,
+        y: loadY + 15,
+        text: loadText,
+        fill: palette.accentFg,
+        size: 11,
+        weight: 650,
+        font: palette.fontBody,
+      }),
+    );
+  }
   y += bannerH + gap;
+
+  if (opts.includeSpectrum && persona.spectrum.length > 0) {
+    const spec = renderPersonaSpectrumSvg({
+      x: opts.x,
+      y,
+      width: opts.width,
+      spectrum: persona.spectrum,
+      palette,
+      compact: true,
+    });
+    parts.push(spec.markup);
+    y += spec.height + gap;
+  }
 
   const traits = persona.traits.slice(0, opts.maxTraits ?? 4);
   for (const trait of traits) {
@@ -1152,9 +1222,64 @@ export function renderPersonaBannerAndTraits(opts: {
 
 export function renderPersonaCardBody(data: WrappedViewModel, box: CardBox): string {
   const { persona } = data;
+  const gap = 12;
+
+  if (box.width >= 760) {
+    const leftW = Math.floor((box.width - gap) * 0.52);
+    const rightX = box.x + leftW + gap;
+    const rightW = box.width - leftW - gap;
+    const parts: string[] = [];
+
+    const left = renderPersonaBannerAndTraits({
+      x: box.x,
+      y: box.y,
+      width: leftW,
+      persona,
+      palette: box.palette,
+      idPrefix: box.idPrefix,
+      maxTraits: 3,
+    });
+    parts.push(left.markup);
+
+    let ry = box.y;
+    if (persona.spectrum.length > 0) {
+      const spec = renderPersonaSpectrumSvg({
+        x: rightX,
+        y: ry,
+        width: rightW,
+        spectrum: persona.spectrum,
+        palette: box.palette,
+        compact: true,
+      });
+      parts.push(spec.markup);
+      ry += spec.height + gap;
+    }
+    const kpis = renderKpiRow({
+      x: rightX,
+      y: ry,
+      width: rightW,
+      kpis: persona.kpis.slice(0, 2),
+      palette: box.palette,
+      compact: true,
+    });
+    parts.push(kpis.markup);
+    ry += kpis.height + 8;
+    if (persona.kpis.length > 2) {
+      const kpis2 = renderKpiRow({
+        x: rightX,
+        y: ry,
+        width: rightW,
+        kpis: persona.kpis.slice(2, 4),
+        palette: box.palette,
+        compact: true,
+      });
+      parts.push(kpis2.markup);
+    }
+    return parts.join("");
+  }
+
   const parts: string[] = [];
   let y = box.y;
-  const gap = 10;
 
   const top = renderPersonaBannerAndTraits({
     x: box.x,
@@ -1168,49 +1293,29 @@ export function renderPersonaCardBody(data: WrappedViewModel, box: CardBox): str
   parts.push(top.markup);
   y += top.height + 4;
 
-  const kpis = renderKpiRow({
-    x: box.x,
-    y,
-    width: box.width,
-    kpis: persona.kpis,
-    palette: box.palette,
-    compact: true,
-  });
-  parts.push(kpis.markup);
-  y += kpis.height + gap;
+  if (persona.spectrum.length > 0 && y + 130 <= box.y + box.height) {
+    const spec = renderPersonaSpectrumSvg({
+      x: box.x,
+      y,
+      width: box.width,
+      spectrum: persona.spectrum,
+      palette: box.palette,
+      compact: box.compact,
+    });
+    parts.push(spec.markup);
+    y += spec.height + 10;
+  }
 
-  if (persona.rhythmBars.length > 0 && y + 78 <= box.y + box.height) {
-    const panelH = 82;
-    const bars = persona.rhythmBars.map((bar, idx) => ({
-      key: `${bar.label}-${idx}`,
-      label: bar.label,
-      tokens: bar.tokens,
-      tokensLabel: "",
-      topSourceSlug: null,
-      topSourceLabel: null,
-      topSourceColor: null,
-    }));
-    parts.push(
-      svgPanelRect({ x: box.x, y, width: box.width, height: panelH, palette: box.palette }),
-      svgText({
-        x: box.x + 16,
-        y: y + 20,
-        text: persona.rhythmLabel,
-        fill: box.palette.muted,
-        size: 11,
-        weight: 700,
-        font: box.palette.fontBody,
-        letterSpacing: 1,
-      }),
-      renderLabeledBarsSvg({
-        x: box.x + 16,
-        y: y + 26,
-        width: box.width - 32,
-        height: 50,
-        bars,
-        palette: box.palette,
-      }),
-    );
+  if (y + 56 <= box.y + box.height) {
+    const kpis = renderKpiRow({
+      x: box.x,
+      y,
+      width: box.width,
+      kpis: persona.kpis,
+      palette: box.palette,
+      compact: true,
+    });
+    parts.push(kpis.markup);
   }
 
   return parts.join("");

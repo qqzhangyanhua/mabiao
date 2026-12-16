@@ -1,0 +1,245 @@
+/* Wrapped 个性化高光与年报勋章/搭档灯带样式表：
+ * 与主样式表完全隔离，仅使用 --wc-* 局部令牌，严格 ≤ 400 行。 */
+
+/* 1. 年度开发人格：主力黄金装备与五维风格光谱 */
+.wc-persona-loadout {
+  margin: 4px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--wc-chip-bg);
+  border: 1px solid var(--wc-line);
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--wc-accent-fg);
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wc-spectrum-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+
+.wc-spectrum-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wc-spectrum-row:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.wc-spectrum-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.wc-spectrum-label {
+  color: var(--wc-soft);
+  font-weight: 600;
+}
+
+.wc-spectrum-score {
+  color: var(--wc-fg);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-spectrum-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--wc-track);
+  overflow: hidden;
+}
+
+.wc-spectrum-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--wc-accent), var(--wc-accent-2));
+}
+
+/* 2. 年度黄金 / 破晓 / 不眠时刻：故事化中心视觉 */
+.wc-clock-eyebrow {
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--wc-chip-bg);
+  border: 1px solid var(--wc-line);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--wc-accent-fg);
+}
+
+.wc-clock-story {
+  margin: 2px 0 0;
+  max-width: 380px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.48;
+  color: var(--wc-fg);
+  text-align: center;
+}
+
+/* 3. 年度极值勋章（annual_moments） */
+.wc-medal-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wc-medal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 15px;
+  border-radius: 15px;
+  background: var(--wc-panel);
+  border: 1px solid var(--wc-border);
+  border-left: 3.5px solid var(--wc-accent);
+  box-shadow: var(--wc-panel-shadow);
+}
+
+.wc-medal-card.is-secondary {
+  border-color: var(--wc-accent-2-border);
+  border-left-color: var(--wc-accent-2);
+}
+
+.wc-medal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wc-medal-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--wc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-medal-value {
+  margin: 1px 0 0;
+  font-family: var(--wc-font-display);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.18;
+  color: var(--wc-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-medal-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.44;
+  color: var(--wc-soft);
+}
+
+/* 4. AI 搭档羁绊（annual_journey） */
+.wc-partner-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wc-partner-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wc-partner-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--wc-chip-bg);
+  border: 1px solid var(--wc-border);
+  min-width: 0;
+}
+
+.wc-partner-card.is-secondary {
+  border-color: var(--wc-accent-2-border);
+  background: var(--wc-table-peak-bg);
+}
+
+.wc-partner-model {
+  margin: 2px 0 0;
+  font-family: var(--wc-font-display);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.24;
+  color: var(--wc-fg);
+  overflow-wrap: anywhere;
+}
+
+.wc-partner-stat {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--wc-accent-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-partner-card.is-secondary .wc-partner-stat {
+  color: var(--wc-accent-2);
+}
+
+.wc-partner-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--wc-soft);
+}
+
+.wc-monthly-strip-note {
+  margin: 4px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--wc-line);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--wc-soft);
+}
+
+/* 5. 多画幅 1:1 / 16:9 与浓缩长图布局适配 */
+.wrapped-card--1-1 .wc-medal-grid,
+.wrapped-card--16-9 .wc-medal-grid,
+.wrapped-long-poster .wc-medal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wrapped-card--16-9[data-wrapped-card="annual_moments"] .wc-card-head-block,
+.wrapped-card--16-9[data-wrapped-card="annual_moments"] .wc-medal-grid,
+.wrapped-card--16-9[data-wrapped-card="annual_journey"] .wc-card-head-block,
+.wrapped-card--16-9[data-wrapped-card="annual_journey"] .wc-panel {
+  grid-column: 1 / -1;
+}
+
+.wrapped-card--16-9 .wc-medal-card {
+  padding: 10px 12px;
+  gap: 3px;
+}
+
+.wrapped-card--16-9 .wc-medal-value {
+  font-size: 18px;
+}
+
+.wrapped-card--16-9[data-wrapped-card="persona"] .wc-kpi-grid {
+  grid-column: 1 / -1;
+}

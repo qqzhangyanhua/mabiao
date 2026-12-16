@@ -6,17 +6,20 @@
 //! 3. 按单会话词频封顶（`PER_SESSION_TERM_CAP`）计算 TF-IDF 得分，产出 Top 技术词；
 //! 4. 统计中英双语 AI 口头禅、编程语言提及与确定性提问风格画像枚举 ID。
 
+mod dialogue;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use regex::Regex;
 
 use crate::domain::{
-    ReportCatchphrase, ReportMentionedLanguage, ReportPromptStyleId, ReportPromptStyleProfile,
-    ReportVocabularyDto, ReportVocabularyTerm,
+    ReportAnnualDialogue, ReportCatchphrase, ReportMentionedLanguage, ReportPeriodKind,
+    ReportPromptStyleId, ReportPromptStyleProfile, ReportVocabularyDto, ReportVocabularyTerm,
 };
 use crate::report::wrapped::share_pct;
 
+use super::habits::HabitsSummary;
 use super::lexicon::{canonical_tech_term, is_en_stopword};
 use super::patterns::{
     is_cjk_edge_stopchar, is_cjk_stopword, CATCHPHRASE_SPECS, CJK_TECH_PHRASES, LANGUAGE_SPECS,
@@ -114,9 +117,11 @@ struct CountPair {
 /// 从已保留且已过基线脱敏的会话用户轮次中蒸馏 `ReportVocabularyDto`。
 /// 样本不足时返回 `None`，供 `cards_manifest` 优雅隐藏 `vocabulary` 卡片。
 pub(crate) fn analyze_vocabulary(
+    kind: ReportPeriodKind,
     sessions: &[SemanticSessionCard],
     project_aliases: &BTreeMap<String, String>,
-) -> Option<ReportVocabularyDto> {
+    habits: HabitsSummary,
+) -> (Option<ReportVocabularyDto>, Option<ReportAnnualDialogue>) {
     let total_sessions = sessions
         .iter()
         .filter(|session| !session.turns.is_empty())
@@ -126,9 +131,11 @@ pub(crate) fn analyze_vocabulary(
         .map(|session| u32::try_from(session.turns.len()).unwrap_or(u32::MAX))
         .sum();
     if total_sessions == 0 || total_turns < MIN_KEPT_TURNS_FOR_VOCABULARY {
-        return None;
+        return (None, None);
     }
 
+    let mut dialogue = (kind == ReportPeriodKind::Year && total_sessions >= 2)
+        .then(dialogue::AnnualDialogue::default);
     let rules = strip_rules();
     let mut term_stats: BTreeMap<String, TermStat> = BTreeMap::new();
     let mut catchphrase_stats: BTreeMap<&'static str, (&'static str, CountPair)> = BTreeMap::new();
@@ -180,6 +187,9 @@ pub(crate) fn analyze_vocabulary(
                 *entry.display_counts.entry(display).or_insert(0) += cnt;
             }
         }
+        if let Some(stats) = &mut dialogue {
+            stats.record(&session_catchphrases, session.turns.len());
+        }
         for id in session_catchphrases {
             if let Some((_, pair)) = catchphrase_stats.get_mut(id) {
                 pair.session_count = pair.session_count.saturating_add(1);
@@ -194,7 +204,7 @@ pub(crate) fn analyze_vocabulary(
 
     let top_terms = rank_terms(&term_stats, total_sessions, project_aliases);
     if top_terms.len() < MIN_TERMS_FOR_VOCABULARY {
-        return None;
+        return (None, None);
     }
 
     let catchphrases = rank_catchphrases(&catchphrase_stats, project_aliases);
@@ -208,12 +218,18 @@ pub(crate) fn analyze_vocabulary(
         total_sessions,
     );
 
-    Some(ReportVocabularyDto {
+    let annual_dialogue = dialogue.map(|stats| stats.finish(&prompt_style, &catchphrases));
+    let vocabulary = ReportVocabularyDto {
         top_terms,
         catchphrases,
+        ai_catchphrases: habits.ai_catchphrases,
+        frequent_prompts: habits.frequent_prompts,
+        slash_commands: habits.slash_commands,
+        dialogue_habits: habits.dialogue_habits,
         languages,
         prompt_style,
-    })
+    };
+    (Some(vocabulary), annual_dialogue)
 }
 
 fn strip_noise_for_nlp(text: &str, rules: &StripRules) -> String {

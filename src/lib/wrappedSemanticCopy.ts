@@ -3,6 +3,7 @@ import type {
   ReportDebugActKind,
   ReportDebugVerdictId,
   ReportEvolutionGranularity,
+  ReportHumanMomentItem,
   ReportHumanMomentTagId,
   ReportSemanticDto,
   ReportThemeDomainId,
@@ -89,6 +90,9 @@ export type WrappedHumanMomentsViewModel = {
   subtitle: string;
   candidateNote: string;
   moments: WrappedHumanMomentCardItem[];
+  meltdowns: WrappedHumanMomentCardItem[];
+  meltdownCount: number;
+  meltdownCountLabel: string | null;
 };
 
 export function themeDomainCopy(domain: ReportThemeDomainId): {
@@ -381,11 +385,37 @@ export function humanMomentTagCopy(tag: ReportHumanMomentTagId): { badge: string
         badge: t("人类吐槽"),
         note: t("真实情绪拉满，证明键盘背后坐着活生生的工程师。"),
       };
+    case "meltdown":
+      return {
+        badge: t("破防瞬间"),
+        note: t("这句吐槽，值得回头看看当时卡在哪儿。"),
+      };
     default: {
       const exhausted: never = tag;
       return exhausted;
     }
   }
+}
+
+function mapHumanMomentItem(
+  item: ReportHumanMomentItem,
+  privacyMask: boolean,
+): WrappedHumanMomentCardItem {
+  const copy = humanMomentTagCopy(item.tag);
+  return {
+    id: item.id,
+    tag: item.tag,
+    badge: copy.badge,
+    note: copy.note,
+    quote: privacyMask ? item.quote.privacy : item.quote.baseline,
+    date: item.date,
+    sourceLabel: sourceLabel(item.source),
+    projectLabel: item.project
+      ? privacyMask
+        ? item.project.privacy
+        : item.project.baseline
+      : null,
+  };
 }
 
 /** 将 Stage 2 `human_moments` 映射为前端卡片 ViewModel；零正则 0ms 切换隐私打码字段。 */
@@ -400,30 +430,44 @@ export function buildHumanMomentsViewModel(
     (item) => item.id === "human_moments" && item.enabled,
   );
   const dto = semantic.human_moments;
-  if (!enabled || dto.moments.length === 0) {
+  const moments = dto.moments.slice(0, 3).map((item) => mapHumanMomentItem(item, privacyMask));
+  const meltdowns = (dto.meltdown_moments ?? [])
+    .slice(0, 2)
+    .map((item) => mapHumanMomentItem(item, privacyMask));
+  if (!enabled || (moments.length === 0 && meltdowns.length === 0)) {
     return null;
   }
 
+  const meltdownCount = Math.max(dto.meltdown_count ?? 0, meltdowns.length);
+  const meltdownOnly = moments.length === 0 && meltdowns.length > 0;
+
   return {
-    title: t("有趣人类发言录"),
-    subtitle: t("剔除模板与短确认后，精选本周期最有辨识度的人类原话瞬间。"),
+    title: meltdownOnly ? t("用户破防瞬间") : t("有趣人类发言录"),
+    subtitle: meltdownOnly
+      ? t("按措辞筛选并去重，玩笑和反问也可能入选。")
+      : t("剔除模板与短确认后，精选本周期最有辨识度的人类原话瞬间。"),
     candidateNote: t("从 {count} 条高光候选中精选", { count: dto.candidate_count }),
-    moments: dto.moments.slice(0, 3).map((item) => {
-      const copy = humanMomentTagCopy(item.tag);
-      return {
-        id: item.id,
-        tag: item.tag,
-        badge: copy.badge,
-        note: copy.note,
-        quote: privacyMask ? item.quote.privacy : item.quote.baseline,
-        date: item.date,
-        sourceLabel: sourceLabel(item.source),
-        projectLabel: item.project
-          ? privacyMask
-            ? item.project.privacy
-            : item.project.baseline
-          : null,
-      };
-    }),
+    moments,
+    meltdowns,
+    meltdownCount,
+    meltdownCountLabel: meltdownCount > 0 ? t("破防候选 {count} 条", { count: meltdownCount }) : null,
   };
+}
+
+/** 单张卡片（9:16 / 1:1 / 16:9）内兼顾通用高光与破防瞬间的精选子集（总计 ≤ 3 条，防止单卡溢出）。 */
+export function selectCardHumanMoments(
+  humanMoments: WrappedHumanMomentsViewModel,
+): WrappedHumanMomentCardItem[] {
+  if (humanMoments.meltdowns.length === 0) {
+    return humanMoments.moments.slice(0, 3);
+  }
+  if (humanMoments.moments.length === 0) {
+    return humanMoments.meltdowns.slice(0, 2);
+  }
+  const generalLimit = humanMoments.moments.length <= 1 ? 1 : 2;
+  const meltdownLimit = humanMoments.moments.length <= 1 ? 2 : 1;
+  return [
+    ...humanMoments.moments.slice(0, generalLimit),
+    ...humanMoments.meltdowns.slice(0, meltdownLimit),
+  ];
 }

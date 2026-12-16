@@ -1,7 +1,15 @@
 import { t } from "../../../i18n/runtime";
 import type { WrappedViewModel } from "../../../lib/wrappedCopy";
+import { REPORT_METRIC_CARDS } from "../../../lib/wrappedMetricCopy";
+import { posterSourceLabel } from "../../posterFrame";
 import type { WrappedSkinId } from "../skinRegistry";
 import { svgPaletteFor } from "./palette";
+import { renderAnnualReviewSection } from "./renderAnnualReview";
+import {
+  renderAnnualJourneySection,
+  renderAnnualMomentsSection,
+} from "./renderAnnualHighlights";
+import { renderMetricsSection } from "./renderMetrics";
 import {
   escapeXml,
   estimateTextWidth,
@@ -66,13 +74,12 @@ export function renderWrappedLongPosterSvg(
     svgText({
       x: LONG_WIDTH - PAD_X,
       y: y + 12,
-      text: "MABIAO",
+      text: posterSourceLabel(),
       fill: palette.muted,
       size: 12,
-      weight: 700,
+      weight: 500,
       anchor: "end",
       font: palette.fontBody,
-      letterSpacing: 1.2,
     }),
   );
   y += 28;
@@ -138,7 +145,7 @@ export function renderWrappedLongPosterSvg(
   parts.push(hero.markup);
   y += hero.height + SECTION_GAP;
 
-  // 2. 编程人格与最多 3 条特质（含可选 Stage 3 收官金句）
+  // 2. 编程人格、五维风格光谱与最多 3 条特质（含可选 Stage 3 收官金句）
   parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
   const personaBlock = renderPersonaBannerAndTraits({
     x: PAD_X,
@@ -148,6 +155,7 @@ export function renderWrappedLongPosterSvg(
     palette,
     idPrefix,
     maxTraits: 3,
+    includeSpectrum: true,
   });
   parts.push(personaBlock.markup);
   y += personaBlock.height + SECTION_GAP;
@@ -232,6 +240,42 @@ export function renderWrappedLongPosterSvg(
     y += rhythmBlock.height + SECTION_GAP;
   }
 
+  if (data.annualReview) {
+    parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
+    const block = renderAnnualReviewSection(
+      { x: PAD_X, y, width: CONTENT_W, palette },
+      data.annualReview,
+    );
+    parts.push(block.markup);
+    y += block.height + SECTION_GAP;
+  }
+
+  if (data.annualMoments) {
+    parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
+    const momentsBlock = renderAnnualMomentsSection({
+      x: PAD_X,
+      y,
+      width: CONTENT_W,
+      moments: data.annualMoments,
+      palette,
+    });
+    parts.push(momentsBlock.markup);
+    y += momentsBlock.height + SECTION_GAP;
+  }
+
+  if (data.annualJourney) {
+    parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
+    const journeyBlock = renderAnnualJourneySection({
+      x: PAD_X,
+      y,
+      width: CONTENT_W,
+      journey: data.annualJourney,
+      palette,
+    });
+    parts.push(journeyBlock.markup);
+    y += journeyBlock.height + SECTION_GAP;
+  }
+
   // 5. 24 小时生物钟
   if (data.circadian) {
     parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
@@ -260,6 +304,15 @@ export function renderWrappedLongPosterSvg(
     });
     parts.push(lateBlock.markup);
     y += lateBlock.height + SECTION_GAP;
+  }
+
+  for (const id of REPORT_METRIC_CARDS) {
+    const card = data.metricCards[id];
+    if (!card) continue;
+    parts.push(sectionDivider(y - SECTION_GAP / 2, palette.line));
+    const block = renderMetricsSection({ x: PAD_X, y, width: CONTENT_W, palette }, card);
+    parts.push(block.markup);
+    y += block.height + SECTION_GAP;
   }
 
   // 7. 对话语义：高频词
@@ -313,6 +366,7 @@ export function renderWrappedLongPosterSvg(
       width: CONTENT_W,
       humanMoments: data.humanMoments,
       palette,
+      longPoster: true,
     });
     parts.push(momentsBlock.markup);
     y += momentsBlock.height + SECTION_GAP;

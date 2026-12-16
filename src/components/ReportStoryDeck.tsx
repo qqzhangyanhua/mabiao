@@ -1,3 +1,5 @@
+import { AnnualStoryActions } from "./AnnualStoryActions";
+import type { ReportAnnualReview } from "../types";
 import { useEffect, type Ref } from "react";
 import { Icon } from "../icons";
 import { t } from "../i18n/index";
@@ -21,6 +23,8 @@ function isInteractiveControl(target: EventTarget | null): boolean {
 export function ReportStoryDeck({
   data,
   skinId,
+  review,
+  onOpenDay,
   activeIndex,
   disabled,
   cardRef,
@@ -28,6 +32,8 @@ export function ReportStoryDeck({
 }: {
   data: WrappedViewModel;
   skinId: WrappedSkinId;
+  review?: ReportAnnualReview;
+  onOpenDay?: (date: string) => void;
   activeIndex: number;
   disabled: boolean;
   cardRef: Ref<HTMLElement | null>;
@@ -97,7 +103,7 @@ export function ReportStoryDeck({
       <div className="report-story-topbar">
         <div className="report-story-progress" role="tablist" aria-label={t("故事流进度")}>
           {cards.map((cardId, index) => {
-            const label = wrappedCardLabel(cardId);
+            const label = wrappedCardLabel(cardId, data);
             const active = index === safeIndex;
             const passed = index < safeIndex;
             return (
@@ -165,6 +171,14 @@ export function ReportStoryDeck({
         </button>
       </div>
 
+      {review && (activeCardId === "annual_review" || activeCardId === "annual_moments") ? (
+        <AnnualStoryActions
+          review={review}
+          card={activeCardId}
+          disabled={disabled}
+          onOpenDay={onOpenDay}
+        />
+      ) : null}
       <p className="report-story-hint">
         {t("点击顶部进度条或按 ← / → / Space / 1-9 / 0 翻页")}
       </p>

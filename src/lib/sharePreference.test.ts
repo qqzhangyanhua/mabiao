@@ -43,7 +43,7 @@ function installMemoryStorage() {
 
 describe("parseSharePreference", () => {
   it("defaults to story mode, wrapped-midnight skin, 9:16 gallery aspect, privacyMask off, and dark-analytics classic style", () => {
-    expect(REPORT_VIEW_MODES).toEqual(["story", "gallery", "long", "classic"]);
+    expect(REPORT_VIEW_MODES).toEqual(["story", "gallery", "long", "compact", "classic"]);
     expect(GALLERY_ASPECT_RATIOS).toEqual(["9:16", "1:1", "16:9"]);
     expect(defaultSharePreference()).toEqual({
       viewMode: "story",

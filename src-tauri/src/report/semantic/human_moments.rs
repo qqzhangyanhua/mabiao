@@ -1,7 +1,10 @@
-//! Stage 2 有趣人类发言录（`human_moments`）确定性精选引擎（ADR 0039）。
+//! Stage 2 有趣人类发言录与破防瞬间（`human_moments`）确定性精选引擎（ADR 0039）。
 //!
-//! 从过滤模板与短确认后的真实人类提问中，按高辨识度表达信号精选 1–3 条原话与标签，
-//! 所有片段成对提供基线密钥脱敏版与隐私全打码版；无合格高光发言时返回 `None`。
+//! 从过滤模板与短确认后的真实人类提问中，按高辨识度表达信号精选：
+//! - 1–3 条通用人类高光原话（`moments`）；
+//! - 1–2 条用户破防瞬间原话（`meltdown_moments`）及周期内去重破防总次数（`meltdown_count`）。
+//!
+//! 所有片段成对提供基线密钥脱敏版与隐私全打码版；两类均无合格候选时返回 `None`。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,10 +17,12 @@ use super::distill::{
 use super::SemanticSessionCard;
 
 const MAX_HUMAN_MOMENTS: usize = 3;
+const MAX_MELTDOWN_MOMENTS: usize = 2;
 const MIN_QUOTE_CHARS: usize = 10;
 const MAX_QUOTE_CHARS: usize = 136;
 const MAX_RAW_NATURAL_CHARS: usize = 420;
 const MIN_MOMENT_SCORE: u32 = 4;
+const MIN_MELTDOWN_SCORE: u32 = 5;
 
 struct TagPattern {
     tag: ReportHumanMomentTagId,
@@ -122,7 +127,6 @@ const TAG_PATTERNS: &[TagPattern] = &[
     TagPattern {
         tag: ReportHumanMomentTagId::HumorousBanter,
         needles: &[
-            ("救命", 5),
             ("离大谱", 5),
             ("离谱", 4),
             ("绷不住", 5),
@@ -130,8 +134,6 @@ const TAG_PATTERNS: &[TagPattern] = &[
             ("哈哈", 4),
             ("卧槽", 5),
             ("头秃", 5),
-            ("怀疑人生", 5),
-            ("血压上来", 5),
             ("什么鬼", 4),
             ("太抽象了", 5),
             ("屎山", 5),
@@ -144,10 +146,97 @@ const TAG_PATTERNS: &[TagPattern] = &[
             ("cursed", 5),
             ("spaghetti", 5),
             ("black magic", 5),
-            ("losing my mind", 5),
             ("help me", 4),
         ],
     },
+];
+
+/// 用户破防瞬间词表：
+/// - 权重 5：明确的人类崩溃/破防/红温/求饶表达（单独命中即可触发）；
+/// - 权重 3：中等挫败信号（需叠加其它挫败词、密集标点或同会话多次受挫才计入，避免误伤平实报错描述）。
+const MELTDOWN_PATTERNS: &[(&str, u32)] = &[
+    // 强破防信号（权重 5）
+    ("破防了", 5),
+    ("快破防", 5),
+    ("让我破防", 5),
+    ("心态崩", 5),
+    ("心态炸", 5),
+    ("要崩溃", 5),
+    ("快崩溃", 5),
+    ("我崩溃", 5),
+    ("搞崩溃", 5),
+    ("整崩溃", 5),
+    ("太崩溃", 5),
+    ("要疯了", 5),
+    ("快疯了", 5),
+    ("逼疯", 5),
+    ("疯了吧", 5),
+    ("受不了", 5),
+    ("求求你", 5),
+    ("求你了", 5),
+    ("越改越", 5),
+    ("越修越", 5),
+    ("怀疑人生", 5),
+    ("血压上来", 5),
+    ("血压高", 5),
+    ("血压拉满", 5),
+    ("红温", 5),
+    ("救命", 5),
+    ("人麻了", 5),
+    ("我麻了", 5),
+    ("人裂开", 5),
+    ("心态裂开", 5),
+    ("吐血", 5),
+    ("原地爆炸", 5),
+    ("别折磨", 5),
+    ("太折磨", 5),
+    ("摆烂", 5),
+    ("我放弃了", 5),
+    ("放弃挣扎", 5),
+    ("气死了", 5),
+    ("气死我", 5),
+    ("彻底服了", 5),
+    ("真的服了", 5),
+    ("整不会了", 5),
+    ("i give up", 5),
+    ("losing my mind", 5),
+    ("going insane", 5),
+    ("driving me crazy", 5),
+    ("driving me nuts", 5),
+    ("are you kidding", 5),
+    ("what the hell", 5),
+    ("so frustrated", 5),
+    ("i'm done", 5),
+    ("i am done", 5),
+    ("broke it again", 5),
+    ("broken again", 5),
+    ("not again", 5),
+    ("ffs", 5),
+    ("fml", 5),
+    // 中等挫败信号（权重 3）
+    ("无语", 3),
+    ("又报错", 3),
+    ("又挂了", 3),
+    ("又崩了", 3),
+    ("怎么又", 3),
+    ("为什么又", 3),
+    ("改了半天", 3),
+    ("搞了半天", 3),
+    ("调了半天", 3),
+    ("还是不行", 3),
+    ("还是报错", 3),
+    ("还是挂", 3),
+    ("能不能认真", 3),
+    ("你到底", 3),
+    ("别乱改", 3),
+    ("裂开了", 3),
+    ("still broken", 3),
+    ("still failing", 3),
+    ("why is it still", 3),
+    ("you broke", 3),
+    ("still doesn't work", 3),
+    ("makes no sense", 3),
+    ("waste of time", 3),
 ];
 
 struct MomentCandidate<'a> {
@@ -159,24 +248,70 @@ struct MomentCandidate<'a> {
     turn_index: usize,
 }
 
-/// 从真实人类提问中精选 1–3 条高辨识度原话与标签；无合格高光发言时返回 `None`。
+/// 从真实人类提问中精选高光原话与破防瞬间；两类均无合格候选时返回 `None`。
 pub(crate) fn analyze_human_moments(
     sessions: &[SemanticSessionCard],
     project_aliases: &BTreeMap<String, String>,
 ) -> Option<ReportHumanMomentsDto> {
-    let mut candidates: Vec<MomentCandidate<'_>> = Vec::new();
+    let mut general_candidates: Vec<MomentCandidate<'_>> = Vec::new();
+    let mut meltdown_candidates: Vec<MomentCandidate<'_>> = Vec::new();
+
     for card in sessions {
+        let session_frustration_hits = count_session_frustration_turns(card);
         for (turn_index, turn) in card.turns.iter().enumerate() {
+            if let Some(meltdown) =
+                evaluate_meltdown_turn(card, turn_index, turn, session_frustration_hits)
+            {
+                meltdown_candidates.push(meltdown);
+                continue;
+            }
             if let Some(candidate) = evaluate_turn(card, turn_index, turn) {
-                candidates.push(candidate);
+                general_candidates.push(candidate);
             }
         }
     }
 
-    if candidates.is_empty() {
+    if general_candidates.is_empty() && meltdown_candidates.is_empty() {
         return None;
     }
 
+    let unique_general = sort_and_dedup_candidates(general_candidates);
+    let unique_meltdowns = sort_and_dedup_candidates(meltdown_candidates);
+    if unique_general.is_empty() && unique_meltdowns.is_empty() {
+        return None;
+    }
+
+    let meltdown_count = u32::try_from(unique_meltdowns.len()).unwrap_or(u32::MAX);
+    let candidate_count =
+        u32::try_from(unique_general.len().saturating_add(unique_meltdowns.len()))
+            .unwrap_or(u32::MAX);
+
+    let moments = build_moment_items(
+        pick_diverse_top(unique_general, MAX_HUMAN_MOMENTS),
+        "moment",
+        project_aliases,
+    );
+    let meltdown_moments = build_moment_items(
+        pick_diverse_top(unique_meltdowns, MAX_MELTDOWN_MOMENTS),
+        "meltdown",
+        project_aliases,
+    );
+
+    if moments.is_empty() && meltdown_moments.is_empty() {
+        return None;
+    }
+
+    Some(ReportHumanMomentsDto {
+        moments,
+        meltdown_moments,
+        meltdown_count,
+        candidate_count,
+    })
+}
+
+fn sort_and_dedup_candidates<'a>(
+    mut candidates: Vec<MomentCandidate<'a>>,
+) -> Vec<MomentCandidate<'a>> {
     candidates.sort_by(|a, b| {
         b.score
             .cmp(&a.score)
@@ -185,29 +320,29 @@ pub(crate) fn analyze_human_moments(
             .then_with(|| a.turn_index.cmp(&b.turn_index))
             .then_with(|| a.quote.cmp(&b.quote))
     });
-
-    // 去重后统计有效候选总数
-    let mut unique: Vec<MomentCandidate<'_>> = Vec::new();
+    let mut unique: Vec<MomentCandidate<'_>> = Vec::with_capacity(candidates.len());
     let mut seen_quotes: BTreeSet<String> = BTreeSet::new();
     for item in candidates {
         if seen_quotes.insert(item.normalized_key.clone()) {
             unique.push(item);
         }
     }
-    if unique.is_empty() {
-        return None;
-    }
-    let candidate_count = u32::try_from(unique.len()).unwrap_or(u32::MAX);
+    unique
+}
 
-    let chosen = pick_diverse_top(unique, MAX_HUMAN_MOMENTS);
-    let moments: Vec<ReportHumanMomentItem> = chosen
+fn build_moment_items(
+    chosen: Vec<MomentCandidate<'_>>,
+    id_prefix: &str,
+    project_aliases: &BTreeMap<String, String>,
+) -> Vec<ReportHumanMomentItem> {
+    chosen
         .into_iter()
         .enumerate()
         .map(|(idx, item)| {
             let (project, project_alias) =
                 project_redacted_fields(item.card.primary_project(), project_aliases);
             ReportHumanMomentItem {
-                id: format!("moment-{}", idx + 1),
+                id: format!("{id_prefix}-{}", idx + 1),
                 tag: item.tag,
                 quote: redact_and_truncate_excerpt(&item.quote, MAX_QUOTE_CHARS, project_aliases),
                 date: item.card.local_date.clone(),
@@ -216,23 +351,31 @@ pub(crate) fn analyze_human_moments(
                 project_alias,
             }
         })
-        .collect();
-
-    if moments.is_empty() {
-        return None;
-    }
-
-    Some(ReportHumanMomentsDto {
-        moments,
-        candidate_count,
-    })
+        .collect()
 }
 
-fn evaluate_turn<'a>(
-    card: &'a SemanticSessionCard,
-    turn_index: usize,
-    raw_baseline: &str,
-) -> Option<MomentCandidate<'a>> {
+fn count_session_frustration_turns(card: &SemanticSessionCard) -> usize {
+    card.turns
+        .iter()
+        .filter(|turn| {
+            if looks_like_code_or_dump(turn) {
+                return false;
+            }
+            let cleaned = strip_code_for_excerpt(turn);
+            let len = cleaned.chars().count();
+            if !(MIN_QUOTE_CHARS..=MAX_RAW_NATURAL_CHARS).contains(&len) {
+                return false;
+            }
+            let lowered = cleaned.to_ascii_lowercase();
+            score_signal_patterns(&cleaned, &lowered, MELTDOWN_PATTERNS) > 0
+        })
+        .count()
+}
+
+fn extract_candidate_quote<F>(raw_baseline: &str, sentence_scorer: F) -> Option<String>
+where
+    F: Fn(&str, &str) -> Option<u32>,
+{
     // 跳过代码块占比过高或日志/堆栈/JSON 粘贴块
     if looks_like_code_or_dump(raw_baseline) {
         return None;
@@ -249,7 +392,7 @@ fn evaluate_turn<'a>(
     let candidate_text = if full_chars <= MAX_QUOTE_CHARS {
         cleaned_full
     } else if full_chars <= MAX_RAW_NATURAL_CHARS {
-        pick_punchy_sentence(&cleaned_full)?
+        pick_punchy_sentence_with(&cleaned_full, sentence_scorer)?
     } else {
         return None;
     };
@@ -258,6 +401,88 @@ fn evaluate_turn<'a>(
     if !(MIN_QUOTE_CHARS..=MAX_QUOTE_CHARS).contains(&char_count) {
         return None;
     }
+    Some(candidate_text)
+}
+
+fn has_intense_punctuation(text: &str) -> bool {
+    const INTENSE_MARKS: &[&str] = &["!!", "！！", "??", "？？", "?!", "!?", "？！", "！？"];
+    INTENSE_MARKS.iter().any(|mark| text.contains(mark))
+}
+
+fn normalize_quote_key(lowered: &str) -> String {
+    lowered
+        .chars()
+        .filter(|ch| !ch.is_whitespace() && !ch.is_ascii_punctuation())
+        .collect()
+}
+
+fn evaluate_meltdown_turn<'a>(
+    card: &'a SemanticSessionCard,
+    turn_index: usize,
+    raw_baseline: &str,
+    session_frustration_hits: usize,
+) -> Option<MomentCandidate<'a>> {
+    let candidate_text = extract_candidate_quote(raw_baseline, |text, lowered| {
+        let s = score_signal_patterns(text, lowered, MELTDOWN_PATTERNS);
+        (s > 0).then_some(s)
+    })?;
+    let char_count = candidate_text.chars().count();
+    let lowered = candidate_text.to_ascii_lowercase();
+    let base_score = score_signal_patterns(&candidate_text, &lowered, MELTDOWN_PATTERNS);
+    if base_score == 0 {
+        return None;
+    }
+
+    let intense = has_intense_punctuation(&candidate_text);
+    // 单一中等挫败词必须配合密集情绪标点或同会话多次受挫，防止平实排障语句误判
+    if base_score < 5 && !(intense || session_frustration_hits >= 2) {
+        return None;
+    }
+
+    let mut score = base_score;
+    if intense {
+        score = score.saturating_add(2);
+    } else {
+        if candidate_text.contains('!') || candidate_text.contains('！') {
+            score = score.saturating_add(1);
+        }
+        if candidate_text.contains('?') || candidate_text.contains('？') {
+            score = score.saturating_add(1);
+        }
+    }
+    if (16..=96).contains(&char_count) {
+        score = score.saturating_add(1);
+    }
+    if matches!(card.local_hour, Some(0..=4)) {
+        score = score.saturating_add(1);
+    }
+    if session_frustration_hits >= 2 {
+        score = score.saturating_add(1);
+    }
+
+    if score < MIN_MELTDOWN_SCORE {
+        return None;
+    }
+
+    Some(MomentCandidate {
+        card,
+        tag: ReportHumanMomentTagId::Meltdown,
+        quote: candidate_text,
+        normalized_key: normalize_quote_key(&lowered),
+        score,
+        turn_index,
+    })
+}
+
+fn evaluate_turn<'a>(
+    card: &'a SemanticSessionCard,
+    turn_index: usize,
+    raw_baseline: &str,
+) -> Option<MomentCandidate<'a>> {
+    let candidate_text = extract_candidate_quote(raw_baseline, |text, lowered| {
+        best_tag_match(text, lowered).map(|(_, score)| score)
+    })?;
+    let char_count = candidate_text.chars().count();
 
     let lowered = candidate_text.to_ascii_lowercase();
     let (tag, base_score) = best_tag_match(&candidate_text, &lowered)?;
@@ -279,16 +504,11 @@ fn evaluate_turn<'a>(
         return None;
     }
 
-    let normalized_key: String = lowered
-        .chars()
-        .filter(|ch| !ch.is_whitespace() && !ch.is_ascii_punctuation())
-        .collect();
-
     Some(MomentCandidate {
         card,
         tag,
         quote: candidate_text,
-        normalized_key,
+        normalized_key: normalize_quote_key(&lowered),
         score,
         turn_index,
     })
@@ -319,7 +539,10 @@ fn looks_like_code_or_dump(raw: &str) -> bool {
     false
 }
 
-fn pick_punchy_sentence(stripped_full: &str) -> Option<String> {
+fn pick_punchy_sentence_with<F>(stripped_full: &str, sentence_scorer: F) -> Option<String>
+where
+    F: Fn(&str, &str) -> Option<u32>,
+{
     let mut best: Option<(u32, String)> = None;
     for piece in split_sentences(stripped_full) {
         let trimmed = piece.trim();
@@ -328,7 +551,7 @@ fn pick_punchy_sentence(stripped_full: &str) -> Option<String> {
             continue;
         }
         let lowered = trimmed.to_ascii_lowercase();
-        if let Some((_, score)) = best_tag_match(trimmed, &lowered) {
+        if let Some(score) = sentence_scorer(trimmed, &lowered) {
             if best
                 .as_ref()
                 .is_none_or(|(best_score, _)| score > *best_score)

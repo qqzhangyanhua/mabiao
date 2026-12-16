@@ -64,6 +64,14 @@
   color: var(--wc-accent);
 }
 
+.wc-source {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--wc-muted);
+  white-space: nowrap;
+}
+
 .wc-step {
   font-size: 12px;
   font-weight: 600;

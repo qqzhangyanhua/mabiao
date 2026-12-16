@@ -92,6 +92,18 @@ fn sql_queries_match_in_memory_aggregates() {
     let mem_ln = aggregate::late_night_summary(&records, &Filter::default());
     assert_eq!(sql_ln, mem_ln, "late_night_summary 不一致");
 
+    // golden_moment_summary & marathon_session_summary
+    assert_eq!(
+        query::golden_moment_summary(&conn, &Filter::default()).unwrap(),
+        aggregate::golden_moment_summary(&records, &Filter::default()),
+        "golden_moment_summary 不一致"
+    );
+    assert_eq!(
+        query::marathon_session_summary(&conn, &Filter::default()).unwrap(),
+        aggregate::marathon_session_summary(&records, &Filter::default()),
+        "marathon_session_summary 不一致"
+    );
+
     let sql_cc = query::ccusage_daily(&conn, &Filter::default(), &prices).unwrap();
     let mem_cc = aggregate::ccusage_daily(&records, &Filter::default(), &prices);
     assert_ccusage_daily_eq(&sql_cc, &mem_cc);
@@ -231,6 +243,11 @@ fn sql_queries_match_in_memory_aggregates() {
         let sql_days = query::tokens_by_local_day(&conn, f).unwrap();
         let mem_days = aggregate::tokens_by_local_day(&records, f);
         assert_eq!(sql_days, mem_days, "tokens_by_local_day filter={f:?}");
+        assert_eq!(
+            query::annual_activity(&conn, f).unwrap(),
+            aggregate::annual_activity(&records, f),
+            "annual_activity filter={f:?}"
+        );
         let sql_act = query::local_day_activity(&conn, f).unwrap();
         let mem_act = aggregate::local_day_activity(&records, f);
         assert_eq!(sql_act, mem_act, "local_day_activity filter={f:?}");
@@ -240,6 +257,16 @@ fn sql_queries_match_in_memory_aggregates() {
         let sql_ln = query::late_night_summary(&conn, f).unwrap();
         let mem_ln = aggregate::late_night_summary(&records, f);
         assert_eq!(sql_ln, mem_ln, "late_night_summary filter={f:?}");
+        assert_eq!(
+            query::golden_moment_summary(&conn, f).unwrap(),
+            aggregate::golden_moment_summary(&records, f),
+            "golden_moment_summary filter={f:?}"
+        );
+        assert_eq!(
+            query::marathon_session_summary(&conn, f).unwrap(),
+            aggregate::marathon_session_summary(&records, f),
+            "marathon_session_summary filter={f:?}"
+        );
     }
 
     // work_timeline：SQL 宽口径拉取 + Cursor 会话区间，与内存路径对同一批 records/spans 调 build 必须一致。
@@ -2301,6 +2328,16 @@ fn report_temporal_queries_match_memory_across_edge_cases() {
         let sql_ln = query::late_night_summary(&conn, filter).unwrap();
         let mem_ln = aggregate::late_night_summary(&records, filter);
         assert_eq!(sql_ln, mem_ln, "{label} late_night_summary");
+        assert_eq!(
+            query::golden_moment_summary(&conn, filter).unwrap(),
+            aggregate::golden_moment_summary(&records, filter),
+            "{label} golden_moment_summary"
+        );
+        assert_eq!(
+            query::marathon_session_summary(&conn, filter).unwrap(),
+            aggregate::marathon_session_summary(&records, filter),
+            "{label} marathon_session_summary"
+        );
     }
 
     // 显式核对关键语义：
@@ -2352,5 +2389,13 @@ fn report_temporal_queries_match_memory_across_edge_cases() {
     assert_eq!(
         query::late_night_summary(&conn, &week_filter).unwrap(),
         aggregate::late_night_summary(&records, &week_filter)
+    );
+    assert_eq!(
+        query::golden_moment_summary(&conn, &week_filter).unwrap(),
+        aggregate::golden_moment_summary(&records, &week_filter)
+    );
+    assert_eq!(
+        query::marathon_session_summary(&conn, &week_filter).unwrap(),
+        aggregate::marathon_session_summary(&records, &week_filter)
     );
 }

@@ -1,5 +1,5 @@
 import { shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
-import { framePosterLayout, sizePosterCanvas } from "./posterFrame";
+import { framePosterLayout, posterSourceLabel, sizePosterCanvas } from "./posterFrame";
 import {
   CONTENT_W,
   PAD_X,
@@ -175,6 +175,8 @@ function drawContent(
   ctx.fillStyle = INK;
   ctx.textAlign = "left";
 
+  ctx.font = ticketFont(500, 13);
+  ctx.fillText(posterSourceLabel(), PAD_X, layout.y.kicker - 19);
   ctx.font = ticketFont(600, 15);
   ctx.fillText(t(data.kicker), PAD_X, layout.y.kicker);
   if (layout.serial) {

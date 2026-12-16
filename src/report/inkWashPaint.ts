@@ -1,5 +1,5 @@
 import { shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
-import { framePosterLayout, sizePosterCanvas } from "./posterFrame";
+import { framePosterLayout, posterSourceLabel, sizePosterCanvas } from "./posterFrame";
 import {
   CONTENT_W,
   INK_WASH_SCALE,
@@ -233,6 +233,7 @@ function drawContent(
 ): void {
   ctx.textBaseline = "top";
   drawSplash(ctx);
+  centerText(ctx, posterSourceLabel(), layout.y.kicker - 23, inkKai(500, 13), INK);
   centerText(ctx, t(data.kicker), layout.y.kicker, inkKai(600, 22), INK);
   centerText(ctx, data.rangeLabel, layout.y.date, inkKai(500, 15), "rgba(40,36,32,0.72)", CONTENT_W);
   drawBrushNumber(ctx, data.totalTokensLabel, layout.y.number, layout.numberSize);

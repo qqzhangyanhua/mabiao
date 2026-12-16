@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { RhythmHeatmapPanel } from "./RhythmHeatmapPanel";
 import { SourceGlyph } from "../../components/sourceGlyph";
 import { t } from "../../i18n/index";
 import type {
@@ -6,10 +6,6 @@ import type {
   WrappedRhythmViewModel,
   WrappedViewModel,
 } from "../../lib/wrappedCopy";
-
-type HeatmapColorMode = "classic" | "source";
-
-const SOURCE_LEVEL_OPACITY = [0, 0.42, 0.62, 0.82, 1] as const;
 
 export function LabeledBarsSvg({
   bars,
@@ -45,7 +41,7 @@ export function LabeledBarsSvg({
       {bars.map((bar, index) => {
         const isZero = bar.tokens <= 0;
         const isPeak = !isZero && bar.tokens === max;
-        const barHeight = isZero
+        const barHeight = bar.future ? 0 : isZero
           ? 4
           : Math.max(8, Math.round((bar.tokens / max) * plotHeight));
         const x = index * (barWidth + gap);
@@ -81,125 +77,6 @@ export function LabeledBarsSvg({
         );
       })}
     </svg>
-  );
-}
-
-export function RhythmHeatmapPanel({ rhythm }: { rhythm: WrappedRhythmViewModel }) {
-  const [colorMode, setColorMode] = useState<HeatmapColorMode>("classic");
-  const cols = rhythm.heatmapColumns;
-  const cell = 6.5;
-  const gap = 1.6;
-  const step = cell + gap;
-  const topPad = 14;
-  const svgWidth = Math.max(cols.length * step - gap, 100);
-  const svgHeight = topPad + 7 * step - gap;
-
-  return (
-    <section className="wc-panel">
-      <div className="wc-panel-head">
-        <h2 className="wc-panel-title">{t("构建热力图")}</h2>
-        <div
-          className="wc-mode-toggle"
-          role="radiogroup"
-          aria-label={t("热力图着色模式")}
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={colorMode === "classic"}
-            className={colorMode === "classic" ? "wc-mode-btn is-active" : "wc-mode-btn"}
-            onClick={() => setColorMode("classic")}
-          >
-            {t("经典色阶")}
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={colorMode === "source"}
-            className={colorMode === "source" ? "wc-mode-btn is-active" : "wc-mode-btn"}
-            onClick={() => setColorMode("source")}
-          >
-            {t("按主力来源")}
-          </button>
-        </div>
-      </div>
-
-      <svg
-        className="wc-heatmap-svg"
-        viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-        role="img"
-        aria-label={t("构建热力图")}
-        data-heatmap-mode={colorMode}
-      >
-        {rhythm.heatmapMonthLabels.map((mark) => (
-          <text
-            key={`${mark.colIndex}-${mark.label}`}
-            className="wc-heat-month"
-            x={mark.colIndex * step}
-            y={9}
-          >
-            {mark.label}
-          </text>
-        ))}
-        {cols.map((column, colIndex) =>
-          column.map((item, rowIndex) => {
-            if (!item.inRange) {
-              return null;
-            }
-            const x = colIndex * step;
-            const y = topPad + rowIndex * step;
-            if (colorMode === "source" && item.tokens > 0 && item.topSourceColor) {
-              const opacity =
-                SOURCE_LEVEL_OPACITY[Math.min(Math.max(item.level, 1), 4)] ?? 1;
-              return (
-                <rect
-                  key={item.key}
-                  className="wc-heat-cell"
-                  x={x}
-                  y={y}
-                  width={cell}
-                  height={cell}
-                  rx={1.5}
-                  fill={item.topSourceColor}
-                  fillOpacity={opacity}
-                />
-              );
-            }
-            const levelClass = `wc-heat-cell is-l${Math.min(Math.max(item.level, 0), 4)}`;
-            return (
-              <rect
-                key={item.key}
-                className={levelClass}
-                x={x}
-                y={y}
-                width={cell}
-                height={cell}
-                rx={1.5}
-              />
-            );
-          }),
-        )}
-      </svg>
-
-      {colorMode === "classic" ? (
-        <div className="wc-heat-legend">
-          <span>{t("少")}</span>
-          {[0, 1, 2, 3, 4].map((level) => (
-            <span key={level} className={`wc-heat-swatch is-l${level}`} aria-hidden="true" />
-          ))}
-          <span>{t("多")}</span>
-        </div>
-      ) : (
-        <ul className="wc-share-legend">
-          {rhythm.heatmapSources.map((source) => (
-            <li key={source.slug}>
-              <span className="wc-dot" style={{ background: source.color }} />
-              <span>{source.label}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }
 
@@ -463,15 +340,15 @@ export function LateNightCardBody({ data }: { data: WrappedViewModel }) {
     <div className="wc-body" data-late-night-kind={lateNight.kind}>
       <div className="wc-card-head-block">
         <div className="wc-pill-row">
-          <span className="wc-pill">{t("深夜最晚时刻")}</span>
+          <span className="wc-pill">{lateNight.cardPill}</span>
           <span className="wc-pill wc-pill--subtle">{lateNight.kindBadge}</span>
         </div>
       </div>
 
       <section className="wc-clock-hero">
+        <p className="wc-clock-eyebrow">{lateNight.dateContextLabel}</p>
         <p className="wc-clock-digits">{lateNight.latestTime}</p>
-        <p className="wc-clock-cutoff">{lateNight.cutoffAnnotation}</p>
-        <p className="wc-clock-desc">{lateNight.kindDescription}</p>
+        <p className="wc-clock-story">{lateNight.storyHeadline}</p>
       </section>
 
       <div className="wc-kpi-grid wc-kpi-grid--3">
@@ -485,9 +362,7 @@ export function LateNightCardBody({ data }: { data: WrappedViewModel }) {
 
       <LateNightAttributionPanel lateNight={lateNight} />
 
-      <p className="wc-late-note">
-        {t("口径说明：仅本卡按 05:00 切分，不改动核心每日汇总与经典 00:00–06:00 深夜占比。")}
-      </p>
+      <p className="wc-late-note">{lateNight.cutoffAnnotation}</p>
     </div>
   );
 }

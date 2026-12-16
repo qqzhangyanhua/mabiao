@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import { countSourceLines, MAX_STYLE_FILE_LINES } from "../lib/cssStructure";
 import {
   collectPosterCssCoverage,
+  WRAPPED_ANNUAL_STYLESHEET,
+  WRAPPED_ANNUAL_COMPACT_STYLESHEET,
   WRAPPED_ASPECTS_STYLESHEET,
   WRAPPED_BASE_STYLESHEET,
+  WRAPPED_HIGHLIGHTS_STYLESHEET,
   WRAPPED_LONG_POSTER_STYLESHEET,
   WRAPPED_SEMANTIC_STYLESHEET,
   WRAPPED_VISUALS_STYLESHEET,
@@ -135,6 +138,9 @@ describe("poster CSS coverage", () => {
     expect(names).toContain(WRAPPED_BASE_STYLESHEET);
     expect(names).toContain(WRAPPED_VISUALS_STYLESHEET);
     expect(names).toContain(WRAPPED_ASPECTS_STYLESHEET);
+    expect(names).toContain(WRAPPED_ANNUAL_STYLESHEET);
+    expect(names).toContain(WRAPPED_ANNUAL_COMPACT_STYLESHEET);
+    expect(names).toContain(WRAPPED_HIGHLIGHTS_STYLESHEET);
     expect(names).toContain(WRAPPED_LONG_POSTER_STYLESHEET);
     expect(names).toContain(WRAPPED_VOCABULARY_STYLESHEET);
     expect(names).toContain(WRAPPED_SEMANTIC_STYLESHEET);

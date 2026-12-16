@@ -45,6 +45,13 @@
   color: var(--rp-accent);
 }
 
+.rp-source {
+  margin-left: 18px;
+  letter-spacing: normal;
+  font-weight: 500;
+  color: var(--rp-muted);
+}
+
 .rp-range {
   margin: 8px 0 0;
   font-size: 15px;

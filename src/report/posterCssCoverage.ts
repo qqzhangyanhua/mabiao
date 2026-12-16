@@ -15,6 +15,9 @@ export const SPIKE_HARNESS_STYLESHEET = "spike.css";
 export const WRAPPED_BASE_STYLESHEET = "wrapped/wrappedBase.css";
 export const WRAPPED_VISUALS_STYLESHEET = "wrapped/wrappedVisuals.css";
 export const WRAPPED_ASPECTS_STYLESHEET = "wrapped/wrappedAspects.css";
+export const WRAPPED_ANNUAL_STYLESHEET = "wrapped/wrappedAnnual.css";
+export const WRAPPED_ANNUAL_COMPACT_STYLESHEET = "wrapped/wrappedAnnualCompact.css";
+export const WRAPPED_HIGHLIGHTS_STYLESHEET = "wrapped/wrappedHighlights.css";
 export const WRAPPED_LONG_POSTER_STYLESHEET = "wrapped/wrappedLongPoster.css";
 export const WRAPPED_VOCABULARY_STYLESHEET = "wrapped/wrappedVocabulary.css";
 export const WRAPPED_SEMANTIC_STYLESHEET = "wrapped/wrappedSemantic.css";
@@ -231,6 +234,9 @@ function coverWrappedSkins(
     WRAPPED_BASE_STYLESHEET,
     WRAPPED_VISUALS_STYLESHEET,
     WRAPPED_ASPECTS_STYLESHEET,
+    WRAPPED_ANNUAL_STYLESHEET,
+    WRAPPED_ANNUAL_COMPACT_STYLESHEET,
+    WRAPPED_HIGHLIGHTS_STYLESHEET,
     WRAPPED_LONG_POSTER_STYLESHEET,
     WRAPPED_VOCABULARY_STYLESHEET,
     WRAPPED_SEMANTIC_STYLESHEET,

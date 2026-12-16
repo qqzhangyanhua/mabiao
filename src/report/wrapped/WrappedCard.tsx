@@ -3,7 +3,9 @@ import { SourceGlyph } from "../../components/sourceGlyph";
 import { t } from "../../i18n/index";
 import type { GalleryAspectRatio } from "../../lib/sharePreference";
 import type { WrappedViewModel } from "../../lib/wrappedCopy";
+import { isReportMetricCard } from "../../lib/wrappedMetricCopy";
 import type { ReportCardId } from "../../types";
+import { posterSourceLabel } from "../posterFrame";
 import { resolveWrappedSkin, type WrappedSkinId } from "./skinRegistry";
 import {
   CircadianCardBody,
@@ -16,6 +18,13 @@ import {
   ThemesCardBody,
 } from "./WrappedSemanticCards";
 import { VocabularyCardBody } from "./WrappedVocabularyCard";
+import { AnnualReviewCardBody } from "./WrappedAnnualReviewCard";
+import {
+  AnnualJourneyCardBody,
+  AnnualMomentsCardBody,
+  PersonaSpectrumPanel,
+} from "./WrappedAnnualHighlightsCards";
+import { MetricPanels } from "./WrappedMetricCard";
 
 type WrappedCardProps = {
   data: WrappedViewModel;
@@ -230,11 +239,17 @@ function PersonaCardBody({ data }: { data: WrappedViewModel }) {
     <div className="wc-body">
       <section className="wc-persona-banner">
         <div className="wc-pill-row">
-          <span className="wc-pill">{t("编程人格")}</span>
+          <span className="wc-pill">{persona.badgeLabel}</span>
+          {persona.secondaryBadge ? (
+            <span className="wc-pill wc-pill--secondary">{persona.secondaryBadge}</span>
+          ) : null}
           <span className="wc-pill wc-pill--subtle">{persona.chronotypeTitle}</span>
         </div>
         <h1 className="wc-persona-title">{persona.title}</h1>
         <p className="wc-persona-desc">{persona.description}</p>
+        {persona.loadoutLabel ? (
+          <p className="wc-persona-loadout">{persona.loadoutLabel}</p>
+        ) : null}
       </section>
 
       {persona.traits.length > 0 ? (
@@ -254,6 +269,15 @@ function PersonaCardBody({ data }: { data: WrappedViewModel }) {
         </blockquote>
       ) : null}
 
+      {persona.spectrum.length > 0 ? (
+        <PersonaSpectrumPanel spectrum={persona.spectrum} />
+      ) : persona.rhythmBars.length > 0 ? (
+        <section className="wc-panel">
+          <h2 className="wc-panel-title">{persona.rhythmLabel}</h2>
+          <RhythmMiniBars bars={persona.rhythmBars} ariaLabel={persona.rhythmLabel} />
+        </section>
+      ) : null}
+
       <div className="wc-kpi-grid">
         {persona.kpis.map((kpi) => (
           <div key={kpi.label} className="wc-kpi">
@@ -262,13 +286,6 @@ function PersonaCardBody({ data }: { data: WrappedViewModel }) {
           </div>
         ))}
       </div>
-
-      {persona.rhythmBars.length > 0 ? (
-        <section className="wc-panel">
-          <h2 className="wc-panel-title">{persona.rhythmLabel}</h2>
-          <RhythmMiniBars bars={persona.rhythmBars} ariaLabel={persona.rhythmLabel} />
-        </section>
-      ) : null}
     </div>
   );
 }
@@ -279,6 +296,9 @@ const CARD_BODIES: Partial<
   cover: CoverCardBody,
   overview: OverviewCardBody,
   rhythm: RhythmCardBody,
+  annual_review: AnnualReviewCardBody,
+  annual_moments: AnnualMomentsCardBody,
+  annual_journey: AnnualJourneyCardBody,
   circadian: CircadianCardBody,
   late_night: LateNightCardBody,
   vocabulary: VocabularyCardBody,
@@ -301,6 +321,7 @@ export function WrappedCard({
 }: WrappedCardProps) {
   const skin = resolveWrappedSkin(skinId);
   const CardBody = CARD_BODIES[cardId];
+  const metric = isReportMetricCard(cardId) ? data.metricCards[cardId] : undefined;
   const footRight =
     cardId === "persona" ? (data.persona.footerTag ?? data.rangeLabel) : data.rangeLabel;
 
@@ -316,12 +337,24 @@ export function WrappedCard({
       <div className="wc-backdrop" aria-hidden="true" />
       <header className="wc-head">
         <p className="wc-kicker">{data.kicker}</p>
+        <span className="wc-source">{posterSourceLabel()}</span>
         <span className="wc-step">
           {String(stepIndex + 1).padStart(2, "0")} / {String(totalSteps).padStart(2, "0")}
         </span>
       </header>
 
       {CardBody ? <CardBody data={data} interactive={interactive} /> : null}
+      {metric ? (
+        <div className="wc-body wc-table-card">
+          <div className="wc-card-head-block">
+            <div className="wc-pill-row">
+              <span className="wc-pill">{t("数据维度")}</span>
+            </div>
+            <h2 className="wc-card-title">{metric.title}</h2>
+          </div>
+          <MetricPanels card={metric} />
+        </div>
+      ) : null}
 
       <footer className="wc-foot">
         <span>MABIAO</span>

@@ -2,6 +2,8 @@
 //! 七个槽位与 Wrapped 消耗记录底座只读消耗记录；Cursor 账号用量另开分区（ADR 0015 / 0023 / 0039）。
 //! 洞察与人格规则在本模块；前端只做措辞与排版。
 
+mod annual;
+mod metrics;
 pub mod narrative;
 pub mod semantic;
 mod temporal;
@@ -28,7 +30,9 @@ use crate::rollup_split::rollup_plan;
 use crate::store;
 use crate::work_timeline;
 
-use self::temporal::{build_circadian, build_late_night, build_rhythm, hourly_from_matrix};
+use self::temporal::{
+    build_circadian, build_golden_moment, build_late_night, build_rhythm, hourly_from_matrix,
+};
 use self::wrapped::{build_wrapped, project_alias_for, rank_projects, share_pct, WrappedInput};
 
 pub(super) fn resolve_period_with_fallback(
@@ -77,13 +81,26 @@ pub fn build(
         .collect();
     let days = complete_days(resolved.start, end_inclusive, &sparse_days);
     let sources = share_slices(&query::breakdown(conn, &filter, prices, "source")?);
-    let models = top_models(&query::breakdown(conn, &filter, prices, "model")?);
+    let model_rows = query::breakdown(conn, &filter, prices, "model")?;
+    let models = top_models(&model_rows);
     let project_rows = if has_data {
         query::project_usage_summary(conn, &filter, prices)?
     } else {
         Vec::new()
     };
     let ranked_projects = rank_projects(&project_rows, totals.total_tokens);
+    let metrics = has_data
+        .then(|| {
+            metrics::build(
+                conn,
+                &filter,
+                &model_rows,
+                &project_rows,
+                &ranked_projects.aliases,
+            )
+        })
+        .transpose()?;
+    let cursor_events = crate::cursor_account::events_for_application_analytics(conn, &filter)?;
     let (insights, schedule, rhythm, circadian, late_night) = if has_data {
         let matrix = query::weekday_hour_matrix(conn, &filter)?;
         let hours = hourly_from_matrix(&matrix);
@@ -101,7 +118,13 @@ pub fn build(
             &sessions,
             &ranked_projects.aliases,
         );
-        let rhythm = build_rhythm(period.kind, resolved.start, end_inclusive, &day_activity);
+        let rhythm = build_rhythm(
+            period.kind,
+            resolved.start,
+            end_inclusive,
+            &day_activity,
+            &cursor_events,
+        );
         let circadian = build_circadian(
             resolved.start,
             end_inclusive,
@@ -115,7 +138,14 @@ pub fn build(
             late_night_raw,
             totals.total_tokens,
             &ranked_projects.aliases,
-        );
+        )
+        .or_else(|| {
+            if period.kind != ReportPeriodKind::Year {
+                return None;
+            }
+            let golden = query::golden_moment_summary(conn, &filter).ok().flatten();
+            build_golden_moment(golden, totals.total_tokens, &ranked_projects.aliases)
+        });
         (
             insights,
             schedule,
@@ -126,20 +156,35 @@ pub fn build(
     } else {
         (Vec::new(), ScheduleSummary::default(), None, None, None)
     };
+    let annual_review = match (period.kind, &rhythm) {
+        (ReportPeriodKind::Year, Some(rhythm)) => Some(annual::build(
+            conn,
+            prices,
+            resolved.start,
+            end_inclusive,
+            &totals,
+            rhythm,
+            &ranked_projects,
+        )?),
+        _ => None,
+    };
     let wrapped = build_wrapped(WrappedInput {
         has_data,
         totals: &totals,
         days: &days,
         sources: &sources,
+        model_rows: &model_rows,
         night_pct: schedule.night_pct,
         peak_start_hour: schedule.peak_start_hour,
         peak_end_hour: schedule.peak_end_hour,
         ranked_projects: &ranked_projects,
         rhythm,
+        annual_review,
+        metrics,
         circadian,
         late_night,
     });
-    let cursor_account = cursor_account_slice(conn, &filter, prices)?;
+    let cursor_account = cursor_account_slice(&cursor_events, prices);
     Ok(ReportDto {
         period_kind: period.kind,
         offset: resolved.offset,
@@ -158,23 +203,21 @@ pub fn build(
 }
 
 fn cursor_account_slice(
-    conn: &Connection,
-    filter: &Filter,
+    events: &[CursorUsageEvent],
     prices: &PriceTable,
-) -> Result<Option<ReportCursorAccount>, String> {
-    let events = crate::cursor_account::events_for_application_analytics(conn, filter)?;
+) -> Option<ReportCursorAccount> {
     let total_tokens: i64 = events.iter().map(CursorUsageEvent::total_tokens).sum();
     if total_tokens <= 0 {
-        return Ok(None);
+        return None;
     }
     let refs: Vec<&CursorUsageEvent> = events.iter().collect();
     let (cost, _) = sum_cursor_event_costs(&refs, prices);
-    Ok(Some(ReportCursorAccount {
+    Some(ReportCursorAccount {
         total_tokens,
         event_count: i64::try_from(events.len()).unwrap_or(i64::MAX),
         cost: cost.filter(|amount| *amount > 0.0),
-        models: cursor_models(&events),
-    }))
+        models: cursor_models(events),
+    })
 }
 
 fn cursor_models(events: &[CursorUsageEvent]) -> Vec<String> {

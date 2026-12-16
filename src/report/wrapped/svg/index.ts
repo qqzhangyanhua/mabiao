@@ -1,10 +1,18 @@
 import { t } from "../../../i18n/runtime";
 import type { GalleryAspectRatio } from "../../../lib/sharePreference";
 import type { WrappedViewModel } from "../../../lib/wrappedCopy";
+import { isReportMetricCard } from "../../../lib/wrappedMetricCopy";
 import type { ReportCardId } from "../../../types";
+import { posterSourceLabel } from "../../posterFrame";
 import type { WrappedSkinId } from "../skinRegistry";
 import { svgPaletteFor } from "./palette";
 import { escapeXml, svgBackdrop, svgDocumentDefs, svgText, truncateText } from "./primitives";
+import { renderAnnualReviewSection } from "./renderAnnualReview";
+import {
+  renderAnnualJourneySection,
+  renderAnnualMomentsSection,
+} from "./renderAnnualHighlights";
+import { renderMetricsSection } from "./renderMetrics";
 import {
   renderCircadianSection,
   renderCoverCardBody,
@@ -23,6 +31,7 @@ import {
 
 export { svgPaletteFor, type WrappedSvgPalette } from "./palette";
 export { renderWrappedLongPosterSvg } from "./renderLongPoster";
+export { renderWrappedAnnualCompactSvg } from "./renderAnnualCompact";
 
 const ASPECT_DIMENSIONS: Record<GalleryAspectRatio, { width: number; height: number; padX: number; padY: number }> = {
   "9:16": { width: 540, height: 960, padX: 34, padY: 34 },
@@ -31,6 +40,11 @@ const ASPECT_DIMENSIONS: Record<GalleryAspectRatio, { width: number; height: num
 };
 
 function renderCardContent(data: WrappedViewModel, cardId: ReportCardId, box: CardBox): string {
+  if (isReportMetricCard(cardId)) {
+    const card = data.metricCards[cardId];
+    if (!card) throw new Error(t("没有可导出的报告数据"));
+    return renderMetricsSection(box, card).markup;
+  }
   switch (cardId) {
     case "cover":
       return renderCoverCardBody(data, box);
@@ -47,6 +61,37 @@ function renderCardContent(data: WrappedViewModel, cardId: ReportCardId, box: Ca
         rhythm: data.rhythm,
         palette: box.palette,
         compact: box.compact,
+      }).markup;
+    }
+    case "annual_review": {
+      if (!data.annualReview) {
+        throw new Error(t("没有可导出的报告数据"));
+      }
+      return renderAnnualReviewSection(box, data.annualReview).markup;
+    }
+    case "annual_moments": {
+      if (!data.annualMoments) {
+        throw new Error(t("没有可导出的报告数据"));
+      }
+      return renderAnnualMomentsSection({
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        moments: data.annualMoments,
+        palette: box.palette,
+        compact: box.compact,
+      }).markup;
+    }
+    case "annual_journey": {
+      if (!data.annualJourney) {
+        throw new Error(t("没有可导出的报告数据"));
+      }
+      return renderAnnualJourneySection({
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        journey: data.annualJourney,
+        palette: box.palette,
       }).markup;
     }
     case "circadian": {
@@ -184,6 +229,16 @@ export function renderWrappedCardSvg(
       weight: 700,
       font: palette.fontBody,
       letterSpacing: 1.4,
+    }),
+    svgText({
+      x: dim.width - dim.padX - 76,
+      y: headY,
+      text: posterSourceLabel(),
+      fill: palette.muted,
+      size: 12,
+      weight: 500,
+      anchor: "end",
+      font: palette.fontBody,
     }),
     svgText({
       x: dim.width - dim.padX,

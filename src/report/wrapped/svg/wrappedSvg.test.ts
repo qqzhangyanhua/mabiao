@@ -210,6 +210,46 @@ function buildFullSemanticDto(): ReportSemanticDto {
           session_count: 5,
         },
       ],
+      ai_catchphrases: [
+        {
+          id: "ai_zh_ok_i_will",
+          text: { baseline: "好的，我来", privacy: "好的，我来" },
+          count: 12,
+          session_count: 7,
+        },
+      ],
+      frequent_prompts: [
+        {
+          text: { baseline: "继续", privacy: "继续" },
+          kind: "nudge",
+          count: 15,
+          session_count: 6,
+        },
+        {
+          text: {
+            baseline: "帮我看 secret-aurora-repo",
+            privacy: "帮我看 Project-01",
+          },
+          kind: "phrase",
+          count: 4,
+          session_count: 3,
+        },
+      ],
+      slash_commands: [
+        {
+          command: { baseline: "/commit", privacy: "/commit" },
+          count: 8,
+          session_count: 5,
+        },
+      ],
+      dialogue_habits: {
+        total_user_turns: 45,
+        assistant_turn_count: 40,
+        nudge_turn_count: 15,
+        nudge_pct: 33,
+        slash_command_count: 8,
+        longest_session_turns: 14,
+      },
       languages: [
         { name: "Rust", count: 16, session_count: 8, share_pct: 58 },
         { name: "TypeScript", count: 12, session_count: 6, share_pct: 42 },
@@ -318,6 +358,21 @@ function buildFullSemanticDto(): ReportSemanticDto {
           project_alias: "Project-01",
         },
       ],
+      meltdown_moments: [
+        {
+          id: "meltdown-1",
+          tag: "meltdown",
+          quote: {
+            baseline: "改了三遍 secret-aurora-repo 还是报错，彻底破防了！",
+            privacy: "改了三遍 Project-01 还是报错，彻底破防了！",
+          },
+          date: "2026-08-13",
+          source: "codex",
+          project: { baseline: "secret-aurora-repo", privacy: "Project-01" },
+          project_alias: "Project-01",
+        },
+      ],
+      meltdown_count: 3,
     },
     distilled_fingerprint: "fp-svg-1",
     distilled_pack: {
@@ -547,6 +602,8 @@ describe("pure TS Wrapped SVG generator", () => {
     expect(debugSvg).toContain("冷静根因猎手");
     expect(momentsSvg).toContain("工程师名场面");
     expect(momentsSvg).toContain("一针见血");
+    expect(momentsSvg).toContain("破防候选 3 条");
+    expect(momentsSvg).toContain("彻底破防了");
     expect(personaSvg).toContain("冷静秩序架构师");
     expect(personaSvg).toContain("把确定性写进代码，把灵感留给下一次迭代。");
 
@@ -555,6 +612,10 @@ describe("pure TS Wrapped SVG generator", () => {
     expect(longSvg).toContain("SQLite 并发索引攻坚");
     expect(longSvg).toContain("锁冲突深夜破案实录");
     expect(longSvg).toContain("一针见血");
+    expect(longSvg).toContain("用户破防瞬间");
+    expect(longSvg).toContain("破防候选 3 条");
+    expect(longSvg).toContain("彻底破防了");
+    expect(longSvg).not.toContain("secret-aurora-repo");
   });
 
   it("renders yearly heatmap and monthly calendar rhythm layouts into valid SVG", () => {

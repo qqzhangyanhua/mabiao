@@ -266,6 +266,18 @@
   border: 1px solid var(--wc-line);
 }
 
+.wc-pill.wc-pill--meltdown {
+  background: var(--wc-neg-bg);
+  border-color: var(--wc-neg);
+  color: var(--wc-neg);
+}
+
+.wc-moment-card.is-meltdown {
+  border-color: var(--wc-neg);
+  border-left: 3px solid var(--wc-neg);
+  background: linear-gradient(135deg, var(--wc-neg-bg) 0%, var(--wc-panel) 62%);
+}
+
 .wc-moment-head {
   display: flex;
   align-items: center;

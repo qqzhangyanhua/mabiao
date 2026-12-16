@@ -12,6 +12,7 @@ pub(crate) mod cache;
 pub(crate) mod debug_story;
 pub(crate) mod distill;
 pub(crate) mod filter;
+pub(crate) mod habits;
 pub(crate) mod human_moments;
 pub mod job;
 mod lexicon;
@@ -20,6 +21,7 @@ pub mod redact;
 mod theme_domains;
 pub(crate) mod themes;
 pub(crate) mod vocabulary;
+mod workflow;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -184,7 +186,9 @@ pub fn analyze_with_source(
                 session,
                 &fallback_date,
                 input.user_messages,
+                input.assistant_messages,
                 input.tool_counts,
+                input.skill_counts,
             );
         }
         done = done.saturating_add(u32::try_from(chunk.len()).unwrap_or(u32::MAX));
@@ -231,7 +235,9 @@ pub fn analyze(
                 session,
                 &fallback_date,
                 input.user_messages,
+                input.assistant_messages,
                 input.tool_counts,
+                input.skill_counts,
             );
         }
     }
@@ -534,6 +540,8 @@ struct SessionAccumulator {
     filter_summary: ReportSemanticFilterSummary,
     kept_sessions: Vec<SemanticSessionCard>,
     tool_totals: BTreeMap<String, ToolAcc>,
+    workflow: workflow::Workflow,
+    habits: habits::HabitsAccumulator,
 }
 
 impl SessionAccumulator {
@@ -542,13 +550,19 @@ impl SessionAccumulator {
         session: &SemanticSessionMeta,
         fallback_date: &str,
         user_messages: Vec<String>,
+        assistant_messages: Vec<String>,
         tool_counts: Vec<(String, u32)>,
+        skill_counts: Vec<(String, u32)>,
     ) {
         let mut kept = Vec::new();
+        let mut habits_seen = habits::SessionHabitsSeen::default();
         for raw in user_messages {
             self.filter_summary.total_user_turns =
                 self.filter_summary.total_user_turns.saturating_add(1);
-            match classify_user_turn(&raw) {
+            let disposition = classify_user_turn(&raw);
+            self.habits
+                .ingest_user_turn(&raw, disposition, &mut habits_seen);
+            match disposition {
                 TurnDisposition::Keep => {
                     // 基线密钥脱敏先于一切语义分析与返回，确保密钥永不进入词频或 DTO。
                     let baseline = redact_baseline(&raw);
@@ -578,8 +592,14 @@ impl SessionAccumulator {
                 }
             }
         }
+        for raw in assistant_messages {
+            self.habits.ingest_assistant_turn(&raw, &mut habits_seen);
+        }
+        self.habits.finish_session(habits_seen);
+        let (local_date, local_hour) = session_local_date_and_hour(session, fallback_date);
+        self.workflow
+            .ingest(&local_date, &tool_counts, skill_counts);
         if !kept.is_empty() {
-            let (local_date, local_hour) = session_local_date_and_hour(session, fallback_date);
             self.kept_sessions.push(SemanticSessionCard {
                 source: session.source.clone(),
                 session_id: session.session_id.clone(),
@@ -608,7 +628,13 @@ fn finalize_dto(
     let mut coverage = prepared.coverage_base;
     coverage.filter_summary = accumulator.filter_summary;
 
-    let vocabulary = analyze_vocabulary(&accumulator.kept_sessions, &prepared.project_aliases);
+    let habits_summary = accumulator.habits.finish(&prepared.project_aliases);
+    let (vocabulary, annual_dialogue) = analyze_vocabulary(
+        prepared.period_kind,
+        &accumulator.kept_sessions,
+        &prepared.project_aliases,
+        habits_summary,
+    );
     let themes = analyze_themes(
         &accumulator.kept_sessions,
         prepared.period_kind,
@@ -626,6 +652,7 @@ fn finalize_dto(
             end_date: &prepared.end_date,
             sampled_sessions: coverage.sampled_sessions,
             vocabulary: vocabulary.as_ref(),
+            annual_dialogue,
             themes: themes.as_ref(),
             debug_story: debug_story.as_ref(),
             human_moments: human_moments.as_ref(),
@@ -647,11 +674,20 @@ fn finalize_dto(
             .then_with(|| a.name.baseline.cmp(&b.name.baseline))
     });
     top_tools.truncate(TOP_TOOLS_LIMIT);
+    let tool_skill_usage = accumulator.workflow.finish(
+        &prepared.start_date,
+        &prepared.end_date,
+        &prepared.project_aliases,
+    );
 
     let cards_manifest = vec![
         ReportCardManifestItem {
             id: ReportCardId::Vocabulary,
             enabled: vocabulary.is_some(),
+        },
+        ReportCardManifestItem {
+            id: ReportCardId::ToolSkillUsage,
+            enabled: tool_skill_usage.is_some(),
         },
         ReportCardManifestItem {
             id: ReportCardId::Themes,
@@ -675,6 +711,7 @@ fn finalize_dto(
         from_cache: false,
         coverage,
         top_tools,
+        tool_skill_usage,
         vocabulary,
         themes,
         debug_story,

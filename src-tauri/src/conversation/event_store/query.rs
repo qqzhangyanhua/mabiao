@@ -154,6 +154,30 @@ pub(super) fn query_live_user_events_non_deferred(
     )
 }
 
+/// 仅供语义分析只读路径：读取有上限的非 `Deferred` `assistant` 消息（供 AI 口头禅统计）。
+pub(super) fn query_live_assistant_events_non_deferred(
+    conn: &Connection,
+    source: &str,
+    session_id: &str,
+    generation: i64,
+    limit: u32,
+) -> Result<Vec<(ConversationEvent, Option<TextRef>)>, String> {
+    query_events(
+        conn,
+        EventQuery {
+            source,
+            session_id,
+            generation,
+            category: ConversationEventCategory::All,
+            extra_predicate:
+                "e.content_status != 'deferred' AND e.kind = 'message' AND e.actor = 'assistant'",
+            bound: None,
+            order_by: "e.sequence ASC",
+            limit: Some(limit),
+        },
+    )
+}
+
 /// 按事件类别读取已发布代次事件并回水 ADR-0025 外置正文；回水失配时返回 `Ok(None)` 触发整份回退解析。
 pub(super) fn query_live_indexed_events_by_category(
     conn: &Connection,

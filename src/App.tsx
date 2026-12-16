@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useState } from "react";
+import type { ReportPosition } from "./components/ReportPage";
 import { CommandPalette } from "./components/CommandPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { InlinePriceDialog } from "./components/InlinePriceDialog";
@@ -54,6 +55,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [inlinePriceTarget, setInlinePriceTarget] = useState<InlinePriceTarget | null>(null);
   const { view } = data;
+  const [reportReturn, setReportReturn] = useState<ReportPosition>();
   const detectedSources = data.diagnostics.filter((row) => row.detected).map((row) => row.source);
   useOfficialQuotaUpdates(data.setOfficialQuota);
 
@@ -309,7 +311,16 @@ export default function App() {
                     onError={data.reportError}
                   />
                 ) : null}
-                {view === "report" ? <LazyReportPage /> : null}
+                {view === "report" ? (
+                  <LazyReportPage
+                    initial={reportReturn}
+                    onOpenDay={(day, position) => {
+                      setReportReturn(position);
+                      data.openWorktime(day);
+                    }}
+                    onResume={() => setReportReturn(undefined)}
+                  />
+                ) : null}
                 {view === "work-notes" ? <LazyWorkNotes /> : null}
                 {view === "worktime" ? (
                   <LazyWorkTimeline

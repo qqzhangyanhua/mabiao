@@ -1,5 +1,6 @@
 import { CursorAccountSlot } from "./CursorAccountSlot";
 import { DailyBarChart } from "./DailyBarChart";
+import { posterSourceLabel } from "./posterFrame";
 import type { ReportPosterRenderProps } from "./posterStyleRegistry";
 import { ShareBar } from "./ShareBar";
 import "./lightGlassPoster.css";
@@ -44,7 +45,10 @@ export function LightGlassPoster({
   return (
     <article ref={posterRef} id={posterId} className="lg-poster">
       <LightGlassDecor />
-      <p className="lg-kicker">{t(data.kicker)}</p>
+      <p className="lg-kicker">
+        {t(data.kicker)}
+        <span className="rp-source">{posterSourceLabel()}</span>
+      </p>
       <p className="lg-range">{data.rangeLabel}</p>
       <section className="lg-hero">
         <p className="lg-total">{data.totalTokensLabel}</p>

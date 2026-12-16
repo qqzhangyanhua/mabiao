@@ -15,6 +15,7 @@ import {
   buildThemesViewModel,
   debugVerdictCopy,
   humanMomentTagCopy,
+  selectCardHumanMoments,
   themeDomainCopy,
 } from "./wrappedSemanticCopy";
 
@@ -455,9 +456,67 @@ describe("wrappedSemanticCopy (themes, debug_story, human_moments)", () => {
       "soul_question",
       "strict_constraint",
       "humorous_banter",
+      "meltdown",
     ];
     for (const tag of tags) {
       expect(humanMomentTagCopy(tag).badge.length).toBeGreaterThan(0);
     }
+  });
+
+  it("maps meltdown moments with bilingual count, 0ms privacy switch, and meltdown-only card support", () => {
+    const meltdownItem = {
+      id: "meltdown-1",
+      tag: "meltdown" as const,
+      quote: {
+        baseline: "改了三遍 SecretPhoenix 还是报错，我彻底破防了！",
+        privacy: "改了三遍 Project-01 还是报错，我彻底破防了！",
+      },
+      date: "2026-10-15",
+      source: "codex",
+      project: { baseline: "SecretPhoenix", privacy: "Project-01" },
+      project_alias: "Project-01",
+    };
+
+    const mixedSemantic = fullSemanticFixture({
+      human_moments: {
+        ...fullSemanticFixture().human_moments!,
+        meltdown_moments: [meltdownItem],
+        meltdown_count: 4,
+      },
+    });
+    const plain = buildHumanMomentsViewModel(mixedSemantic, false)!;
+    const masked = buildHumanMomentsViewModel(mixedSemantic, true)!;
+    expect(plain.meltdowns).toHaveLength(1);
+    expect(plain.meltdownCount).toBe(4);
+    expect(plain.meltdownCountLabel).toBe("破防候选 4 条");
+    expect(plain.meltdowns[0].badge).toBe("破防瞬间");
+    expect(plain.meltdowns[0].quote).toContain("SecretPhoenix");
+    expect(masked.meltdowns[0].quote).toContain("Project-01");
+    expect(JSON.stringify(masked)).not.toContain("SecretPhoenix");
+
+    const cardSelection = selectCardHumanMoments(plain);
+    expect(cardSelection).toHaveLength(3);
+    expect(cardSelection.some((item) => item.tag === "meltdown")).toBe(true);
+
+    // 仅含破防瞬间（无一般高光）时卡片依然启用，并切换为破防标题
+    const meltdownOnlySemantic = fullSemanticFixture({
+      human_moments: {
+        moments: [],
+        meltdown_moments: [meltdownItem],
+        meltdown_count: 2,
+        candidate_count: 2,
+      },
+    });
+    const meltdownOnly = buildHumanMomentsViewModel(meltdownOnlySemantic, false)!;
+    expect(meltdownOnly.title).toBe("用户破防瞬间");
+    expect(meltdownOnly.moments).toEqual([]);
+    expect(meltdownOnly.meltdowns).toHaveLength(1);
+    expect(selectCardHumanMoments(meltdownOnly)).toHaveLength(1);
+
+    setActiveLocale("en");
+    const enOnly = buildHumanMomentsViewModel(meltdownOnlySemantic, false)!;
+    expect(enOnly.title).toBe("Meltdown moments");
+    expect(enOnly.meltdownCountLabel).toBe("Possible vents · 2");
+    expect(enOnly.meltdowns[0].badge).toBe("Meltdown");
   });
 });

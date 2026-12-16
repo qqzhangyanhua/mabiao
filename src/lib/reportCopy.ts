@@ -258,11 +258,13 @@ export function toPosterViewModel(
     days,
     barsTitle,
     barsAriaLabel,
-    sources: dto.sources.map((slice, index) => ({
-      label: sourceLabel(slice.name),
-      pct: slice.pct,
-      color: SHARE_COLORS[index % SHARE_COLORS.length] ?? SHARE_COLORS[0],
-    })),
+    sources: dto.sources
+      .filter((slice) => slice.pct > 0)
+      .map((slice, index) => ({
+        label: sourceLabel(slice.name),
+        pct: slice.pct,
+        color: SHARE_COLORS[index % SHARE_COLORS.length] ?? SHARE_COLORS[0],
+      })),
     stats,
     cursorAccount: cursorAccountCopy(dto.cursor_account),
   };

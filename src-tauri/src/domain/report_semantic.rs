@@ -56,13 +56,50 @@ pub struct ReportVocabularyTerm {
     pub weight_tier: u8,
 }
 
-/// AI 口头禅条目。
+/// 口头禅条目（用户口头禅或 AI 助手口头禅）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportCatchphrase {
     pub id: String,
     pub text: ReportRedactedText,
     pub count: u32,
     pub session_count: u32,
+}
+
+/// 用户高频常发消息类别。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportFrequentPromptKind {
+    Nudge,
+    Command,
+    Phrase,
+}
+
+/// 用户最常发给 AI 的高频短消息条目（经基线/隐私双字段脱敏）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportFrequentPrompt {
+    pub text: ReportRedactedText,
+    pub kind: ReportFrequentPromptKind,
+    pub count: u32,
+    pub session_count: u32,
+}
+
+/// 用户高频触发的斜杠命令条目（如 `/commit`、`/plan`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportSlashCommandCount {
+    pub command: ReportRedactedText,
+    pub count: u32,
+    pub session_count: u32,
+}
+
+/// 对话互动习惯摘要（不含原始正文）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportDialogueHabits {
+    pub total_user_turns: u32,
+    pub assistant_turn_count: u32,
+    pub nudge_turn_count: u32,
+    pub nudge_pct: i64,
+    pub slash_command_count: u32,
+    pub longest_session_turns: u32,
 }
 
 /// 编程语言提及统计。
@@ -111,6 +148,14 @@ pub struct ReportToolCount {
 pub struct ReportVocabularyDto {
     pub top_terms: Vec<ReportVocabularyTerm>,
     pub catchphrases: Vec<ReportCatchphrase>,
+    #[serde(default)]
+    pub ai_catchphrases: Vec<ReportCatchphrase>,
+    #[serde(default)]
+    pub frequent_prompts: Vec<ReportFrequentPrompt>,
+    #[serde(default)]
+    pub slash_commands: Vec<ReportSlashCommandCount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dialogue_habits: Option<ReportDialogueHabits>,
     pub languages: Vec<ReportMentionedLanguage>,
     pub prompt_style: ReportPromptStyleProfile,
 }
@@ -241,6 +286,7 @@ pub enum ReportHumanMomentTagId {
     SoulQuestion,
     StrictConstraint,
     HumorousBanter,
+    Meltdown,
 }
 
 /// 单条精选人类发言。
@@ -255,10 +301,14 @@ pub struct ReportHumanMomentItem {
     pub project_alias: Option<String>,
 }
 
-/// 第 10 张条件卡片「有趣人类发言录（human_moments）」结构化数据。
+/// 第 10 张条件卡片「有趣人类发言录与破防瞬间（human_moments）」结构化数据。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportHumanMomentsDto {
     pub moments: Vec<ReportHumanMomentItem>,
+    #[serde(default)]
+    pub meltdown_moments: Vec<ReportHumanMomentItem>,
+    #[serde(default)]
+    pub meltdown_count: u32,
     pub candidate_count: u32,
 }
 
@@ -310,6 +360,46 @@ pub struct ReportDistilledHumanMoment {
     pub quote: String,
 }
 
+/// 归并近义表达后的用户口头禅，使用词表中的脱敏标签，不作为逐字引文。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportRecurringPhrase {
+    pub label: String,
+    pub turns: u32,
+    pub sessions: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportUserIntent {
+    PlanFirst,
+    LimitScope,
+    Verify,
+    Investigate,
+    Simplify,
+    Review,
+    Implement,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportIntentCount {
+    pub intent: ReportUserIntent,
+    pub sessions: u32,
+}
+
+/// 年报的人物画像依据。只统计保留的用户发言，不含助手回复和机械确认。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportAnnualDialogue {
+    pub sessions: u32,
+    pub user_turns: u32,
+    pub question_pct: i64,
+    pub polite_pct: i64,
+    pub avg_prompt_chars: u32,
+    pub longest_session_turns: u32,
+    pub recurring_phrase: Option<ReportRecurringPhrase>,
+    #[serde(default)]
+    pub top_intents: Vec<ReportIntentCount>,
+}
+
 /// 供 Stage 3 可选 CLI 叙事增强复用的无代码、全隐私脱敏蒸馏摘要包（ADR 0039）。
 /// 所有文本均来自隐私全打码版，仅含匿名项目代号（`Project-01`…），不含源代码、密钥、路径、邮箱或私网 IP。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -320,8 +410,16 @@ pub struct ReportDistilledPack {
     pub sampled_sessions: u32,
     pub top_terms: Vec<String>,
     pub catchphrases: Vec<String>,
+    #[serde(default)]
+    pub ai_catchphrases: Vec<String>,
+    #[serde(default)]
+    pub frequent_prompts: Vec<String>,
+    #[serde(default)]
+    pub slash_commands: Vec<String>,
     pub languages: Vec<String>,
     pub prompt_style: Option<ReportPromptStyleId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annual_dialogue: Option<ReportAnnualDialogue>,
     pub themes: Vec<ReportDistilledTheme>,
     pub evolution_granularity: ReportEvolutionGranularity,
     pub evolution_buckets: Vec<ReportDistilledEvolutionBucket>,
@@ -339,6 +437,8 @@ pub struct ReportSemanticDto {
     pub from_cache: bool,
     pub coverage: ReportSemanticCoverage,
     pub top_tools: Vec<ReportToolCount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_skill_usage: Option<super::ReportToolSkillUsage>,
     pub vocabulary: Option<ReportVocabularyDto>,
     #[serde(default)]
     pub themes: Option<ReportThemesDto>,

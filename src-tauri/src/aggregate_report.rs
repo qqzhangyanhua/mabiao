@@ -5,10 +5,36 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{Datelike, Local, Timelike};
 
 use crate::billing_window;
-use crate::domain::{Filter, LateNightQuerySummary, LocalDayActivityRow, UsageRecord};
-use crate::query::report_series::{is_later_candidate, previous_calendar_date, LateNightCandidate};
+use crate::domain::{
+    Filter, GoldenMomentQuerySummary, LateNightQuerySummary, LocalDayActivityRow,
+    MarathonSessionQuerySummary, UsageRecord,
+};
+use crate::query::report_series::{
+    is_later_candidate, marathon_local_date_and_minutes, previous_calendar_date, GoldenMomentAcc,
+    LateNightCandidate,
+};
+use crate::work_timeline::assign_latest;
 
 use super::apply_filter;
+
+pub(crate) fn annual_activity(
+    records: &[UsageRecord],
+    filter: &Filter,
+) -> crate::query::AnnualActivity {
+    let mut result = BTreeMap::new();
+    for record in apply_filter(records, filter) {
+        let Some(dt) = billing_window::parse_occurred_at(&record.occurred_at) else {
+            continue;
+        };
+        let date = dt.with_timezone(&Local).date_naive().to_string();
+        let project = crate::canonical_project::canonical_project(&record.project);
+        *result
+            .entry((date, record.model.clone(), project))
+            .or_default() += record.total_tokens;
+    }
+    result.retain(|_, tokens| *tokens > 0);
+    result
+}
 
 /// 按本地 00:00 日历日汇总 token、会话数与当日主力来源。与 `query::local_day_activity` 同口径。
 pub(crate) fn local_day_activity(
@@ -148,5 +174,95 @@ pub(crate) fn late_night_summary(
         latest_session_crossed_midnight: crossed_midnight,
         late_night_days: u32::try_from(days.len()).unwrap_or(u32::MAX),
         late_night_tokens,
+    })
+}
+
+/// 年报黄金时刻兜底内存聚合。与 `query::golden_moment_summary` 同口径。
+pub(crate) fn golden_moment_summary(
+    records: &[UsageRecord],
+    filter: &Filter,
+) -> Option<GoldenMomentQuerySummary> {
+    let mut acc = GoldenMomentAcc::default();
+    for record in apply_filter(records, filter) {
+        if record.total_tokens <= 0 {
+            continue;
+        }
+        let Some(dt) = billing_window::parse_occurred_at(&record.occurred_at) else {
+            continue;
+        };
+        let local = dt.with_timezone(&Local);
+        acc.observe(LateNightCandidate {
+            local_date: local.date_naive().format("%Y-%m-%d").to_string(),
+            hour: local.hour() as u8,
+            minute: local.minute() as u8,
+            second: local.second() as u8,
+            occurred_at: record.occurred_at.clone(),
+            source: record.source.as_str().to_string(),
+            session_id: record.session_id.clone(),
+            project: crate::canonical_project::canonical_project(&record.project),
+            total_tokens: record.total_tokens,
+        });
+    }
+    acc.finish()
+}
+
+#[derive(Default)]
+struct MarathonAcc {
+    turn_count: i64,
+    total_tokens: i64,
+    started_at: String,
+    ended_at: String,
+    project: String,
+    project_at: Option<String>,
+}
+
+/// 单场最长马拉松会话内存聚合。与 `query::marathon_session_summary` 同口径。
+pub(crate) fn marathon_session_summary(
+    records: &[UsageRecord],
+    filter: &Filter,
+) -> Option<MarathonSessionQuerySummary> {
+    let mut sessions: BTreeMap<(String, String), MarathonAcc> = BTreeMap::new();
+    for record in apply_filter(records, filter) {
+        let key = (
+            record.source.as_str().to_string(),
+            record.session_id.clone(),
+        );
+        let entry = sessions.entry(key).or_default();
+        entry.turn_count += 1;
+        entry.total_tokens += record.total_tokens;
+        if record.occurred_at < entry.started_at || entry.started_at.is_empty() {
+            entry.started_at = record.occurred_at.clone();
+        }
+        if record.occurred_at > entry.ended_at {
+            entry.ended_at = record.occurred_at.clone();
+        }
+        assign_latest(
+            &mut entry.project,
+            &mut entry.project_at,
+            &crate::canonical_project::canonical_project(&record.project),
+            &record.occurred_at,
+        );
+    }
+
+    let ((source, session_id), best) = sessions
+        .into_iter()
+        .filter(|(_, acc)| acc.total_tokens > 0)
+        .max_by(|((sa, ida), a), ((sb, idb), b)| {
+            a.turn_count
+                .cmp(&b.turn_count)
+                .then_with(|| a.total_tokens.cmp(&b.total_tokens))
+                .then_with(|| sb.cmp(sa))
+                .then_with(|| idb.cmp(ida))
+        })?;
+    let (local_date, duration_minutes) =
+        marathon_local_date_and_minutes(&best.started_at, &best.ended_at);
+    Some(MarathonSessionQuerySummary {
+        local_date,
+        source,
+        session_id,
+        turn_count: best.turn_count,
+        total_tokens: best.total_tokens,
+        duration_minutes,
+        project: best.project,
     })
 }

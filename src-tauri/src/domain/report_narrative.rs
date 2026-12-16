@@ -102,6 +102,8 @@ pub struct ReportNarrativePersonaSection {
     pub title: String,
     pub description: String,
     #[serde(default)]
+    pub language_habits: Option<String>,
+    #[serde(default)]
     pub traits: Vec<String>,
     pub closing_quote: String,
 }

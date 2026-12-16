@@ -14,7 +14,15 @@ use crate::domain::{ConversationEventContentStatus, Source};
 use super::super::catalog::{catalog_session_end_sql, catalog_session_start_sql};
 use super::super::session_store::load_session;
 use super::super::CONVERSATION_ADAPTERS;
-use super::query::{hydrate_event_rows, query_live_user_events_non_deferred};
+use super::query::{
+    hydrate_event_rows, query_live_assistant_events_non_deferred,
+    query_live_user_events_non_deferred,
+};
+
+/// 每场会话用于 AI 口头禅抽样的助手消息上限：
+/// 避免在 3,000 场长会话（尤其 ADR 0025 外置 JSONL）上做数十万次磁盘寻道。
+const MAX_ASSISTANT_EVENTS_INLINE: u32 = 12;
+const MAX_ASSISTANT_EVENTS_EXTERNAL: usize = 6;
 use super::readiness::{
     event_index_ready_sql, is_session_ready, session_events_ready, session_generation,
 };
@@ -34,11 +42,13 @@ pub(crate) struct SemanticSessionMeta {
     pub(crate) event_index_ready: bool,
 }
 
-/// 单场已就绪会话的语义分析最小只读输入：用户消息列表 + 工具名调用计数。
+/// 单场已就绪会话的语义分析最小只读输入：用户消息、助手消息 + 工具/Skill 调用计数。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ReadySessionSemanticInput {
     pub(crate) user_messages: Vec<String>,
+    pub(crate) assistant_messages: Vec<String>,
     pub(crate) tool_counts: Vec<(String, u32)>,
+    pub(crate) skill_counts: Vec<(String, u32)>,
 }
 
 /// 来源是否在 `CONVERSATION_ADAPTERS` 中声明为无对话正文（如 Aider / Warp / Windsurf）。
@@ -123,22 +133,45 @@ pub(crate) fn read_ready_session_semantic_input(
     let Some(generation) = session_generation(conn, source, session_id)? else {
         return Ok(None);
     };
-    let rows = query_live_user_events_non_deferred(conn, source, session_id, generation)?;
-    if rows.iter().any(|(_, text_ref)| text_ref.is_some()) {
-        let Some(parsed_source) = Source::parse(source) else {
-            return Ok(None);
+    let user_rows = query_live_user_events_non_deferred(conn, source, session_id, generation)?;
+    let mut assistant_rows = query_live_assistant_events_non_deferred(
+        conn,
+        source,
+        session_id,
+        generation,
+        MAX_ASSISTANT_EVENTS_INLINE,
+    )?;
+    if assistant_rows
+        .iter()
+        .any(|(_, text_ref)| text_ref.is_some())
+        && assistant_rows.len() > MAX_ASSISTANT_EVENTS_EXTERNAL
+    {
+        assistant_rows.truncate(MAX_ASSISTANT_EVENTS_EXTERNAL);
+    }
+
+    let user_needs_disk = user_rows.iter().any(|(_, text_ref)| text_ref.is_some());
+    let assistant_needs_disk = assistant_rows
+        .iter()
+        .any(|(_, text_ref)| text_ref.is_some());
+    let mut disk_ready: Option<bool> = None;
+    if user_needs_disk || assistant_needs_disk {
+        let ready = match Source::parse(source) {
+            Some(parsed_source) => match load_session(conn, source, session_id)? {
+                Some(session) => is_session_ready(conn, home, parsed_source, &session)?,
+                None => false,
+            },
+            None => false,
         };
-        let Some(session) = load_session(conn, source, session_id)? else {
-            return Ok(None);
-        };
-        if !is_session_ready(conn, home, parsed_source, &session)? {
+        disk_ready = Some(ready);
+        if user_needs_disk && !ready {
             return Ok(None);
         }
     }
-    let Some(events) = hydrate_event_rows(source, session_id, rows) else {
+
+    let Some(user_events) = hydrate_event_rows(source, session_id, user_rows) else {
         return Ok(None);
     };
-    let user_messages: Vec<String> = events
+    let user_messages: Vec<String> = user_events
         .into_iter()
         .filter(|event| event.content_status != ConversationEventContentStatus::Deferred)
         .filter_map(|event| event.text)
@@ -146,11 +179,50 @@ pub(crate) fn read_ready_session_semantic_input(
         .filter(|text| !text.is_empty())
         .collect();
 
+    // 助手消息独立回水：即便某条外置助手正文失配也绝不丢弃整场用户消息与工具统计。
+    let assistant_messages: Vec<String> = if assistant_needs_disk && disk_ready != Some(true) {
+        Vec::new()
+    } else {
+        hydrate_event_rows(source, session_id, assistant_rows)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|event| event.content_status != ConversationEventContentStatus::Deferred)
+            .filter_map(|event| event.text)
+            .map(|text| text.trim().to_string())
+            .filter(|text| !text.is_empty())
+            .collect()
+    };
+
     let tool_counts = query_tool_call_counts(conn, source, session_id, generation)?;
+    let skill_counts = query_skill_counts(conn, source, session_id, generation)?;
     Ok(Some(ReadySessionSemanticInput {
         user_messages,
+        assistant_messages,
         tool_counts,
+        skill_counts,
     }))
+}
+
+fn query_skill_counts(
+    conn: &Connection,
+    source: &str,
+    session_id: &str,
+    generation: i64,
+) -> Result<Vec<(String, u32)>, String> {
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT skill, call_count
+         FROM conversation_session_skills
+         WHERE source = ?1 AND session_id = ?2 AND index_generation = ?3 AND call_count > 0",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = stmt
+        .query_map(params![source, session_id, generation], |row| {
+            Ok((row.get(0)?, row.get::<_, u32>(1)?))
+        })
+        .map_err(|error| error.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())
 }
 
 fn query_tool_call_counts(

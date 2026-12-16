@@ -6,6 +6,10 @@
   height: 960px;
 }
 
+.wrapped-card--9-16 .wc-table-card {
+  justify-content: center;
+}
+
 /* 1:1 方图（720×720，2× 导出 1440×1440） */
 .wrapped-card--1-1 {
   width: 720px;
@@ -215,8 +219,16 @@
 }
 
 .wrapped-card--16-9[data-wrapped-card="rhythm"] .wc-card-head-block,
-.wrapped-card--16-9[data-wrapped-card="rhythm"] .wc-kpi-grid--3 {
+.wrapped-card--16-9[data-wrapped-card="rhythm"] .wc-kpi-grid--3,
+.wrapped-card--16-9 .wc-table-card > .wc-card-title,
+.wrapped-card--16-9 .wc-table-card > .wc-metric-note,
+.wrapped-card--16-9 .wc-table-card > .wc-panel:only-of-type {
   grid-column: 1 / -1;
+}
+
+.wrapped-card--16-9 .wc-report-table th,
+.wrapped-card--16-9 .wc-report-table td {
+  padding-block: 5px;
 }
 
 .wrapped-card--16-9[data-wrapped-card="circadian"] .wc-body {
@@ -248,4 +260,43 @@
 
 .wrapped-card--16-9[data-wrapped-card="persona"] .wc-rhythm-svg {
   height: 40px;
+}
+
+.wc-heat-cell[role="button"] {
+  cursor: pointer;
+}
+
+.wc-heat-cell[role="button"]:hover,
+.wc-heat-cell[role="button"]:focus {
+  stroke: var(--wc-fg);
+  stroke-width: 1px;
+}
+
+.wc-report-table[data-monthly] {
+  table-layout: fixed;
+}
+
+.wc-report-table[data-monthly] tr > :not(:first-child) {
+  padding-inline: 0;
+  text-align: center;
+  color: var(--wc-fg);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.wc-month-value {
+  display: block;
+  margin: 0 1px;
+  border-radius: 3px;
+  line-height: 22px;
+}
+
+.wc-metric-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.wrapped-card--1-1[data-wrapped-card="tool_skill_usage"] .wc-report-table :is(th, td) {
+  font-size: 12px;
+  padding-block: 4px;
 }

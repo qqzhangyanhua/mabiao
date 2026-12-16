@@ -1,0 +1,385 @@
+/* Wrapped 年报简版（单图海报）样式表：与应用主样式表完全隔离，仅使用 --wc-* 与 --wab-* 局部令牌。 */
+
+.wrapped-annual-compact {
+  --wab-bg: #070d19;
+  --wab-grid: rgba(94, 145, 200, 0.065);
+  --wab-card: rgba(15, 24, 42, 0.78);
+  --wab-card-border: rgba(132, 168, 212, 0.22);
+  --wab-card-inner: rgba(255, 255, 255, 0.045);
+  --wab-pill-bg: rgba(16, 32, 54, 0.85);
+  --wab-pill-border: rgba(56, 189, 248, 0.52);
+  --wab-pill-fg: #67e8f9;
+  --wab-lock-bg: rgba(15, 29, 44, 0.85);
+  --wab-lock-border: rgba(52, 211, 153, 0.34);
+  --wab-lock-fg: #a7f3d0;
+  --wab-lock-icon: #34d399;
+  --wab-hero-glow: 0 0 26px rgba(103, 232, 249, 0.34);
+  --wab-persona-bg: linear-gradient(160deg, rgba(22, 34, 62, 0.94), rgba(14, 21, 40, 0.96));
+  --wab-persona-border: rgba(139, 108, 255, 0.68);
+  --wab-persona-glow: 0 0 24px rgba(139, 108, 255, 0.28), inset 0 0 18px rgba(56, 189, 248, 0.14);
+  --wab-bar-grad: linear-gradient(90deg, #8b6cff 0%, #38bdf8 55%, #34d399 100%);
+  --wab-subpill-bg: rgba(22, 34, 58, 0.82);
+  --wab-subpill-border: rgba(132, 168, 212, 0.24);
+  --wab-quote-bar: linear-gradient(180deg, #38bdf8 0%, #8b6cff 100%);
+  --wab-heat-0: rgba(148, 163, 198, 0.14);
+  --wab-heat-1: rgba(52, 211, 153, 0.38);
+  --wab-heat-2: rgba(45, 212, 191, 0.66);
+  --wab-heat-3: #38bdf8;
+  --wab-heat-4: #a855f7;
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+  width: 640px;
+  padding: 28px 28px 24px;
+  border-radius: 26px;
+  background: var(--wab-bg);
+  color: var(--wc-fg);
+  border: 1px solid var(--wab-card-border);
+  font-family: var(--wc-font-body);
+  line-height: 1.4;
+}
+
+.wrapped-annual-compact.wrapped-skin-editorial {
+  --wab-bg: #f8f4ec;
+  --wab-grid: rgba(120, 100, 80, 0.06);
+  --wab-card: #fffdf9;
+  --wab-card-border: #d9cbb8;
+  --wab-card-inner: rgba(255, 255, 255, 0.8);
+  --wab-pill-bg: #fae9de;
+  --wab-pill-border: #e0a783;
+  --wab-pill-fg: #9a3412;
+  --wab-lock-bg: #f3efe7;
+  --wab-lock-border: #c5b6a2;
+  --wab-lock-fg: #4a3f35;
+  --wab-lock-icon: #15803d;
+  --wab-hero-glow: none;
+  --wab-persona-bg: linear-gradient(160deg, #fffdf9 0%, #f5e6d8 100%);
+  --wab-persona-border: #d98c5f;
+  --wab-persona-glow: 0 4px 16px rgba(194, 65, 12, 0.1);
+  --wab-bar-grad: linear-gradient(90deg, #c2410c 0%, #d97706 55%, #0f766e 100%);
+  --wab-subpill-bg: #f3ebe0;
+  --wab-subpill-border: #dfd2c0;
+  --wab-quote-bar: linear-gradient(180deg, #c2410c 0%, #0f766e 100%);
+  --wab-heat-0: #ebe3d6;
+  --wab-heat-1: #f2c8b0;
+  --wab-heat-2: #e69870;
+  --wab-heat-3: #d46936;
+  --wab-heat-4: #9a3412;
+}
+
+.wrapped-annual-compact.wrapped-skin-terminal {
+  --wab-bg: #050c08;
+  --wab-grid: rgba(52, 211, 153, 0.075);
+  --wab-card: rgba(10, 23, 16, 0.88);
+  --wab-card-border: rgba(52, 211, 153, 0.32);
+  --wab-card-inner: rgba(52, 211, 153, 0.06);
+  --wab-pill-bg: rgba(12, 34, 22, 0.9);
+  --wab-pill-border: rgba(52, 211, 153, 0.56);
+  --wab-pill-fg: #6ee7b7;
+  --wab-lock-bg: rgba(12, 30, 20, 0.9);
+  --wab-lock-border: rgba(52, 211, 153, 0.36);
+  --wab-lock-fg: #a7f3d0;
+  --wab-lock-icon: #34d399;
+  --wab-hero-glow: 0 0 22px rgba(52, 211, 153, 0.36);
+  --wab-persona-bg: linear-gradient(160deg, rgba(14, 38, 25, 0.95), rgba(6, 17, 11, 0.98));
+  --wab-persona-border: rgba(52, 211, 153, 0.62);
+  --wab-persona-glow: 0 0 22px rgba(52, 211, 153, 0.24), inset 0 0 14px rgba(52, 211, 153, 0.12);
+  --wab-bar-grad: linear-gradient(90deg, #10b981 0%, #34d399 55%, #fbbf24 100%);
+  --wab-subpill-bg: rgba(13, 30, 21, 0.9);
+  --wab-subpill-border: rgba(52, 211, 153, 0.28);
+  --wab-quote-bar: linear-gradient(180deg, #34d399 0%, #fbbf24 100%);
+  --wab-heat-0: rgba(52, 211, 153, 0.11);
+  --wab-heat-1: rgba(34, 197, 94, 0.35);
+  --wab-heat-2: rgba(34, 197, 94, 0.6);
+  --wab-heat-3: rgba(52, 211, 153, 0.84);
+  --wab-heat-4: #fbbf24;
+}
+
+.wrapped-annual-compact *,
+.wrapped-annual-compact *::before,
+.wrapped-annual-compact *::after { box-sizing: border-box; }
+
+.wab-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    var(--wc-backdrop),
+    linear-gradient(to right, var(--wab-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--wab-grid) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px;
+}
+
+.wab-content { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 14px; }
+
+.wab-header,
+.wab-rhythm-head,
+.wab-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+.wab-header-left,
+.wab-header-right,
+.wab-foot-right,
+.wab-meta-item,
+.wab-streak { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+
+.wab-meta-item,
+.wab-streak { gap: 5px; }
+.wab-header-right { flex-shrink: 0; gap: 6px; }
+
+.wab-rewind-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--wab-pill-bg);
+  border: 1.5px solid var(--wab-pill-border);
+  color: var(--wab-pill-fg);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.wab-title { margin: 0; font-family: var(--wc-font-display); font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
+
+.wab-title,
+.wab-card-en,
+.wab-kv-line,
+.wab-kv-val,
+.wab-big-line1,
+.wab-big-line2,
+.wab-subpill,
+.wab-tag,
+.wab-habit-main { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.wab-progress-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--wab-subpill-bg);
+  border: 1px solid var(--wab-subpill-border);
+  color: var(--wc-muted);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wab-lock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--wab-lock-bg);
+  border: 1px solid var(--wab-lock-border);
+  color: var(--wab-lock-fg);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.wab-lock-icon { color: var(--wab-lock-icon); flex-shrink: 0; }
+.wab-meta-icon { color: var(--wc-muted); flex-shrink: 0; }
+
+.wab-card {
+  background: var(--wab-card);
+  border: 1px solid var(--wab-card-border);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 var(--wab-card-inner);
+}
+
+.wab-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 0.92fr);
+  gap: 16px;
+  align-items: stretch;
+  padding: 20px 22px;
+}
+
+.wab-hero-left { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-width: 0; }
+.wab-hero-kicker { margin: 0; font-size: 13px; font-weight: 600; color: var(--wc-soft); }
+
+.wab-hero-num {
+  margin: 0;
+  font-family: var(--wc-font-display);
+  font-size: 56px;
+  font-weight: 850;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--wab-hero-glow);
+}
+
+.wab-hero-analogy { margin: 0; font-size: 13.5px; font-weight: 550; color: var(--wc-soft); }
+
+.wab-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--wc-line);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--wc-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.wab-persona-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 14px 12px;
+  border-radius: 16px;
+  background: var(--wab-persona-bg);
+  border: 1.5px solid var(--wab-persona-border);
+  box-shadow: var(--wab-persona-glow);
+}
+
+.wab-persona-kicker { margin: 2px 0 0; font-size: 11px; font-weight: 600; color: var(--wc-muted); }
+.wab-persona-title { margin: 0; font-family: var(--wc-font-display); font-size: 20px; font-weight: 800; line-height: 1.15; }
+.wab-persona-en { margin: 0; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: var(--wc-muted); }
+.wab-stars-row { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; }
+
+.wab-stars-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--wab-subpill-bg);
+  border: 1px solid var(--wab-subpill-border);
+}
+
+.wab-sparkle-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: 8px;
+  background: var(--wc-pill-bg);
+  border: 1px solid var(--wc-pill-border);
+  color: var(--wc-accent-fg);
+}
+
+.wab-bento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+.wab-bento-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  min-width: 0;
+}
+
+.wab-card-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.wab-card-title { margin: 0; font-size: 14px; font-weight: 750; white-space: nowrap; }
+.wab-card-en { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--wc-muted); }
+.wab-partners-body,
+.wab-big-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.wab-icon-pair { display: flex; gap: 7px; flex-shrink: 0; }
+
+.wab-icon-tile {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--wab-subpill-bg);
+  border: 1px solid var(--wab-subpill-border);
+  color: var(--wc-accent-fg);
+}
+
+.wab-icon-tile--cyan { color: var(--wc-accent-2); border-color: var(--wc-accent-2-border); background: var(--wc-accent-2-bg); }
+
+.wab-partner-lines,
+.wab-bar-block,
+.wab-big-side,
+.wab-habit-foot,
+.wab-eff-rows { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.wab-bar-block { gap: 6px; flex: 0 0 auto; }
+.wab-big-side { gap: 2px; }
+
+.wab-kv-line { margin: 0; display: flex; align-items: baseline; gap: 4px; font-size: 12px; color: var(--wc-muted); }
+.wab-kv-val { color: var(--wc-fg); font-weight: 700; }
+.wab-bar-meta { display: flex; align-items: baseline; justify-content: space-between; font-size: 11.5px; color: var(--wc-muted); }
+.wab-bar-pct { font-weight: 800; color: var(--wab-pill-fg); font-variant-numeric: tabular-nums; }
+.wab-bar-track { width: 100%; height: 7px; border-radius: 999px; background: var(--wc-track); overflow: hidden; }
+.wab-bar-fill { height: 100%; border-radius: 999px; background: var(--wab-bar-grad); }
+
+.wab-big-num {
+  margin: 0;
+  font-family: var(--wc-font-display);
+  font-size: 40px;
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--wab-hero-glow);
+  flex-shrink: 0;
+}
+
+.wab-big-line1 { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--wc-fg); }
+.wab-big-line2 { margin: 0; font-size: 11.5px; color: var(--wc-soft); }
+
+.wab-subpill {
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--wab-subpill-bg);
+  border: 1px solid var(--wab-subpill-border);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--wc-soft);
+}
+
+.wab-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.wab-tag {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--wab-subpill-bg);
+  border: 1px solid var(--wab-subpill-border);
+  color: var(--wc-fg);
+  font-size: 12px;
+  font-weight: 650;
+  max-width: 100%;
+}
+
+.wab-habit-main { margin: 0; font-size: 12.5px; color: var(--wc-soft); }
+.wab-habit-sub { margin: 0; font-size: 11.5px; color: var(--wc-muted); }
+
+.wab-rhythm { display: flex; flex-direction: column; gap: 10px; padding: 15px 18px; }
+.wab-streak { font-size: 12.5px; font-weight: 750; color: var(--wc-fg); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wab-heatmap-svg { display: block; width: 100%; height: auto; }
+.wab-heat-cell.is-l0 { fill: var(--wab-heat-0); }
+.wab-heat-cell.is-l1 { fill: var(--wab-heat-1); }
+.wab-heat-cell.is-l2 { fill: var(--wab-heat-2); }
+.wab-heat-cell.is-l3 { fill: var(--wab-heat-3); }
+.wab-heat-cell.is-l4 { fill: var(--wab-heat-4); }
+.wab-heat-month { font-size: 8.5px; font-weight: 600; fill: var(--wc-muted); }
+.wab-cursor-note { margin: 0; font-size: 10.5px; color: var(--wc-muted); }
+
+.wab-quote { display: flex; align-items: center; gap: 12px; margin: 2px 0 0; padding: 4px 2px; }
+.wab-quote-bar { width: 3px; align-self: stretch; min-height: 20px; border-radius: 99px; background: var(--wab-quote-bar); flex-shrink: 0; }
+.wab-quote-text { margin: 0; font-size: 13.5px; font-weight: 600; font-style: italic; color: var(--wc-fg); }
+
+.wab-foot { padding-top: 12px; border-top: 1px solid var(--wc-line); font-size: 11px; font-weight: 600; color: var(--wc-muted); }
+.wab-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--wab-subpill-bg);
+  border: 1px solid var(--wab-subpill-border);
+  color: var(--wab-pill-fg);
+}

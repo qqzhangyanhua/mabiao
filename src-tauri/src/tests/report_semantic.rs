@@ -1,4 +1,6 @@
-use std::collections::BTreeMap;
+mod annual_dialogue;
+
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::{Local, TimeZone};
@@ -6,8 +8,9 @@ use rusqlite::{params, Connection};
 
 use crate::conversation::CONVERSATION_ADAPTER_VERSION;
 use crate::domain::{
-    PriceTable, ReportCardId, ReportDebugActKind, ReportEvolutionGranularity, ReportPeriod,
-    ReportPeriodKind, ReportSemanticStatus, ReportThemeDomainId, Source, UsageRecord,
+    PriceTable, ReportCardId, ReportDebugActKind, ReportEvolutionGranularity,
+    ReportFrequentPromptKind, ReportHumanMomentTagId, ReportPeriod, ReportPeriodKind,
+    ReportSemanticStatus, ReportThemeDomainId, Source, UsageRecord,
 };
 use crate::report::semantic::cache::ANALYZER_VERSION;
 use crate::report::semantic::filter::{classify_user_turn, TurnDisposition};
@@ -396,6 +399,14 @@ fn semantic_analysis_covers_inline_external_dirty_bodyless_self_gen_and_skips_to
     )
     .expect("insert usage records");
 
+    conn.execute(
+        "INSERT INTO conversation_session_skills (source, session_id, index_generation, skill, call_count)
+         VALUES ('claude', 'claude-inline-1', 1, 'review', 2),
+                ('claude', 'claude-inline-1', 0, 'stale', 90),
+                ('claude', 'claude-dirty-1', 1, 'dirty', 90)",
+        [],
+    )
+    .unwrap();
     let period = ReportPeriod {
         kind: ReportPeriodKind::Custom,
         offset: 0,
@@ -423,6 +434,11 @@ fn semantic_analysis_covers_inline_external_dirty_bodyless_self_gen_and_skips_to
     assert!(!dto.coverage.is_sampled);
     assert_eq!(dto.coverage.bodyless_sources, vec!["aider", "warp"]);
     assert_eq!(dto.coverage.bodyless_source_count, 2);
+    let workflow = dto.tool_skill_usage.as_ref().unwrap();
+    assert_eq!(workflow.sessions.iter().sum::<u32>(), 2);
+    assert_eq!(workflow.skills.len(), 1);
+    assert_eq!(workflow.skills[0].item.baseline, "review");
+    assert_eq!(workflow.skills[0].calls, [2, 0]);
 
     // 验证工具名计数来自 tool_call 且同样经过双字段脱敏（密钥在 baseline 必打码，项目名在 privacy 必替换）
     assert!(dto
@@ -1680,4 +1696,356 @@ fn redaction_before_truncation_unclosed_fence_short_cross_month_and_debug_false_
             "distilled pack leaked `{forbidden}`: {distilled_json}"
         );
     }
+}
+
+#[test]
+fn semantic_extracts_ai_catchphrases_user_frequent_prompts_slash_commands_and_habits() {
+    let conn = open_mem_db();
+    let home = tempfile::tempdir().unwrap();
+    let project_path = "/Users/alice/work/SecretAurora";
+
+    store::insert_records(
+        &conn,
+        &[
+            usage_rec(
+                "2026-08-12T10:00:00Z",
+                Source::Claude,
+                project_path,
+                "s-hab-1",
+                30_000,
+            ),
+            usage_rec(
+                "2026-08-13T10:00:00Z",
+                Source::Claude,
+                project_path,
+                "s-hab-2",
+                30_000,
+            ),
+        ],
+    )
+    .unwrap();
+
+    insert_session(
+        &conn,
+        "claude",
+        "s-hab-1",
+        project_path,
+        "2026-08-12T10:00:00Z",
+        "2026-08-12T10:30:00Z",
+        Some(1),
+        0,
+        12,
+        "rev-1",
+    );
+    insert_session(
+        &conn,
+        "claude",
+        "s-hab-2",
+        project_path,
+        "2026-08-13T10:00:00Z",
+        "2026-08-13T10:30:00Z",
+        Some(1),
+        0,
+        10,
+        "rev-2",
+    );
+
+    // Session 1: 用户常规提问 + 机械催更 + 斜杠命令 + AI 助手回复（含一条 deferred 必须跳过）
+    let s1_events: Vec<(&str, Option<&str>, &str, &str)> = vec![
+        ("message", Some("user"), "帮我看看 Rust SQLite 索引性能，优化一下 SecretAurora 样式", "complete"),
+        ("message", Some("assistant"), "好的，我来帮你排查一下。\n```rust\n// Great question inside code must not match\n```\n总结一下：测试全部通过。", "complete"),
+        ("message", Some("user"), "继续！", "complete"),
+        ("message", Some("user"), "检查一下 SecretAurora 样式", "complete"),
+        ("message", Some("assistant"), "好的，我来继续完善，看起来是缓存策略问题。", "complete"),
+        ("message", Some("assistant"), "I apologize for the deferred message", "deferred"),
+        ("message", Some("user"), "/commit", "complete"),
+        ("message", Some("user"), "<command-name>/plan</command-name>", "complete"),
+    ];
+    for (idx, (kind, actor, text, status)) in s1_events.into_iter().enumerate() {
+        insert_event(
+            &conn,
+            "claude",
+            "s-hab-1",
+            idx as u32 + 1,
+            kind,
+            actor,
+            None,
+            Some(text),
+            status,
+            1,
+        );
+    }
+
+    // Session 2: 跨会话复用短句、斜杠命令与 AI 口头禅
+    let s2_events: Vec<(&str, Option<&str>, &str, &str)> = vec![
+        (
+            "message",
+            Some("user"),
+            "帮我看看 TypeScript Vitest 单测和 Rust 聚合逻辑",
+            "complete",
+        ),
+        (
+            "message",
+            Some("assistant"),
+            "让我先看看代码结构。You're absolutely right, 已经修复并通过。",
+            "complete",
+        ),
+        ("message", Some("user"), "继续", "complete"),
+        (
+            "message",
+            Some("user"),
+            "检查一下 SecretAurora 样式",
+            "complete",
+        ),
+        (
+            "message",
+            Some("assistant"),
+            "让我先看看日志，总结一下改动。",
+            "complete",
+        ),
+        ("message", Some("user"), "/commit -m fix", "complete"),
+        (
+            "message",
+            Some("user"),
+            "<command-name>/plan</command-name>",
+            "complete",
+        ),
+    ];
+    for (idx, (kind, actor, text, status)) in s2_events.into_iter().enumerate() {
+        insert_event(
+            &conn,
+            "claude",
+            "s-hab-2",
+            idx as u32 + 1,
+            kind,
+            actor,
+            None,
+            Some(text),
+            status,
+            1,
+        );
+    }
+
+    let cancel = AtomicBool::new(false);
+    let period = ReportPeriod {
+        kind: ReportPeriodKind::Week,
+        offset: 0,
+        include_current: false,
+        from: None,
+        to: None,
+    };
+    let dto = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        period,
+        local_time(2026, 8, 18, 12, 0),
+        &cancel,
+    )
+    .expect("semantic analyze succeeds");
+
+    let vocab = dto.vocabulary.as_ref().expect("vocabulary present");
+
+    // 1) 真实 AI 助手口头禅：命中「好的，我来」「让我先看看」「总结一下」，跳过代码块与 deferred
+    let ai_ids: Vec<&str> = vocab
+        .ai_catchphrases
+        .iter()
+        .map(|c| c.id.as_str())
+        .collect();
+    assert!(
+        ai_ids.contains(&"ai_zh_ok_i_will"),
+        "ai_catchphrases={ai_ids:?}"
+    );
+    assert!(
+        ai_ids.contains(&"ai_zh_let_me_check"),
+        "ai_catchphrases={ai_ids:?}"
+    );
+    assert!(
+        ai_ids.contains(&"ai_zh_summary"),
+        "ai_catchphrases={ai_ids:?}"
+    );
+    assert!(
+        !ai_ids.contains(&"ai_en_great_question"),
+        "code block text must not match"
+    );
+    assert!(
+        !ai_ids.contains(&"ai_en_apologize"),
+        "deferred assistant message must be skipped"
+    );
+
+    // 2) 用户最常发消息：同时包含短催更词「继续」和自定义短句，并自动完成隐私项目脱敏
+    let nudge = vocab
+        .frequent_prompts
+        .iter()
+        .find(|p| p.text.baseline == "继续")
+        .expect("frequent nudge prompt present");
+    assert_eq!(nudge.kind, ReportFrequentPromptKind::Nudge);
+    assert_eq!(nudge.count, 2);
+    assert_eq!(nudge.session_count, 2);
+
+    let custom = vocab
+        .frequent_prompts
+        .iter()
+        .find(|p| p.text.baseline == "检查一下 SecretAurora 样式")
+        .expect("frequent custom prompt present");
+    assert_eq!(custom.kind, ReportFrequentPromptKind::Phrase);
+    assert_eq!(custom.count, 2);
+    assert!(!custom.text.privacy.contains("SecretAurora"));
+    assert!(custom.text.privacy.contains("Project-01"));
+
+    // 3) 高频斜杠命令：涵盖 `/commit` 与 Claude Code `<command-name>/plan</command-name>`
+    let cmds: Vec<(&str, u32)> = vocab
+        .slash_commands
+        .iter()
+        .map(|c| (c.command.baseline.as_str(), c.count))
+        .collect();
+    assert!(cmds.contains(&("/commit", 2)), "slash_commands={cmds:?}");
+    assert!(cmds.contains(&("/plan", 2)), "slash_commands={cmds:?}");
+
+    // 4) 对话互动习惯摘要
+    let habits = vocab
+        .dialogue_habits
+        .as_ref()
+        .expect("dialogue habits present");
+    assert_eq!(habits.total_user_turns, 10);
+    assert_eq!(habits.assistant_turn_count, 4);
+    assert_eq!(habits.nudge_turn_count, 2);
+    assert_eq!(habits.slash_command_count, 4);
+    assert_eq!(habits.longest_session_turns, 5);
+
+    // 5) 蒸馏摘要包携带脱敏版新字段且绝不泄露真实项目名
+    let distilled_json = serde_json::to_string(&dto.distilled_pack).unwrap();
+    assert!(!distilled_json.contains("SecretAurora"));
+    assert!(dto
+        .distilled_pack
+        .slash_commands
+        .contains(&"/commit".to_string()));
+    assert!(dto
+        .distilled_pack
+        .frequent_prompts
+        .contains(&"继续".to_string()));
+    assert!(!dto.distilled_pack.ai_catchphrases.is_empty());
+}
+
+#[test]
+fn semantic_extracts_meltdown_moments_with_redaction_and_false_positive_guards() {
+    let conn = open_mem_db();
+    let home = tempfile::tempdir().unwrap();
+
+    let project_path = "/Users/alice/work/SecretMelt";
+    store::insert_records(
+        &conn,
+        &[usage_rec(
+            "2026-11-10T04:00:00Z",
+            Source::Claude,
+            project_path,
+            "s-melt-1",
+            150_000,
+        )],
+    )
+    .unwrap();
+
+    let secret_key = "sk-proj-1234567890abcdefghijklmnopqrstuvwxyz1234";
+    // 平实崩溃 bug 报告与单次平实“还是不行”不得误判为破防瞬间
+    insert_ready_session_with_turns(
+        &conn,
+        "claude",
+        "s-calm-bug",
+        project_path,
+        "2026-11-08T04:00:00Z",
+        "2026-11-08T04:30:00Z",
+        &[
+            "点击导出按钮之后程序崩溃了，帮我查一下日志里的空指针异常",
+            "按照刚才的思路调整以后还是不行，你帮我重新检查一下状态流转",
+        ],
+    );
+
+    // 真实中文破防（含密钥、真实路径、项目名与围栏代码块）
+    let zh_meltdown = format!(
+        "改了三遍 SecretMelt 还是报错，我真的彻底破防了，连 /Users/alice/work/SecretMelt 的 {secret_key} 都核对过了！\n```rs\nfn secret_melt_code() {{ panic!(\"nope\"); }}\n```"
+    );
+    insert_ready_session_with_turns(
+        &conn,
+        "codex",
+        "s-melt-zh",
+        project_path,
+        "2026-11-10T18:00:00Z",
+        "2026-11-10T18:40:00Z",
+        &[&zh_meltdown, "求求你别折磨我了，怎么越改越挂啊！！！"],
+    );
+
+    // 真实英文破防（不同会话，用于验证跨会话挑选与去重计数）
+    insert_ready_session_with_turns(
+        &conn,
+        "claude",
+        "s-melt-en",
+        project_path,
+        "2026-11-12T04:00:00Z",
+        "2026-11-12T04:30:00Z",
+        &["I give up, why is it still broken after three fixes? Driving me crazy!"],
+    );
+
+    let period = ReportPeriod {
+        kind: ReportPeriodKind::Custom,
+        offset: 0,
+        include_current: false,
+        from: Some("2026-11-01".to_string()),
+        to: Some("2026-11-20".to_string()),
+    };
+    let cancel = AtomicBool::new(false);
+    let dto = analyze(
+        &conn,
+        home.path(),
+        &PriceTable::default(),
+        period,
+        local_time(2026, 11, 25, 12, 0),
+        &cancel,
+    )
+    .expect("semantic analyze succeeds");
+
+    // 仅有破防瞬间（无一般高光）时，human_moments 卡片仍自动启用
+    assert!(manifest_enabled(&dto, ReportCardId::HumanMoments));
+    let hm = dto.human_moments.as_ref().expect("human_moments present");
+    assert!(
+        hm.moments.is_empty(),
+        "calm bug turns must not become general highlights: {:?}",
+        hm.moments
+    );
+    assert_eq!(hm.meltdown_count, 3);
+    assert_eq!(hm.meltdown_moments.len(), 2);
+    assert!(hm
+        .meltdown_moments
+        .iter()
+        .all(|item| item.tag == ReportHumanMomentTagId::Meltdown));
+    assert!(hm
+        .meltdown_moments
+        .iter()
+        .all(|item| item.id.starts_with("meltdown-")));
+    // 优先覆盖不同来源/会话（中文 + 英文）
+    let sources: BTreeSet<&str> = hm
+        .meltdown_moments
+        .iter()
+        .map(|item| item.source.as_str())
+        .collect();
+    assert_eq!(sources.len(), 2, "meltdowns should span distinct sessions");
+
+    // 基线不含明文密钥与源码，隐私版与蒸馏包不含真实项目名和家目录路径
+    let full_json = serde_json::to_string(&dto).unwrap();
+    assert!(!full_json.contains(secret_key));
+    assert!(!full_json.contains("secret_melt_code"));
+    assert!(!full_json.contains("```"));
+    assert!(!full_json.contains("点击导出按钮之后程序崩溃了"));
+
+    for item in &hm.meltdown_moments {
+        assert!(!item.quote.privacy.contains("SecretMelt"));
+        assert!(!item.quote.privacy.contains("/Users/alice"));
+    }
+    let distilled_json = serde_json::to_string(&dto.distilled_pack).unwrap();
+    assert!(!distilled_json.contains("SecretMelt"));
+    assert!(!distilled_json.contains("/Users/alice"));
+    assert!(dto
+        .distilled_pack
+        .human_moments
+        .iter()
+        .any(|m| m.tag == ReportHumanMomentTagId::Meltdown));
 }

@@ -998,6 +998,71 @@ fn cursor_account_usage_does_not_become_top_session() {
 }
 
 #[test]
+fn cursor_account_overlays_rhythm_heatmap_without_mutating_local_kpis() {
+    let records = vec![usage_named(
+        day(2026, 8, 12),
+        12,
+        Source::Claude,
+        "opus",
+        "local",
+        100,
+    )];
+    let conn = store::open_memory().unwrap();
+    store::insert_records(&conn, &records).unwrap();
+    store::upsert_cursor_account_events(
+        &conn,
+        &[
+            // 仅 Cursor 活跃的日期（本机无消耗记录）
+            CursorUsageEvent {
+                occurred_at: local_time_iso(day(2026, 8, 10), 14, 0, 0),
+                model: "claude-4.5-sonnet".into(),
+                input_tokens: 400,
+                output_tokens: 100,
+                cache_read_tokens: 0,
+                cache_creation_tokens: 0,
+                is_headless: false,
+            },
+            // 与本机同日且 Cursor 用量更大
+            CursorUsageEvent {
+                occurred_at: local_time_iso(day(2026, 8, 12), 15, 0, 0),
+                model: "claude-4.5-sonnet".into(),
+                input_tokens: 200,
+                output_tokens: 100,
+                cache_read_tokens: 0,
+                cache_creation_tokens: 0,
+                is_headless: false,
+            },
+        ],
+    )
+    .unwrap();
+
+    let dto = crate::report::build(&conn, &PriceTable::default(), week(0), now()).unwrap();
+
+    // 核心总量、来源与节奏本机口径保持纯本机消耗记录不变
+    assert_eq!(dto.totals.total_tokens, 100);
+    assert_eq!(dto.sources.len(), 1);
+    assert_eq!(dto.sources[0].name, "claude");
+    let rhythm = dto.wrapped.rhythm.as_ref().expect("rhythm present");
+    assert_eq!(rhythm.active_days, 1);
+    assert_eq!(rhythm.days[0].total_tokens, 0);
+    assert_eq!(rhythm.days[2].total_tokens, 100);
+    assert_eq!(rhythm.days[2].top_source.as_deref(), Some("claude"));
+
+    // 热力图叠加层正确点亮 Cursor 日并标记主力来源
+    let hm = rhythm
+        .heatmap_days
+        .as_ref()
+        .expect("cursor heatmap overlay present");
+    assert_eq!(hm[0].date, "2026-08-10");
+    assert_eq!(hm[0].total_tokens, 500);
+    assert_eq!(hm[0].top_source.as_deref(), Some("cursor"));
+    assert!(hm[0].level > 0);
+    assert_eq!(hm[2].date, "2026-08-12");
+    assert_eq!(hm[2].total_tokens, 400);
+    assert_eq!(hm[2].top_source.as_deref(), Some("cursor"));
+}
+
+#[test]
 fn cursor_account_usage_outside_period_is_omitted() {
     let records = vec![usage(day(2026, 8, 12), 12, 0, 0, "local", 100)];
     let conn = store::open_memory().unwrap();
@@ -1622,6 +1687,7 @@ fn wrapped_persona_and_cards_manifest_follow_deterministic_rules_and_empty_perio
         vec![
             ReportCardId::Cover,
             ReportCardId::Overview,
+            ReportCardId::CostCache,
             ReportCardId::Rhythm,
             ReportCardId::Circadian,
             ReportCardId::LateNight,
@@ -1667,6 +1733,7 @@ fn wrapped_persona_and_cards_manifest_follow_deterministic_rules_and_empty_perio
         vec![
             ReportCardId::Cover,
             ReportCardId::Overview,
+            ReportCardId::CostCache,
             ReportCardId::Rhythm,
             ReportCardId::Circadian,
             ReportCardId::Persona,
@@ -1933,7 +2000,7 @@ fn late_night_uses_0500_cutoff_without_polluting_0000_days_or_classic_night_shar
     assert_eq!(early_ln.kind, ReportLateNightKind::EarlyInspiration);
     assert_eq!(early_ln.late_night_pct, 25);
 
-    // 场景 C：仅有 05:30 与白天记录（无 00:00–04:59）：经典 NightShare 有值，但 late_night 必须隐藏
+    // 场景 C：仅有 05:30 与白天记录（无 00:00–04:59）：经典 NightShare 有值，但周报 late_night 必须隐藏
     let five_thirty_only = vec![
         usage(day(2026, 8, 12), 5, 30, 0, "s-dawn", 400),
         usage(day(2026, 8, 12), 14, 0, 0, "s-noon", 600),
@@ -1946,4 +2013,103 @@ fn late_night_uses_0500_cutoff_without_polluting_0000_days_or_classic_night_shar
         .cards_manifest
         .iter()
         .any(|c| c.id == ReportCardId::LateNight && !c.enabled));
+}
+
+#[test]
+fn annual_persona_multi_model_scoring_golden_hour_fallback_and_marathon_medals() {
+    // 1. 多维人格打分：即使凌晨占比达到 26%（>=25%），但跨 3 个 Agent + 4 款模型均衡编排时，
+    //    PolyglotOrchestrator（AI 编排大师）凭更高光谱分胜出，NightArchitect 退居副标签 secondary_id。
+    let mut night_claude = usage_named(day(2026, 3, 10), 2, Source::Claude, "opus-4-6", "s1", 260);
+    night_claude.project = "/work/orchestrated-app".to_string();
+    let orch_records = vec![
+        night_claude,
+        usage_named(day(2026, 3, 11), 10, Source::Claude, "sonnet-5", "s2", 180),
+        usage_named(day(2026, 4, 12), 11, Source::Codex, "gpt-5.4", "s3", 310),
+        usage_named(
+            day(2026, 5, 15),
+            15,
+            Source::Gemini,
+            "gemini-2.5-pro",
+            "s4",
+            250,
+        ),
+    ];
+    let orch_dto = build_with(&orch_records, year_current());
+    let persona = orch_dto.wrapped.persona.as_ref().expect("persona");
+    assert_eq!(persona.id, ReportPersonaId::PolyglotOrchestrator);
+    assert_eq!(persona.secondary_id, Some(ReportPersonaId::NightArchitect));
+    assert_eq!(persona.source_count, 3);
+    assert_eq!(persona.model_count, 4);
+    assert!(persona.spectrum.orchestration > persona.spectrum.night_flow);
+    assert!(persona
+        .traits
+        .iter()
+        .any(|t| matches!(t, ReportPersonaTrait::ModelDiversity { model_count: 4, .. })));
+
+    // 2. 单一工具内多模型编排（1 个来源 + 4 款模型且主力 <= 70%）同样命中 PolyglotOrchestrator
+    let single_source_multi_model = vec![
+        usage_named(day(2026, 2, 1), 10, Source::Claude, "opus-4-6", "m1", 300),
+        usage_named(day(2026, 2, 2), 11, Source::Claude, "sonnet-5", "m2", 250),
+        usage_named(day(2026, 2, 3), 14, Source::Claude, "haiku-4-5", "m3", 250),
+        usage_named(day(2026, 2, 4), 16, Source::Claude, "sonnet-4-5", "m4", 200),
+    ];
+    let multi_model_dto = build_with(&single_source_multi_model, year_current());
+    assert_eq!(
+        multi_model_dto.wrapped.persona.as_ref().unwrap().id,
+        ReportPersonaId::PolyglotOrchestrator
+    );
+
+    // 3. 年报无 00:00–04:59 记录时：若有 05:00–08:59 晨光首单则回退 GoldenDawn；若仅有日间记录则回退 GoldenPeak
+    let dawn_records = vec![
+        with_project(
+            usage(day(2026, 6, 10), 6, 18, 0, "dawn-s", 300),
+            "/work/morning-core",
+        ),
+        with_project(
+            usage(day(2026, 6, 11), 15, 0, 0, "noon-s", 700),
+            "/work/morning-core",
+        ),
+    ];
+    let dawn_year = build_with(&dawn_records, year_current());
+    let dawn_ln = dawn_year.wrapped.late_night.as_ref().expect("golden dawn");
+    assert_eq!(dawn_ln.kind, ReportLateNightKind::GoldenDawn);
+    assert_eq!(dawn_ln.latest_time, "06:18");
+    assert_eq!(dawn_ln.project_alias.as_deref(), Some("Project-01"));
+    assert!(dawn_year
+        .wrapped
+        .cards_manifest
+        .iter()
+        .any(|c| c.id == ReportCardId::LateNight && c.enabled));
+
+    let peak_only_records = vec![
+        usage(day(2026, 4, 1), 11, 10, 0, "p1", 200),
+        usage(day(2026, 7, 20), 16, 45, 0, "p-marathon", 400),
+        usage(day(2026, 7, 20), 17, 20, 0, "p-marathon", 500),
+        usage(day(2026, 7, 20), 18, 15, 0, "p-marathon", 900),
+    ];
+    let peak_year = build_with(&peak_only_records, year_current());
+    let peak_ln = peak_year.wrapped.late_night.as_ref().expect("golden peak");
+    assert_eq!(peak_ln.kind, ReportLateNightKind::GoldenPeak);
+    assert_eq!(peak_ln.latest_time, "18:15");
+
+    // 4. 年报极值勋章（AnnualMoments）启用且准确产出单场最长马拉松会话（3 轮、历时 90 分钟、项目脱敏代号）
+    assert!(peak_year
+        .wrapped
+        .cards_manifest
+        .iter()
+        .any(|c| c.id == ReportCardId::AnnualMoments && c.enabled));
+    let review = peak_year
+        .wrapped
+        .annual_review
+        .as_ref()
+        .expect("annual_review");
+    let marathon = review.marathon.as_ref().expect("marathon");
+    assert_eq!(marathon.date, "2026-07-20");
+    assert_eq!(marathon.turn_count, 3);
+    assert_eq!(marathon.total_tokens, 1_800);
+    assert_eq!(marathon.duration_minutes, 90);
+    assert_eq!(
+        marathon.project.as_ref().map(|p| p.privacy.as_str()),
+        Some("Project-01")
+    );
 }

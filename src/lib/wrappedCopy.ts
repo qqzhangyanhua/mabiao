@@ -10,6 +10,18 @@ import type {
   ReportSemanticDto,
 } from "../types";
 import { applyNarrativeOverlay } from "./wrappedNarrativeOverlay";
+import {
+  annualDialogueTraits,
+  buildAnnualReviewViewModel,
+  type WrappedAnnualReviewViewModel,
+} from "./wrappedAnnualCopy";
+import {
+  buildAnnualJourneyViewModel,
+  buildAnnualMomentsViewModel,
+  type WrappedAnnualJourneyViewModel,
+  type WrappedAnnualMomentsViewModel,
+} from "./wrappedAnnualCards";
+import { buildMetricCards, isReportMetricCard, reportMetricLabel, type WrappedMetricCards } from "./wrappedMetricCopy";
 import { formatCompact, formatUsdAmount, projectLabel, sourceLabel } from "./format";
 import {
   cursorAccountCopy,
@@ -62,6 +74,7 @@ export {
   debugActCopy,
   debugVerdictCopy,
   humanMomentTagCopy,
+  selectCardHumanMoments,
   themeDomainCopy,
   type WrappedDebugActItem,
   type WrappedDebugStoryViewModel,
@@ -83,15 +96,32 @@ export {
   promptStyleCopy,
   semanticCoverageHint,
   type WrappedCatchphraseItem,
+  type WrappedDialogueHabitsItem,
+  type WrappedFrequentPromptItem,
   type WrappedLanguageItem,
+  type WrappedSlashCommandItem,
   type WrappedVocabularyTermItem,
   type WrappedVocabularyViewModel,
 } from "./wrappedVocabularyCopy";
+
+export {
+  buildAnnualJourneyViewModel,
+  buildAnnualMomentsViewModel,
+  type WrappedAnnualJourneyViewModel,
+  type WrappedAnnualMedalItem,
+  type WrappedAnnualMomentsViewModel,
+  type WrappedAnnualPartnerItem,
+} from "./wrappedAnnualCards";
 
 const CONSUMPTION_STORY_CARDS = new Set<ReportCardId>([
   "cover",
   "overview",
   "rhythm",
+  "annual_review",
+  "annual_moments",
+  "annual_journey",
+  "cost_cache",
+  "response_speed",
   "circadian",
   "late_night",
   "persona",
@@ -109,6 +139,12 @@ export type WrappedProjectItem = {
   label: string;
   tokensLabel: string;
   sharePct: number;
+};
+
+export type WrappedPersonaSpectrumItem = {
+  key: "orchestration" | "depth" | "night_flow" | "cache_craft" | "cadence";
+  label: string;
+  score: number;
 };
 
 export type WrappedViewModel = {
@@ -137,6 +173,10 @@ export type WrappedViewModel = {
     cursorAccount: PosterCursorAccount | null;
   };
   rhythm: WrappedRhythmViewModel | null;
+  annualReview: WrappedAnnualReviewViewModel | null;
+  annualMoments: WrappedAnnualMomentsViewModel | null;
+  annualJourney: WrappedAnnualJourneyViewModel | null;
+  metricCards: WrappedMetricCards;
   circadian: WrappedCircadianViewModel | null;
   lateNight: WrappedLateNightViewModel | null;
   vocabulary: WrappedVocabularyViewModel | null;
@@ -145,9 +185,13 @@ export type WrappedViewModel = {
   humanMoments: WrappedHumanMomentsViewModel | null;
   persona: {
     id: ReportPersonaId;
+    badgeLabel: string;
     title: string;
     description: string;
+    secondaryBadge: string | null;
     chronotypeTitle: string;
+    loadoutLabel: string | null;
+    spectrum: WrappedPersonaSpectrumItem[];
     traits: string[];
     kpis: WrappedKpiItem[];
     rhythmBars: { label: string; tokens: number }[];
@@ -157,7 +201,8 @@ export type WrappedViewModel = {
   };
 };
 
-export function wrappedCardLabel(cardId: ReportCardId): string {
+export function wrappedCardLabel(cardId: ReportCardId, data: WrappedViewModel): string {
+  if (isReportMetricCard(cardId)) return reportMetricLabel(cardId);
   switch (cardId) {
     case "cover":
       return t("开篇");
@@ -167,12 +212,18 @@ export function wrappedCardLabel(cardId: ReportCardId): string {
       return t("编程人格");
     case "rhythm":
       return t("节奏");
+    case "annual_review":
+      return t("年度变化");
+    case "annual_moments":
+      return t("年度高光");
+    case "annual_journey":
+      return t("AI 搭档羁绊");
     case "circadian":
       return t("生物钟");
     case "late_night":
       return t("深夜时刻");
     case "vocabulary":
-      return t("高频词");
+      return data.vocabulary?.terms.length === 0 ? data.vocabulary.title : t("高频词");
     case "themes":
       return t("探索方向");
     case "debug_story":
@@ -208,8 +259,8 @@ export function personaCopy(id: ReportPersonaId): { title: string; description: 
       };
     case "polyglot_orchestrator":
       return {
-        title: t("多源编排者"),
-        description: t("熟练调度多款 AI 编程工具，按任务气质切换趁手兵器。"),
+        title: t("AI 编排大师"),
+        description: t("善于利用多个模型与 Agent 完成复杂任务，按任务气质精准切换趁手兵器。"),
       };
     case "deep_diver":
       return {
@@ -238,7 +289,7 @@ export function personaCopy(id: ReportPersonaId): { title: string; description: 
   }
 }
 
-export function personaTraitCopy(trait: ReportPersonaTrait): string {
+export function personaTraitCopy(trait: ReportPersonaTrait, privacyMask = false): string {
   switch (trait.kind) {
     case "active_cadence":
       return t("周期内 {active}/{total} 天保持活跃输出", {
@@ -261,6 +312,12 @@ export function personaTraitCopy(trait: ReportPersonaTrait): string {
         count: trait.source_count,
         source: sourceLabel(trait.top_source),
         pct: trait.top_source_pct,
+      });
+    case "model_diversity":
+      return t("调度 {count} 款模型协同，主力 {model} 占 {pct}%", {
+        count: trait.model_count,
+        model: privacyMask ? trait.top_model.privacy : trait.top_model.baseline,
+        pct: trait.top_model_pct,
       });
     case "single_source_loyalty":
       return t("专注主力来源 {source}（占比 {pct}%）", {
@@ -286,6 +343,71 @@ export function personaTraitCopy(trait: ReportPersonaTrait): string {
   }
 }
 
+function buildPersonaSpectrumItems(
+  dto: ReportDto,
+  semantic: ReportSemanticDto | null,
+): WrappedPersonaSpectrumItem[] {
+  const persona = dto.wrapped.persona!;
+  const raw = persona.spectrum;
+  const clampScore = (val: number) => Math.max(0, Math.min(100, Math.round(val)));
+
+  let orchestration: number;
+  let depth: number;
+  let nightFlow: number;
+  let cacheCraft: number;
+  let cadence: number;
+
+  if (raw) {
+    orchestration = clampScore(raw.orchestration);
+    depth = clampScore(raw.depth);
+    nightFlow = clampScore(raw.night_flow);
+    cacheCraft = clampScore(raw.cache_craft);
+    cadence = clampScore(raw.cadence);
+  } else {
+    const modelCount = Math.max(persona.model_count ?? 0, dto.models.length);
+    const topSourcePct = dto.sources[0]?.pct ?? 100;
+    const srcPts = Math.min(56, Math.max(0, persona.source_count - 1) * 28);
+    const mdlPts = Math.min(42, Math.max(0, modelCount - 1) * 14);
+    const balance = persona.source_count >= 2 ? Math.round((Math.min(60, Math.max(0, 100 - topSourcePct)) * 20) / 60) : 0;
+    orchestration = clampScore(12 + srcPts + mdlPts + balance);
+    depth = clampScore(
+      10 + Math.min(88, Math.round((Math.min(600_000, Math.max(0, persona.avg_tokens_per_session)) * 85) / 500_000)),
+    );
+    nightFlow =
+      persona.night_pct <= 0
+        ? 6
+        : clampScore(15 + Math.round((Math.min(45, persona.night_pct) * 85) / 35));
+    const cachePct = persona.cache_hit_pct ?? 0;
+    cacheCraft =
+      cachePct <= 0
+        ? 8
+        : dto.totals.total_tokens < 100_000
+          ? clampScore(Math.max(8, Math.round((cachePct * 55) / 100)))
+          : clampScore(Math.max(8, cachePct));
+    const activePct = persona.total_days > 0 ? (persona.active_days * 100) / persona.total_days : 0;
+    cadence = clampScore(
+      10 + Math.round((activePct * 75) / 100) + Math.round((Math.min(21, persona.longest_streak_days) * 25) / 14),
+    );
+  }
+
+  const hasSubagentCalls = Boolean(
+    semantic?.tool_skill_usage?.tools.some(
+      (entry) => entry.item === "agent" && entry.calls[0] + entry.calls[1] > 0,
+    ),
+  );
+  if (hasSubagentCalls) {
+    orchestration = clampScore(Math.max(orchestration + 12, 68));
+  }
+
+  return [
+    { key: "orchestration", label: t("多模编排"), score: orchestration },
+    { key: "depth", label: t("长程深潜"), score: depth },
+    { key: "night_flow", label: t("深夜心流"), score: nightFlow },
+    { key: "cache_craft", label: t("缓存精算"), score: cacheCraft },
+    { key: "cadence", label: t("持续连击"), score: cadence },
+  ];
+}
+
 export function toWrappedViewModel(
   dto: ReportDto,
   options: ReportViewOptions = {},
@@ -297,9 +419,13 @@ export function toWrappedViewModel(
   }
   const privacyMask = options.privacyMask === true;
   const rhythm = buildRhythmViewModel(dto, dto.wrapped.rhythm);
+  const annualReview = buildAnnualReviewViewModel(dto);
+  const annualMoments = buildAnnualMomentsViewModel(dto, privacyMask);
+  const annualJourney = buildAnnualJourneyViewModel(dto, privacyMask);
+  const metricCards = buildMetricCards(dto, semantic, privacyMask);
   const circadian = buildCircadianViewModel(dto.wrapped.circadian);
-  const lateNight = buildLateNightViewModel(dto.wrapped.late_night, privacyMask);
-  const vocabulary = buildVocabularyViewModel(semantic, privacyMask);
+  const lateNight = buildLateNightViewModel(dto.wrapped.late_night, privacyMask, dto.period_kind);
+  const vocabulary = buildVocabularyViewModel(semantic, privacyMask, dto.period_kind);
   const themes = buildThemesViewModel(semantic, privacyMask);
   const debugStory = buildDebugStoryViewModel(semantic, privacyMask);
   const humanMoments = buildHumanMomentsViewModel(semantic, privacyMask);
@@ -310,13 +436,34 @@ export function toWrappedViewModel(
         return false;
       }
       if (item.id === "rhythm") return rhythm != null;
+      if (item.id === "annual_review") return annualReview != null;
+      if (item.id === "annual_moments") return annualMoments != null;
+      if (item.id === "annual_journey") return annualJourney != null;
+      if (isReportMetricCard(item.id)) return metricCards[item.id] != null;
       if (item.id === "circadian") return circadian != null;
       if (item.id === "late_night") return lateNight != null;
       return true;
     })
     .map((item) => item.id);
+  if (annualReview) {
+    const order: ReportCardId[] = [
+      "cover",
+      "overview",
+      "annual_review",
+      "rhythm",
+      "annual_moments",
+      "annual_journey",
+      "circadian",
+      "late_night",
+      "cost_cache",
+      "response_speed",
+      "persona",
+    ];
+    enabledCards.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  }
   const semanticCardsToInsert: ReportCardId[] = [];
   if (vocabulary) semanticCardsToInsert.push("vocabulary");
+  if (metricCards.tool_skill_usage) semanticCardsToInsert.push("tool_skill_usage");
   if (themes) semanticCardsToInsert.push("themes");
   if (debugStory) semanticCardsToInsert.push("debug_story");
   if (humanMoments) semanticCardsToInsert.push("human_moments");
@@ -337,12 +484,14 @@ export function toWrappedViewModel(
   const totalTokensLabel = formatCompact(dto.totals.total_tokens);
   const totalCostLabel =
     dto.totals.cost != null && dto.totals.cost > 0 ? formatUsdAmount(dto.totals.cost) : null;
-  const sources: WrappedSourceItem[] = dto.sources.map((slice, index) => ({
-    slug: slice.name,
-    label: sourceLabel(slice.name),
-    pct: slice.pct,
-    color: sourceAccentColor(slice.name, index),
-  }));
+  const sources: WrappedSourceItem[] = dto.sources
+    .filter((slice) => slice.pct > 0)
+    .map((slice, index) => ({
+      slug: slice.name,
+      label: sourceLabel(slice.name),
+      pct: slice.pct,
+      color: sourceAccentColor(slice.name, index),
+    }));
   const models = namedModels(dto.models);
   const projects: WrappedProjectItem[] = dto.wrapped.top_projects.slice(0, 4).map((project) => {
     const label = privacyMask ? project.alias : projectLabel(project.name);
@@ -357,6 +506,36 @@ export function toWrappedViewModel(
   const personaData = dto.wrapped.persona;
   const personaText = personaCopy(personaData.id);
   const chronotypeTitle = chronotypeCopy(personaData.chronotype).title;
+  const personaBadgeLabel =
+    dto.period_kind === "year"
+      ? t("{year} 年度开发人格", { year: dto.start_date.slice(0, 4) })
+      : t("编程人格");
+  const modelCount = Math.max(personaData.model_count ?? 0, models.length);
+  const secondaryBadge =
+    personaData.secondary_id && personaData.secondary_id !== personaData.id
+      ? t("× {title}", { title: personaCopy(personaData.secondary_id).title })
+      : vocabulary?.promptStyle
+        ? t("× {title}", { title: vocabulary.promptStyle.title })
+        : modelCount >= 3
+          ? t("× {n} 模协同", { n: modelCount })
+          : null;
+  const topSourceLabel = personaData.top_source
+    ? sourceLabel(personaData.top_source)
+    : (sources[0]?.label ?? null);
+  const topModelLabel = personaData.top_model
+    ? privacyMask
+      ? personaData.top_model.privacy
+      : personaData.top_model.baseline
+    : privacyMask
+      ? null
+      : (models[0] ?? null);
+  const loadoutLabel =
+    topSourceLabel && topModelLabel
+      ? t("黄金装备 · {source} × {model}", { source: topSourceLabel, model: topModelLabel })
+      : topSourceLabel
+        ? t("主力 Agent · {source}", { source: topSourceLabel })
+        : null;
+  const spectrum = buildPersonaSpectrumItems(dto, semantic);
   const { days: rhythmBars, barsTitle } = posterBars(dto);
   const activeDaysText = `${personaData.active_days}/${personaData.total_days}`;
   const longestStreakText = t("{days} 天", { days: personaData.longest_streak_days });
@@ -420,6 +599,10 @@ export function toWrappedViewModel(
       cursorAccount: cursorAccountCopy(dto.cursor_account),
     },
     rhythm,
+    annualReview,
+    annualMoments,
+    annualJourney,
+    metricCards,
     circadian,
     lateNight,
     vocabulary,
@@ -428,10 +611,14 @@ export function toWrappedViewModel(
     humanMoments,
     persona: {
       id: personaData.id,
+      badgeLabel: personaBadgeLabel,
       title: personaText.title,
       description: personaText.description,
+      secondaryBadge,
       chronotypeTitle,
-      traits: personaData.traits.map(personaTraitCopy),
+      loadoutLabel,
+      spectrum,
+      traits: personaData.traits.map((trait) => personaTraitCopy(trait, privacyMask)),
       kpis: personaKpis,
       rhythmBars,
       rhythmLabel: barsTitle,
@@ -440,5 +627,11 @@ export function toWrappedViewModel(
     },
   };
 
-  return applyNarrativeOverlay(base, narrative);
+  const result = applyNarrativeOverlay(base, narrative);
+  const dialogue = semantic?.distilled_pack.annual_dialogue;
+  if (dto.period_kind !== "year" || !dialogue || !vocabulary) return result;
+  // 把本机统计排在 AI 短评之前，单卡和长图都能保留画像依据。
+  const evidence = annualDialogueTraits(dialogue, vocabulary.promptStyle);
+  const traits = [...new Set([...evidence, ...result.persona.traits])].slice(0, 4);
+  return { ...result, persona: { ...result.persona, traits } };
 }

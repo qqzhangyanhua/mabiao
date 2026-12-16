@@ -10,6 +10,15 @@ export type WrappedSvgPalette = {
   accent: string;
   accentFg: string;
   accentSecondary: string;
+  accentSecondaryBg: string;
+  accentSecondaryBorder: string;
+  pos: string;
+  posBg: string;
+  neg: string;
+  negBg: string;
+  titleFg: string;
+  tableHeadBg: string;
+  tablePeakBg: string;
   panel: string;
   chipBg: string;
   line: string;
@@ -49,6 +58,15 @@ const PALETTES: Record<WrappedSkinId, WrappedSvgPalette> = {
     accent: "#8b6cff",
     accentFg: "#c8b6ff",
     accentSecondary: "#22d3ee",
+    accentSecondaryBg: "rgba(34, 211, 238, 0.14)",
+    accentSecondaryBorder: "rgba(34, 211, 238, 0.34)",
+    pos: "#34d399",
+    posBg: "rgba(52, 211, 153, 0.16)",
+    neg: "#fb7185",
+    negBg: "rgba(251, 113, 133, 0.16)",
+    titleFg: "#dce6ff",
+    tableHeadBg: "rgba(139, 108, 255, 0.12)",
+    tablePeakBg: "rgba(34, 211, 238, 0.07)",
     panel: "rgba(18, 26, 48, 0.84)",
     chipBg: "rgba(25, 36, 66, 0.88)",
     line: "rgba(148, 163, 210, 0.16)",
@@ -91,7 +109,16 @@ const PALETTES: Record<WrappedSkinId, WrappedSvgPalette> = {
     muted: "#70655a",
     accent: "#c2410c",
     accentFg: "#9a3412",
-    accentSecondary: "#d46936",
+    accentSecondary: "#0f766e",
+    accentSecondaryBg: "rgba(15, 118, 110, 0.1)",
+    accentSecondaryBorder: "rgba(15, 118, 110, 0.3)",
+    pos: "#15803d",
+    posBg: "rgba(21, 128, 61, 0.12)",
+    neg: "#b91c1c",
+    negBg: "rgba(185, 28, 28, 0.11)",
+    titleFg: "#2c241d",
+    tableHeadBg: "rgba(194, 65, 12, 0.07)",
+    tablePeakBg: "rgba(15, 118, 110, 0.06)",
     panel: "#fffdf9",
     chipBg: "#f2ebe0",
     line: "#dfd5c5",
@@ -128,7 +155,16 @@ const PALETTES: Record<WrappedSkinId, WrappedSvgPalette> = {
     muted: "#5fa07d",
     accent: "#34d399",
     accentFg: "#6ee7b7",
-    accentSecondary: "#6ee7b7",
+    accentSecondary: "#fbbf24",
+    accentSecondaryBg: "rgba(251, 191, 36, 0.12)",
+    accentSecondaryBorder: "rgba(251, 191, 36, 0.36)",
+    pos: "#6ee7b7",
+    posBg: "rgba(52, 211, 153, 0.16)",
+    neg: "#fb923c",
+    negBg: "rgba(251, 146, 60, 0.16)",
+    titleFg: "#a7f3d0",
+    tableHeadBg: "rgba(52, 211, 153, 0.11)",
+    tablePeakBg: "rgba(251, 191, 36, 0.08)",
     panel: "rgba(11, 24, 17, 0.9)",
     chipBg: "rgba(15, 34, 24, 0.94)",
     line: "rgba(52, 211, 153, 0.22)",

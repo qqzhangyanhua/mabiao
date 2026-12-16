@@ -1,6 +1,9 @@
 import "./wrappedBase.css";
 import "./wrappedVisuals.css";
 import "./wrappedAspects.css";
+import "./wrappedAnnual.css";
+import "./wrappedAnnualCompact.css";
+import "./wrappedHighlights.css";
 import "./wrappedLongPoster.css";
 import "./wrappedVocabulary.css";
 import "./wrappedSemantic.css";

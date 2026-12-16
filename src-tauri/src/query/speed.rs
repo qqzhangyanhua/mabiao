@@ -19,7 +19,25 @@ pub(crate) fn load_latency_samples(
     conn: &Connection,
     filter: &Filter,
 ) -> Result<Vec<LatencySample>, String> {
-    let (clauses, params) = filter_clauses(filter);
+    read_latency_samples(conn, filter, false)
+}
+
+pub(crate) fn load_timed_latency_samples(
+    conn: &Connection,
+    filter: &Filter,
+) -> Result<Vec<LatencySample>, String> {
+    read_latency_samples(conn, filter, true)
+}
+
+fn read_latency_samples(
+    conn: &Connection,
+    filter: &Filter,
+    timed_only: bool,
+) -> Result<Vec<LatencySample>, String> {
+    let (mut clauses, params) = filter_clauses(filter);
+    if timed_only {
+        clauses.push("(r.ttft_ms IS NOT NULL OR r.decode_ms IS NOT NULL)".to_string());
+    }
     let sql = format!(
         "SELECT r.source, r.model, r.provider, r.ttft_ms, r.decode_ms, r.output_tokens, r.reasoning_tokens
          FROM usage_records r {}",

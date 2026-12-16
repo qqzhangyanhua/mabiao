@@ -79,12 +79,13 @@ pub(super) const PERSONA_SCHEMA: &str = r#"{
   "properties": {
     "title": { "type": "string" },
     "description": { "type": "string" },
+    "language_habits": { "type": ["string", "null"] },
     "traits": {
       "type": "array",
       "items": { "type": "string" }
     },
     "closing_quote": { "type": "string" }
   },
-  "required": ["title", "description", "traits", "closing_quote"],
+  "required": ["title", "description", "language_habits", "traits", "closing_quote"],
   "additionalProperties": false
 }"#;

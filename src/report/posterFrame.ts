@@ -1,3 +1,9 @@
+import { t } from "../i18n/runtime";
+
+export function posterSourceLabel(): string {
+  return `${t("来源")} https://mabiao.dev/`;
+}
+
 /** 周报海报逻辑宽度。各风格 CSS / canvas 都钉这个值。 */
 export const POSTER_FRAME_WIDTH = 720;
 

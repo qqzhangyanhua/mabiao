@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { t } from "../../i18n/index";
-import type {
-  WrappedDebugActItem,
-  WrappedDebugStoryViewModel,
-  WrappedHumanMomentCardItem,
-  WrappedHumanMomentsViewModel,
-  WrappedThemesViewModel,
-  WrappedViewModel,
+import {
+  selectCardHumanMoments,
+  type WrappedDebugActItem,
+  type WrappedDebugStoryViewModel,
+  type WrappedHumanMomentCardItem,
+  type WrappedHumanMomentsViewModel,
+  type WrappedThemesViewModel,
+  type WrappedViewModel,
 } from "../../lib/wrappedCopy";
 
 function ThemesListPanel({
@@ -165,14 +166,18 @@ function HumanMomentsList({
     <ul className="wc-moment-list" data-human-moments-list={withMarkers ? "true" : undefined}>
       {moments.map((moment) => {
         const metaParts = [moment.date, moment.sourceLabel, moment.projectLabel].filter(Boolean);
+        const isMeltdown = moment.tag === "meltdown";
         return (
           <li
             key={moment.id}
-            className="wc-moment-card"
+            className={isMeltdown ? "wc-moment-card is-meltdown" : "wc-moment-card"}
             data-human-moment={withMarkers ? moment.id : undefined}
+            data-human-moment-tag={moment.tag}
           >
             <div className="wc-moment-head">
-              <span className="wc-pill">{moment.badge}</span>
+              <span className={isMeltdown ? "wc-pill wc-pill--meltdown" : "wc-pill"}>
+                {moment.badge}
+              </span>
               <span className="wc-moment-meta">{metaParts.join(" · ")}</span>
             </div>
             <blockquote className="wc-moment-quote">“{moment.quote}”</blockquote>
@@ -283,18 +288,30 @@ export function HumanMomentsCardBody({ data }: { data: WrappedViewModel }) {
     return null;
   }
 
+  const cardItems = selectCardHumanMoments(humanMoments);
+  const meltdownOnly = humanMoments.moments.length === 0 && humanMoments.meltdowns.length > 0;
+
   return (
-    <div className="wc-body" data-human-moments-count={humanMoments.moments.length}>
+    <div
+      className="wc-body"
+      data-human-moments-count={cardItems.length}
+      data-meltdown-count={humanMoments.meltdownCount || undefined}
+    >
       <div className="wc-card-head-block">
         <div className="wc-pill-row">
-          <span className="wc-pill">{t("有趣人类发言录")}</span>
+          <span className={meltdownOnly ? "wc-pill wc-pill--meltdown" : "wc-pill"}>
+            {meltdownOnly ? t("用户破防瞬间") : t("有趣人类发言录")}
+          </span>
+          {humanMoments.meltdownCountLabel ? (
+            <span className="wc-pill wc-pill--meltdown">{humanMoments.meltdownCountLabel}</span>
+          ) : null}
           <span className="wc-pill wc-pill--subtle">{humanMoments.candidateNote}</span>
         </div>
         <h1 className="wc-card-title">{humanMoments.title}</h1>
         <p className="wc-subtitle">{humanMoments.subtitle}</p>
       </div>
 
-      <HumanMomentsList moments={humanMoments.moments} />
+      <HumanMomentsList moments={cardItems} />
     </div>
   );
 }
@@ -350,13 +367,33 @@ export function SemanticHighlightsLongSection({
 
       {humanMoments ? (
         <div className="wlp-stack" data-long-human-moments="true">
-          <div className="wlp-section-head">
-            <div className="wc-pill-row">
-              <span className="wc-pill">{t("有趣人类发言录")}</span>
-              <span className="wc-pill wc-pill--subtle">{humanMoments.candidateNote}</span>
+          {humanMoments.moments.length > 0 ? (
+            <>
+              <div className="wlp-section-head">
+                <div className="wc-pill-row">
+                  <span className="wc-pill">{t("有趣人类发言录")}</span>
+                  <span className="wc-pill wc-pill--subtle">{humanMoments.candidateNote}</span>
+                </div>
+              </div>
+              <HumanMomentsList moments={humanMoments.moments} withMarkers={false} />
+            </>
+          ) : null}
+
+          {humanMoments.meltdowns.length > 0 ? (
+            <div className="wlp-stack" data-long-meltdowns="true">
+              <div className="wlp-section-head">
+                <div className="wc-pill-row">
+                  <span className="wc-pill wc-pill--meltdown">{t("用户破防瞬间")}</span>
+                  {humanMoments.meltdownCountLabel ? (
+                    <span className="wc-pill wc-pill--subtle">
+                      {humanMoments.meltdownCountLabel}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <HumanMomentsList moments={humanMoments.meltdowns} withMarkers={false} />
             </div>
-          </div>
-          <HumanMomentsList moments={humanMoments.moments} withMarkers={false} />
+          ) : null}
         </div>
       ) : null}
     </div>

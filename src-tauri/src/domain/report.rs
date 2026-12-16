@@ -1,4 +1,5 @@
 use super::overview::OverviewDto;
+use super::ReportUsageMetrics;
 use serde::{Deserialize, Serialize};
 
 /// 报告要取的周期。`week` / `month` / `year` 用 `offset`（`include_current = false` 时 0 是最近一个
@@ -53,16 +54,22 @@ pub struct ReportDto {
     pub wrapped: ReportWrappedDto,
 }
 
-/// 报告中可展示的 Wrapped 卡片 ID（与 ADR 0039 统一 10 卡目录对齐）。
+/// 报告中可展示的 Wrapped 卡片 ID（见 ADR 0039）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReportCardId {
     Cover,
     Overview,
     Rhythm,
+    AnnualReview,
+    AnnualMoments,
+    AnnualJourney,
+    CostCache,
+    ResponseSpeed,
     Circadian,
     LateNight,
     Vocabulary,
+    ToolSkillUsage,
     Themes,
     DebugStory,
     HumanMoments,
@@ -146,15 +153,106 @@ pub struct ReportStreakSpan {
     pub end_date: String,
 }
 
-/// 节奏卡（rhythm）结构化数据。所有数值按本地 00:00 日切，与概览 100% 一致。
+/// 节奏卡（rhythm）结构化数据。核心数值按本地 00:00 日切，与概览 100% 一致；
+/// `heatmap_days` 在周期内存在 Cursor 账号用量缓存时额外提供叠加 Cursor 后的热力图单元格。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportRhythm {
     pub days: Vec<ReportRhythmDay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heatmap_days: Option<Vec<ReportRhythmDay>>,
     pub months: Vec<ReportRhythmMonth>,
     pub active_days: u32,
     pub total_days: u32,
     pub longest_streak: Option<ReportStreakSpan>,
     pub peak_day: Option<ReportRhythmDay>,
+}
+
+/// 仅年报展示。季度范围截至报告结束日，同比使用上年同一日历区间。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportAnnualReview {
+    pub quarters: Vec<ReportAnnualQuarter>,
+    pub comparison: Option<ReportAnnualComparison>,
+    pub sparse_comparison: bool,
+    pub history: Vec<AnnualPeriod>,
+    pub highlights: Vec<AnnualHighlight>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marathon: Option<AnnualMarathon>,
+    pub leaders: Vec<AnnualLeader>,
+    pub projects: Vec<AnnualProject>,
+    pub monthly_models: Vec<Option<super::ReportRedactedText>>,
+    pub quiz_month: Option<u32>,
+}
+
+/// 年报单场最长马拉松会话（仅来自本机消耗记录）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnnualMarathon {
+    pub date: String,
+    pub source: String,
+    pub turn_count: i64,
+    pub total_tokens: i64,
+    pub duration_minutes: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<super::ReportRedactedText>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnnualPeriod {
+    pub year: i32,
+    pub active_months: usize,
+    pub active_days: u32,
+    pub total_tokens: i64,
+    pub daily_average: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnnualHighlight {
+    pub date: String,
+    pub milestone: Option<u32>,
+    pub sessions: Option<i64>,
+    pub tied: bool,
+    pub streak: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnnualLeader {
+    pub model: super::ReportRedactedText,
+    pub active_days: usize,
+    pub total_tokens: i64,
+    pub share_pct: i64,
+    pub most_days: bool,
+    pub most_tokens: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnnualProject {
+    pub name: super::ReportRedactedText,
+    pub monthly_days: Vec<u32>,
+    pub consecutive_years: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportAnnualQuarter {
+    pub quarter: u8,
+    pub total_tokens: i64,
+    pub active_days: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportAnnualComparison {
+    pub start_date: String,
+    pub end_date: String,
+    pub total_tokens: ReportAnnualMetric,
+    pub output_tokens: ReportAnnualMetric,
+    pub sessions: ReportAnnualMetric,
+    pub active_days: ReportAnnualMetric,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportAnnualMetric {
+    pub current: i64,
+    pub previous: i64,
+    /// 相对变化率。上年同期为零时无变化率。
+    pub change_ratio: Option<f64>,
 }
 
 /// 24 小时生物钟卡（circadian）结构化数据。
@@ -181,12 +279,14 @@ pub struct ReportCircadian {
     pub chronotype: ReportChronotypeId,
 }
 
-/// 凌晨编码性质：跨午夜连轴转 vs 凌晨早醒新起灵感。
+/// 凌晨 / 黄金时刻性质：跨午夜连轴转、凌晨早醒新起灵感，以及年报无熬夜时的晨光首单与巅峰心流兜底。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReportLateNightKind {
     DeepGrind,
     EarlyInspiration,
+    GoldenDawn,
+    GoldenPeak,
 }
 
 /// 深夜最晚时刻卡（late_night）结构化数据。仅采用 05:00 逻辑编码日切分；无 00:00–04:59 活跃记录时为 `None`。
@@ -232,6 +332,11 @@ pub enum ReportPersonaTrait {
         top_source: String,
         top_source_pct: i64,
     },
+    ModelDiversity {
+        model_count: u32,
+        top_model: super::ReportRedactedText,
+        top_model_pct: i64,
+    },
     SingleSourceLoyalty {
         source: String,
         pct: i64,
@@ -249,10 +354,22 @@ pub enum ReportPersonaTrait {
     },
 }
 
+/// 编程人格五维开发风格光谱（各项 0–100 整数，用于多维打分竞选与光谱条渲染）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportPersonaSpectrum {
+    pub orchestration: u8,
+    pub depth: u8,
+    pub night_flow: u8,
+    pub cache_craft: u8,
+    pub cadence: u8,
+}
+
 /// 编程人格结构化证据负载。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportPersona {
     pub id: ReportPersonaId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary_id: Option<ReportPersonaId>,
     pub traits: Vec<ReportPersonaTrait>,
     pub active_days: u32,
     pub total_days: u32,
@@ -261,8 +378,16 @@ pub struct ReportPersona {
     pub avg_tokens_per_session: i64,
     pub cache_hit_pct: Option<i64>,
     pub source_count: u32,
+    #[serde(default)]
+    pub model_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_model: Option<super::ReportRedactedText>,
     pub project_count: u32,
     pub night_pct: i64,
+    #[serde(default)]
+    pub spectrum: ReportPersonaSpectrum,
 }
 
 /// Wrapped 基础消耗记录扩展区块。
@@ -270,6 +395,10 @@ pub struct ReportPersona {
 pub struct ReportWrappedDto {
     pub top_projects: Vec<ReportProjectRank>,
     pub rhythm: Option<ReportRhythm>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annual_review: Option<ReportAnnualReview>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metrics: Option<ReportUsageMetrics>,
     pub circadian: Option<ReportCircadian>,
     pub late_night: Option<ReportLateNight>,
     pub persona: Option<ReportPersona>,
@@ -307,6 +436,39 @@ pub struct LateNightQuerySummary {
     pub latest_session_crossed_midnight: bool,
     pub late_night_days: u32,
     pub late_night_tokens: i64,
+}
+
+/// 年报无 00:00–04:59 记录时的黄金时刻兜底类别。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GoldenMomentKind {
+    Dawn,
+    Peak,
+}
+
+/// 年报黄金时刻兜底（优先 05:00–08:59 晨光首单，否则取全年单笔心流巅峰）SQL/内存聚合原始结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoldenMomentQuerySummary {
+    pub kind: GoldenMomentKind,
+    pub calendar_date: String,
+    pub hour: u8,
+    pub minute: u8,
+    pub source: String,
+    pub session_id: String,
+    pub project: String,
+    pub window_days: u32,
+    pub window_tokens: i64,
+}
+
+/// 单场最长马拉松会话（按调用轮数、总 Token 排序）SQL/内存聚合原始结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarathonSessionQuerySummary {
+    pub local_date: String,
+    pub source: String,
+    pub session_id: String,
+    pub turn_count: i64,
+    pub total_tokens: i64,
+    pub duration_minutes: u32,
+    pub project: String,
 }
 
 /// 报告上单独分区的 Cursor 账号用量。云端口径，不进七个槽位。
