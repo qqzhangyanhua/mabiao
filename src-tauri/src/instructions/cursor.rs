@@ -24,13 +24,35 @@ pub fn scan() -> GlobalInstructionSourceRow {
 }
 
 pub fn open_settings() -> Result<(), String> {
-    let status = std::process::Command::new("open")
-        .arg("cursor://settings")
+    let status = open_settings_command()
         .status()
         .map_err(|e| format!("无法打开 Cursor 设置：{e}"))?;
     if status.success() {
         Ok(())
     } else {
         Err("无法打开 Cursor 设置".into())
+    }
+}
+
+fn open_settings_command() -> std::process::Command {
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = std::process::Command::new("open");
+        cmd.arg("cursor://settings");
+        cmd
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let mut cmd = std::process::Command::new("xdg-open");
+        cmd.arg("cursor://settings");
+        cmd
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = std::process::Command::new("cmd");
+        cmd.arg("/C");
+        cmd.raw_arg("start \"\" \"cursor://settings\"");
+        cmd
     }
 }

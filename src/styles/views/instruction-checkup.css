@@ -1,7 +1,10 @@
 .instruction-checkup-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--green-fg);
+  font-size: 12.5px;
 }
 
 .instruction-checkup-list {
@@ -34,6 +37,14 @@
   border-left: 3px solid var(--cyan-fg);
 }
 
+.instruction-checkup-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .instruction-checkup-head {
   display: flex;
   flex-wrap: wrap;
@@ -42,7 +53,12 @@
   color: var(--text);
 }
 
-.instruction-checkup-head span,
+.instruction-checkup-path {
+  font-family: var(--font-mono);
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .instruction-checkup-consequence {
   color: var(--muted);
   font-size: 12px;
@@ -72,107 +88,6 @@
   color: var(--text);
 }
 
-.instruction-overlap-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.instruction-overlap-item {
-  display: grid;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--preset-row-bg);
-}
-
-.instruction-overlap-keyword {
-  margin: 0;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.instruction-overlap-pair {
-  display: grid;
-  gap: 8px;
-}
-
-.instruction-overlap-pair blockquote {
-  margin: 0;
-  padding: 8px 10px;
-  border-left: 2px solid var(--line-strong);
-  background: var(--overlay-1);
-  display: grid;
-  gap: 4px;
-}
-
-.instruction-overlap-pair span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.instruction-overlap-pair p {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: 13px;
-  white-space: pre-wrap;
-}
-
-.instruction-insight-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.instruction-insight-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--preset-row-bg);
-  font-size: 12px;
-}
-
-.instruction-insight-row strong {
-  flex: 1 1 140px;
-  min-width: 0;
-  color: var(--text);
-  font-size: 13px;
-}
-
-.instruction-insight-row span {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.instruction-insight-imbalances {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.instruction-insight-imbalances li {
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--preset-row-bg);
-  color: var(--text-soft);
-  font-size: 13px;
-}
-
 .instruction-memory-list {
   list-style: none;
   margin: 0;
@@ -183,8 +98,6 @@
 
 .instruction-memory-item {
   display: grid;
-  gap: 0;
-  padding: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--preset-row-bg);
@@ -224,6 +137,12 @@
   min-width: 0;
 }
 
+.instruction-memory-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .instruction-memory-title strong {
   color: var(--text);
   font-size: 13px;
@@ -231,14 +150,9 @@
   overflow-wrap: anywhere;
 }
 
-.instruction-memory-title span {
+.instruction-memory-title > span {
+  padding-left: 20px;
   overflow-wrap: anywhere;
-}
-
-.instruction-memory-title span,
-.instruction-memory-meta,
-.instruction-memory-file header span,
-.instruction-memory-file header em {
   color: var(--muted);
   font-size: 12px;
 }
@@ -247,15 +161,18 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .instruction-memory-body {
   display: grid;
-  gap: 8px;
-  padding: 0 12px 12px;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
 }
 
 .instruction-memory-file {
@@ -266,23 +183,37 @@
 .instruction-memory-file header {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   color: var(--text);
 }
 
-.instruction-memory-file header em {
+.instruction-memory-file-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.instruction-memory-file-meta span,
+.instruction-memory-file-meta em {
+  color: var(--muted);
+  font-size: 12px;
   font-style: normal;
 }
 
 .instruction-memory-file pre {
   margin: 0;
+  max-height: 280px;
+  overflow: auto;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--overlay-recessed);
   color: var(--text);
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

@@ -1496,6 +1496,16 @@ fn open_target_falls_back_to_parent_when_file_missing() {
 }
 
 #[test]
+fn open_target_falls_back_to_existing_ancestor_when_parent_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(".qwen").join("QWEN.md");
+    assert_eq!(
+        crate::instructions::resolve_open_path(path.to_str().unwrap()).unwrap(),
+        dir.path()
+    );
+}
+
+#[test]
 fn open_target_rejects_empty_path() {
     let error = crate::instructions::resolve_open_path("").unwrap_err();
     assert!(error.contains("没有可打开"));

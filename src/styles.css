@@ -61,7 +61,9 @@
 @import "./styles/views/conversation-context-visual.css";
 @import "./styles/shared/feedback.css";
 @import "./styles/views/instruction.css";
+@import "./styles/views/instruction-editor.css";
 @import "./styles/views/instruction-checkup.css";
+@import "./styles/views/instruction-analysis.css";
 @import "./styles/views/report.css";
 @import "./styles/views/report-page.css";
 @import "./styles/views/report-narrative.css";

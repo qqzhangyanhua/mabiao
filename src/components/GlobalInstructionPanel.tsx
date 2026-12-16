@@ -1,80 +1,114 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { appCopy } from "../lib/appCopy";
-import { formatBytes, formatClock, humanStatus } from "../lib/format";
-import type {
-  GlobalInstructionDto,
-  GlobalInstructionFile,
-  GlobalInstructionSourceRow,
-  InstructionEvidence,
-  InstructionLoadStatus,
-} from "../types";
-import { EmptyState } from "./EmptyState";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "../icons";
+import { formatBytes, humanStatus } from "../lib/format";
+import { idleSourceLabel } from "../lib/instructionAccess";
 import {
-  canEditInstruction,
-  canOpenInstruction,
-  idleSourceLabel,
-  isIdleSource,
-  showsEvidenceBadge,
-  showsLoadBadge,
-} from "../lib/instructionAccess";
+  filterInstructionSources,
+  instructionFileId,
+  summarizeInstructions,
+  type CheckupTarget,
+  type InstructionFilterMode,
+  type InstructionTab,
+} from "../lib/instructionSummary";
+import type { GlobalInstructionDto } from "../types";
+import { EmptyState } from "./EmptyState";
 import { InstructionCheckup } from "./InstructionCheckup";
 import { InstructionClaudeMemory } from "./InstructionClaudeMemory";
 import { InstructionCompare } from "./InstructionCompare";
-import { InstructionEditor } from "./InstructionEditor";
 import { InstructionInsight } from "./InstructionInsight";
 import { InstructionOverlap } from "./InstructionOverlap";
+import { FileList, SourceFiles } from "./InstructionSourceList";
 import { SourceLabel } from "./SourceIcon";
 import { Button } from "./ui/Button";
 import { t } from "../i18n/index";
 
-const STATUS_LABEL: Record<InstructionLoadStatus, string> = {
-  loaded: "已加载",
-  present_unloaded: "存在但未被加载",
-  locally_invisible: "本地不可见",
-  not_created: "未创建",
+type LoadOptions = {
+  force?: boolean;
+  preserveDrafts?: boolean;
+  project?: string | null;
 };
 
-const EVIDENCE_LABEL: Record<InstructionEvidence, string> = {
-  verified: "已验证",
-  inferred: "推测",
-  no_mechanism: "无机制",
-};
+const FILTER_OPTIONS: ReadonlyArray<{ value: InstructionFilterMode; label: string }> = [
+  { value: "all", label: "全部" },
+  { value: "loaded", label: "已生效" },
+  { value: "attention", label: "需关注" },
+  { value: "idle", label: "未创建·无机制" },
+];
 
 export function GlobalInstructionPanel() {
   const [data, setData] = useState<GlobalInstructionDto | null>(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [tab, setTab] = useState<InstructionTab>("files");
+  const [query, setQuery] = useState("");
+  const [filterMode, setFilterMode] = useState<InstructionFilterMode>("all");
   const [openPath, setOpenPath] = useState<string | null>(null);
   const [openIdle, setOpenIdle] = useState<string | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [focusedMemoryPath, setFocusedMemoryPath] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [confirmReload, setConfirmReload] = useState(false);
+
   const draftsRef = useRef(drafts);
   const selectedProjectRef = useRef<string | null>(null);
+  const requestSeqRef = useRef(0);
+  const highlightTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     draftsRef.current = drafts;
   }, [drafts]);
 
-  const load = useCallback((force = false, project?: string | null) => {
-    if (!force && Object.keys(draftsRef.current).length > 0 && project === undefined) {
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const load = useCallback((options: LoadOptions = {}) => {
+    const { force = false, preserveDrafts = false, project } = options;
+    if (
+      !force &&
+      !preserveDrafts &&
+      Object.keys(draftsRef.current).length > 0 &&
+      project === undefined
+    ) {
       return;
     }
+    const seq = ++requestSeqRef.current;
     setBusy(true);
     setError(null);
     const nextProject = project === undefined ? selectedProjectRef.current : project;
     invoke<GlobalInstructionDto>("get_global_instructions", { project: nextProject })
       .then((next) => {
+        if (seq !== requestSeqRef.current) {
+          return;
+        }
         setData(next);
+        setHasLoaded(true);
         selectedProjectRef.current = next.selected_project;
-        if (force) {
+        if (force && !preserveDrafts) {
           setDrafts({});
+          setConfirmReload(false);
+        } else if (preserveDrafts) {
+          setDrafts((current) => pruneMatchingDrafts(current, next));
         }
       })
       .catch((err: unknown) => {
+        if (seq !== requestSeqRef.current) {
+          return;
+        }
         setError(humanStatus(err));
+        setHasLoaded(true);
       })
       .finally(() => {
-        setBusy(false);
+        if (seq === requestSeqRef.current) {
+          setBusy(false);
+        }
       });
   }, []);
 
@@ -96,7 +130,111 @@ export function GlobalInstructionPanel() {
     };
   }, [load]);
 
-  const files = data?.sources.flatMap((row) => row.files) ?? [];
+  const summary = useMemo(
+    () => (data ? summarizeInstructions(data, drafts) : null),
+    [data, drafts],
+  );
+
+  const filtered = useMemo(() => {
+    if (!data) {
+      return { active: [], idle: [] };
+    }
+    return filterInstructionSources(data.sources, query, filterMode, data.findings);
+  }, [data, filterMode, query]);
+
+  const handleDraft = useCallback((id: string, value: string, originalContent: string) => {
+    setDrafts((current) => {
+      if (value === originalContent) {
+        if (!Object.prototype.hasOwnProperty.call(current, id)) {
+          return current;
+        }
+        const next = { ...current };
+        delete next[id];
+        return next;
+      }
+      return { ...current, [id]: value };
+    });
+  }, []);
+
+  const handleDiscard = useCallback((id: string) => {
+    setDrafts((current) => {
+      if (!Object.prototype.hasOwnProperty.call(current, id)) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }, []);
+
+  const handleSaved = useCallback(
+    (id: string) => {
+      setDrafts((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+      load({ preserveDrafts: true });
+    },
+    [load],
+  );
+
+  const handleReloadClick = useCallback(() => {
+    if (Object.keys(draftsRef.current).length > 0) {
+      setConfirmReload(true);
+      return;
+    }
+    load({ force: true });
+  }, [load]);
+
+  const flashHighlight = useCallback((targetId: string) => {
+    setHighlightedId(targetId);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedId(null);
+      highlightTimerRef.current = null;
+    }, 1800);
+  }, []);
+
+  const handleLocate = useCallback(
+    (target: CheckupTarget) => {
+      if (target.kind === "memory") {
+        setTab("checkup");
+        setFocusedMemoryPath(target.displayPath);
+        window.requestAnimationFrame(() => {
+          document
+            .getElementById("instruction-claude-memory")
+            ?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        });
+        return;
+      }
+      setTab("files");
+      setQuery("");
+      setFilterMode("all");
+      if (target.isIdle) {
+        setOpenIdle(target.source);
+      }
+      if (target.kind === "file") {
+        setOpenPath(target.id);
+        flashHighlight(target.id);
+        window.requestAnimationFrame(() => {
+          const el = document.querySelector(`[data-instruction-id="${escapeAttr(target.id)}"]`);
+          el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        });
+      } else {
+        flashHighlight(target.source);
+        window.requestAnimationFrame(() => {
+          const el = document.querySelector(
+            `[data-instruction-source="${escapeAttr(target.source)}"]`,
+          );
+          el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        });
+      }
+    },
+    [flashHighlight],
+  );
 
   async function openCursorSettings() {
     setActionError(null);
@@ -116,285 +254,404 @@ export function GlobalInstructionPanel() {
     }
   }
 
+  const analysisCount = data
+    ? data.imbalances.length + data.cross_tool.length + data.hints.length
+    : 0;
+  const hasFilters = query.trim().length > 0 || filterMode !== "all";
+
   return (
     <div className="stack instruction-panel">
-      <div className="instruction-toolbar">
-        <p className="muted">{t("每次进入或切回应用时重新读盘，不缓存。")}</p>
-        <Button type="button" variant="ghost" disabled={busy} onClick={() => load(true)}>
-          {t("重新读取")}</Button>
-      </div>
-      {error ? <EmptyState tone="warn" title={t("读取失败")} hint={error} /> : null}
-      {actionError ? <EmptyState tone="warn" title={t("无法打开")} hint={actionError} /> : null}
-      {data ? <InstructionCheckup findings={data.findings} /> : null}
-      {data ? <InstructionClaudeMemory repos={data.claude_memories} /> : null}
-      {data ? (
-        <InstructionInsight investments={data.investments} imbalances={data.imbalances} />
-      ) : null}
-      {data ? (
-        <InstructionOverlap
-          selectedProject={data.selected_project}
-          projects={data.projects}
-          hints={data.hints}
-          onProjectChange={(project) => load(false, project)}
-        />
-      ) : null}
-      {data ? <InstructionCompare diffs={data.cross_tool} /> : null}
-      {!error && !files.length && !busy ? (
-        <EmptyState
-          title={t("尚未发现全局指令")}
-          hint={t("已覆盖全部已支持来源。未创建与无机制不是同一回事。")}
-        />
-      ) : null}
-      {data
-        ? data.sources
-            .filter((row) => !isIdleSource(row))
-            .map((row) => (
-              <SourceFiles
-                key={row.source}
-                row={row}
-                drafts={drafts}
-                openPath={openPath}
-                onToggle={(id) => setOpenPath((current) => (current === id ? null : id))}
-                onDraft={(id, value) => setDrafts((current) => ({ ...current, [id]: value }))}
-                onSaved={(id) => {
-                  setDrafts((current) => {
-                    const next = { ...current };
-                    delete next[id];
-                    return next;
-                  });
-                  load(true);
-                }}
-                onCursorSettings={openCursorSettings}
-                onOpenExternal={(path) => void openExternal(path)}
-              />
-            ))
-        : null}
-      {data && data.sources.some(isIdleSource) ? (
-        <section className="panel instruction-idle">
-          <div className="panel-head">
-            <div>
-              <h2>{t("未创建 / 无机制")}</h2>
-              <p className="panel-note">
-                {t("没有已加载或被屏蔽的指令。展开后仍可查看路径或创建白名单内的文件。")}</p>
+      <section className="panel instruction-hero">
+        <div className="instruction-hero-top">
+          <div className="instruction-kpi-strip">
+            <div className="instruction-kpi">
+              <span className="instruction-kpi-label">{t("已生效来源")}</span>
+              <strong>
+                {summary ? `${summary.loadedSources} / ${summary.totalSources}` : "—"}
+              </strong>
             </div>
+            <div className="instruction-kpi">
+              <span className="instruction-kpi-label">{t("已加载文件")}</span>
+              <strong>{summary ? summary.loadedFiles : "—"}</strong>
+            </div>
+            <div className="instruction-kpi">
+              <span className="instruction-kpi-label">{t("已加载总计")}</span>
+              <strong>{summary ? formatBytes(summary.totalLoadedBytes) : "—"}</strong>
+            </div>
+            <button
+              type="button"
+              className={`instruction-kpi is-clickable${
+                summary && summary.findingsTotal > 0
+                  ? summary.urgentFindings > 0
+                    ? " is-danger"
+                    : " is-warn"
+                  : " is-ok"
+              }`}
+              onClick={() => setTab("checkup")}
+            >
+              <span className="instruction-kpi-label">{t("体检状态")}</span>
+              <strong>
+                {!summary
+                  ? "—"
+                  : summary.findingsTotal === 0
+                    ? t("全部正常")
+                    : t("{v0} 项待关注", { v0: summary.findingsTotal })}
+              </strong>
+            </button>
           </div>
-          {data.sources.filter(isIdleSource).map((row) => {
-            const open = openIdle === row.source;
-            return (
-              <div
-                className={open ? "instruction-idle-source is-open" : "instruction-idle-source"}
-                key={row.source}
-              >
+          <div className="instruction-toolbar-actions">
+            {summary && summary.dirtyCount > 0 ? (
+              <span className="instruction-dirty-pill">
+                {t("{v0} 份未保存", { v0: summary.dirtyCount })}
+              </span>
+            ) : null}
+            <Button type="button" variant="ghost" disabled={busy} onClick={handleReloadClick}>
+              <Icon name="refresh" size={13} className={busy ? "instruction-spin" : undefined} />
+              <span>{t("重新读取")}</span>
+            </Button>
+          </div>
+        </div>
+        <div className="instruction-hero-bottom">
+          <div
+            className="seg instruction-tabs"
+            role="tablist"
+            aria-label={t("全局指令视图切换")}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "files"}
+              className={tab === "files" ? "seg-btn active" : "seg-btn"}
+              onClick={() => setTab("files")}
+            >
+              <span>{t("指令文件")}</span>
+              {summary ? (
+                <span className="instruction-tab-badge">{summary.loadedFiles}</span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "checkup"}
+              className={tab === "checkup" ? "seg-btn active" : "seg-btn"}
+              onClick={() => setTab("checkup")}
+            >
+              <span>{t("体检与记忆")}</span>
+              {summary && summary.findingsTotal + summary.memoryRepos > 0 ? (
+                <span
+                  className={`instruction-tab-badge${
+                    summary.urgentFindings > 0
+                      ? " is-danger"
+                      : summary.findingsTotal > 0
+                        ? " is-warn"
+                        : ""
+                  }`}
+                >
+                  {summary.findingsTotal > 0 ? summary.findingsTotal : summary.memoryRepos}
+                </span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "analysis"}
+              className={tab === "analysis" ? "seg-btn active" : "seg-btn"}
+              onClick={() => setTab("analysis")}
+            >
+              <span>{t("对比与用量")}</span>
+              {analysisCount > 0 ? (
+                <span className="instruction-tab-badge">{analysisCount}</span>
+              ) : null}
+            </button>
+          </div>
+          <p className="muted">{t("每次进入或切回应用时重新读盘，不缓存。")}</p>
+        </div>
+      </section>
+
+      {confirmReload && summary && summary.dirtyCount > 0 ? (
+        <div className="instruction-banner is-warn" role="alert">
+          <div className="instruction-banner-body">
+            <Icon name="alertTriangle" size={15} />
+            <span>
+              {t("还有 {v0} 份未保存修改，重新读取将丢弃这些草稿。", { v0: summary.dirtyCount })}
+            </span>
+          </div>
+          <div className="instruction-banner-actions">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setConfirmReload(false)}
+            >
+              {t("取消")}
+            </Button>
+            <Button
+              type="button"
+              variant="accent"
+              size="sm"
+              onClick={() => load({ force: true })}
+            >
+              {t("放弃草稿并重读")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {error ? <EmptyState tone="warn" title={t("读取失败")} hint={error} /> : null}
+      {actionError ? (
+        <div className="instruction-banner is-danger" role="alert">
+          <div className="instruction-banner-body">
+            <Icon name="alertTriangle" size={15} />
+            <span>
+              {t("无法打开")}：{actionError}
+            </span>
+          </div>
+          <Button
+            type="button"
+            variant="icon"
+            size="sm"
+            aria-label={t("关闭提示")}
+            onClick={() => setActionError(null)}
+          >
+            <Icon name="close" size={13} />
+          </Button>
+        </div>
+      ) : null}
+
+      {!hasLoaded && busy && !error ? (
+        <section className="panel instruction-loading">
+          <Icon name="refresh" size={15} className="instruction-spin" />
+          <span>{t("正在扫描全局指令…")}</span>
+        </section>
+      ) : null}
+
+      {data && tab === "files" ? (
+        <>
+          {summary && summary.urgentFindings > 0 ? (
+            <div className="instruction-banner is-danger">
+              <div className="instruction-banner-body">
+                <Icon name="alertTriangle" size={15} />
+                <span>
+                  {t("发现 {v0} 项高优先级体检异常，可能存在指令静默失效或截断。", {
+                    v0: summary.urgentFindings,
+                  })}
+                </span>
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setTab("checkup")}>
+                {t("查看体检")}
+              </Button>
+            </div>
+          ) : null}
+
+          <div className="instruction-filter-bar">
+            <div className="instruction-search-box">
+              <Icon name="search" size={14} />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t("搜索来源、路径或指令正文…")}
+                aria-label={t("搜索来源、路径或指令正文…")}
+              />
+              {query ? (
                 <button
                   type="button"
-                  className="instruction-idle-head"
-                  onClick={() =>
-                    setOpenIdle((current) => (current === row.source ? null : row.source))
-                  }
+                  className="instruction-search-clear"
+                  aria-label={t("清空搜索")}
+                  onClick={() => setQuery("")}
                 >
-                  <SourceLabel source={row.source} fallback={row.application} />
-                  <em className="instruction-evidence">{idleSourceLabel(row)}</em>
+                  <Icon name="close" size={12} />
                 </button>
-                {open ? (
-                  <FileList
-                    row={row}
-                    drafts={drafts}
-                    openPath={openPath}
-                    onToggle={(id) => setOpenPath((current) => (current === id ? null : id))}
-                    onDraft={(id, value) =>
-                      setDrafts((current) => ({ ...current, [id]: value }))
-                    }
-                    onSaved={(id) => {
-                      setDrafts((current) => {
-                        const next = { ...current };
-                        delete next[id];
-                        return next;
-                      });
-                      load(true);
+              ) : null}
+            </div>
+            <div className="instruction-filter-pills" role="group">
+              {FILTER_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={
+                    filterMode === option.value
+                      ? "instruction-filter-pill active"
+                      : "instruction-filter-pill"
+                  }
+                  onClick={() => setFilterMode(option.value)}
+                >
+                  {t(option.label)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filtered.active.length === 0 && filtered.idle.length === 0 ? (
+            <EmptyState
+              title={t("未找到匹配的全局指令")}
+              hint={t("尝试调整搜索词或切换状态筛选。")}
+              action={
+                hasFilters ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setQuery("");
+                      setFilterMode("all");
                     }}
-                    onCursorSettings={openCursorSettings}
-                    onOpenExternal={(path) => void openExternal(path)}
-                  />
-                ) : null}
+                  >
+                    {t("重置筛选")}
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : null}
+
+          {filtered.active.length === 0 && filtered.idle.length > 0 && !hasFilters ? (
+            <EmptyState
+              compact
+              title={t("未加载任何已生效的全局指令")}
+              hint={t("展开下方的「未创建 / 无机制」即可按白名单路径创建，或切到其他标签查看。")}
+            />
+          ) : null}
+
+          {filtered.active.map((row) => (
+            <SourceFiles
+              key={row.source}
+              row={row}
+              drafts={drafts}
+              openPath={openPath}
+              highlightedId={highlightedId}
+              onToggle={(id) => setOpenPath((current) => (current === id ? null : id))}
+              onDraft={handleDraft}
+              onDiscard={handleDiscard}
+              onSaved={handleSaved}
+              onCursorSettings={openCursorSettings}
+              onOpenExternal={(path) => void openExternal(path)}
+            />
+          ))}
+
+          {filtered.idle.length > 0 ? (
+            <section className="panel instruction-idle">
+              <div className="panel-head">
+                <div>
+                  <div className="instruction-section-title">
+                    <h2>{t("未创建 / 无机制")}</h2>
+                    <span className="instruction-count-pill">{filtered.idle.length}</span>
+                  </div>
+                  <p className="panel-note">
+                    {t("没有已加载或被屏蔽的指令。展开后仍可查看路径或创建白名单内的文件。")}
+                  </p>
+                </div>
               </div>
-            );
-          })}
-        </section>
+              <div className="instruction-idle-grid">
+                {filtered.idle.map((row) => {
+                  const open = openIdle === row.source;
+                  return (
+                    <div
+                      className={
+                        open ? "instruction-idle-source is-open" : "instruction-idle-source"
+                      }
+                      key={row.source}
+                      data-instruction-source={row.source}
+                    >
+                      <button
+                        type="button"
+                        className="instruction-idle-head"
+                        aria-expanded={open}
+                        onClick={() =>
+                          setOpenIdle((current) => (current === row.source ? null : row.source))
+                        }
+                      >
+                        <span className="instruction-idle-name">
+                          <Icon
+                            name="chevronRight"
+                            size={13}
+                            className={open ? "instruction-chevron is-open" : "instruction-chevron"}
+                          />
+                          <SourceLabel source={row.source} fallback={row.application} />
+                        </span>
+                        <em className="instruction-evidence">{idleSourceLabel(row)}</em>
+                      </button>
+                      {open ? (
+                        <FileList
+                          row={row}
+                          drafts={drafts}
+                          openPath={openPath}
+                          highlightedId={highlightedId}
+                          onToggle={(id) => setOpenPath((current) => (current === id ? null : id))}
+                          onDraft={handleDraft}
+                          onDiscard={handleDiscard}
+                          onSaved={handleSaved}
+                          onCursorSettings={openCursorSettings}
+                          onOpenExternal={(path) => void openExternal(path)}
+                        />
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+        </>
+      ) : null}
+
+      {data && tab === "checkup" ? (
+        <>
+          <InstructionCheckup
+            findings={data.findings}
+            sources={data.sources}
+            onLocate={handleLocate}
+          />
+          <InstructionClaudeMemory
+            key={focusedMemoryPath ?? "default"}
+            repos={data.claude_memories}
+            focusedDisplayPath={focusedMemoryPath}
+          />
+        </>
+      ) : null}
+
+      {data && tab === "analysis" ? (
+        <>
+          <InstructionInsight investments={data.investments} imbalances={data.imbalances} />
+          <InstructionOverlap
+            selectedProject={data.selected_project}
+            projects={data.projects}
+            hints={data.hints}
+            onProjectChange={(project) => load({ preserveDrafts: true, project })}
+          />
+          <InstructionCompare diffs={data.cross_tool} />
+        </>
       ) : null}
     </div>
   );
 }
 
-function fileId(source: string, file: GlobalInstructionFile): string {
-  return `${source}:${file.display_path}`;
-}
-
-function SourceFiles({
-  row,
-  drafts,
-  openPath,
-  onToggle,
-  onDraft,
-  onSaved,
-  onCursorSettings,
-  onOpenExternal,
-}: FileListProps) {
-  return (
-    <section className="panel instruction-source">
-      <div className="panel-head">
-        <h2>
-          <SourceLabel source={row.source} fallback={row.application} />
-        </h2>
-      </div>
-      <FileList
-        row={row}
-        drafts={drafts}
-        openPath={openPath}
-        onToggle={onToggle}
-        onDraft={onDraft}
-        onSaved={onSaved}
-        onCursorSettings={onCursorSettings}
-        onOpenExternal={onOpenExternal}
-      />
-    </section>
-  );
-}
-
-type FileListProps = {
-  row: GlobalInstructionSourceRow;
-  drafts: Record<string, string>;
-  openPath: string | null;
-  onToggle: (id: string) => void;
-  onDraft: (id: string, value: string) => void;
-  onSaved: (id: string) => void;
-  onCursorSettings: () => void;
-  onOpenExternal: (path: string) => void;
-};
-
-function FileList({
-  row,
-  drafts,
-  openPath,
-  onToggle,
-  onDraft,
-  onSaved,
-  onCursorSettings,
-  onOpenExternal,
-}: FileListProps) {
-  return (
-    <ul className="instruction-list">
-      {row.files.map((file) => {
-        const id = fileId(row.source, file);
-        return (
-          <InstructionRow
-            key={id}
-            file={file}
-            draft={drafts[id] ?? file.content}
-            open={openPath === id}
-            onToggle={() => onToggle(id)}
-            onDraft={(value) => onDraft(id, value)}
-            onSaved={() => onSaved(id)}
-            onCursorSettings={onCursorSettings}
-            onOpenExternal={() => onOpenExternal(file.abs_path)}
-          />
-        );
-      })}
-    </ul>
-  );
-}
-
-function InstructionRow({
-  file,
-  draft,
-  open,
-  onToggle,
-  onDraft,
-  onSaved,
-  onCursorSettings,
-  onOpenExternal,
-}: {
-  file: GlobalInstructionFile;
-  draft: string;
-  open: boolean;
-  onToggle: () => void;
-  onDraft: (value: string) => void;
-  onSaved: () => void;
-  onCursorSettings: () => void;
-  onOpenExternal: () => void;
-}) {
-  return (
-    <li
-      className={`instruction-row status-${file.load_status} evidence-${file.evidence}${open ? " is-open" : ""}`}
-    >
-      <div className="instruction-row-bar">
-        <button type="button" className="instruction-row-head" onClick={onToggle}>
-          <div className="instruction-row-title">
-            <strong>{t(file.display_path)}</strong>
-            {showsLoadBadge(file) || showsEvidenceBadge(file) ? (
-              <span className="instruction-badges">
-                {showsLoadBadge(file) ? (
-                  <em className="instruction-status">{t(STATUS_LABEL[file.load_status])}</em>
-                ) : null}
-                {showsEvidenceBadge(file) ? (
-                  <em className="instruction-evidence">{t(EVIDENCE_LABEL[file.evidence])}</em>
-                ) : null}
-              </span>
-            ) : null}
-          </div>
-          <div className="instruction-row-meta">
-            <span>{file.kind === "directory" ? t("目录") : formatBytes(file.byte_size)}</span>
-            <span>{formatClock(file.modified_at)}</span>
-          </div>
-          {file.note ? <p className="instruction-note">{t(file.note)}</p> : null}
-        </button>
-        <div className="instruction-row-action">
-          {canOpenInstruction(file) ? (
-            <Button type="button" variant="ghost" size="sm" onClick={onOpenExternal}>
-              {t("在外部打开")}</Button>
-          ) : null}
-        </div>
-      </div>
-      {open ? (
-        <div className="instruction-body">
-          {file.error ? <p className="instruction-error">{appCopy(file.error)}</p> : null}
-          {file.action === "cursor_settings" ? (
-            <Button type="button" variant="ghost" onClick={onCursorSettings}>
-              {t("在 Cursor 中打开设置")}</Button>
-          ) : null}
-          {file.load_status === "locally_invisible" ? (
-            <p className="muted">{t("内容在账号服务端，本机无法展示。")}</p>
-          ) : null}
-          {file.evidence === "no_mechanism" ? (
-            <p className="muted">{t("该来源没有用户级全局指令机制，不必按路径去创建文件。")}</p>
-          ) : null}
-          <InstructionBody
-            file={file}
-            draft={draft}
-            onDraft={onDraft}
-            onSaved={onSaved}
-          />
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
-function InstructionBody({
-  file,
-  draft,
-  onDraft,
-  onSaved,
-}: {
-  file: GlobalInstructionFile;
-  draft: string;
-  onDraft: (value: string) => void;
-  onSaved: () => void;
-}) {
-  if (canEditInstruction(file)) {
-    return <InstructionEditor file={file} draft={draft} onDraft={onDraft} onSaved={onSaved} />;
+function pruneMatchingDrafts(
+  current: Record<string, string>,
+  next: GlobalInstructionDto,
+): Record<string, string> {
+  if (Object.keys(current).length === 0) {
+    return current;
   }
-  if (!file.content) {
-    return null;
+  const contentById = new Map<string, string>();
+  for (const row of next.sources) {
+    for (const file of row.files) {
+      contentById.set(instructionFileId(row.source, file), file.content);
+    }
   }
-  return <pre aria-label={t("{v0} 只读正文", { v0: file.display_path })}>{file.content}</pre>;
+  let changed = false;
+  const pruned: Record<string, string> = {};
+  for (const [id, draft] of Object.entries(current)) {
+    if (contentById.get(id) === draft) {
+      changed = true;
+    } else {
+      pruned[id] = draft;
+    }
+  }
+  return changed ? pruned : current;
+}
+
+function escapeAttr(value: string): string {
+  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+    return CSS.escape(value);
+  }
+  return value.replace(/["\\]/g, "\\$&");
 }

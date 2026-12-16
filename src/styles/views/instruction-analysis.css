@@ -1,0 +1,248 @@
+.instruction-overlap-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.instruction-overlap-item {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--preset-row-bg);
+}
+
+.instruction-overlap-keyword {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.instruction-overlap-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.instruction-overlap-pair blockquote {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 8px 8px 0;
+  background: var(--overlay-1);
+  display: grid;
+  gap: 4px;
+}
+
+.instruction-overlap-pair span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.instruction-overlap-pair p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.instruction-snippet-hit {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.instruction-overlap-footer {
+  display: flex;
+  justify-content: center;
+}
+
+.instruction-insight-imbalances {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.instruction-insight-imbalances li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  border-radius: 10px;
+  background: var(--status-warn-bg);
+  color: var(--orange-fg);
+  font-size: 12.5px;
+}
+
+.instruction-insight-table {
+  display: grid;
+  gap: 6px;
+}
+
+.instruction-insight-header {
+  display: grid;
+  grid-template-columns:
+    minmax(140px, 1.2fr) minmax(110px, 1fr) minmax(110px, 0.9fr) minmax(110px, 1fr);
+  gap: 12px;
+  padding: 0 12px;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.instruction-insight-header span:last-child {
+  text-align: right;
+}
+
+.instruction-insight-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.instruction-insight-row {
+  display: grid;
+  grid-template-columns:
+    minmax(140px, 1.2fr) minmax(110px, 1fr) minmax(110px, 0.9fr) minmax(110px, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--preset-row-bg);
+  font-size: 12px;
+}
+
+.instruction-insight-row strong {
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.instruction-insight-metric {
+  display: grid;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
+}
+
+.instruction-insight-metric.is-right {
+  justify-items: end;
+}
+
+.instruction-insight-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.instruction-metric-bar {
+  display: block;
+  width: 100%;
+  max-width: 120px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--overlay-2);
+  overflow: hidden;
+}
+
+.instruction-metric-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.instruction-metric-bar.is-bytes > span {
+  background: var(--cyan);
+}
+
+.instruction-metric-bar.is-tokens > span {
+  background: var(--accent);
+}
+
+.instruction-compare-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 8px;
+}
+
+.instruction-compare-item {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--preset-row-bg);
+}
+
+.instruction-compare-theme {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.instruction-compare-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.instruction-compare-label {
+  color: var(--muted);
+  font-size: 11.5px;
+  min-width: 48px;
+}
+
+.instruction-compare-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.instruction-compare-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.instruction-compare-chip.is-present {
+  background: var(--status-ok-bg);
+  color: var(--green-fg);
+}
+
+.instruction-compare-chip.is-absent {
+  background: var(--overlay-2);
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .instruction-insight-header {
+    display: none;
+  }
+
+  .instruction-insight-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+}

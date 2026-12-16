@@ -114,7 +114,7 @@ pub fn scan_for_projects(
     dto
 }
 
-/// 解析「在外部打开」的目标：已存在的文件或目录原样打开；文件尚未创建则打开父目录。
+/// 解析「在外部打开」的目标：已存在的文件或目录原样打开；文件尚未创建则向上回退到最近的已存在祖先目录。
 pub fn resolve_open_path(abs_path: &str) -> Result<PathBuf, String> {
     if abs_path.trim().is_empty() {
         return Err("没有可打开的路径".into());
@@ -122,6 +122,11 @@ pub fn resolve_open_path(abs_path: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(abs_path);
     if path.exists() {
         return Ok(path);
+    }
+    for ancestor in path.ancestors().skip(1) {
+        if !ancestor.as_os_str().is_empty() && ancestor.exists() {
+            return Ok(ancestor.to_path_buf());
+        }
     }
     match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => Ok(parent.to_path_buf()),

@@ -7,9 +7,15 @@ export function InstructionCompare({ diffs }: { diffs: InstructionCrossDiff[] })
     <section className="panel instruction-compare">
       <div className="panel-head">
         <div>
-          <h2>{t("跨工具差异")}</h2>
+          <div className="instruction-section-title">
+            <h2>{t("跨工具差异")}</h2>
+            {diffs.length > 0 ? (
+              <span className="instruction-count-pill">{t("共 {v0} 项差异", { v0: diffs.length })}</span>
+            ) : null}
+          </div>
           <p className="panel-note">
-            {t("只比较已加载且有正文的来源。主题词出现在部分来源、缺席于其余来源时列在这里。")}</p>
+            {t("只比较已加载且有正文的来源。主题词出现在部分来源、缺席于其余来源时列在这里。")}
+          </p>
         </div>
       </div>
       {diffs.length === 0 ? (
@@ -23,8 +29,26 @@ export function InstructionCompare({ diffs }: { diffs: InstructionCrossDiff[] })
           {diffs.map((diff) => (
             <li key={diff.theme} className="instruction-compare-item">
               <p className="instruction-compare-theme">{t("「{v0}」", { v0: diff.theme })}</p>
-              <p>{t("出现在")} {diff.present_in.join(t("、"))}</p>
-              <p>{t("未出现在")} {diff.absent_in.join(t("、"))}</p>
+              <div className="instruction-compare-row">
+                <span className="instruction-compare-label">{t("出现在")}</span>
+                <div className="instruction-compare-chips">
+                  {diff.present_in.map((name) => (
+                    <span key={name} className="instruction-compare-chip is-present">
+                      {name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="instruction-compare-row">
+                <span className="instruction-compare-label">{t("未出现在")}</span>
+                <div className="instruction-compare-chips">
+                  {diff.absent_in.map((name) => (
+                    <span key={name} className="instruction-compare-chip is-absent">
+                      {name}
+                    </span>
+                  ))}
+                </div>
+              </div>
             </li>
           ))}
         </ul>
