@@ -1,0 +1,116 @@
+src-tauri/.cargo/audit.toml
+  h_4132837b09b7e7 4
+src-tauri/Cargo.lock
+  h_4132837b09b7e7 101,805,956,1142,3298,3548,3550,3556,3615,3836,3838,4594,4709,4711,5511
+src-tauri/Cargo.toml
+  h_4132837b09b7e7 30-33,67-85
+src-tauri/src/adapters/claude.rs
+  h_4132837b09b7e7 3-4,8,12-34,38-40,44-45,51-61,88-114,121-123,128-138,145-164,166-174,193-199,215,217-220,222,229,235,242,247,257,262-264,361-362,443-512,514,516,519,522,525,527,533-536,539,543,545,548,551,560-563,566
+src-tauri/src/adapters/codex.rs
+  h_4132837b09b7e7 1,8,18,21-26,28-35,112-116,119-120,123-154,156-181,184,189,194,200-202,204-206,208-210,214,216,218-220,224-231,239-242,249-253,256-257,260-262,264,267-268,270-271,273,276,278-281,283,288,293,298,301,306-307,316,322,336-337,339,341-349,353-357,371,373-376,378
+src-tauri/src/adapters/codex_fork.rs
+  h_4132837b09b7e7 1-2,5,10-73,112,173,179-181,191-193,197-199,249-251,253-255,258,261-279
+src-tauri/src/bin/bench_ingest.rs
+  h_4132837b09b7e7 382-383
+src-tauri/src/bin/bench_synth.rs
+  h_4132837b09b7e7 1-301
+src-tauri/src/commands/quota.rs
+  h_4132837b09b7e7 12-13
+src-tauri/src/commands/settings.rs
+  h_4132837b09b7e7 33-35
+src-tauri/src/conversation/backfill.rs
+  h_4132837b09b7e7 151-152,160,165,184-200,204-205
+src-tauri/src/conversation/catalog_search.rs
+  h_4132837b09b7e7 186-192,197
+src-tauri/src/conversation/catalog_sort.rs
+  h_4132837b09b7e7 13-16,184-299,354-359,365
+src-tauri/src/conversation/event_store/write.rs
+  h_4132837b09b7e7 7,14,22,245-247,253-257,266-267,272-274,369-372,375-376,386-395,398,402,404
+src-tauri/src/conversation/hydrate.rs
+  h_4132837b09b7e7 15,29-34,36-46,49-50,52,55,89,205
+src-tauri/src/conversation/mod.rs
+  h_4132837b09b7e7 153
+src-tauri/src/conversation/session_store.rs
+  h_4132837b09b7e7 272,289-330
+src-tauri/src/domain/conversation.rs
+  h_4132837b09b7e7 288-298,306-314
+src-tauri/src/ingest.rs
+  h_4132837b09b7e7 633,793,800-803
+src-tauri/src/ingest_usage_batch.rs
+  h_4132837b09b7e7 4,15,30,129,189-196,207,247,253-262,278,294-320,323,332-344
+src-tauri/src/lib.rs
+  h_4132837b09b7e7 141-161,165,172-175,184-186,190-217,223-224,227,230-234,244,277-279,349-368
+src-tauri/src/proto_wire.rs
+  h_4132837b09b7e7 131-271
+src-tauri/src/push/mod.rs
+  h_4132837b09b7e7 17,23,28,243,250-251,308,310,334,359-364,371-372,398,414,430,444-450,453,459-462,519,536-544
+src-tauri/src/push/payload.rs
+  h_4132837b09b7e7 5-6,29-75,87,89-92,100-109,178-182,194,299,377-387
+src-tauri/src/push/redact.rs
+  h_4132837b09b7e7 6,18,22-24,26,30,32-33,40-72,75-88,96-120,129-245,247-276,278-310,312,314-377,385,390-394,396,402-405,417-419,421,471,532,534,537-538,545-548
+src-tauri/src/query.rs
+  h_4132837b09b7e7 24
+src-tauri/src/query/billing.rs
+  h_4132837b09b7e7 16,18,21-22,26,45,47-48,54-55,57-112
+src-tauri/src/query/bundle.rs
+  h_4132837b09b7e7 11,13-16,20-21,30,44-50,54,56-57,61-65,67-83,87,91,103-107,112,114,116-118
+src-tauri/src/query/meta.rs
+  h_4132837b09b7e7 18-32,52-67,85-89,91-92,94-95
+src-tauri/src/query/overview.rs
+  h_4132837b09b7e7 24,178,183
+src-tauri/src/query/provider.rs
+  h_4132837b09b7e7 1,72-92,95
+src-tauri/src/query/report_series.rs
+  h_4132837b09b7e7 4,6,11-14,19-775,796-797,799-801,804-805,807-835,1148-1226
+src-tauri/src/query/series.rs
+  h_4132837b09b7e7 1,282,384-390,448,453-457,459-461,463-501,503
+src-tauri/src/query/session_timing.rs
+  h_4132837b09b7e7 1-2,11-12,25,60-126
+src-tauri/src/query/sessions.rs
+  h_4132837b09b7e7 55-57,60,77-78,80-139
+src-tauri/src/query/speed.rs
+  h_4132837b09b7e7 3,11-12,16-17,28-29,31-53,66-82
+src-tauri/src/query/sql.rs
+  h_4132837b09b7e7 5,18,22,24-28,37-39,41-43,107,132,157,165-166,184-293,295-317,319,336,338-344,347-357,359-368,370-417,421-425,465-466,470,474-503,575,671,685,693,701-702,907
+src-tauri/src/query/stream.rs
+  h_4132837b09b7e7 1-1062
+src-tauri/src/query/tier_sql.rs
+  h_4132837b09b7e7 1-4,11,16,32,96
+src-tauri/src/remote_server/client.rs
+  h_4132837b09b7e7 8-9,42-105,112,121
+src-tauri/src/report/annual.rs
+  h_4132837b09b7e7 17,26-27,42-49,66,166-167,198
+src-tauri/src/report/annual/journey.rs
+  h_4132837b09b7e7 47,49-55
+src-tauri/src/report/metrics.rs
+  h_4132837b09b7e7 4-5,15-16,70,73
+src-tauri/src/report/mod.rs
+  h_4132837b09b7e7 74-81,86-87,90,96-103,105,111,118,130,135,138-142,145,153-160,171-172
+src-tauri/src/session_files.rs
+  h_4132837b09b7e7 24,31-35
+src-tauri/src/staged.rs
+  h_4132837b09b7e7 27-28
+src-tauri/src/store/connect.rs
+  h_4132837b09b7e7 17-21,32,40-52,65-66,73
+src-tauri/src/store/fts_tokenizer.rs
+  h_4132837b09b7e7 192-197,199-254,256-265,268,276-277,282
+src-tauri/src/store/records.rs
+  h_4132837b09b7e7 1,12-23,25,38-51,55,80-84,88-92,96-100,159-189,198,210-218,326-417
+src-tauri/src/store/schema.rs
+  h_4132837b09b7e7 44-45,48-50,156,244,246-252,254,257-261,264,267-283,285,288-305,315,318-326,335,338-344,882-899,919-923,926-940,943-944,949-950
+src-tauri/src/tray.rs
+  h_4132837b09b7e7 216,442,485
+src-tauri/src/usage_json.rs
+  h_4132837b09b7e7 58,329-332,349-364,435
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "42177044ed32d4af00b79a7926afd8f4283d19fa",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
