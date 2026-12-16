@@ -1,13 +1,13 @@
 use chrono::{DateTime, Utc};
 use pricing::{PriceCache, PriceTable, PricedUsage};
 use push_protocol::{PricingSource, UsageRecordPayload};
-use sqlx::{PgConnection, QueryBuilder};
-use std::collections::BTreeMap;
+use sqlx::PgConnection;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::error::AppError;
 use crate::team_pricing::unify;
 
-/// 一次 INSERT 的行数。每行 26 个绑定参数，远低于 PostgreSQL 的 65535 上限。
+/// 一次 UNNEST INSERT 的行数（固定 28 个数组参数，永不击穿 PostgreSQL 预处理语句缓存）。
 const ROWS_PER_STATEMENT: usize = 1000;
 
 pub fn pricing_source_str(source: PricingSource) -> &'static str {
@@ -29,9 +29,9 @@ pub struct PreparedUsage<'a> {
 /// 按（账号, 设备, 指纹）去重插入，返回真正新增的行数。
 ///
 /// 费用快照、`native_cost`、定价来源和各口径 token 原样入库，不改写；另按 `table`
-/// 算出统一费用一并写入。1 小时拆分或档位缺键时，新行分别写 0 和标准档，冲突不改已存值；
-/// 键存在时（1 小时拆分含 0，档位含标准档空串）只更新出现的列并重算统一费用三列。
-/// 重复指纹不计入新增。
+/// 算出统一费用及已有的首字/速度计时一并写入。
+/// 全部新写入且批内无重复指纹时跳过后续回填 UPDATE（1 次 SQL 完成，零写放大）；
+/// 仅对已存在或批内重复的冲突指纹按原语义补齐 1 小时拆分、加速档位与计时。
 pub async fn insert_new(
     conn: &mut PgConnection,
     account_id: i64,
@@ -39,54 +39,153 @@ pub async fn insert_new(
     rows: &[PreparedUsage<'_>],
     table: &PriceTable,
 ) -> Result<u64, AppError> {
-    let mut inserted = 0;
+    let mut inserted = 0u64;
     let mut cache = PriceCache::new(table);
     for chunk in rows.chunks(ROWS_PER_STATEMENT) {
-        let mut query = QueryBuilder::new(
+        let len = chunk.len();
+        let mut fingerprints: Vec<&str> = Vec::with_capacity(len);
+        let mut occurred_ats: Vec<DateTime<Utc>> = Vec::with_capacity(len);
+        let mut sources: Vec<&str> = Vec::with_capacity(len);
+        let mut models: Vec<&str> = Vec::with_capacity(len);
+        let mut providers: Vec<&str> = Vec::with_capacity(len);
+        let mut project_paths: Vec<&str> = Vec::with_capacity(len);
+        let mut project_ids: Vec<Option<i64>> = Vec::with_capacity(len);
+        let mut session_ids: Vec<&str> = Vec::with_capacity(len);
+        let mut source_files: Vec<&str> = Vec::with_capacity(len);
+        let mut input_tokens: Vec<i64> = Vec::with_capacity(len);
+        let mut output_tokens: Vec<i64> = Vec::with_capacity(len);
+        let mut cache_read_tokens: Vec<i64> = Vec::with_capacity(len);
+        let mut cache_creation_tokens: Vec<i64> = Vec::with_capacity(len);
+        let mut reasoning_tokens: Vec<i64> = Vec::with_capacity(len);
+        let mut total_tokens: Vec<i64> = Vec::with_capacity(len);
+        let mut native_costs: Vec<Option<f64>> = Vec::with_capacity(len);
+        let mut cost_snapshots: Vec<Option<f64>> = Vec::with_capacity(len);
+        let mut pricing_sources: Vec<&str> = Vec::with_capacity(len);
+        let mut cache_1h_tokens: Vec<i64> = Vec::with_capacity(len);
+        let mut ttft_ms: Vec<Option<i64>> = Vec::with_capacity(len);
+        let mut tokens_per_second: Vec<Option<f64>> = Vec::with_capacity(len);
+        let mut decode_ms: Vec<Option<i64>> = Vec::with_capacity(len);
+        let mut service_tiers: Vec<&str> = Vec::with_capacity(len);
+        let mut unified_costs: Vec<Option<f64>> = Vec::with_capacity(len);
+        let mut unified_pricing_sources: Vec<&str> = Vec::with_capacity(len);
+        let mut unified_cost_sources: Vec<&str> = Vec::with_capacity(len);
+
+        let mut fp_counts: HashMap<&str, usize> = HashMap::with_capacity(len);
+        for item in chunk {
+            let r = item.record;
+            *fp_counts.entry(r.fingerprint.as_str()).or_insert(0) += 1;
+            let one_hour = r.cache_creation_1h_tokens.unwrap_or(0);
+            let tier = explicit_service_tier(r.service_tier.as_deref()).unwrap_or("");
+            let unified = unify(&mut cache, priced_usage(r, one_hour, tier));
+            fingerprints.push(r.fingerprint.as_str());
+            occurred_ats.push(item.occurred_at);
+            sources.push(r.source.as_str());
+            models.push(r.model.as_str());
+            providers.push(r.provider.as_str());
+            project_paths.push(r.project.as_str());
+            project_ids.push(item.project_id);
+            session_ids.push(r.session_id.as_str());
+            source_files.push(r.source_file.as_str());
+            input_tokens.push(r.tokens.input);
+            output_tokens.push(r.tokens.output);
+            cache_read_tokens.push(r.tokens.cache_read);
+            cache_creation_tokens.push(r.tokens.cache_creation);
+            reasoning_tokens.push(r.tokens.reasoning);
+            total_tokens.push(r.tokens.total);
+            native_costs.push(r.native_cost);
+            cost_snapshots.push(r.cost_snapshot);
+            pricing_sources.push(pricing_source_str(r.pricing_source));
+            cache_1h_tokens.push(one_hour);
+            ttft_ms.push(r.ttft_ms);
+            tokens_per_second.push(r.tokens_per_second);
+            decode_ms.push(r.decode_ms.filter(|ms| *ms > 0));
+            service_tiers.push(tier);
+            unified_costs.push(unified.cost);
+            unified_pricing_sources.push(pricing_source_str(unified.pricing_source));
+            unified_cost_sources.push(unified.cost_source);
+        }
+
+        let inserted_fps: Vec<String> = sqlx::query_scalar(
             "INSERT INTO usage_records (
                  account_id, device_pk, fingerprint, occurred_at, source, model, provider,
                  project_path, project_id, session_id, source_file,
                  input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                  reasoning_tokens, total_tokens, native_cost, cost_snapshot, pricing_source,
-                 cache_creation_1h_tokens, decode_ms, service_tier,
-                 unified_cost, unified_pricing_source, unified_cost_source) ",
-        );
-        query.push_values(chunk, |mut row, item| {
-            let r = item.record;
-            let one_hour = r.cache_creation_1h_tokens.unwrap_or(0);
-            let tier = explicit_service_tier(r.service_tier.as_deref()).unwrap_or("");
-            let unified = unify(&mut cache, priced_usage(r, one_hour, tier));
-            row.push_bind(account_id)
-                .push_bind(device_pk)
-                .push_bind(&r.fingerprint)
-                .push_bind(item.occurred_at)
-                .push_bind(&r.source)
-                .push_bind(&r.model)
-                .push_bind(&r.provider)
-                .push_bind(&r.project)
-                .push_bind(item.project_id)
-                .push_bind(&r.session_id)
-                .push_bind(&r.source_file)
-                .push_bind(r.tokens.input)
-                .push_bind(r.tokens.output)
-                .push_bind(r.tokens.cache_read)
-                .push_bind(r.tokens.cache_creation)
-                .push_bind(r.tokens.reasoning)
-                .push_bind(r.tokens.total)
-                .push_bind(r.native_cost)
-                .push_bind(r.cost_snapshot)
-                .push_bind(pricing_source_str(r.pricing_source))
-                .push_bind(one_hour)
-                .push_bind(r.decode_ms.filter(|ms| *ms > 0))
-                .push_bind(tier)
-                .push_bind(unified.cost)
-                .push_bind(pricing_source_str(unified.pricing_source))
-                .push_bind(unified.cost_source);
-        });
-        query.push(" ON CONFLICT (account_id, device_pk, fingerprint) DO NOTHING");
-        inserted += query.build().execute(&mut *conn).await?.rows_affected();
-        store_explicit_pricing_fields(&mut *conn, account_id, device_pk, chunk, table).await?;
-        store_present_response_timing(&mut *conn, account_id, device_pk, chunk).await?;
+                 cache_creation_1h_tokens, ttft_ms, tokens_per_second, decode_ms, service_tier,
+                 unified_cost, unified_pricing_source, unified_cost_source)
+             SELECT $1, $2,
+                    v.fingerprint, v.occurred_at, v.source, v.model, v.provider,
+                    v.project_path, v.project_id, v.session_id, v.source_file,
+                    v.input_tokens, v.output_tokens, v.cache_read_tokens, v.cache_creation_tokens,
+                    v.reasoning_tokens, v.total_tokens, v.native_cost, v.cost_snapshot, v.pricing_source,
+                    v.cache_1h_tokens, v.ttft_ms, v.tokens_per_second, v.decode_ms, v.service_tier,
+                    v.unified_cost, v.unified_pricing_source, v.unified_cost_source
+             FROM UNNEST(
+                 $3::text[], $4::timestamptz[], $5::text[], $6::text[], $7::text[],
+                 $8::text[], $9::bigint[], $10::text[], $11::text[],
+                 $12::bigint[], $13::bigint[], $14::bigint[], $15::bigint[],
+                 $16::bigint[], $17::bigint[], $18::float8[], $19::float8[], $20::text[],
+                 $21::bigint[], $22::bigint[], $23::float8[], $24::bigint[], $25::text[],
+                 $26::float8[], $27::text[], $28::text[]
+             ) AS v(
+                 fingerprint, occurred_at, source, model, provider,
+                 project_path, project_id, session_id, source_file,
+                 input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+                 reasoning_tokens, total_tokens, native_cost, cost_snapshot, pricing_source,
+                 cache_1h_tokens, ttft_ms, tokens_per_second, decode_ms, service_tier,
+                 unified_cost, unified_pricing_source, unified_cost_source
+             )
+             ON CONFLICT (account_id, device_pk, fingerprint) DO NOTHING
+             RETURNING fingerprint",
+        )
+        .bind(account_id)
+        .bind(device_pk)
+        .bind(&fingerprints)
+        .bind(&occurred_ats)
+        .bind(&sources)
+        .bind(&models)
+        .bind(&providers)
+        .bind(&project_paths)
+        .bind(&project_ids)
+        .bind(&session_ids)
+        .bind(&source_files)
+        .bind(&input_tokens)
+        .bind(&output_tokens)
+        .bind(&cache_read_tokens)
+        .bind(&cache_creation_tokens)
+        .bind(&reasoning_tokens)
+        .bind(&total_tokens)
+        .bind(&native_costs)
+        .bind(&cost_snapshots)
+        .bind(&pricing_sources)
+        .bind(&cache_1h_tokens)
+        .bind(&ttft_ms)
+        .bind(&tokens_per_second)
+        .bind(&decode_ms)
+        .bind(&service_tiers)
+        .bind(&unified_costs)
+        .bind(&unified_pricing_sources)
+        .bind(&unified_cost_sources)
+        .fetch_all(&mut *conn)
+        .await?;
+
+        let newly_inserted = inserted_fps.len();
+        inserted += newly_inserted as u64;
+        if newly_inserted == len {
+            // 整批指纹均唯一且全部新写入，1h/档位/计时已在 INSERT 中完整落库，无需二次 UPDATE。
+            continue;
+        }
+        let fresh_set: HashSet<&str> = inserted_fps.iter().map(String::as_str).collect();
+        let conflicted: Vec<&PreparedUsage<'_>> = chunk
+            .iter()
+            .filter(|item| {
+                let fp = item.record.fingerprint.as_str();
+                !fresh_set.contains(fp) || fp_counts.get(fp).copied().unwrap_or(0) > 1
+            })
+            .collect();
+        store_explicit_pricing_fields(&mut *conn, account_id, device_pk, &conflicted, table)
+            .await?;
+        store_present_response_timing(&mut *conn, account_id, device_pk, &conflicted).await?;
     }
     Ok(inserted)
 }
@@ -103,7 +202,7 @@ async fn store_present_response_timing(
     conn: &mut PgConnection,
     account_id: i64,
     device_pk: i64,
-    chunk: &[PreparedUsage<'_>],
+    chunk: &[&PreparedUsage<'_>],
 ) -> Result<(), AppError> {
     let mut samples: BTreeMap<&str, TimingSample> = BTreeMap::new();
     for item in chunk {
@@ -193,7 +292,7 @@ async fn store_explicit_pricing_fields(
     conn: &mut PgConnection,
     account_id: i64,
     device_pk: i64,
-    chunk: &[PreparedUsage<'_>],
+    chunk: &[&PreparedUsage<'_>],
     table: &PriceTable,
 ) -> Result<(), AppError> {
     let mut cache = PriceCache::new(table);

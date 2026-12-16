@@ -5,7 +5,7 @@
 //! 或快照）> 未定价。规则本体在 `crates/pricing/`，这里只负责拼价表、读写库、批量套用。
 //! 统一费用另存三列，不覆盖客户端的 `cost_snapshot` / `pricing_source`，两者并列返回。
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock, RwLock};
 
 use chrono::{DateTime, Utc};
 use pricing::{
@@ -267,6 +267,69 @@ pub async fn lock_exclusive(conn: &mut PgConnection) -> Result<(), AppError> {
         .execute(conn)
         .await?;
     Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PricingStamp {
+    team_count: i64,
+    team_sum_id: i64,
+    team_max_updated_at: Option<DateTime<Utc>>,
+    snapshot_refreshed_at: Option<DateTime<Utc>>,
+}
+
+/// 进程内生效价表缓存：每次 `push_usage` 先用一次极轻元数据查询核对时间戳与计数，
+/// 命中时直接复用 `Arc<PriceTable>`，免去每批反序列化 2000+ 条快照 JSONB 与整表克隆。
+#[derive(Default)]
+pub struct PricingCache {
+    inner: RwLock<Option<(PricingStamp, Arc<PriceTable>)>>,
+}
+
+impl PricingCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn invalidate(&self) {
+        if let Ok(mut guard) = self.inner.write() {
+            *guard = None;
+        }
+    }
+
+    /// 必须在调用方已持有共享或排他价目咨询锁的事务中调用。
+    pub async fn load_table(&self, conn: &mut PgConnection) -> Result<Arc<PriceTable>, AppError> {
+        let (team_count, team_sum_id, team_max_updated_at, snapshot_refreshed_at): (
+            i64,
+            i64,
+            Option<DateTime<Utc>>,
+            Option<DateTime<Utc>>,
+        ) = sqlx::query_as(
+            "SELECT
+                (SELECT count(*)::bigint FROM team_prices),
+                (SELECT COALESCE(sum(id), 0)::bigint FROM team_prices),
+                (SELECT max(updated_at) FROM team_prices),
+                (SELECT refreshed_at FROM price_snapshot WHERE id = 1)",
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        let stamp = PricingStamp {
+            team_count,
+            team_sum_id,
+            team_max_updated_at,
+            snapshot_refreshed_at,
+        };
+        if let Ok(guard) = self.inner.read() {
+            if let Some((cached_stamp, table)) = guard.as_ref() {
+                if *cached_stamp == stamp {
+                    return Ok(Arc::clone(table));
+                }
+            }
+        }
+        let table = Arc::new(load_table(conn).await?);
+        if let Ok(mut guard) = self.inner.write() {
+            *guard = Some((stamp, Arc::clone(&table)));
+        }
+        Ok(table)
+    }
 }
 
 /// 当前生效价表：库里的团队价目 + 内置快照。

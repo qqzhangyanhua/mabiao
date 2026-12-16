@@ -4,6 +4,7 @@ use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use push_protocol::RemoteRole;
 use serde::Deserialize;
 
 use crate::api::{SessionListQuery, SessionListResponse};
@@ -54,8 +55,10 @@ pub async fn export_list(
 ) -> Result<Json<SessionListResponse>, AppError> {
     let scope = Scope::resolve(&state.pool, &caller, query.scope_input()).await?;
     let filter = session_filter(scope, &query)?;
-    let sessions = sessions::list(&state.pool, &filter, EXPORT_LIMIT, 0).await?;
-    let total = sessions::count(&state.pool, &filter).await?;
+    let (sessions, total) = tokio::try_join!(
+        sessions::list(&state.pool, &filter, EXPORT_LIMIT, 0),
+        sessions::count(&state.pool, &filter),
+    )?;
     Ok(Json(SessionListResponse { sessions, total }))
 }
 
@@ -94,11 +97,13 @@ pub(crate) async fn load_detail(
     caller: &AuthedAccount,
     id: i64,
 ) -> Result<SessionDetailView, AppError> {
-    let owner = sessions::owner_of(&state.pool, id)
-        .await?
-        .ok_or_else(|| AppError::not_found("会话不存在"))?;
-    if !caller.can_access(owner) {
-        return Err(AppError::forbidden("只能查看自己推送的会话"));
+    if caller.role != RemoteRole::Admin {
+        let owner = sessions::owner_of(&state.pool, id)
+            .await?
+            .ok_or_else(|| AppError::not_found("会话不存在"))?;
+        if !caller.can_access(owner) {
+            return Err(AppError::forbidden("只能查看自己推送的会话"));
+        }
     }
     let row = sessions::detail(&state.pool, id)
         .await?

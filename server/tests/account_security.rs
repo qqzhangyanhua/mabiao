@@ -276,3 +276,40 @@ async fn trusted_proxy_keeps_client_rate_limits_separate(pool: PgPool) {
         );
     }
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn concurrent_logins_do_not_exhaust_pool_and_enforce_rate_limit(pool: PgPool) {
+    seed_member(&pool, "alice").await;
+    let app = app(&pool);
+
+    // 10 个并发错误登录同一账号：前 5 次 401，其余 5 次被限流 429，且并发期间 /healthz 始终可达。
+    let mut login_set = tokio::task::JoinSet::new();
+    for _ in 0..10 {
+        let app = app.clone();
+        login_set.spawn(async move { login(&app, "alice", "wrong").await.0 });
+    }
+    let mut health_set = tokio::task::JoinSet::new();
+    for _ in 0..5 {
+        let app = app.clone();
+        health_set.spawn(async move { call(&app, Method::GET, "/healthz", None, None).await.0 });
+    }
+    let mut login_statuses = Vec::with_capacity(10);
+    while let Some(res) = login_set.join_next().await {
+        login_statuses.push(res.unwrap());
+    }
+    let mut health_statuses = Vec::with_capacity(5);
+    while let Some(res) = health_set.join_next().await {
+        health_statuses.push(res.unwrap());
+    }
+    assert!(health_statuses.iter().all(|s| *s == StatusCode::OK));
+    let unauthorized = login_statuses
+        .iter()
+        .filter(|s| **s == StatusCode::UNAUTHORIZED)
+        .count();
+    let rate_limited = login_statuses
+        .iter()
+        .filter(|s| **s == StatusCode::TOO_MANY_REQUESTS)
+        .count();
+    assert_eq!(unauthorized, 5, "statuses={login_statuses:?}");
+    assert_eq!(rate_limited, 5, "statuses={login_statuses:?}");
+}

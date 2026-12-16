@@ -6,6 +6,17 @@ services:
   postgres:
     image: postgres:16
     restart: unless-stopped
+    shm_size: 256m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - work_mem=16MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - random_page_cost=1.1
     environment:
       POSTGRES_USER: mabiao
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?在 deploy/.env 里设置 POSTGRES_PASSWORD}

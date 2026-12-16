@@ -5,7 +5,7 @@
 //! 区间按**重叠**选（开始 < to 且 结束 ≥ from），与桌面端工作时间线一致，
 //! 不同于会话列表按结束时间落点。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -112,7 +112,7 @@ struct DayUsageRow {
     unified_cost: f64,
 }
 
-type UsageKey = (i64, i64, String, String, String);
+type UsageKey<'a> = (i64, i64, &'a str, &'a str, &'a str);
 
 pub async fn build(
     pool: &PgPool,
@@ -130,9 +130,11 @@ pub async fn build(
         }
     }
 
-    let sessions = list_overlapping(pool, filter, source).await?;
+    let (sessions, usage) = tokio::try_join!(
+        list_overlapping(pool, filter, source),
+        usage_by_day(pool, filter, source, tz_offset_minutes),
+    )?;
     let truncated = sessions.len() as i64 >= MAX_SESSIONS;
-    let usage = usage_by_day(pool, filter, source, tz_offset_minutes).await?;
     Ok(assemble(
         &sessions,
         &usage,
@@ -208,16 +210,16 @@ fn assemble(
     tz_offset_minutes: i32,
     truncated: bool,
 ) -> WorkTimelineResponse {
-    let usage_map: BTreeMap<UsageKey, &DayUsageRow> = usage
+    let usage_map: HashMap<UsageKey<'_>, &DayUsageRow> = usage
         .iter()
         .map(|row| {
             (
                 (
                     row.account_id,
                     row.device_pk,
-                    row.source.clone(),
-                    row.session_id.clone(),
-                    row.day.clone(),
+                    row.source.as_str(),
+                    row.session_id.as_str(),
+                    row.day.as_str(),
                 ),
                 row,
             )
@@ -228,25 +230,35 @@ fn assemble(
         (Some(start), Some(end)) => local_days_in(start, end, tz_offset_minutes),
         _ => days_touched_by(sessions, tz_offset_minutes),
     };
+    let day_keys: Vec<String> = days
+        .iter()
+        .map(|day| day.format("%Y-%m-%d").to_string())
+        .collect();
 
-    let mut by_day: BTreeMap<String, Vec<WorkSegmentView>> = BTreeMap::new();
+    let mut by_day: BTreeMap<usize, Vec<WorkSegmentView>> = BTreeMap::new();
     for session in sessions {
         let span_end = session.span_end.max(session.span_start);
-        for day in &days {
+        // 只遍历该会话实际触达的本地日区间，避免 O(sessions × days) 全扫。
+        let first_day = local_day_of(session.span_start, tz_offset_minutes);
+        let last_day = local_day_of(span_end, tz_offset_minutes);
+        let start_idx = days.partition_point(|day| *day < first_day);
+        let end_idx = days.partition_point(|day| *day <= last_day);
+        for day_idx in start_idx..end_idx {
+            let day = days[day_idx];
             let Some((start, end)) =
-                clip_to_day(session.span_start, span_end, *day, tz_offset_minutes)
+                clip_to_day(session.span_start, span_end, day, tz_offset_minutes)
             else {
                 continue;
             };
-            let day_key = day.format("%Y-%m-%d").to_string();
+            let day_key = day_keys[day_idx].as_str();
             let usage_row = usage_map.get(&(
                 session.account_id,
                 session.device_pk,
-                session.source.clone(),
-                session.session_id.clone(),
-                day_key.clone(),
+                session.source.as_str(),
+                session.session_id.as_str(),
+                day_key,
             ));
-            by_day.entry(day_key).or_default().push(WorkSegmentView {
+            by_day.entry(day_idx).or_default().push(WorkSegmentView {
                 id: session.id,
                 account_id: session.account_id,
                 account: session.account.clone(),
@@ -269,7 +281,7 @@ fn assemble(
     let mut days: Vec<WorkDayView> = by_day
         .into_iter()
         .rev()
-        .map(|(day, mut segments)| {
+        .map(|(day_idx, mut segments)| {
             segments.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.id.cmp(&b.id)));
             let total_tokens = segments.iter().map(|s| s.total_tokens).sum();
             let cost_snapshot = segments.iter().map(|s| s.cost_snapshot).sum();
@@ -279,7 +291,7 @@ fn assemble(
                 total_tokens,
                 cost_snapshot,
                 unified_cost,
-                day,
+                day: day_keys[day_idx].clone(),
                 segments,
             }
         })

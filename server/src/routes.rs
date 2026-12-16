@@ -6,7 +6,10 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use push_protocol::RemoteRole;
+use tower_http::compression::CompressionLayer;
+use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::services::ServeDir;
+use tower_http::trace::TraceLayer;
 
 use crate::api::{
     AccountView, CreateMemberRequest, PricingOverview, RecomputeResponse, RefreshSnapshotResponse,
@@ -106,6 +109,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/work-timeline", get(work_timeline))
         .route("/api/v1/sessions", get(session_list))
         .merge(push_routes)
+        // 外层解压 -> 内部 push_routes 的 DefaultBodyLimit 作用在解压后的流上，防压缩炸弹。
+        .layer(RequestDecompressionLayer::new())
+        .layer(CompressionLayer::new())
+        .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
 
@@ -181,8 +188,10 @@ async fn admin_pricing(
     State(state): State<AppState>,
     _admin: AdminAccount,
 ) -> Result<Json<PricingOverview>, AppError> {
-    let prices = team_pricing::list(&state.pool).await?;
-    let snapshot = price_snapshot::current_meta(&state.pool).await?;
+    let (prices, snapshot) = tokio::try_join!(
+        team_pricing::list(&state.pool),
+        price_snapshot::current_meta(&state.pool),
+    )?;
     Ok(Json(PricingOverview { prices, snapshot }))
 }
 
@@ -208,6 +217,7 @@ async fn admin_set_price(
     )
     .await?;
     tx.commit().await?;
+    state.pricing_cache.invalidate();
     Ok(Json(SetTeamPriceResponse {
         price: row,
         recomputed,
@@ -230,6 +240,7 @@ async fn admin_delete_price(
         team_pricing::recompute(&mut tx, &table, team_pricing::Scope::Model(&model)).await?;
     audit::record(&mut *tx, "team_price_deleted", Some(admin.id), &model, None).await?;
     tx.commit().await?;
+    state.pricing_cache.invalidate();
     Ok(Json(RecomputeResponse { recomputed }))
 }
 
@@ -261,6 +272,7 @@ async fn admin_refresh_snapshot(
     )
     .await?;
     tx.commit().await?;
+    state.pricing_cache.invalidate();
     Ok(Json(RefreshSnapshotResponse {
         recomputed,
         snapshot,
@@ -340,8 +352,10 @@ async fn session_list(
     let scope = Scope::resolve(&state.pool, &caller, query.scope_input()).await?;
     let (limit, offset) = parse_paging(query.limit, query.offset)?;
     let filter = session_http::session_filter(scope, &query)?;
-    let sessions = sessions::list(&state.pool, &filter, limit, offset).await?;
-    let total = sessions::count(&state.pool, &filter).await?;
+    let (sessions, total) = tokio::try_join!(
+        sessions::list(&state.pool, &filter, limit, offset),
+        sessions::count(&state.pool, &filter),
+    )?;
     Ok(Json(SessionListResponse { sessions, total }))
 }
 

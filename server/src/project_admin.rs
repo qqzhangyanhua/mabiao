@@ -48,12 +48,32 @@ pub async fn get(pool: &PgPool, id: i64) -> Result<Option<ProjectRow>, AppError>
 /// 还有效（没被合并掉）的项目，附数据量，供管理员挑合并目标。
 pub async fn list_live(pool: &PgPool) -> Result<Vec<ProjectListRow>, AppError> {
     Ok(sqlx::query_as(&format!(
-        "SELECT p.id, p.key, p.name, p.git_remote, p.created_at,
-                (SELECT count(*) FROM sessions s WHERE s.project_id = p.id)::bigint AS session_count,
-                (SELECT count(*) FROM usage_records u WHERE u.project_id = p.id)::bigint
-                    AS usage_record_count,
-                (SELECT count(*) FROM projects m WHERE m.merged_into = p.id)::bigint AS merged_count
+        "WITH session_counts AS (
+             SELECT project_id, count(*)::bigint AS cnt
+             FROM sessions
+             WHERE project_id IS NOT NULL
+             GROUP BY project_id
+         ),
+         usage_counts AS (
+             SELECT project_id, count(*)::bigint AS cnt
+             FROM usage_records
+             WHERE project_id IS NOT NULL
+             GROUP BY project_id
+         ),
+         merged_counts AS (
+             SELECT merged_into AS project_id, count(*)::bigint AS cnt
+             FROM projects
+             WHERE merged_into IS NOT NULL
+             GROUP BY merged_into
+         )
+         SELECT p.id, p.key, p.name, p.git_remote, p.created_at,
+                COALESCE(sc.cnt, 0)::bigint AS session_count,
+                COALESCE(uc.cnt, 0)::bigint AS usage_record_count,
+                COALESCE(mc.cnt, 0)::bigint AS merged_count
          FROM projects p
+         LEFT JOIN session_counts sc ON sc.project_id = p.id
+         LEFT JOIN usage_counts uc ON uc.project_id = p.id
+         LEFT JOIN merged_counts mc ON mc.project_id = p.id
          WHERE p.merged_into IS NULL
          ORDER BY lower(p.name), p.id
          LIMIT {MAX_LISTED_PROJECTS}"
@@ -164,6 +184,17 @@ pub async fn merge(
     let sessions_moved = repoint(conn, "sessions", source, target).await?;
     let usage_records_moved = repoint(conn, "usage_records", source, target).await?;
     repoint(conn, "project_paths", source, target).await?;
+    // 目标项目若已有预算则保留目标预算并删掉来源预算；否则把来源预算改挂到目标项目，避免变成孤儿预算。
+    sqlx::query(
+        "DELETE FROM team_budgets
+         WHERE project_id = $1
+           AND EXISTS (SELECT 1 FROM team_budgets WHERE project_id = $2)",
+    )
+    .bind(source)
+    .bind(target)
+    .execute(&mut *conn)
+    .await?;
+    repoint(conn, "team_budgets", source, target).await?;
     sqlx::query("UPDATE projects SET merged_into = $2 WHERE id = $1 OR merged_into = $1")
         .bind(source)
         .bind(target)

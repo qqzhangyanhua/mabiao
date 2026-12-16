@@ -149,7 +149,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 Err(error) => tracing::warn!(%error, "补算统一费用失败，可调用重算接口重试"),
             }
             tokio::spawn(purge_expired_tokens_hourly(pool.clone()));
-            let state = AppState { pool };
+            let state = AppState::new(pool.clone());
             let (app, _watch) = match web_dir {
                 Some(dir) => {
                     // 守到函数结束：服务退出时 Drop 停掉监视进程。构建完成后再监听，
@@ -176,6 +176,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             )
             .with_graceful_shutdown(shutdown_signal())
             .await?;
+            pool.close().await;
         }
         Command::CreateAdmin { account } => {
             let password = read_password()?;

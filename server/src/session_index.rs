@@ -28,23 +28,46 @@ struct ContextRow {
 }
 
 pub fn search_text(session: &SessionPayload) -> String {
-    let mut parts = Vec::with_capacity(session.events.len() + 1);
-    parts.push(session.title.as_str());
+    // 边拼边截断在 200 KB 以内，避免先为 60 MB 长会话 join 出巨型 String 再截断。
+    let mut out = String::with_capacity(session.title.len().min(SEARCH_TEXT_LIMIT));
+    push_bounded(&mut out, &session.title, false);
     for event in &session.events {
+        if out.len() >= SEARCH_TEXT_LIMIT {
+            break;
+        }
         if let Some(text) = event.text.as_deref().filter(|text| !text.is_empty()) {
-            parts.push(text);
+            push_bounded(&mut out, text, true);
+        }
+        if out.len() >= SEARCH_TEXT_LIMIT {
+            break;
         }
         if let Some(name) = event.name.as_deref().filter(|name| !name.is_empty()) {
-            parts.push(name);
+            push_bounded(&mut out, name, true);
         }
     }
-    let mut text = parts.join(" ");
-    let mut end = text.len().min(SEARCH_TEXT_LIMIT);
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
+    out
+}
+
+fn push_bounded(out: &mut String, piece: &str, prepend_space: bool) {
+    if prepend_space {
+        if out.len() >= SEARCH_TEXT_LIMIT {
+            return;
+        }
+        out.push(' ');
     }
-    text.truncate(end);
-    text
+    let remaining = SEARCH_TEXT_LIMIT.saturating_sub(out.len());
+    if remaining == 0 {
+        return;
+    }
+    if piece.len() <= remaining {
+        out.push_str(piece);
+    } else {
+        let mut end = remaining;
+        while end > 0 && !piece.is_char_boundary(end) {
+            end -= 1;
+        }
+        out.push_str(&piece[..end]);
+    }
 }
 
 fn tool_name(name: &Option<String>) -> String {
@@ -138,18 +161,13 @@ fn context_rows(session: &SessionPayload) -> Vec<ContextRow> {
     rows
 }
 
-/// 覆盖这一场会话的派生行。调用方持有写入会话的同一个事务。
+/// 覆盖这一场会话的派生行（`sessions.search_text` 已在 `sessions::upsert` 一次写入，不再二次 UPDATE）。
+/// 调用方持有写入会话的同一个事务。
 pub async fn sync(
     conn: &mut PgConnection,
     session_pk: i64,
     session: &SessionPayload,
 ) -> Result<(), AppError> {
-    let text = search_text(session);
-    sqlx::query("UPDATE sessions SET search_text = $2 WHERE id = $1")
-        .bind(session_pk)
-        .bind(text)
-        .execute(&mut *conn)
-        .await?;
     let (calls, failures, other_errors, tools) = tool_counts(session);
     sqlx::query(
         "INSERT INTO session_tool_stats (session_pk, tool_calls, tool_failures, other_errors, tools)
@@ -171,17 +189,40 @@ pub async fn sync(
         .bind(session_pk)
         .execute(&mut *conn)
         .await?;
-    for row in context_rows(session) {
+    let rows = context_rows(session);
+    if !rows.is_empty() {
+        // 先按 (class, kind, item_id) 去重，使 UNNEST 单次批量写入与原逐行 ON CONFLICT DO UPDATE 等价。
+        let mut deduped: HashMap<(&'static str, &'static str, &str), usize> =
+            HashMap::with_capacity(rows.len());
+        let mut classes: Vec<&str> = Vec::with_capacity(rows.len());
+        let mut kinds: Vec<&str> = Vec::with_capacity(rows.len());
+        let mut item_ids: Vec<&str> = Vec::with_capacity(rows.len());
+        let mut labels: Vec<&str> = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let key = (row.class, row.kind, row.item_id.as_str());
+            if let Some(&idx) = deduped.get(&key) {
+                labels[idx] = row.label.as_str();
+            } else {
+                let idx = classes.len();
+                deduped.insert(key, idx);
+                classes.push(row.class);
+                kinds.push(row.kind);
+                item_ids.push(row.item_id.as_str());
+                labels.push(row.label.as_str());
+            }
+        }
         sqlx::query(
             "INSERT INTO session_context_items (session_pk, class, kind, item_id, label)
-             VALUES ($1, $2, $3, $4, $5)
+             SELECT $1, v.class, v.kind, v.item_id, v.label
+             FROM UNNEST($2::text[], $3::text[], $4::text[], $5::text[])
+                  AS v(class, kind, item_id, label)
              ON CONFLICT (session_pk, class, kind, item_id) DO UPDATE SET label = EXCLUDED.label",
         )
         .bind(session_pk)
-        .bind(row.class)
-        .bind(row.kind)
-        .bind(row.item_id)
-        .bind(row.label)
+        .bind(&classes)
+        .bind(&kinds)
+        .bind(&item_ids)
+        .bind(&labels)
         .execute(&mut *conn)
         .await?;
     }

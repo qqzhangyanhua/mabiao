@@ -20,14 +20,30 @@ pub struct MemberCoverage {
 
 pub async fn list(pool: &PgPool) -> Result<Vec<MemberCoverage>, AppError> {
     Ok(sqlx::query_as(
-        "SELECT a.id AS account_id, a.account, a.active,
-                (SELECT count(*) FROM devices d WHERE d.account_id = a.id) AS device_count,
-                (SELECT max(d.last_seen_at) FROM devices d WHERE d.account_id = a.id) AS last_push_at,
-                (GREATEST(
-                    (SELECT max(s.ended_at) FROM sessions s WHERE s.account_id = a.id),
-                    (SELECT max(u.occurred_at) FROM usage_records u WHERE u.account_id = a.id)
-                 ) AT TIME ZONE 'UTC')::date AS covered_through
+        "WITH device_stats AS (
+             SELECT account_id, count(*)::bigint AS device_count, max(last_seen_at) AS last_push_at
+             FROM devices
+             GROUP BY account_id
+         ),
+         session_stats AS (
+             SELECT account_id, max(ended_at) AS max_ended_at
+             FROM sessions
+             GROUP BY account_id
+         ),
+         usage_stats AS (
+             SELECT account_id, max(occurred_at) AS max_occurred_at
+             FROM usage_records
+             GROUP BY account_id
+         )
+         SELECT a.id AS account_id, a.account, a.active,
+                COALESCE(ds.device_count, 0)::bigint AS device_count,
+                ds.last_push_at,
+                (GREATEST(ss.max_ended_at, us.max_occurred_at) AT TIME ZONE 'UTC')::date
+                    AS covered_through
          FROM remote_accounts a
+         LEFT JOIN device_stats ds ON ds.account_id = a.id
+         LEFT JOIN session_stats ss ON ss.account_id = a.id
+         LEFT JOIN usage_stats us ON us.account_id = a.id
          ORDER BY a.id",
     )
     .fetch_all(pool)

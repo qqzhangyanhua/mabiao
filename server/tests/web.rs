@@ -28,7 +28,7 @@ fn site(tag: &str) -> (PathBuf, PathBuf) {
 }
 
 fn with_web(pool: &PgPool, web: PathBuf) -> Router {
-    router_with_web(AppState { pool: pool.clone() }, web)
+    router_with_web(AppState::new(pool.clone()), web)
 }
 
 async fn fetch(app: &Router, uri: &str) -> (StatusCode, String) {

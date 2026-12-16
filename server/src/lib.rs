@@ -39,11 +39,25 @@ pub mod usage;
 pub mod usage_query;
 pub mod work_timeline;
 
+use std::sync::Arc;
+
 use sqlx::PgPool;
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
+    pub(crate) login_gate: Arc<login::LoginGate>,
+    pub(crate) pricing_cache: Arc<team_pricing::PricingCache>,
+}
+
+impl AppState {
+    pub fn new(pool: PgPool) -> Self {
+        Self {
+            pool,
+            login_gate: Arc::new(login::LoginGate::new()),
+            pricing_cache: Arc::new(team_pricing::PricingCache::new()),
+        }
+    }
 }
 
 pub use routes::{router, router_with_web};

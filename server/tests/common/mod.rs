@@ -14,7 +14,7 @@ use tower::ServiceExt;
 pub const PASSWORD: &str = "correct-horse-battery";
 
 pub fn app(pool: &PgPool) -> Router {
-    router(AppState { pool: pool.clone() })
+    router(AppState::new(pool.clone()))
 }
 
 pub async fn call(

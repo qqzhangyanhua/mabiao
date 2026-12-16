@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 
 use crate::auth::AdminAccount;
-use crate::error::AppError;
+use crate::error::{ApiJson, AppError};
 use crate::AppState;
 
 /// 集成测试用来接收通知的回环桩。配置接口仍然拒绝它。
@@ -172,31 +172,26 @@ fn link_for(project_id: Option<i64>) -> String {
     }
 }
 
-async fn sums(
-    pool: &PgPool,
-    project_id: Option<i64>,
-    since_sql: &str,
-) -> Result<(f64, i64), AppError> {
-    let sql = format!(
-        "SELECT COALESCE(sum(unified_cost), 0)::float8, COALESCE(sum(total_tokens), 0)::bigint
-         FROM usage_records
-         WHERE occurred_at >= {since_sql}
-           AND ($1::bigint IS NULL OR project_id = $1)"
-    );
-    let row: (f64, i64) = sqlx::query_as(&sql)
-        .bind(project_id)
-        .fetch_one(pool)
-        .await?;
-    Ok(row)
-}
-
 pub async fn facts_for(
     pool: &PgPool,
     project_id: Option<i64>,
     threshold: Option<f64>,
 ) -> Result<(AlertFacts, AlertFacts, String), AppError> {
-    let (month_cost, month_tokens) = sums(pool, project_id, "date_trunc('month', now())").await?;
-    let (week_cost, week_tokens) = sums(pool, project_id, "now() - interval '7 days'").await?;
+    // 单趟扫描同时聚合本月与近 7 日，避免对 usage_records 扫描两次。
+    let (month_cost, month_tokens, week_cost, week_tokens): (f64, i64, f64, i64) =
+        sqlx::query_as(
+            "SELECT
+                 COALESCE(sum(unified_cost) FILTER (WHERE occurred_at >= date_trunc('month', now())), 0)::float8,
+                 COALESCE(sum(total_tokens) FILTER (WHERE occurred_at >= date_trunc('month', now())), 0)::bigint,
+                 COALESCE(sum(unified_cost) FILTER (WHERE occurred_at >= now() - interval '7 days'), 0)::float8,
+                 COALESCE(sum(total_tokens) FILTER (WHERE occurred_at >= now() - interval '7 days'), 0)::bigint
+             FROM usage_records
+             WHERE occurred_at >= LEAST(date_trunc('month', now()), now() - interval '7 days')
+               AND ($1::bigint IS NULL OR project_id = $1)",
+        )
+        .bind(project_id)
+        .fetch_one(pool)
+        .await?;
     let link = link_for(project_id);
     Ok((
         AlertFacts {
@@ -226,11 +221,12 @@ pub async fn upsert_budget(pool: &PgPool, request: &BudgetRequest) -> Result<Bud
         return Err(AppError::invalid("月度预算要是正数").with_reason("budget_must_be_positive"));
     }
     let existing: Option<i64> = if let Some(project_id) = request.project_id {
-        let exists: bool =
-            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1)")
-                .bind(project_id)
-                .fetch_one(pool)
-                .await?;
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1 AND merged_into IS NULL)",
+        )
+        .bind(project_id)
+        .fetch_one(pool)
+        .await?;
         if !exists {
             return Err(AppError::not_found("项目不存在").with_reason("project_not_found"));
         }
@@ -345,7 +341,7 @@ pub async fn http_list_budgets(
 pub async fn http_put_budget(
     State(state): State<AppState>,
     _: AdminAccount,
-    Json(request): Json<BudgetRequest>,
+    ApiJson(request): ApiJson<BudgetRequest>,
 ) -> Result<Json<BudgetRow>, AppError> {
     Ok(Json(upsert_budget(&state.pool, &request).await?))
 }
@@ -360,7 +356,7 @@ pub async fn http_list_webhooks(
 pub async fn http_post_webhook(
     State(state): State<AppState>,
     _: AdminAccount,
-    Json(request): Json<WebhookRequest>,
+    ApiJson(request): ApiJson<WebhookRequest>,
 ) -> Result<Json<WebhookRow>, AppError> {
     Ok(Json(insert_webhook(&state.pool, &request).await?))
 }
@@ -379,7 +375,7 @@ pub async fn http_delete_webhook(
 pub async fn http_test_alert(
     State(state): State<AppState>,
     _: AdminAccount,
-    Json(request): Json<AlertTestRequest>,
+    ApiJson(request): ApiJson<AlertTestRequest>,
 ) -> Result<Json<AlertTestResponse>, AppError> {
     Ok(Json(render_test(&state.pool, &request).await?))
 }

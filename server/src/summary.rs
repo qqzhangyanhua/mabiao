@@ -170,6 +170,108 @@ async fn by_day(
     Ok(take_trend(rows, limit as usize, direction == "DESC"))
 }
 
+#[derive(sqlx::FromRow)]
+struct CoreAggRow {
+    grp: i32,
+    key: Option<String>,
+    record_count: i64,
+    total_tokens: i64,
+    cost_snapshot: f64,
+    unified_cost: f64,
+    unpriced_count: i64,
+}
+
+fn rank_and_truncate(mut rows: Vec<BreakdownRow>) -> Vec<BreakdownRow> {
+    rows.sort_by(|a, b| {
+        b.unified_cost
+            .total_cmp(&a.unified_cost)
+            .then_with(|| b.total_tokens.cmp(&a.total_tokens))
+            .then_with(|| a.key.cmp(&b.key))
+    });
+    rows.truncate(MAX_BREAKDOWN_ROWS as usize);
+    rows
+}
+
+/// 单遍 `GROUPING SETS` 同时算出 totals、by_provider 与 by_model，把三次全扫描合并为一次。
+async fn core_aggregates(
+    pool: &PgPool,
+    filter: &Scope,
+) -> Result<(Totals, Vec<BreakdownRow>, Vec<BreakdownRow>), AppError> {
+    let usage_where = scope::USAGE_WHERE;
+    let sql = format!(
+        "SELECT GROUPING(u.provider, u.model)::int AS grp,
+                CASE
+                    WHEN GROUPING(u.provider) = 0 THEN u.provider
+                    WHEN GROUPING(u.model) = 0 THEN u.model
+                    ELSE NULL
+                END AS key,
+                {USAGE_METRICS}
+         FROM usage_records u
+         WHERE {usage_where}
+         GROUP BY GROUPING SETS ((), (u.provider), (u.model))"
+    );
+    let rows: Vec<CoreAggRow> = filter.bind_query_as(&sql).fetch_all(pool).await?;
+    let mut totals = Totals {
+        record_count: 0,
+        total_tokens: 0,
+        cost_snapshot_total: 0.0,
+        unified_cost_total: 0.0,
+        unified_unpriced_count: 0,
+    };
+    let mut by_provider = Vec::new();
+    let mut by_model = Vec::new();
+    for row in rows {
+        match row.grp {
+            // 3 = 0b11: 两者皆聚合 -> totals
+            3 => {
+                totals = Totals {
+                    record_count: row.record_count,
+                    total_tokens: row.total_tokens,
+                    cost_snapshot_total: row.cost_snapshot,
+                    unified_cost_total: row.unified_cost,
+                    unified_unpriced_count: row.unpriced_count,
+                };
+            }
+            // 1 = 0b01: provider 分组
+            1 => {
+                let key = row.key.unwrap_or_default();
+                by_provider.push(BreakdownRow {
+                    label: key.clone(),
+                    key,
+                    id: None,
+                    record_count: row.record_count,
+                    total_tokens: row.total_tokens,
+                    cost_snapshot: row.cost_snapshot,
+                    unified_cost: row.unified_cost,
+                    unpriced_count: row.unpriced_count,
+                    session_count: 0,
+                });
+            }
+            // 2 = 0b10: model 分组
+            2 => {
+                let key = row.key.unwrap_or_default();
+                by_model.push(BreakdownRow {
+                    label: key.clone(),
+                    key,
+                    id: None,
+                    record_count: row.record_count,
+                    total_tokens: row.total_tokens,
+                    cost_snapshot: row.cost_snapshot,
+                    unified_cost: row.unified_cost,
+                    unpriced_count: row.unpriced_count,
+                    session_count: 0,
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok((
+        totals,
+        rank_and_truncate(by_provider),
+        rank_and_truncate(by_model),
+    ))
+}
+
 /// `tz_offset_minutes` 只影响「按天」怎么切日界；调用方先用上面的范围常量校验。
 pub async fn build(
     pool: &PgPool,
@@ -178,48 +280,32 @@ pub async fn build(
     grain: Grain,
 ) -> Result<Summary, AppError> {
     let usage_where = scope::USAGE_WHERE;
-    let totals = crate::usage_query::totals(pool, filter).await?;
-    let by_account = dimension(
-        pool,
-        filter,
-        &format!(
-            "SELECT a.account AS key, a.account AS label, a.id AS id, {METRICS}
-             FROM usage_records u JOIN remote_accounts a ON a.id = u.account_id
-             WHERE {usage_where} GROUP BY a.id, a.account"
-        ),
-    )
-    .await?;
-    let by_source = source_rows(pool, filter).await?;
-    let by_provider = dimension(
-        pool,
-        filter,
-        &format!(
-            "SELECT u.provider AS key, u.provider AS label, NULL::bigint AS id, {METRICS}
-             FROM usage_records u WHERE {usage_where} GROUP BY u.provider"
-        ),
-    )
-    .await?;
-    let by_model = dimension(
-        pool,
-        filter,
-        &format!(
-            "SELECT u.model AS key, u.model AS label, NULL::bigint AS id, {METRICS}
-             FROM usage_records u WHERE {usage_where} GROUP BY u.model"
-        ),
-    )
-    .await?;
-    let by_project = dimension(
-        pool,
-        filter,
-        &format!(
-            "SELECT COALESCE(p.key, '') AS key, COALESCE(p.name, '未归属项目') AS label,
-                    p.id AS id, {METRICS}
-             FROM usage_records u LEFT JOIN projects p ON p.id = u.project_id
-             WHERE {usage_where} GROUP BY p.id, p.key, p.name"
-        ),
-    )
-    .await?;
-    let (by_day, by_day_truncated) = by_day(pool, filter, tz_offset_minutes, grain).await?;
+    let by_account_sql = format!(
+        "SELECT a.account AS key, a.account AS label, a.id AS id, {METRICS}
+         FROM usage_records u JOIN remote_accounts a ON a.id = u.account_id
+         WHERE {usage_where} GROUP BY a.id, a.account"
+    );
+    let by_project_sql = format!(
+        "SELECT COALESCE(p.key, '') AS key, COALESCE(p.name, '未归属项目') AS label,
+                p.id AS id, {METRICS}
+         FROM usage_records u LEFT JOIN projects p ON p.id = u.project_id
+         WHERE {usage_where} GROUP BY p.id, p.key, p.name"
+    );
+    let (
+        (totals, by_provider, by_model),
+        by_account,
+        by_source,
+        by_project,
+        (by_day, by_day_truncated),
+        timing,
+    ) = tokio::try_join!(
+        core_aggregates(pool, filter),
+        dimension(pool, filter, &by_account_sql),
+        source_rows(pool, filter),
+        dimension(pool, filter, &by_project_sql),
+        by_day(pool, filter, tz_offset_minutes, grain),
+        timing(pool, filter),
+    )?;
     Ok(Summary {
         totals,
         by_day,
@@ -228,7 +314,7 @@ pub async fn build(
         by_model,
         by_provider,
         by_project,
-        timing: timing(pool, filter).await?,
+        timing,
         by_day_truncated,
     })
 }
@@ -245,17 +331,13 @@ async fn timing(pool: &PgPool, filter: &Scope) -> Result<Vec<TimingRow>, AppErro
         percentile_cont(0.5) WITHIN GROUP (ORDER BY u.tokens_per_second)::float8 AS speed_p50,
         percentile_cont(0.95) WITHIN GROUP (ORDER BY u.tokens_per_second)::float8 AS speed_p95";
     let sql = format!(
-        "SELECT 'model' AS group_name, u.model AS key, {metrics}
+        "SELECT CASE WHEN GROUPING(u.model) = 0 THEN 'model' ELSE 'provider' END AS group_name,
+                CASE WHEN GROUPING(u.model) = 0 THEN u.model ELSE u.provider END AS key,
+                {metrics}
          FROM usage_records u
          WHERE {usage_where}
            AND (u.ttft_ms IS NOT NULL OR u.decode_ms IS NOT NULL OR u.tokens_per_second IS NOT NULL)
-         GROUP BY u.model
-         UNION ALL
-         SELECT 'provider' AS group_name, u.provider AS key, {metrics}
-         FROM usage_records u
-         WHERE {usage_where}
-           AND (u.ttft_ms IS NOT NULL OR u.decode_ms IS NOT NULL OR u.tokens_per_second IS NOT NULL)
-         GROUP BY u.provider
+         GROUP BY GROUPING SETS ((u.model), (u.provider))
          ORDER BY group_name ASC, key ASC"
     );
     Ok(filter.bind_query_as(&sql).fetch_all(pool).await?)

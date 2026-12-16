@@ -25,12 +25,13 @@ pub async fn upsert(
     session: &SessionPayload,
     project_id: Option<i64>,
 ) -> Result<(i64, bool), AppError> {
+    let search_text = crate::session_index::search_text(session);
     let row = sqlx::query(
         "INSERT INTO sessions (
              account_id, device_pk, source, session_id, title, project_path, project_id, model,
              started_at, ended_at, source_files, generated_by_work_notes, redaction_count,
-             event_count, events, context_manifest)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+             event_count, events, context_manifest, search_text)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
          ON CONFLICT (account_id, device_pk, source, session_id) DO UPDATE SET
              title = EXCLUDED.title,
              project_path = EXCLUDED.project_path,
@@ -44,6 +45,7 @@ pub async fn upsert(
              event_count = EXCLUDED.event_count,
              events = EXCLUDED.events,
              context_manifest = EXCLUDED.context_manifest,
+             search_text = EXCLUDED.search_text,
              pushed_at = now()
          RETURNING id, (xmax = 0) AS inserted",
     )
@@ -63,6 +65,7 @@ pub async fn upsert(
     .bind(i32::try_from(session.events.len()).unwrap_or(i32::MAX))
     .bind(Json(&session.events))
     .bind(session.context_manifest.as_ref().map(Json))
+    .bind(&search_text)
     .fetch_one(&mut *conn)
     .await?;
     let id: i64 = row.get("id");
@@ -110,8 +113,11 @@ pub struct SessionFilter {
 const WORK_NOTES_FILTER: &str = "($5::boolean IS NULL OR s.generated_by_work_notes = $5)";
 
 fn search_filter(query: &str, source: &str, model: &str) -> String {
+    // 使用 LIKE（转义通配符）配合 `sessions_search_trgm_idx`（pg_trgm GIN）走索引扫描，
+    // 取代无法利用任何索引的 `strpos(...) > 0`。
     format!(
-        "({query}::text IS NULL OR strpos(lower(s.search_text), lower({query})) > 0
+        "({query}::text IS NULL
+            OR lower(s.search_text) LIKE ('%' || replace(replace(replace(lower({query}), E'\\\\', E'\\\\\\\\'), '%', E'\\\\%'), '_', E'\\\\_') || '%') ESCAPE E'\\\\'
             OR to_tsvector('simple', s.search_text) @@ plainto_tsquery('simple', {query}))
          AND ({source}::text IS NULL OR s.source = {source})
          AND ({model}::text IS NULL OR s.model = {model})"

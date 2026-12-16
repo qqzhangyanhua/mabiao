@@ -102,12 +102,26 @@ pub async fn change_password(
     new_password: &str,
 ) -> Result<(), AppError> {
     password::validate_password(new_password)?;
-    let mut tx = pool.begin().await?;
-    let account = lock_account(&mut tx, id).await?;
-    if !account.active || !password::verify_async(current_password, &account.password_hash).await? {
+    // 阶段 1：短读账号快照后立即归还连接，不在两次 Argon2id 哈希期间占用数据库连接。
+    let snapshot: AccountRow = sqlx::query_as("SELECT * FROM remote_accounts WHERE id = $1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::not_found("账号不存在").with_reason("account_not_found"))?;
+    if !snapshot.active {
+        return Err(AppError::forbidden("当前密码不正确").with_reason("current_password_wrong"));
+    }
+    // 阶段 2：无数据库连接时校验旧密码并计算新密码哈希。
+    if !password::verify_async(current_password, &snapshot.password_hash).await? {
         return Err(AppError::forbidden("当前密码不正确").with_reason("current_password_wrong"));
     }
     let hash = password::hash_async(new_password).await?;
+    // 阶段 3：短事务行锁校验并发一致性后落盘并吊销全部旧 token。
+    let mut tx = pool.begin().await?;
+    let account = lock_account(&mut tx, id).await?;
+    if !account.active || account.password_hash != snapshot.password_hash {
+        return Err(AppError::forbidden("当前密码不正确").with_reason("current_password_wrong"));
+    }
     update_password(&mut tx, id, &hash).await?;
     tokens::revoke_all(&mut tx, id).await?;
     audit::record(

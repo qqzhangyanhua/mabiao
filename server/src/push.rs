@@ -106,7 +106,7 @@ pub async fn push_session(
     let session = &request.session;
 
     let mut tx = state.pool.begin().await?;
-    let device_pk = devices::upsert(&mut *tx, caller.id, &request.device).await?;
+    let device_pk = devices::upsert_conn(&mut tx, caller.id, &request.device).await?;
     let project_id = projects::resolve(
         &mut tx,
         device_pk,
@@ -149,8 +149,8 @@ pub async fn push_usage(
 
     let mut tx = state.pool.begin().await?;
     team_pricing::lock_shared(&mut tx).await?;
-    let table = team_pricing::load_table(&mut tx).await?;
-    let device_pk = devices::upsert(&mut *tx, caller.id, &request.device).await?;
+    let table = state.pricing_cache.load_table(&mut tx).await?;
+    let device_pk = devices::upsert_conn(&mut tx, caller.id, &request.device).await?;
 
     // 同一路径加同一 remote 只解析一次。remote 为空时仍按目录兜底。
     let mut project_by_key: HashMap<String, Option<i64>> = HashMap::new();

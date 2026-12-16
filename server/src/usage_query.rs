@@ -68,24 +68,35 @@ pub async fn list(
     limit: i64,
     offset: i64,
 ) -> Result<Vec<UsageRow>, AppError> {
+    // 先按索引分页物化出本页行，再关联 remote_accounts 与 sessions，避免全量先 JOIN 再 LIMIT。
     let sql = format!(
-        "SELECT u.id, u.account_id, a.account, u.occurred_at, u.source, u.model, u.provider,
-                u.project_path, u.project_id, u.session_id, s.id AS session_pk,
-                u.input_tokens, u.output_tokens, u.cache_read_tokens, u.cache_creation_tokens,
-                u.reasoning_tokens, u.total_tokens, u.native_cost, u.cost_snapshot,
-                u.pricing_source, u.unified_cost, u.unified_pricing_source, u.unified_cost_source,
-                u.ttft_ms, u.tokens_per_second
-         FROM usage_records u
-         JOIN remote_accounts a ON a.id = u.account_id
+        "WITH page AS MATERIALIZED (
+             SELECT u.id, u.account_id, u.device_pk, u.occurred_at, u.source, u.model, u.provider,
+                    u.project_path, u.project_id, u.session_id,
+                    u.input_tokens, u.output_tokens, u.cache_read_tokens, u.cache_creation_tokens,
+                    u.reasoning_tokens, u.total_tokens, u.native_cost, u.cost_snapshot,
+                    u.pricing_source, u.unified_cost, u.unified_pricing_source, u.unified_cost_source,
+                    u.ttft_ms, u.tokens_per_second
+             FROM usage_records u
+             WHERE {usage_where}
+               AND {LIST_EXTRA_WHERE}
+             ORDER BY u.occurred_at DESC, u.id DESC
+             LIMIT $8 OFFSET $9
+         )
+         SELECT p.id, p.account_id, a.account, p.occurred_at, p.source, p.model, p.provider,
+                p.project_path, p.project_id, p.session_id, s.id AS session_pk,
+                p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens,
+                p.reasoning_tokens, p.total_tokens, p.native_cost, p.cost_snapshot,
+                p.pricing_source, p.unified_cost, p.unified_pricing_source, p.unified_cost_source,
+                p.ttft_ms, p.tokens_per_second
+         FROM page p
+         JOIN remote_accounts a ON a.id = p.account_id
          LEFT JOIN sessions s
-           ON s.account_id = u.account_id
-          AND s.device_pk = u.device_pk
-          AND s.source = u.source
-          AND s.session_id = u.session_id
-         WHERE {usage_where}
-           AND {LIST_EXTRA_WHERE}
-         ORDER BY u.occurred_at DESC, u.id DESC
-         LIMIT $8 OFFSET $9",
+           ON s.account_id = p.account_id
+          AND s.device_pk = p.device_pk
+          AND s.source = p.source
+          AND s.session_id = p.session_id
+         ORDER BY p.occurred_at DESC, p.id DESC",
         usage_where = scope::USAGE_WHERE,
     );
     Ok(filter
@@ -190,7 +201,7 @@ pub struct TokenParts {
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 struct CompositionSql {
-    dimension: String,
+    grp: i32,
     key: String,
     input: i64,
     output: i64,
@@ -225,25 +236,36 @@ pub struct Composition {
 pub async fn composition(pool: &PgPool, filter: &Scope) -> Result<Composition, AppError> {
     let usage_where = scope::USAGE_WHERE;
     let sql = format!(
-        "SELECT 'total'::text AS dimension, ''::text AS key, {TOKEN_SUMS}
-         FROM usage_records u WHERE {usage_where}
-         UNION ALL
-         SELECT 'model', u.model, {TOKEN_SUMS}
-         FROM usage_records u WHERE {usage_where} GROUP BY u.model
-         UNION ALL
-         SELECT 'source', u.source, {TOKEN_SUMS}
-         FROM usage_records u WHERE {usage_where} GROUP BY u.source
-         UNION ALL
-         SELECT 'project', COALESCE(u.project_id::text, ''), {TOKEN_SUMS}
-         FROM usage_records u WHERE {usage_where} GROUP BY u.project_id"
+        "SELECT GROUPING(u.model, u.source, u.project_id)::int AS grp,
+                CASE GROUPING(u.model, u.source, u.project_id)
+                    WHEN 3 THEN u.model
+                    WHEN 5 THEN u.source
+                    WHEN 6 THEN COALESCE(u.project_id::text, '')
+                    ELSE ''
+                END AS key,
+                {TOKEN_SUMS}
+         FROM usage_records u
+         WHERE {usage_where}
+         GROUP BY GROUPING SETS ((), (u.model), (u.source), (u.project_id))"
     );
-    let rows: Vec<CompositionSql> = filter.bind_query_as(&sql).fetch_all(pool).await?;
+    let unpriced_sql = format!(
+        "SELECT u.model, count(*)::bigint AS count
+         FROM usage_records u
+         WHERE {usage_where} AND u.unified_cost_source = 'none'
+         GROUP BY u.model
+         ORDER BY count DESC, u.model ASC
+         LIMIT 200"
+    );
+    let (rows, unpriced_models): (Vec<CompositionSql>, Vec<UnpricedModel>) = tokio::try_join!(
+        async { Ok::<_, AppError>(filter.bind_query_as(&sql).fetch_all(pool).await?) },
+        async { Ok::<_, AppError>(filter.bind_query_as(&unpriced_sql).fetch_all(pool).await?) },
+    )?;
     let mut out = Composition {
         totals: TokenParts::default(),
         by_model: Vec::new(),
         by_source: Vec::new(),
         by_project: Vec::new(),
-        unpriced_models: Vec::new(),
+        unpriced_models,
     };
     for row in rows {
         let bucket = KeyedTokens {
@@ -256,22 +278,13 @@ pub async fn composition(pool: &PgPool, filter: &Scope) -> Result<Composition, A
                 reasoning: row.reasoning,
             },
         };
-        match row.dimension.as_str() {
-            "total" => out.totals = bucket.tokens,
-            "model" => out.by_model.push(bucket),
-            "source" => out.by_source.push(bucket),
-            "project" => out.by_project.push(bucket),
+        match row.grp {
+            7 => out.totals = bucket.tokens,
+            3 => out.by_model.push(bucket),
+            5 => out.by_source.push(bucket),
+            6 => out.by_project.push(bucket),
             _ => {}
         }
     }
-    let unpriced_sql = format!(
-        "SELECT u.model, count(*)::bigint AS count
-         FROM usage_records u
-         WHERE {usage_where} AND u.unified_cost_source = 'none'
-         GROUP BY u.model
-         ORDER BY count DESC, u.model ASC
-         LIMIT 200"
-    );
-    out.unpriced_models = filter.bind_query_as(&unpriced_sql).fetch_all(pool).await?;
     Ok(out)
 }

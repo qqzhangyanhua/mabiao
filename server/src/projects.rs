@@ -1,6 +1,6 @@
 //! 项目归并：优先按 git remote，没有就按目录名兜底，同时保留各设备上的原始路径。
 
-use sqlx::{PgConnection, Row};
+use sqlx::PgConnection;
 
 use crate::error::AppError;
 
@@ -120,19 +120,36 @@ async fn settle(conn: &mut PgConnection, mut id: i64) -> Result<i64, AppError> {
 }
 
 async fn find_or_create(conn: &mut PgConnection, key: &ProjectKey) -> Result<i64, AppError> {
-    // 冲突时做一次空更新只为拿到 id；不能覆盖管理员以后改过的名字。
-    let row = sqlx::query(
+    // 读优先：项目已存在时走普通 SELECT + settle(FOR SHARE)，避免 ON CONFLICT DO UPDATE
+    // 在 projects 行上加排他锁把整个团队往同一仓库的并发推送串行化并制造死元组。
+    if let Some(id) = sqlx::query_scalar::<_, i64>("SELECT id FROM projects WHERE key = $1")
+        .bind(&key.key)
+        .fetch_optional(&mut *conn)
+        .await?
+    {
+        return settle(conn, id).await;
+    }
+    let inserted: Option<i64> = sqlx::query_scalar(
         "INSERT INTO projects (key, name, git_remote) VALUES ($1, $2, $3)
-         ON CONFLICT (key) DO UPDATE SET key = EXCLUDED.key
+         ON CONFLICT (key) DO NOTHING
          RETURNING id",
     )
     .bind(&key.key)
     .bind(&key.name)
     .bind(&key.git_remote)
-    .fetch_one(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
+    let id = match inserted {
+        Some(id) => id,
+        None => {
+            sqlx::query_scalar("SELECT id FROM projects WHERE key = $1")
+                .bind(&key.key)
+                .fetch_one(&mut *conn)
+                .await?
+        }
+    };
     // 归并键可能属于一个已被管理员合并掉的项目：仍归到合并目标。
-    settle(conn, row.get("id")).await
+    settle(conn, id).await
 }
 
 /// 把该设备上的某个路径指向项目。路径原来只有目录兜底项目时，把挂在该路径下的会话与消耗记录一并改指过去：
@@ -143,6 +160,17 @@ async fn point_path_at(
     path: &str,
     project_id: i64,
 ) -> Result<(), AppError> {
+    // 读优先：映射已指向同一项目时直接返回，不在 project_paths 上拿 FOR UPDATE 排他锁。
+    let current: Option<i64> = sqlx::query_scalar(
+        "SELECT project_id FROM project_paths WHERE device_pk = $1 AND path = $2",
+    )
+    .bind(device_pk)
+    .bind(path)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if current == Some(project_id) {
+        return Ok(());
+    }
     let previous: Option<(i64, Option<String>)> = sqlx::query_as(
         "SELECT pp.project_id, p.git_remote
          FROM project_paths pp JOIN projects p ON p.id = pp.project_id
