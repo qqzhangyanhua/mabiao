@@ -1,0 +1,68 @@
+deploy/docker-compose.yml
+  h_4132837b09b7e7 9-19
+server/Cargo.lock
+  h_4132837b09b7e7 5-10,20-34,112-123,257-277,303-304,380-399,451-459,607-617,1056-1065,1212-1221,1617,1619,1719-1724,2147,2165,2633-2638,2644-2671
+server/Cargo.toml
+  h_4132837b09b7e7 29,39-43
+server/migrations/0011_performance_indexes.sql
+  h_4132837b09b7e7 1-54
+server/src/account_lifecycle.rs
+  h_4132837b09b7e7 105-119,122
+server/src/alerts.rs
+  h_4132837b09b7e7 15,180-194,224-229,344,359,378
+server/src/analytics.rs
+  h_4132837b09b7e7 28-31
+server/src/coverage.rs
+  h_4132837b09b7e7 23-42,44-46
+server/src/db.rs
+  h_4132837b09b7e7 1-2,5,10-14,16-20,22-30
+server/src/devices.rs
+  h_4132837b09b7e7 1,4,8-9,20-37,41-61,73
+server/src/lib.rs
+  h_4132837b09b7e7 42-43,49-60
+server/src/login.rs
+  h_4132837b09b7e7 1-2,9-10,19-63,113-120,133-140,147-176,178-184,205-206,209-212,233
+server/src/main.rs
+  h_4132837b09b7e7 152,179
+server/src/project_admin.rs
+  h_4132837b09b7e7 51-72,74-76,187-197
+server/src/projects.rs
+  h_4132837b09b7e7 3,123-132,134,140,142-150,152,163-173
+server/src/push.rs
+  h_4132837b09b7e7 109,152-153
+server/src/routes.rs
+  h_4132837b09b7e7 9-10,12,112-115,191-194,220,243,275,355-358
+server/src/session_http.rs
+  h_4132837b09b7e7 7,58-61,100-106
+server/src/session_index.rs
+  h_4132837b09b7e7 31-33,35-37,39-42,45,48-69,164-165,192-213,216-218,222-225
+server/src/sessions.rs
+  h_4132837b09b7e7 28,33-34,48,68,116-117,119-120
+server/src/summary.rs
+  h_4132837b09b7e7 173-274,283-308,317,334-336,340
+server/src/team_pricing.rs
+  h_4132837b09b7e7 8,272-334
+server/src/usage.rs
+  h_4132837b09b7e7 4-5,10,32-34,42,45-108,114-188,205,295
+server/src/usage_query.rs
+  h_4132837b09b7e7 71,73-93,95-99,204,239-257,259-262,268,281-285
+server/src/work_timeline.rs
+  h_4132837b09b7e7 8,115,133-136,213,220-222,233-236,238,241-247,249,253,257-259,261,284,294
+server/tests/account_security.rs
+  h_4132837b09b7e7 279-315
+server/tests/common/mod.rs
+  h_4132837b09b7e7 17
+server/tests/web.rs
+  h_4132837b09b7e7 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "67baafdea258e5378bc540c864c9accba86dbc0c",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
