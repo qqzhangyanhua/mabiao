@@ -1,0 +1,24 @@
+crates/pricing/Cargo.lock
+  h_4132837b09b7e7 75,77
+crates/pricing/src/apply.rs
+  h_4132837b09b7e7 92-231
+crates/pricing/src/lib.rs
+  h_4132837b09b7e7 20-22
+crates/pricing/src/lookup.rs
+  h_4132837b09b7e7 82-101,129-130,133-134,143-144,165-167,169-226,228
+crates/push-protocol/Cargo.lock
+  h_4132837b09b7e7 141,143
+crates/push-protocol/src/usage.rs
+  h_4132837b09b7e7 100-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "d7c8df20ee3b92af76ec2b5a2d061c8368597b91",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
