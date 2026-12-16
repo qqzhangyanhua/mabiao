@@ -12,7 +12,7 @@ use crate::query::{self, session_timing::SessionTimingQuery};
 
 use super::cursor_bridge::hydrate_cursor_hash_models;
 use super::lineage::folded_copies;
-use super::session_store::load_session_files;
+use super::session_store::load_session_files_batch;
 
 /// 给会话行补齐展示需要的一切。
 ///
@@ -26,22 +26,33 @@ pub(super) fn sessions(
     if rows.is_empty() {
         return Ok(());
     }
-    let mut timing = SessionTimingQuery::new(conn, &Filter::default())?;
+    let keys: Vec<(String, String)> = rows
+        .iter()
+        .map(|row| (row.source.clone(), row.session_id.clone()))
+        .collect();
+    let mut timings = SessionTimingQuery::load_batch(conn, &Filter::default(), &keys)?;
+    let mut files_by_key = load_session_files_batch(conn, &keys)?;
     for row in rows.iter_mut() {
-        row.timing = timing.get(&row.source, &row.session_id)?;
-        let paths = load_session_files(conn, &row.source, &row.session_id)?;
-        if !paths.is_empty() {
-            row.source_files = paths
-                .into_iter()
-                .map(|path| path.to_string_lossy().to_string())
-                .collect();
+        let key = (row.source.clone(), row.session_id.clone());
+        if let Some(timing) = timings.remove(&key) {
+            row.timing = timing;
+        }
+        if let Some(paths) = files_by_key.remove(&key) {
+            if !paths.is_empty() {
+                row.source_files = paths
+                    .into_iter()
+                    .map(|path| path.to_string_lossy().to_string())
+                    .collect();
+            }
         }
     }
+    // 折入副本只查一次，供用量汇总与族谱计数共用。
+    let copies = folded_copies_of(conn, rows)?;
     if let Some(prices) = prices {
-        hydrate_usage(conn, prices, rows)?;
+        hydrate_usage(conn, prices, rows, &copies)?;
     }
     hydrate_cursor_hash_models(conn, rows)?;
-    hydrate_family_counts(conn, rows)?;
+    hydrate_family_counts(conn, rows, &copies)?;
     crate::work_notes::decorate_sessions(conn, rows)
 }
 
@@ -75,8 +86,8 @@ fn folded_copies_of(
 fn hydrate_family_counts(
     conn: &Connection,
     rows: &mut [ConversationSessionRow],
+    copies: &BTreeMap<(String, String), Vec<String>>,
 ) -> Result<(), String> {
-    let copies = folded_copies_of(conn, rows)?;
     let mut keeper_of = BTreeMap::<(String, String), String>::new();
     let mut by_source = BTreeMap::<String, Vec<String>>::new();
     for row in rows.iter() {
@@ -191,8 +202,8 @@ fn hydrate_usage(
     conn: &Connection,
     prices: &PriceTable,
     rows: &mut [ConversationSessionRow],
+    copies: &BTreeMap<(String, String), Vec<String>>,
 ) -> Result<(), String> {
-    let copies = folded_copies_of(conn, rows)?;
     let mut keys = rows
         .iter()
         .map(|row| (row.source.clone(), row.session_id.clone()))

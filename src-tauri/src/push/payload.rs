@@ -2,7 +2,8 @@
 //!
 //! 协议类型是传输格式，不是平行数据模型：转换只在这一处，服务端直接反序列化协议类型。
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{HashMap, HashSet};
+use std::io;
 
 use chrono::DateTime;
 use pricing::{price_usage_cached, PriceCache, PricedUsage, PricingBasis};
@@ -25,6 +26,53 @@ use crate::domain::{
     PriceTable, UsageRecord,
 };
 
+struct CountWrite(u64);
+
+impl io::Write for CountWrite {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0 += buf.len() as u64;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct Sha256Write(Sha256);
+
+impl io::Write for Sha256Write {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.update(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// 零堆分配测算任意可序列化载荷的 JSON 字节数（替代 `serde_json::to_vec` 临时分配几十 MB）。
+pub fn json_byte_len<T: serde::Serialize>(value: &T) -> u64 {
+    let mut counter = CountWrite(0);
+    if serde_json::to_writer(&mut counter, value).is_ok() {
+        counter.0
+    } else {
+        0
+    }
+}
+
+fn sha256_hex(digest: [u8; 32]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = [0u8; 64];
+    for (idx, &byte) in digest.iter().enumerate() {
+        out[idx * 2] = HEX[(byte >> 4) as usize];
+        out[idx * 2 + 1] = HEX[(byte & 0x0f) as usize];
+    }
+    // 纯 ASCII 十六进制字符。
+    String::from_utf8(out.to_vec()).expect("hex is valid utf-8")
+}
+
 pub struct BuiltSession {
     pub request: PushSessionRequest,
     pub event_count: u32,
@@ -36,12 +84,12 @@ pub struct BuiltSession {
 impl BuiltSession {
     /// 打码之后、会话本身（不含设备信息）的内容指纹。打码规则改了、会话多了一行、标题变了，
     /// 指纹都会变，于是下次会重推；一模一样才会被台账判为「没变化」。
+    /// 流式喂入 SHA-256，零临时 JSON 缓冲分配。
     pub fn content_fingerprint(&self) -> String {
-        let body = serde_json::to_vec(&self.request.session).unwrap_or_default();
-        Sha256::digest(&body)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
+        let mut sink = Sha256Write(Sha256::new());
+        let _ = serde_json::to_writer(&mut sink, &self.request.session);
+        let digest: [u8; 32] = sink.0.finalize().into();
+        sha256_hex(digest)
     }
 }
 
@@ -49,6 +97,16 @@ pub fn build_session(
     source: PushSessionSource,
     device: &DeviceInfo,
     custom: Option<&Regex>,
+) -> Result<BuiltSession, String> {
+    let mut remotes = HashMap::new();
+    build_session_with_remotes(source, device, custom, &mut remotes)
+}
+
+pub fn build_session_with_remotes(
+    source: PushSessionSource,
+    device: &DeviceInfo,
+    custom: Option<&Regex>,
+    remotes: &mut HashMap<String, Option<String>>,
 ) -> Result<BuiltSession, String> {
     let PushSessionSource {
         session,
@@ -117,7 +175,11 @@ pub fn build_session(
             source: session.source.clone(),
             session_id: session.session_id.clone(),
             title,
-            git_remote_url: git_remote_for(&session.project, &session.canonical_project),
+            git_remote_url: project_remote_raw(
+                remotes,
+                &session.project,
+                &session.canonical_project,
+            ),
             project: session.project.clone(),
             model: session.model.clone(),
             started_at: session.started_at.clone(),
@@ -129,7 +191,7 @@ pub fn build_session(
             context_manifest,
         },
     };
-    let bytes = serde_json::to_vec(&request).map_or(0, |body| body.len() as u64);
+    let bytes = json_byte_len(&request);
     Ok(BuiltSession {
         request,
         event_count,
@@ -234,7 +296,7 @@ pub fn build_usage_canonical<'a>(
 ) -> BuiltUsage {
     let records: Vec<_> = records.into_iter().collect();
     let mut cache = PriceCache::new(prices);
-    let mut seen = BTreeSet::new();
+    let mut seen = HashSet::with_capacity(records.len());
     let mut skipped_invalid_time = 0u32;
     let mut payloads = Vec::with_capacity(records.len());
     let mut remotes = HashMap::new();
@@ -310,6 +372,17 @@ pub fn build_usage_canonical<'a>(
         records: payloads,
         skipped_invalid_time,
     }
+}
+
+fn project_remote_raw(
+    cache: &mut HashMap<String, Option<String>>,
+    project: &str,
+    canonical: &str,
+) -> Option<String> {
+    cache
+        .entry(format!("{project}\n{canonical}"))
+        .or_insert_with(|| git_remote_for(project, canonical))
+        .clone()
 }
 
 fn project_remote(

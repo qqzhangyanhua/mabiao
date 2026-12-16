@@ -630,7 +630,7 @@ pub(crate) fn cache_key(path: &Path, extra_fingerprint: &str) -> String {
     )
 }
 
-fn cache_key_from_metadata(meta: &fs::Metadata, extra_fingerprint: &str) -> String {
+pub(crate) fn cache_key_from_metadata(meta: &fs::Metadata, extra_fingerprint: &str) -> String {
     format!(
         "{}|{extra_fingerprint}",
         crate::session_files::fingerprint_from_metadata(meta)
@@ -790,14 +790,17 @@ pub fn source_diagnostics_with_env(
     conn: &Connection,
     env: &ScanEnv,
 ) -> Result<Vec<SourceDiagnostic>, String> {
+    let all_stats = store::all_source_cache_stats(conn)?;
     Source::ALL
         .iter()
         .map(|source| {
             let adapter = usage_adapter(*source);
             let display_dirs = env.display_dirs(*source);
             let scan_dirs = env.usage_scan_dirs(*source);
-            let (cached_files, record_count, total_tokens, archived_record_count) =
-                store::source_cache_stats(conn, *source)?;
+            let (cached_files, record_count, total_tokens, archived_record_count) = all_stats
+                .get(source.as_str())
+                .copied()
+                .unwrap_or((0, 0, 0, 0));
             Ok(SourceDiagnostic {
                 source: source.as_str().to_string(),
                 application: source.application_name().to_string(),

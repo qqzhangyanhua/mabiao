@@ -148,6 +148,8 @@ fn next_unready_session(
     skipped: &BTreeSet<(String, String)>,
 ) -> Result<Option<(String, String)>, String> {
     let ready_sql = event_index_ready_sql("sessions");
+    // 只取最多 `skipped.len() + 1` 行，避免每次回填循环把全表数千条未就绪记录扫进内存（O(N²)）。
+    let limit = i64::try_from(skipped.len().saturating_add(1)).unwrap_or(i64::MAX);
     let mut statement = conn
         .prepare(&format!(
             r#"
@@ -155,11 +157,12 @@ fn next_unready_session(
             FROM conversation_sessions AS sessions
             WHERE {BACKFILL_CANDIDATE_SQL} AND {ready_sql} = 0
             ORDER BY sessions.ended_at DESC, sessions.source ASC, sessions.session_id ASC
+            LIMIT ?1
             "#
         ))
         .map_err(|error| error.to_string())?;
     let rows = statement
-        .query_map([], |row| {
+        .query_map(params![limit], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
         })
         .map_err(|error| error.to_string())?
@@ -178,21 +181,28 @@ fn reindex_session_events(
     let Some(source) = source else {
         return Err("该来源尚未支持对话详情".to_string());
     };
+    let session = load_session(conn, source.as_str(), session_id)?
+        .ok_or_else(|| "未找到该对话记录".to_string())?;
+    let paths = trusted_paths_for_session(home, source, &session)?;
+    let adapter = conversation_adapter(source)?;
+    // 在开启 SAVEPOINT 写锁前完成磁盘读取与解析，把事务窗口压缩到纯 SQLite 写入。
+    let mut parsed_batches = Vec::with_capacity(paths.len());
+    for path in &paths {
+        let batch = (adapter.index)(path).map_err(|issue| issue.message)?;
+        for parsed in batch.conversations {
+            if parsed.session.session_id == session_id {
+                parsed_batches.push(parsed);
+            }
+        }
+    }
+    if parsed_batches.is_empty() {
+        return Err(format!("会话 {session_id} 的源文件没有可索引的对话"));
+    }
     // 包进单个原子区间：新代写入、目录提交与旧代删除一起提交，不再逐语句产生 FTS 小段（ADR 0024）。
     with_savepoint(conn, "event_store_backfill", |tx| {
-        let session = load_session(tx, source.as_str(), session_id)?
-            .ok_or_else(|| "未找到该对话记录".to_string())?;
-        let paths = trusted_paths_for_session(home, source, &session)?;
-        let adapter = conversation_adapter(source)?;
         let mut stager = SessionEventStager::default();
-        for path in &paths {
-            let batch = (adapter.index)(path).map_err(|issue| issue.message)?;
-            for parsed in batch.conversations {
-                if parsed.session.session_id != session_id {
-                    continue;
-                }
-                stager.stage_full_parse(tx, source, parsed)?;
-            }
+        for parsed in parsed_batches {
+            stager.stage_full_parse(tx, source, parsed)?;
         }
         let Some(indexed_files) = stager.grouped.remove(session_id) else {
             return Err(format!("会话 {session_id} 的源文件没有可索引的对话"));

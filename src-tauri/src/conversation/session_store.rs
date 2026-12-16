@@ -269,7 +269,7 @@ pub(crate) fn load_session_files(
     session_id: &str,
 ) -> Result<Vec<PathBuf>, String> {
     let mut statement = conn
-        .prepare(
+        .prepare_cached(
             r#"
             SELECT source_file FROM conversation_session_files
             WHERE source = ?1 AND session_id = ?2
@@ -284,6 +284,48 @@ pub(crate) fn load_session_files(
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
     Ok(rows)
+}
+
+/// 批量拉取一整页会话对应的源文件清单，消除 `hydrate` 的 N+1 查询。
+pub(crate) fn load_session_files_batch(
+    conn: &Connection,
+    keys: &[(String, String)],
+) -> Result<HashMap<(String, String), Vec<PathBuf>>, String> {
+    let mut out: HashMap<(String, String), Vec<PathBuf>> = HashMap::with_capacity(keys.len());
+    if keys.is_empty() {
+        return Ok(out);
+    }
+    for chunk in keys.chunks(200) {
+        let placeholders = chunk
+            .iter()
+            .map(|_| "(source = ? AND session_id = ?)")
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        let sql = format!(
+            "SELECT source, session_id, source_file
+             FROM conversation_session_files
+             WHERE {placeholders}
+             ORDER BY source ASC, session_id ASC, source_file ASC"
+        );
+        let mut values: Vec<rusqlite::types::Value> = Vec::with_capacity(chunk.len() * 2);
+        for (source, session_id) in chunk {
+            values.push(rusqlite::types::Value::Text(source.clone()));
+            values.push(rusqlite::types::Value::Text(session_id.clone()));
+        }
+        let mut stmt = conn.prepare(&sql).map_err(|error| error.to_string())?;
+        let mut rows = stmt
+            .query(rusqlite::params_from_iter(values.iter()))
+            .map_err(|error| error.to_string())?;
+        while let Some(row) = rows.next().map_err(|error| error.to_string())? {
+            let source: String = row.get(0).map_err(|e| e.to_string())?;
+            let session_id: String = row.get(1).map_err(|e| e.to_string())?;
+            let path: String = row.get(2).map_err(|e| e.to_string())?;
+            out.entry((source, session_id))
+                .or_default()
+                .push(PathBuf::from(path));
+        }
+    }
+    Ok(out)
 }
 
 pub(super) fn load_trusted_session_files(

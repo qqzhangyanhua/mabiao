@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use rusqlite::{params_from_iter, Connection};
 
@@ -279,7 +279,7 @@ pub fn breakdown_for_basis(
     )
 }
 
-pub(super) fn breakdown_installed_with_cursor(
+pub(crate) fn breakdown_installed_with_cursor(
     conn: &Connection,
     filter: &Filter,
     prices: &PriceTable,
@@ -381,6 +381,13 @@ pub fn project_usage_summary(
     prices: &PriceTable,
 ) -> Result<Vec<ProjectUsageRow>, String> {
     install_prices(conn, prices)?;
+    project_usage_summary_installed(conn, filter)
+}
+
+pub(crate) fn project_usage_summary_installed(
+    conn: &Connection,
+    filter: &Filter,
+) -> Result<Vec<ProjectUsageRow>, String> {
     let inner = rollup_source(
         &rollup_plan(
             filter.from.as_deref(),
@@ -438,50 +445,65 @@ fn sort_named_amounts(rows: &mut [NamedAmount], basis: TokenDisplayBasis) {
 /// 按模型聚合响应耗时（首字 TTFT 与输出速度 tok/s）的中位数、P95、均值与有效样本数。
 ///
 /// 无有效耗时样本的模型仍保留行，样本数为 0、分位数与均值为 `None`，绝不把缺失值当 0 计入。
+/// 单趟流式扫描 `usage_records` 同时累计 token 与耗时，省去 `usage_rollup` 的二次扫描与 SQLite 临时排序。
 pub fn model_latency_benchmarks(
     conn: &Connection,
     filter: &Filter,
 ) -> Result<Vec<ModelLatencyBenchmark>, String> {
-    let inner = rollup_source(
-        &rollup_plan(
-            filter.from.as_deref(),
-            filter.to.as_deref(),
-            crate::store::rollup_is_ready(conn),
-            None,
-        ),
-        filter,
+    let (clauses, params) = filter_clauses(filter);
+    let sql = format!(
+        "SELECT r.source, r.model, r.ttft_ms, r.decode_ms, r.output_tokens, r.reasoning_tokens, r.total_tokens
+         FROM usage_records r {}",
+        where_sql(&clauses),
     );
-    let model_sql = format!(
-        "SELECT d.model, COALESCE(SUM(d.total_tokens), 0)
-         FROM ({}) d
-         GROUP BY 1",
-        inner.sql,
-    );
-    let mut model_stmt = conn.prepare(&model_sql).map_err(|e| e.to_string())?;
-    let model_rows = model_stmt
-        .query_map(params_from_iter(inner.params.iter()), |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-        })
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let mut rows = stmt
+        .query(params_from_iter(params.iter()))
         .map_err(|e| e.to_string())?;
-    let mut groups: BTreeMap<String, (i64, ModelLatencyAccumulator)> = BTreeMap::new();
-    for row in model_rows {
-        let (raw_model, total_tokens) = row.map_err(|e| e.to_string())?;
-        let key = display_name(&raw_model, "model");
-        groups.entry(key).or_default().0 += total_tokens;
+    let mut index: HashMap<String, usize> = HashMap::with_capacity(32);
+    let mut ranked: Vec<(String, i64, ModelLatencyAccumulator)> = Vec::with_capacity(32);
+    while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+        let source = row
+            .get_ref(0)
+            .and_then(|v| Ok(v.as_str()?))
+            .map_err(|e| e.to_string())?;
+        let raw_model = row
+            .get_ref(1)
+            .and_then(|v| Ok(v.as_str()?))
+            .map_err(|e| e.to_string())?;
+        let ttft_ms: Option<i64> = row.get(2).map_err(|e| e.to_string())?;
+        let decode_ms: Option<i64> = row.get(3).map_err(|e| e.to_string())?;
+        let output_tokens: i64 = row.get(4).map_err(|e| e.to_string())?;
+        let reasoning_tokens: i64 = row.get(5).map_err(|e| e.to_string())?;
+        let total_tokens: i64 = row.get(6).map_err(|e| e.to_string())?;
+        let metrics = crate::domain::call_latency_metrics(
+            Source::parse(source),
+            ttft_ms,
+            decode_ms,
+            output_tokens,
+            reasoning_tokens,
+        );
+        let key = if raw_model.is_empty() {
+            "（未标注）"
+        } else {
+            raw_model
+        };
+        let slot = if let Some(&slot) = index.get(key) {
+            slot
+        } else {
+            let slot = ranked.len();
+            let owned = key.to_owned();
+            index.insert(owned.clone(), slot);
+            ranked.push((owned, 0, ModelLatencyAccumulator::default()));
+            slot
+        };
+        ranked[slot].1 += total_tokens;
+        ranked[slot].2.add(metrics);
     }
-    if groups.is_empty() {
+    if ranked.is_empty() {
         return Ok(Vec::new());
     }
 
-    for sample in super::speed::load_latency_samples(conn, filter)? {
-        let key = display_name(&sample.model, "model");
-        groups.entry(key).or_default().1.add(sample.metrics);
-    }
-
-    let mut ranked: Vec<(String, i64, ModelLatencyAccumulator)> = groups
-        .into_iter()
-        .map(|(model, (total_tokens, acc))| (model, total_tokens, acc))
-        .collect();
     ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     Ok(ranked
         .into_iter()

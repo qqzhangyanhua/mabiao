@@ -10,7 +10,10 @@ use crate::domain::{
     ConversationPage, ConversationQuery, ConversationSessionRow, PriceTable, Source,
     MAX_VALID_TOKENS_PER_SECOND, MAX_VALID_TTFT_MS, MIN_VALID_DECODE_MS, MIN_VALID_DECODE_TOKENS,
 };
-use crate::query::sql::{install_prices, COST_EXPR, PRICE_JOINS};
+use crate::query::sql::{
+    install_prices, preagg_rollup_for_pricing, COST_EXPR, PRICE_JOINS, ROLLUP_COST_EXPR,
+    ROLLUP_PRICE_JOINS,
+};
 
 use super::event_store::event_index_ready_sql;
 use super::hydrate;
@@ -178,49 +181,122 @@ fn nonempty(value: &str) -> Option<&str> {
     }
 }
 
-pub(super) fn metric_joins_on(alias: &str) -> String {
-    format!(
-        r#"
-        LEFT JOIN (
-            SELECT usage.source,
-                   COALESCE(NULLIF(copies.folded_into, ''), usage.session_id) AS session_id,
-                   SUM(usage.total_tokens) AS total_tokens,
-                   SUM(usage.cost) AS cost,
-                   SUM(usage.non_cache_tokens) AS non_cache_tokens
-            FROM (
-                SELECT r.source, r.session_id,
-                       SUM(r.total_tokens) AS total_tokens,
-                       SUM({cost}) AS cost,
-                       {non_cache} AS non_cache_tokens
-                FROM usage_records r
-                {PRICE_JOINS}
-                GROUP BY r.source, r.session_id
-            ) AS usage
-            LEFT JOIN conversation_sessions AS copies
-              ON copies.source = usage.source AND copies.session_id = usage.session_id
-            GROUP BY usage.source, COALESCE(NULLIF(copies.folded_into, ''), usage.session_id)
-        ) AS usage_metrics
-          ON usage_metrics.source = {alias}.source
-         AND usage_metrics.session_id = {alias}.session_id
-        LEFT JOIN (
-            SELECT r.source, r.session_id,
-                   AVG(CASE WHEN r.ttft_ms > 0 AND r.ttft_ms <= {max_ttft} THEN r.ttft_ms END) AS ttft_ms,
-                   AVG({speed}) AS tokens_per_second
-            FROM usage_records r
-            GROUP BY r.source, r.session_id
-        ) AS timing_metrics
-          ON timing_metrics.source = {alias}.source
-         AND timing_metrics.session_id = {alias}.session_id
-        "#,
-        cost = COST_EXPR,
-        non_cache = crate::query::sql::non_cache_sum_sql(
-            "SUM(r.total_tokens)",
-            "SUM(r.cache_read_tokens)",
-            "SUM(r.cache_creation_tokens)",
-        ),
-        speed = speed_sql(),
-        max_ttft = MAX_VALID_TTFT_MS,
-    )
+/// 按实际排序键生成最小必要子查询（只关联该排序键用到的表，且优先复用 `usage_rollup`）。
+pub(super) fn metric_select_and_joins(
+    alias: &str,
+    key: CatalogSortKey,
+    rollup_ready: bool,
+) -> (&'static str, String) {
+    match key {
+        CatalogSortKey::Tokens => {
+            let (table, non_cache) = if rollup_ready {
+                (
+                    "usage_rollup",
+                    crate::query::sql::non_cache_sum_sql(
+                        "SUM(r.total_tokens)",
+                        "SUM(r.cache_read_tokens)",
+                        "SUM(r.cache_creation_tokens)",
+                    ),
+                )
+            } else {
+                (
+                    "usage_records",
+                    crate::query::sql::non_cache_sum_sql(
+                        "SUM(r.total_tokens)",
+                        "SUM(r.cache_read_tokens)",
+                        "SUM(r.cache_creation_tokens)",
+                    ),
+                )
+            };
+            let joins = format!(
+                r#"
+                LEFT JOIN (
+                    SELECT usage.source,
+                           COALESCE(NULLIF(copies.folded_into, ''), usage.session_id) AS session_id,
+                           SUM(usage.total_tokens) AS total_tokens,
+                           SUM(usage.non_cache_tokens) AS non_cache_tokens
+                    FROM (
+                        SELECT r.source, r.session_id,
+                               SUM(r.total_tokens) AS total_tokens,
+                               {non_cache} AS non_cache_tokens
+                        FROM {table} r
+                        GROUP BY r.source, r.session_id
+                    ) AS usage
+                    LEFT JOIN conversation_sessions AS copies
+                      ON copies.source = usage.source AND copies.session_id = usage.session_id
+                    GROUP BY usage.source, COALESCE(NULLIF(copies.folded_into, ''), usage.session_id)
+                ) AS usage_metrics
+                  ON usage_metrics.source = {alias}.source
+                 AND usage_metrics.session_id = {alias}.session_id
+                "#
+            );
+            (
+                "usage_metrics.total_tokens, NULL, NULL, NULL, usage_metrics.non_cache_tokens",
+                joins,
+            )
+        }
+        CatalogSortKey::Cost => {
+            let usage_subquery = if rollup_ready {
+                let preagg = preagg_rollup_for_pricing(
+                    "SELECT * FROM usage_rollup",
+                    "src.source AS source, src.session_id AS session_id",
+                    "src.source, src.session_id",
+                );
+                format!(
+                    "SELECT d.source, d.session_id, SUM({ROLLUP_COST_EXPR}) AS cost
+                     FROM ({preagg}) d
+                     {ROLLUP_PRICE_JOINS}
+                     GROUP BY d.source, d.session_id"
+                )
+            } else {
+                format!(
+                    "SELECT r.source, r.session_id, SUM({COST_EXPR}) AS cost
+                     FROM usage_records r
+                     {PRICE_JOINS}
+                     GROUP BY r.source, r.session_id"
+                )
+            };
+            let joins = format!(
+                r#"
+                LEFT JOIN (
+                    SELECT usage.source,
+                           COALESCE(NULLIF(copies.folded_into, ''), usage.session_id) AS session_id,
+                           SUM(usage.cost) AS cost
+                    FROM ({usage_subquery}) AS usage
+                    LEFT JOIN conversation_sessions AS copies
+                      ON copies.source = usage.source AND copies.session_id = usage.session_id
+                    GROUP BY usage.source, COALESCE(NULLIF(copies.folded_into, ''), usage.session_id)
+                ) AS usage_metrics
+                  ON usage_metrics.source = {alias}.source
+                 AND usage_metrics.session_id = {alias}.session_id
+                "#
+            );
+            ("NULL, usage_metrics.cost, NULL, NULL, NULL", joins)
+        }
+        CatalogSortKey::Ttft | CatalogSortKey::Speed => {
+            let joins = format!(
+                r#"
+                LEFT JOIN (
+                    SELECT r.source, r.session_id,
+                           AVG(CASE WHEN r.ttft_ms > 0 AND r.ttft_ms <= {max_ttft} THEN r.ttft_ms END) AS ttft_ms,
+                           AVG({speed}) AS tokens_per_second
+                    FROM usage_records r
+                    WHERE r.ttft_ms IS NOT NULL OR r.decode_ms IS NOT NULL
+                    GROUP BY r.source, r.session_id
+                ) AS timing_metrics
+                  ON timing_metrics.source = {alias}.source
+                 AND timing_metrics.session_id = {alias}.session_id
+                "#,
+                speed = speed_sql(),
+                max_ttft = MAX_VALID_TTFT_MS,
+            );
+            (
+                "NULL, NULL, timing_metrics.ttft_ms, timing_metrics.tokens_per_second, NULL",
+                joins,
+            )
+        }
+        CatalogSortKey::EndedAt => ("NULL, NULL, NULL, NULL, NULL", String::new()),
+    }
 }
 
 fn speed_sql() -> String {
@@ -275,25 +351,26 @@ pub(super) fn metric_sorted_page(
     params: Vec<Value>,
     cap: u32,
 ) -> Result<ConversationPage, String> {
-    install_prices(conn, prices)?;
+    let order = catalog_order(query);
+    if order.key == CatalogSortKey::Cost {
+        install_prices(conn, prices)?;
+    }
+    let rollup_ready = crate::store::rollup_is_ready(conn);
+    let (metric_cols, joins) = metric_select_and_joins("sessions", order.key, rollup_ready);
     let ended = displayed_ended_expr();
     let sql = format!(
         r#"
         SELECT sessions.source, sessions.session_id, -1 AS match_rank,
                {ended} AS ended_at,
-               usage_metrics.total_tokens, usage_metrics.cost,
-               timing_metrics.ttft_ms, timing_metrics.tokens_per_second,
-               usage_metrics.non_cache_tokens
+               {metric_cols}
         FROM conversation_sessions AS sessions
         LEFT JOIN cursor_sessions AS cursor_times
           ON sessions.source = 'cursor_agent' AND sessions.session_id = cursor_times.session_id
         {joins}
         WHERE {predicate}
         "#,
-        joins = metric_joins_on("sessions"),
     );
     let mut keys = query_sort_rows(conn, &sql, &params)?;
-    let order = catalog_order(query);
     let basis = crate::domain::TokenDisplayBasis::parse(query.token_basis.as_deref());
     keys.sort_by(|left, right| cmp_catalog_rows(left, right, order, basis));
     let (mut rows, total) = rows_for_sorted_keys(conn, keys, query, cap)?;

@@ -1,12 +1,76 @@
-use std::collections::HashSet;
-use std::fs::File;
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use serde_json::Value;
 
 use crate::adapters::{i64_field, text_field};
-use crate::session_files::{self, metadata_fingerprint};
+use crate::session_files::{self, fingerprint_from_metadata, metadata_fingerprint};
+
+const SESSION_META_CACHE_MAX_ENTRIES: usize = 4_096;
+
+#[derive(Clone)]
+struct CachedSessionMeta {
+    fingerprint: String,
+    thread_id: Option<String>,
+    parent_thread_id: Option<String>,
+}
+
+fn session_meta_cache() -> &'static Mutex<HashMap<PathBuf, CachedSessionMeta>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedSessionMeta>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn cached_session_meta(path: &Path) -> (Option<String>, Option<String>) {
+    let fingerprint = fs::metadata(path)
+        .ok()
+        .map(|meta| fingerprint_from_metadata(&meta));
+    if let Some(fp) = &fingerprint {
+        if let Ok(cache) = session_meta_cache().lock() {
+            if let Some(entry) = cache.get(path) {
+                if &entry.fingerprint == fp {
+                    return (entry.thread_id.clone(), entry.parent_thread_id.clone());
+                }
+            }
+        }
+    }
+    let mut tid = None;
+    let mut pid = None;
+    for_each_line(path, |line| {
+        if !line.contains("session_meta") && !line.contains("\\u") {
+            return true;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            return true;
+        };
+        if value.get("type").and_then(|item| item.as_str()) != Some("session_meta") {
+            return true;
+        }
+        let payload = value.get("payload").unwrap_or(&Value::Null);
+        tid = non_empty_text(payload, &["id"]).or_else(|| non_empty_text(payload, &["session_id"]));
+        pid = non_empty_text(payload, &["forked_from_id"])
+            .or_else(|| non_empty_text(payload, &["parent_thread_id"]));
+        false
+    });
+    if let Some(fp) = fingerprint {
+        if let Ok(mut cache) = session_meta_cache().lock() {
+            if cache.len() >= SESSION_META_CACHE_MAX_ENTRIES {
+                cache.clear();
+            }
+            cache.insert(
+                path.to_path_buf(),
+                CachedSessionMeta {
+                    fingerprint: fp,
+                    thread_id: tid.clone(),
+                    parent_thread_id: pid.clone(),
+                },
+            );
+        }
+    }
+    (tid, pid)
+}
 
 type Checkpoint = (i64, i64, i64, i64, i64, i64);
 
@@ -45,20 +109,7 @@ pub(crate) fn turn_id(value: &Value) -> Option<String> {
 }
 
 fn parent_thread_id(path: &Path) -> Option<String> {
-    let mut parent_id = None;
-    for_each_line(path, |line| {
-        let Ok(value) = serde_json::from_str::<Value>(line) else {
-            return true;
-        };
-        if value.get("type").and_then(|item| item.as_str()) != Some("session_meta") {
-            return true;
-        }
-        let payload = value.get("payload").cloned().unwrap_or(Value::Null);
-        parent_id = non_empty_text(&payload, &["forked_from_id"])
-            .or_else(|| non_empty_text(&payload, &["parent_thread_id"]));
-        false
-    });
-    parent_id
+    cached_session_meta(path).1
 }
 
 fn find_parent(child: &Path, roots: &[PathBuf], parent_id: &str) -> Option<PathBuf> {
@@ -119,25 +170,15 @@ fn skipped_compressed_twin(path: &Path, plain: &HashSet<PathBuf>) -> bool {
 }
 
 fn thread_id(path: &Path) -> Option<String> {
-    let mut thread_id = None;
-    for_each_line(path, |line| {
-        let Ok(value) = serde_json::from_str::<Value>(line) else {
-            return true;
-        };
-        if value.get("type").and_then(|item| item.as_str()) != Some("session_meta") {
-            return true;
-        }
-        let payload = value.get("payload").cloned().unwrap_or(Value::Null);
-        thread_id =
-            non_empty_text(&payload, &["id"]).or_else(|| non_empty_text(&payload, &["session_id"]));
-        false
-    });
-    thread_id
+    cached_session_meta(path).0
 }
 
 fn checkpoints(path: &Path) -> ForkPrefix {
     let mut prefix = ForkPrefix::default();
     for_each_line(path, |line| {
+        if !line.contains("turn_id") && !line.contains("token_count") && !line.contains("\\u") {
+            return true;
+        }
         let Ok(value) = serde_json::from_str::<Value>(line) else {
             return true;
         };
@@ -147,11 +188,15 @@ fn checkpoints(path: &Path) -> ForkPrefix {
         if value.get("type").and_then(|item| item.as_str()) != Some("event_msg") {
             return true;
         }
-        let payload = value.get("payload").cloned().unwrap_or(Value::Null);
+        let Some(payload) = value.get("payload") else {
+            return true;
+        };
         if payload.get("type").and_then(|item| item.as_str()) != Some("token_count") {
             return true;
         }
-        let info = payload.get("info").cloned().unwrap_or(Value::Null);
+        let Some(info) = payload.get("info") else {
+            return true;
+        };
         if let Some(checkpoint) = usage_checkpoint(info.get("last_token_usage")) {
             prefix.incremental.insert(checkpoint);
         }
@@ -201,40 +246,37 @@ fn non_empty(value: Option<&Value>) -> Option<String> {
 }
 
 fn for_each_line(path: &Path, mut visit: impl FnMut(&str) -> bool) {
-    if path.extension().and_then(|ext| ext.to_str()) == Some("zst") {
-        let Ok(bytes) = std::fs::read(path) else {
-            return;
-        };
-        let Ok(decoded) = zstd::decode_all(bytes.as_slice()) else {
-            return;
-        };
-        let Ok(text) = String::from_utf8(decoded) else {
-            return;
-        };
-        for line in text.lines() {
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
-            }
-            if !visit(line) {
-                break;
-            }
-        }
-        return;
-    }
     let Ok(file) = File::open(path) else {
         return;
     };
-    for line in BufReader::new(file).lines() {
-        let Ok(line) = line else {
-            continue;
+    if path.extension().and_then(|ext| ext.to_str()) == Some("zst") {
+        let Ok(decoder) =
+            zstd::stream::read::Decoder::new(BufReader::with_capacity(64 * 1024, file))
+        else {
+            return;
         };
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        if !visit(line) {
-            break;
+        for_each_buffered_line(BufReader::with_capacity(64 * 1024, decoder), &mut visit);
+        return;
+    }
+    for_each_buffered_line(BufReader::with_capacity(64 * 1024, file), &mut visit);
+}
+
+fn for_each_buffered_line<R: BufRead>(mut reader: R, visit: &mut impl FnMut(&str) -> bool) {
+    let mut buf = String::new();
+    loop {
+        buf.clear();
+        match reader.read_line(&mut buf) {
+            Ok(0) => break,
+            Ok(_) => {
+                let line = buf.trim();
+                if line.is_empty() {
+                    continue;
+                }
+                if !visit(line) {
+                    break;
+                }
+            }
+            Err(_) => break,
         }
     }
 }

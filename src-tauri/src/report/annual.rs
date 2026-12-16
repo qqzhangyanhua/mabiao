@@ -14,6 +14,7 @@ use super::semantic::redact::redact_pair;
 use super::wrapped::{is_placeholder_project, project_alias_for};
 use super::{next_day, period_filter};
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build(
     conn: &Connection,
     prices: &PriceTable,
@@ -22,6 +23,8 @@ pub(super) fn build(
     totals: &OverviewDto,
     rhythm: &ReportRhythm,
     ranked: &super::wrapped::RankedProjects,
+    annual_activity: Option<query::AnnualActivity>,
+    precomputed_marathon: Option<MarathonSessionQuerySummary>,
 ) -> Result<ReportAnnualReview, String> {
     let elapsed_quarters = (end.month0() / 3 + 1) as usize;
     let quarters = rhythm
@@ -36,7 +39,14 @@ pub(super) fn build(
         })
         .collect();
     let comparison = compare(conn, prices, start, end, totals, rhythm.active_days)?;
-    let journey = journey::build(conn, start, end, ranked, totals.total_tokens)?;
+    let journey = journey::build(
+        conn,
+        start,
+        end,
+        ranked,
+        totals.total_tokens,
+        annual_activity,
+    )?;
     let max_days = rhythm
         .months
         .iter()
@@ -53,11 +63,7 @@ pub(super) fn build(
             && rhythm.months.iter().filter(|m| m.active_days > 0).count() >= 2)
             .then_some(index as u32 + 1)
     });
-    let current_filter = period_filter(start, next_day(end, "年周期超出范围")?);
-    let marathon = build_marathon(
-        query::marathon_session_summary(conn, &current_filter)?,
-        ranked,
-    );
+    let marathon = build_marathon(precomputed_marathon, ranked);
     let sparse_comparison = comparison.as_ref().is_some_and(|c| {
         c.active_days.previous <= 1
             || journey
@@ -157,7 +163,8 @@ fn compare(
         return Ok(None);
     };
     let filter = period_filter(start, next_day(end, "年周期超出范围")?);
-    let previous = query::overview(conn, &filter, prices)?;
+    let mut lookup = query::stream::FastPriceLookup::new(prices);
+    let previous = query::stream::stream_overview(conn, &filter, &mut lookup)?;
     if previous.session_count == 0 {
         return Ok(None);
     }
@@ -188,7 +195,7 @@ fn compare_metric(current: i64, previous: i64) -> ReportAnnualMetric {
 mod tests {
     use chrono::{DateTime, Local};
 
-    use crate::domain::{ReportCardId, ReportPeriod, ReportPeriodKind, Source};
+    use crate::domain::{PriceTable, ReportCardId, ReportPeriod, ReportPeriodKind, Source};
     use crate::store;
     use crate::test_support::{local_time_iso, rec};
 

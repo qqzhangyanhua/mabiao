@@ -1,11 +1,11 @@
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 use serde_json::Value;
 
 use super::codex_fork::{self, ForkPrefix};
 use crate::adapters::{
-    finish, has_billable_tokens, i64_field, parse_jsonl_value_lines, parse_rfc3339_ms, text_field,
-    LineFactory,
+    finish, has_billable_tokens, i64_field, parse_rfc3339_ms, text_field, LineFactory,
 };
 use crate::domain::{Source, UsageRecord};
 
@@ -15,18 +15,24 @@ pub(crate) use discovery::{discover, skipped_compressed_twin};
 pub fn parse(path: &Path, scan_dir: &Path) -> Result<Vec<UsageRecord>, String> {
     let fork = codex_fork::prefix(path, scan_dir);
     let is_zst = path.extension().and_then(|ext| ext.to_str()) == Some("zst");
+    let loc = path.to_string_lossy();
     if !is_zst {
         crate::session_files::validate_jsonl_file(path)?;
-        let loc = path.to_string_lossy();
-        let factory: &LineFactory<'_> = &|| crate::session_files::open_jsonl_lines(path);
-        return Ok(parse_codex_jsonl_with(factory, loc.as_ref(), fork));
+        let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+        return parse_codex_reader(
+            BufReader::with_capacity(64 * 1024, file),
+            loc.as_ref(),
+            fork,
+        );
     }
-    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
-    let decoded = zstd::decode_all(bytes.as_slice()).map_err(|error| error.to_string())?;
-    let text = String::from_utf8(decoded).map_err(|error| error.to_string())?;
-    let loc = path.to_string_lossy();
-    let factory: &LineFactory<'_> = &|| Box::new(text.lines().map(str::to_string));
-    Ok(parse_codex_jsonl_with(factory, loc.as_ref(), fork))
+    let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let decoder = zstd::stream::read::Decoder::new(BufReader::with_capacity(64 * 1024, file))
+        .map_err(|error| error.to_string())?;
+    parse_codex_reader(
+        BufReader::with_capacity(64 * 1024, decoder),
+        loc.as_ref(),
+        fork,
+    )
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -103,78 +109,126 @@ impl CodexUsage {
 }
 
 pub fn parse_codex_jsonl(lines: &LineFactory<'_>, source_file: &str) -> Vec<UsageRecord> {
-    parse_codex_jsonl_with(lines, source_file, None)
+    let mut state = CodexParserState::new(source_file, None);
+    for line in lines() {
+        state.process_line(&line);
+    }
+    state.records
 }
 
-fn parse_codex_jsonl_with(
-    lines: &LineFactory<'_>,
+fn parse_codex_reader<R: BufRead>(
+    mut reader: R,
     source_file: &str,
     fork: Option<ForkPrefix>,
-) -> Vec<UsageRecord> {
-    let mut inherited = fork.is_some();
-    let mut session_id = String::new();
-    let mut project = String::new();
-    let mut provider = String::new();
-    let mut model = String::new();
-    let mut last_usage: Option<(i64, i64, i64, i64, i64, i64)> = None;
-    let mut total_high_water: Option<CodexUsage> = None;
-    let mut trigger_ms: Option<i64> = None;
-    let mut first_delta_ms: Option<i64> = None;
-    let mut first_visible_delta_ms: Option<i64> = None;
-    let mut items = ItemTimer::default();
-    let mut records = Vec::new();
+) -> Result<Vec<UsageRecord>, String> {
+    let mut state = CodexParserState::new(source_file, fork);
+    let mut buf = String::new();
+    loop {
+        buf.clear();
+        let read = reader
+            .read_line(&mut buf)
+            .map_err(|error| error.to_string())?;
+        if read == 0 {
+            break;
+        }
+        state.process_line(&buf);
+    }
+    Ok(state.records)
+}
 
-    for value in parse_jsonl_value_lines(lines()) {
-        if let Some(prefix) = &fork {
+struct CodexParserState<'a> {
+    source_file: &'a str,
+    fork: Option<ForkPrefix>,
+    inherited: bool,
+    session_id: String,
+    project: String,
+    provider: String,
+    model: String,
+    last_usage: Option<(i64, i64, i64, i64, i64, i64)>,
+    total_high_water: Option<CodexUsage>,
+    trigger_ms: Option<i64>,
+    first_delta_ms: Option<i64>,
+    first_visible_delta_ms: Option<i64>,
+    items: ItemTimer,
+    records: Vec<UsageRecord>,
+}
+
+impl<'a> CodexParserState<'a> {
+    fn new(source_file: &'a str, fork: Option<ForkPrefix>) -> Self {
+        let inherited = fork.is_some();
+        Self {
+            source_file,
+            fork,
+            inherited,
+            session_id: String::new(),
+            project: String::new(),
+            provider: String::new(),
+            model: String::new(),
+            last_usage: None,
+            total_high_water: None,
+            trigger_ms: None,
+            first_delta_ms: None,
+            first_visible_delta_ms: None,
+            items: ItemTimer::default(),
+            records: Vec::new(),
+        }
+    }
+
+    fn process_line(&mut self, line: &str) {
+        let Some(value) = crate::usage_json::value_from_usage_line(line) else {
+            return;
+        };
+        if let Some(prefix) = &self.fork {
             if let Some(turn_id) = codex_fork::turn_id(&value) {
                 if !prefix.turn_ids.contains(&turn_id) {
-                    inherited = false;
+                    self.inherited = false;
                 }
             }
         }
         let kind = value.get("type").and_then(|v| v.as_str()).unwrap_or("");
-        let payload = value.get("payload").cloned().unwrap_or(Value::Null);
+        let payload = value.get("payload").unwrap_or(&Value::Null);
         let timestamp = text_field(&value, &["timestamp"]);
 
         match kind {
             "token_usage_record" => {
-                items.on_usage_record(
+                self.items.on_usage_record(
                     parse_rfc3339_ms(&timestamp),
                     parse_codex_usage(payload.get("usage")),
                 );
             }
             "session_meta" => {
-                let next_id = text_field(&payload, &["id", "session_id"]);
-                if !next_id.is_empty() && (session_id.is_empty() || fork.is_none()) {
-                    session_id = next_id;
+                let next_id = text_field(payload, &["id", "session_id"]);
+                if !next_id.is_empty() && (self.session_id.is_empty() || self.fork.is_none()) {
+                    self.session_id = next_id;
                 }
-                let next_project = text_field(&payload, &["cwd"]);
-                if !next_project.is_empty() && (project.is_empty() || fork.is_none()) {
-                    project = next_project;
+                let next_project = text_field(payload, &["cwd"]);
+                if !next_project.is_empty() && (self.project.is_empty() || self.fork.is_none()) {
+                    self.project = next_project;
                 }
-                let next_provider = text_field(&payload, &["model_provider"]);
-                if !next_provider.is_empty() && (provider.is_empty() || fork.is_none()) {
-                    provider = next_provider;
+                let next_provider = text_field(payload, &["model_provider"]);
+                if !next_provider.is_empty() && (self.provider.is_empty() || self.fork.is_none()) {
+                    self.provider = next_provider;
                 }
             }
             "turn_context" => {
-                let next_model = text_field(&payload, &["model"]);
+                let next_model = text_field(payload, &["model"]);
                 if !next_model.is_empty() {
-                    model = next_model;
+                    self.model = next_model;
                 }
-                let cwd = text_field(&payload, &["cwd"]);
-                if project.is_empty() && !cwd.is_empty() {
-                    project = cwd;
+                let cwd = text_field(payload, &["cwd"]);
+                if self.project.is_empty() && !cwd.is_empty() {
+                    self.project = cwd;
                 }
             }
             "response_item" => {
-                if is_trigger_response_item(&payload) {
-                    items.on_trigger(false);
-                    trigger_ms = parse_rfc3339_ms(&timestamp);
-                    first_delta_ms = None;
-                    first_visible_delta_ms = None;
-                } else if is_model_output_item(&payload) {
-                    items.observe_model_output(parse_rfc3339_ms(&timestamp));
+                if is_trigger_response_item(payload) {
+                    self.items.on_trigger(false);
+                    self.trigger_ms = parse_rfc3339_ms(&timestamp);
+                    self.first_delta_ms = None;
+                    self.first_visible_delta_ms = None;
+                } else if is_model_output_item(payload) {
+                    self.items
+                        .observe_model_output(parse_rfc3339_ms(&timestamp));
                 }
             }
             "message"
@@ -182,75 +236,75 @@ fn parse_codex_jsonl_with(
             | "custom_tool_call_output"
             | "tool_search_output" => {
                 if is_trigger_response_item(&value) {
-                    items.on_trigger(false);
-                    trigger_ms = parse_rfc3339_ms(&timestamp);
-                    first_delta_ms = None;
-                    first_visible_delta_ms = None;
+                    self.items.on_trigger(false);
+                    self.trigger_ms = parse_rfc3339_ms(&timestamp);
+                    self.first_delta_ms = None;
+                    self.first_visible_delta_ms = None;
                 }
             }
             "event_msg" => {
                 let event_type = payload.get("type").and_then(|v| v.as_str()).unwrap_or("");
                 match event_type {
                     "user_message" | "task_started" => {
-                        items.on_trigger(event_type == "task_started");
-                        trigger_ms = parse_rfc3339_ms(&timestamp);
-                        first_delta_ms = None;
-                        first_visible_delta_ms = None;
-                        continue;
+                        self.items.on_trigger(event_type == "task_started");
+                        self.trigger_ms = parse_rfc3339_ms(&timestamp);
+                        self.first_delta_ms = None;
+                        self.first_visible_delta_ms = None;
+                        return;
                     }
                     "turn_aborted" => {
-                        items.abort();
-                        continue;
+                        self.items.abort();
+                        return;
                     }
                     "item_completed" => {
-                        if let Some(started_at_ms) = output_item_started_ms(&payload) {
-                            items.observe_output_item(started_at_ms, trigger_ms);
+                        if let Some(started_at_ms) = output_item_started_ms(payload) {
+                            self.items
+                                .observe_output_item(started_at_ms, self.trigger_ms);
                         }
-                        continue;
+                        return;
                     }
                     kind if is_streaming_delta_event(kind) => {
-                        if first_delta_ms.is_none() {
-                            first_delta_ms = parse_rfc3339_ms(&timestamp);
+                        if self.first_delta_ms.is_none() {
+                            self.first_delta_ms = parse_rfc3339_ms(&timestamp);
                         }
-                        if first_visible_delta_ms.is_none() && is_visible_delta_event(kind) {
-                            first_visible_delta_ms = parse_rfc3339_ms(&timestamp);
+                        if self.first_visible_delta_ms.is_none() && is_visible_delta_event(kind) {
+                            self.first_visible_delta_ms = parse_rfc3339_ms(&timestamp);
                         }
-                        continue;
+                        return;
                     }
                     "token_count" => {}
-                    _ => continue,
+                    _ => return,
                 }
-                let info = payload.get("info").cloned().unwrap_or(Value::Null);
-                if info.is_null() {
-                    continue;
-                }
-                let info_model = text_field(&info, &["model", "model_name"]);
+                let Some(info) = payload.get("info").filter(|v| !v.is_null()) else {
+                    return;
+                };
+                let info_model = text_field(info, &["model", "model_name"]);
                 if !info_model.is_empty() {
-                    model = info_model;
+                    self.model = info_model;
                 }
                 let last = parse_codex_usage(info.get("last_token_usage"));
                 let total = parse_codex_usage(info.get("total_token_usage"));
                 if last.is_none() && total.is_none() {
-                    continue;
+                    return;
                 }
                 let usage = if let Some(last) = last {
                     last
                 } else if let Some(total) = total {
-                    match total_high_water {
+                    match self.total_high_water {
                         Some(prev) => total.saturating_sub(prev),
                         None => total,
                     }
                 } else {
-                    continue;
+                    return;
                 };
                 if let Some(total) = total {
-                    total_high_water = Some(match total_high_water {
+                    self.total_high_water = Some(match self.total_high_water {
                         Some(prev) => prev.high_water(total),
                         None => total,
                     });
                 }
-                if inherited {
-                    if let Some(prefix) = &fork {
+                if self.inherited {
+                    if let Some(prefix) = &self.fork {
                         let copied = if let Some(last) = last {
                             prefix.incremental.contains(&last.fingerprint())
                         } else if let Some(total) = total {
@@ -259,13 +313,13 @@ fn parse_codex_jsonl_with(
                             false
                         };
                         if copied {
-                            continue;
+                            return;
                         }
                     }
                 }
                 let usage = usage.spent();
                 if usage.is_zero() {
-                    continue;
+                    return;
                 }
                 let tier_usage = if last.is_some() {
                     info.get("last_token_usage")
@@ -279,27 +333,28 @@ fn parse_codex_jsonl_with(
                         .unwrap_or(""),
                 );
                 let fingerprint = usage.fingerprint();
-                if last_usage == Some(fingerprint) {
-                    continue;
+                if self.last_usage == Some(fingerprint) {
+                    return;
                 }
-                last_usage = Some(fingerprint);
+                self.last_usage = Some(fingerprint);
                 let snapshot_ms = parse_rfc3339_ms(&timestamp);
-                let (ttft_ms, decode_ms) = items.claim(snapshot_ms, last).unwrap_or_else(|| {
-                    compute_turn_timing(
-                        trigger_ms,
-                        first_delta_ms,
-                        first_visible_delta_ms,
-                        snapshot_ms,
-                    )
-                });
+                let (ttft_ms, decode_ms) =
+                    self.items.claim(snapshot_ms, last).unwrap_or_else(|| {
+                        compute_turn_timing(
+                            self.trigger_ms,
+                            self.first_delta_ms,
+                            self.first_visible_delta_ms,
+                            snapshot_ms,
+                        )
+                    });
                 let record = finish(UsageRecord {
                     occurred_at: timestamp,
                     source: Source::Codex,
-                    model: model.clone(),
-                    provider: provider.clone(),
-                    project: project.clone(),
-                    session_id: session_id.clone(),
-                    source_file: source_file.to_string(),
+                    model: self.model.clone(),
+                    provider: self.provider.clone(),
+                    project: self.project.clone(),
+                    session_id: self.session_id.clone(),
+                    source_file: self.source_file.to_string(),
                     input_tokens: usage.input,
                     output_tokens: usage.output,
                     cache_read_tokens: usage.cached,
@@ -313,20 +368,18 @@ fn parse_codex_jsonl_with(
                     service_tier,
                 });
                 if !has_billable_tokens(&record) {
-                    continue;
+                    return;
                 }
-                if !items.take_trigger_follows_output() {
-                    trigger_ms = None;
-                    first_delta_ms = None;
-                    first_visible_delta_ms = None;
+                if !self.items.take_trigger_follows_output() {
+                    self.trigger_ms = None;
+                    self.first_delta_ms = None;
+                    self.first_visible_delta_ms = None;
                 }
-                records.push(record);
+                self.records.push(record);
             }
             _ => {}
         }
     }
-
-    records
 }
 
 fn is_trigger_response_item(item: &Value) -> bool {

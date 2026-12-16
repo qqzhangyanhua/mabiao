@@ -70,59 +70,52 @@ pub fn build(
 ) -> Result<ReportDto, String> {
     let resolved = resolve_period_with_fallback(conn, &period, now)?;
     let filter = period_filter(resolved.start, resolved.end_exclusive);
-    let record_count = usage_record_count(conn, &filter)?;
     let end_inclusive = resolved.end_exclusive - Duration::days(1);
-    let totals = query::overview(conn, &filter, prices)?;
-    let has_data = record_count > 0;
-    let day_activity = query::local_day_activity(conn, &filter)?;
-    let sparse_days: Vec<(String, i64)> = day_activity
+    let is_year = period.kind == ReportPeriodKind::Year;
+    // 单遍全量流式扫描一次产出汇总、来源/模型/项目拆分、Top 会话、马拉松、按日活动、
+    // 7×24 矩阵、熬夜/黄金时刻、响应速度与年度活动，无需安装临时价目表或重复全表扫。
+    let scan = query::report_full_scan(conn, &filter, prices, is_year, is_year)?;
+    let has_data = scan.record_count > 0;
+    let totals = scan.totals;
+    let sparse_days: Vec<(String, i64)> = scan
+        .day_activity
         .iter()
         .map(|row| (row.date.clone(), row.total_tokens))
         .collect();
     let days = complete_days(resolved.start, end_inclusive, &sparse_days);
-    let sources = share_slices(&query::breakdown(conn, &filter, prices, "source")?);
-    let model_rows = query::breakdown(conn, &filter, prices, "model")?;
+    let sources = share_slices(&scan.source_rows);
+    let model_rows = scan.model_rows;
     let models = top_models(&model_rows);
     let project_rows = if has_data {
-        query::project_usage_summary(conn, &filter, prices)?
+        scan.project_rows
     } else {
         Vec::new()
     };
     let ranked_projects = rank_projects(&project_rows, totals.total_tokens);
-    let metrics = has_data
-        .then(|| {
-            metrics::build(
-                conn,
-                &filter,
-                &model_rows,
-                &project_rows,
-                &ranked_projects.aliases,
-            )
-        })
-        .transpose()?;
     let cursor_events = crate::cursor_account::events_for_application_analytics(conn, &filter)?;
-    let (insights, schedule, rhythm, circadian, late_night) = if has_data {
-        let matrix = query::weekday_hour_matrix(conn, &filter)?;
+    let (metrics, insights, schedule, rhythm, circadian, late_night) = if has_data {
+        let metrics = metrics::build(
+            &model_rows,
+            &project_rows,
+            &ranked_projects.aliases,
+            scan.response_speed_groups,
+        );
+        let matrix = scan.weekday_hour_matrix;
         let hours = hourly_from_matrix(&matrix);
-        let sessions = query::top_sessions(
-            conn,
-            &filter,
-            prices,
-            usize::try_from(totals.session_count.max(1)).unwrap_or(usize::MAX),
-        )?;
+        let top_session: Vec<SessionRow> = scan.top_session.into_iter().collect();
         let schedule = compute_schedule(&hours);
         let insights = period_insights(
             &schedule,
             resolved.start,
             &days,
-            &sessions,
+            &top_session,
             &ranked_projects.aliases,
         );
         let rhythm = build_rhythm(
             period.kind,
             resolved.start,
             end_inclusive,
-            &day_activity,
+            &scan.day_activity,
             &cursor_events,
         );
         let circadian = build_circadian(
@@ -133,20 +126,23 @@ pub fn build(
             schedule.peak_start_hour,
             schedule.peak_end_hour,
         );
-        let late_night_raw = query::late_night_summary(conn, &filter)?;
         let late_night = build_late_night(
-            late_night_raw,
+            scan.late_night,
             totals.total_tokens,
             &ranked_projects.aliases,
         )
         .or_else(|| {
-            if period.kind != ReportPeriodKind::Year {
+            if !is_year {
                 return None;
             }
-            let golden = query::golden_moment_summary(conn, &filter).ok().flatten();
-            build_golden_moment(golden, totals.total_tokens, &ranked_projects.aliases)
+            build_golden_moment(
+                scan.golden_moment,
+                totals.total_tokens,
+                &ranked_projects.aliases,
+            )
         });
         (
+            Some(metrics),
             insights,
             schedule,
             Some(rhythm),
@@ -154,7 +150,14 @@ pub fn build(
             late_night,
         )
     } else {
-        (Vec::new(), ScheduleSummary::default(), None, None, None)
+        (
+            None,
+            Vec::new(),
+            ScheduleSummary::default(),
+            None,
+            None,
+            None,
+        )
     };
     let annual_review = match (period.kind, &rhythm) {
         (ReportPeriodKind::Year, Some(rhythm)) => Some(annual::build(
@@ -165,6 +168,8 @@ pub fn build(
             &totals,
             rhythm,
             &ranked_projects,
+            scan.annual_activity,
+            scan.marathon_session,
         )?),
         _ => None,
     };

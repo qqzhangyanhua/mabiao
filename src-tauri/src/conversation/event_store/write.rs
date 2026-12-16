@@ -4,15 +4,14 @@
 //! 事件、ADR-0025 外置正文位置、推导 `event_id`、无正文倒排、工具汇总、`conversation_sessions`
 //! （含 `event_count`）与 `conversation_session_files` 游标始终在 SAVEPOINT 内按同一顺序提交。
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection};
-use serde::Serialize;
-use serde_json::Value;
 
-use crate::domain::{ConversationEvent, Source};
+use crate::domain::{ConversationEvent, ConversationEventActor, Source};
 
 use super::super::conversation_adapter;
 use super::super::lineage::store_session_lineage;
@@ -20,7 +19,7 @@ use super::super::merge::{
     event_identity_hash, format_identity_hash, merge_indexed_files, summarize_for_index,
     IndexedFile,
 };
-use super::super::normalize::{compare_optional_timestamps, FileIndexCursor, ParsedConversation};
+use super::super::normalize::{FileIndexCursor, ParsedConversation};
 use super::super::session_store::{update_session_files, upsert_session, SessionFileMetadata};
 use super::super::trusted_path::modified_nanos;
 use super::incremental::persist_session_file_cursors;
@@ -243,13 +242,19 @@ pub(super) fn insert_events(
          VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)",
         columns = crate::store::CONVERSATION_EVENT_COLUMN_LIST,
     );
-    let mut statement = conn.prepare(&insert_sql).map_err(|e| e.to_string())?;
+    let mut statement = conn
+        .prepare_cached(&insert_sql)
+        .map_err(|e| e.to_string())?;
     let mut fts_writer = crate::store::ConversationFtsWriter::prepare(conn, fts_write_mode)?;
     let mut files = FileIds::default();
     for (index, (event, text_ref)) in events.iter().zip(text_refs).enumerate() {
         let identity = format_identity_hash(event_identity_hash(event));
         let occurrence = next_occurrences.entry(identity.clone()).or_default();
-        let attachments = serde_json::to_string(&event.attachments).map_err(|e| e.to_string())?;
+        let attachments: Cow<'_, str> = if event.attachments.is_empty() {
+            Cow::Borrowed("[]")
+        } else {
+            Cow::Owned(serde_json::to_string(&event.attachments).map_err(|e| e.to_string())?)
+        };
         statement
             .execute(params![
                 source.as_str(),
@@ -258,15 +263,15 @@ pub(super) fn insert_events(
                 first_sequence.map(|sequence| sequence + index as u32),
                 files.resolve(conn, &event.source_file)?,
                 event.source_sequence,
-                enum_token(event.kind)?,
-                event.actor.map(enum_token).transpose()?,
+                event.kind.as_str(),
+                event.actor.map(ConversationEventActor::as_str),
                 event.name,
                 event.occurred_at,
                 occurred_at_sort_key(&event.occurred_at),
                 event.text.as_deref().filter(|_| text_ref.is_none()),
-                attachments,
-                enum_token(event.capability_status)?,
-                enum_token(event.content_status)?,
+                attachments.as_ref(),
+                event.capability_status.as_str(),
+                event.content_status.as_str(),
                 identity,
                 *occurrence,
                 generation,
@@ -361,9 +366,14 @@ fn finalize_session_events(
             let path = row.get::<_, String>(2)?;
             let source_sequence = row.get::<_, u32>(3)?;
             let event_id = restore_event_id(row.get(4)?, &path, source_sequence);
+            let occurred_at = row.get::<_, Option<String>>(1)?;
+            let parsed_ts = occurred_at
+                .as_deref()
+                .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok());
             Ok((
                 row.get::<_, i64>(0)?,
-                row.get::<_, Option<String>>(1)?,
+                occurred_at,
+                parsed_ts,
                 path,
                 source_sequence,
                 event_id,
@@ -373,16 +383,25 @@ fn finalize_session_events(
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
     ordered.sort_by(|left, right| {
-        compare_optional_timestamps(&left.1, &right.1)
-            .then_with(|| left.2.cmp(&right.2))
+        let ts_ord = match (&left.1, &right.1) {
+            (Some(l_raw), Some(r_raw)) => match (left.2, right.2) {
+                (Some(l_dt), Some(r_dt)) => l_dt.cmp(&r_dt),
+                _ => l_raw.cmp(r_raw),
+            },
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        };
+        ts_ord
             .then_with(|| left.3.cmp(&right.3))
             .then_with(|| left.4.cmp(&right.4))
+            .then_with(|| left.5.cmp(&right.5))
     });
     let event_count = ordered.len() as i64;
     let mut update_sequence = conn
-        .prepare("UPDATE conversation_events SET sequence = ?1 WHERE rowid = ?2")
+        .prepare_cached("UPDATE conversation_events SET sequence = ?1 WHERE rowid = ?2")
         .map_err(|error| error.to_string())?;
-    for (sequence, (rowid, _, _, _, _)) in ordered.into_iter().enumerate() {
+    for (sequence, (rowid, _, _, _, _, _)) in ordered.into_iter().enumerate() {
         update_sequence
             .execute(params![sequence as u32, rowid])
             .map_err(|error| error.to_string())?;
@@ -442,12 +461,5 @@ fn occurred_at_sort_key(occurred_at: &Option<String>) -> Option<String> {
                 .to_rfc3339_opts(chrono::SecondsFormat::Nanos, true),
         ),
         Err(_) => Some(raw.clone()),
-    }
-}
-
-fn enum_token<T: Serialize>(value: T) -> Result<String, String> {
-    match serde_json::to_value(value).map_err(|error| error.to_string())? {
-        Value::String(token) => Ok(token),
-        _ => Err("枚举序列化失败".to_string()),
     }
 }

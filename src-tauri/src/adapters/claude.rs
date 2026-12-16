@@ -1,27 +1,64 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::adapters::project::decode_dashed_dir;
 use crate::adapters::{
-    finish, has_billable_tokens, i64_field, parse_jsonl_value_lines, parse_rfc3339_ms, text_field,
-    LineFactory,
+    finish, has_billable_tokens, i64_field, parse_rfc3339_ms, text_field, LineFactory,
 };
 use crate::domain::{Source, UsageRecord};
+
+const CLAUDE_KEY_CACHE_MAX_ENTRIES: usize = 4_096;
+
+type MessageIdSet = Arc<HashSet<String>>;
+type RequestKeyMap = Arc<HashMap<String, Vec<String>>>;
+type ClaudeKeyPair = (MessageIdSet, RequestKeyMap);
+
+struct CachedClaudeKeys {
+    fingerprint: String,
+    assistant_message_ids: MessageIdSet,
+    assistant_request_keys: RequestKeyMap,
+}
+
+#[derive(Default)]
+struct OwnClaudeKeys {
+    message_ids: HashSet<String>,
+    request_keys: HashMap<String, Vec<String>>,
+}
+
+fn claude_key_cache() -> &'static Mutex<HashMap<PathBuf, CachedClaudeKeys>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedClaudeKeys>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 pub(crate) fn parse(path: &Path, _scan_dir: &Path) -> Result<Vec<UsageRecord>, String> {
     crate::session_files::validate_jsonl_file(path)?;
     let loc = path.to_string_lossy();
+    let fingerprint = fs::metadata(path)
+        .ok()
+        .map(|meta| crate::session_files::fingerprint_from_metadata(&meta));
     let parent_ids = parent_assistant_message_ids(path);
     let sibling_keys = sibling_claimed_request_keys(path);
     let factory: &LineFactory<'_> = &|| crate::usage_json::open_usage_jsonl_lines(path);
-    Ok(parse_claude_shaped_jsonl_with(
+    let mut own_keys = fingerprint.as_ref().map(|_| OwnClaudeKeys::default());
+    let records = parse_claude_shaped_jsonl_with(
         factory,
         loc.as_ref(),
         Source::Claude,
         &parent_ids,
         &sibling_keys,
-    ))
+        own_keys.as_mut(),
+    );
+    if let (Some(fingerprint), Some(own_keys)) = (fingerprint, own_keys) {
+        store_claude_keys(
+            path,
+            fingerprint,
+            own_keys.message_ids,
+            own_keys.request_keys,
+        );
+    }
+    Ok(records)
 }
 
 struct ClaudeTurn {
@@ -48,39 +85,93 @@ pub fn parse_claude_shaped_jsonl(
     source_file: &str,
     source: Source,
 ) -> Vec<UsageRecord> {
-    parse_claude_shaped_jsonl_with(lines, source_file, source, &HashSet::new(), &HashSet::new())
+    parse_claude_shaped_jsonl_with(lines, source_file, source, &[], &[], None)
+}
+
+fn contains_parent_id(sets: &[Arc<HashSet<String>>], message_id: &str) -> bool {
+    sets.iter().any(|set| set.contains(message_id))
+}
+
+fn contains_sibling_key(
+    sets: &[Arc<HashMap<String, Vec<String>>>],
+    message_id: &str,
+    request_id: &str,
+) -> bool {
+    sets.iter().any(|map| {
+        map.get(message_id)
+            .is_some_and(|requests| requests.iter().any(|item| item == request_id))
+    })
+}
+
+fn push_request_key(
+    map: &mut HashMap<String, Vec<String>>,
+    message_id: String,
+    request_id: String,
+) {
+    let entry = map.entry(message_id).or_default();
+    if !entry.iter().any(|item| item == &request_id) {
+        entry.push(request_id);
+    }
 }
 
 fn parse_claude_shaped_jsonl_with(
     lines: &LineFactory<'_>,
     source_file: &str,
     source: Source,
-    parent_message_ids: &HashSet<String>,
-    sibling_request_keys: &HashSet<(String, String)>,
+    parent_message_ids: &[Arc<HashSet<String>>],
+    sibling_request_keys: &[Arc<HashMap<String, Vec<String>>>],
+    mut own_keys: Option<&mut OwnClaudeKeys>,
 ) -> Vec<UsageRecord> {
     let mut project = String::new();
     let mut session_id = String::new();
     let mut in_file_parent_ids: HashSet<String> = HashSet::new();
-    for value in parse_jsonl_value_lines(lines()) {
+    for line in lines() {
+        if !project.is_empty()
+            && !session_id.is_empty()
+            && !line.contains("assistant")
+            && !line.contains("\\u")
+        {
+            continue;
+        }
+        let Some(value) = crate::usage_json::value_from_usage_line(&line) else {
+            continue;
+        };
         if project.is_empty() {
             project = text_field(&value, &["cwd"]);
         }
         if session_id.is_empty() {
             session_id = text_field(&value, &["sessionId", "session_id"]);
         }
-        if value.get("type").and_then(|v| v.as_str()) == Some("assistant")
-            && !is_sidechain_row(&value)
-        {
-            if let Some(message) = value.get("message") {
+        if value.get("type").and_then(|v| v.as_str()) == Some("assistant") {
+            let Some(message) = value.get("message") else {
+                continue;
+            };
+            let message_id = text_field(message, &["id"]);
+            if message_id.is_empty() {
+                continue;
+            }
+            let request_id = text_field(&value, &["requestId", "request_id"]);
+            if let Some(own) = own_keys.as_deref_mut() {
+                if !request_id.is_empty() {
+                    push_request_key(
+                        &mut own.request_keys,
+                        message_id.clone(),
+                        request_id.clone(),
+                    );
+                }
+                own.message_ids.insert(message_id.clone());
+            }
+            if !is_sidechain_row(&value) {
                 if let Some(usage) = message.get("usage").filter(|u| !u.is_null()) {
-                    let message_id = text_field(message, &["id"]);
-                    if !message_id.is_empty() && usage_has_billable_tokens(usage) {
-                        let request_id = text_field(&value, &["requestId", "request_id"]);
-                        if request_id.is_empty()
-                            || !sibling_request_keys.contains(&(message_id.clone(), request_id))
-                        {
-                            in_file_parent_ids.insert(message_id);
-                        }
+                    if usage_has_billable_tokens(usage)
+                        && (request_id.is_empty()
+                            || !contains_sibling_key(
+                                sibling_request_keys,
+                                &message_id,
+                                &request_id,
+                            ))
+                    {
+                        in_file_parent_ids.insert(message_id);
                     }
                 }
             }
@@ -99,7 +190,13 @@ fn parse_claude_shaped_jsonl_with(
     let mut pending_main_trigger_ms: Option<i64> = None;
     let mut pending_sidechain_trigger_ms: Option<i64> = None;
 
-    for value in parse_jsonl_value_lines(lines()) {
+    for line in lines() {
+        if !line.contains("assistant") && !line.contains("user") && !line.contains("\\u") {
+            continue;
+        }
+        let Some(value) = crate::usage_json::value_from_usage_line(&line) else {
+            continue;
+        };
         let row_type = value.get("type").and_then(|v| v.as_str());
         if row_type == Some("user") {
             if is_trigger_user_row(&value) {
@@ -115,38 +212,39 @@ fn parse_claude_shaped_jsonl_with(
         if row_type != Some("assistant") {
             continue;
         }
-        let message = value.get("message").cloned().unwrap_or_default();
-        let usage = message.get("usage").cloned().unwrap_or_default();
-        if usage.is_null() {
+        let Some(message) = value.get("message") else {
             continue;
-        }
+        };
+        let Some(usage) = message.get("usage").filter(|u| !u.is_null()) else {
+            continue;
+        };
         let is_sidechain = is_sidechain_row(&value);
-        let cache_creation = cache_creation_from_usage(&usage);
+        let cache_creation = cache_creation_from_usage(usage);
         let agent_id = text_field(&value, &["agentId", "agent_id"]);
         let record_session_id = if agent_id.is_empty() {
             session_id.clone()
         } else {
             agent_id
         };
-        let message_id = text_field(&message, &["id"]);
+        let message_id = text_field(message, &["id"]);
         let request_id = text_field(&value, &["requestId", "request_id"]);
         // subagents/ 里或同文件里会把父会话同一 message.id 再写一遍（含父级 cache-read）。
         // 对齐 ccusage：有 isSidechain 且父文件或同文件已有该 id 时丢掉回放，避免吞掉 sidechain 触发锚点，子代理自己的 id 仍计入。
         if is_sidechain
             && !message_id.is_empty()
-            && (parent_message_ids.contains(&message_id)
+            && (contains_parent_id(parent_message_ids, &message_id)
                 || in_file_parent_ids.contains(&message_id))
         {
             continue;
         }
         // 跨 transcript 拷贝带同一 requestId：只让字典序更前的文件入账。
         if !request_id.is_empty()
-            && sibling_request_keys.contains(&(message_id.clone(), request_id.clone()))
+            && contains_sibling_key(sibling_request_keys, &message_id, &request_id)
         {
             continue;
         }
         anonymous.extend(advisor_records_from_usage(
-            &usage,
+            usage,
             &value,
             source,
             &project,
@@ -156,14 +254,14 @@ fn parse_claude_shaped_jsonl_with(
         let record = UsageRecord {
             occurred_at: text_field(&value, &["timestamp"]),
             source,
-            model: text_field(&message, &["model"]),
+            model: text_field(message, &["model"]),
             provider: String::new(),
             project: project.clone(),
             session_id: record_session_id,
             source_file: source_file.to_string(),
-            input_tokens: i64_field(&usage, &["input_tokens"]),
-            output_tokens: i64_field(&usage, &["output_tokens"]),
-            cache_read_tokens: i64_field(&usage, &["cache_read_input_tokens"]),
+            input_tokens: i64_field(usage, &["input_tokens"]),
+            output_tokens: i64_field(usage, &["output_tokens"]),
+            cache_read_tokens: i64_field(usage, &["cache_read_input_tokens"]),
             cache_creation_tokens: cache_creation.0,
             cache_creation_1h_tokens: cache_creation.1,
             reasoning_tokens: 0,
@@ -260,7 +358,8 @@ fn parse_claude_shaped_jsonl_with(
         .map(|((id, _), _)| id.clone())
         .collect();
     by_id.retain(|(id, _), turn| {
-        !turn.is_sidechain || (!kept_parent_ids.contains(id) && !parent_message_ids.contains(id))
+        !turn.is_sidechain
+            || (!kept_parent_ids.contains(id) && !contains_parent_id(parent_message_ids, id))
     });
 
     let mut records: Vec<UsageRecord> = order
@@ -341,56 +440,115 @@ fn should_replace_claude(existing: &ClaudeTurn, next: &ClaudeTurn) -> bool {
     }
 }
 
+fn store_claude_keys(
+    path: &Path,
+    fingerprint: String,
+    message_ids: HashSet<String>,
+    request_keys: HashMap<String, Vec<String>>,
+) -> ClaudeKeyPair {
+    let message_ids = Arc::new(message_ids);
+    let request_keys = Arc::new(request_keys);
+    if let Ok(mut cache) = claude_key_cache().lock() {
+        if cache.len() >= CLAUDE_KEY_CACHE_MAX_ENTRIES {
+            cache.clear();
+        }
+        cache.insert(
+            path.to_path_buf(),
+            CachedClaudeKeys {
+                fingerprint,
+                assistant_message_ids: Arc::clone(&message_ids),
+                assistant_request_keys: Arc::clone(&request_keys),
+            },
+        );
+    }
+    (message_ids, request_keys)
+}
+
+fn cached_claude_keys(path: &Path) -> Option<ClaudeKeyPair> {
+    let meta = fs::metadata(path).ok()?;
+    let fingerprint = crate::session_files::fingerprint_from_metadata(&meta);
+    if let Ok(cache) = claude_key_cache().lock() {
+        if let Some(entry) = cache.get(path) {
+            if entry.fingerprint == fingerprint {
+                return Some((
+                    Arc::clone(&entry.assistant_message_ids),
+                    Arc::clone(&entry.assistant_request_keys),
+                ));
+            }
+        }
+    }
+    let mut message_ids = HashSet::new();
+    let mut request_keys = HashMap::new();
+    for line in crate::usage_json::open_usage_jsonl_lines(path) {
+        if !line.contains("assistant") && !line.contains("\\u") {
+            continue;
+        }
+        let Some(value) = crate::usage_json::value_from_usage_line(&line) else {
+            continue;
+        };
+        if value.get("type").and_then(|v| v.as_str()) != Some("assistant") {
+            continue;
+        }
+        let message_id = value
+            .get("message")
+            .map(|message| text_field(message, &["id"]))
+            .unwrap_or_default();
+        if message_id.is_empty() {
+            continue;
+        }
+        let request_id = text_field(&value, &["requestId", "request_id"]);
+        if !request_id.is_empty() {
+            push_request_key(&mut request_keys, message_id.clone(), request_id);
+        }
+        message_ids.insert(message_id);
+    }
+    Some(store_claude_keys(
+        path,
+        fingerprint,
+        message_ids,
+        request_keys,
+    ))
+}
+
 /// `…/<session>/subagents/*.jsonl` 的父会话助理 message.id，用来丢掉跨文件回放。
-fn parent_assistant_message_ids(path: &Path) -> HashSet<String> {
+fn parent_assistant_message_ids(path: &Path) -> Vec<Arc<HashSet<String>>> {
     let Some(dir) = path.parent() else {
-        return HashSet::new();
+        return Vec::new();
     };
     if dir.file_name().and_then(|name| name.to_str()) != Some("subagents") {
-        return HashSet::new();
+        return Vec::new();
     }
     let Some(session_dir) = dir.parent() else {
-        return HashSet::new();
+        return Vec::new();
     };
     let Ok(entries) = fs::read_dir(session_dir) else {
-        return HashSet::new();
+        return Vec::new();
     };
-    let mut ids = HashSet::new();
+    let mut sets = Vec::new();
     for entry in entries.flatten() {
         let candidate = entry.path();
         if candidate.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
             continue;
         }
-        collect_assistant_message_ids(&candidate, &mut ids);
-    }
-    ids
-}
-
-fn collect_assistant_message_ids(path: &Path, ids: &mut HashSet<String>) {
-    for value in parse_jsonl_value_lines(crate::usage_json::open_usage_jsonl_lines(path)) {
-        if value.get("type").and_then(|v| v.as_str()) != Some("assistant") {
-            continue;
-        }
-        let id = value
-            .get("message")
-            .map(|message| text_field(message, &["id"]))
-            .unwrap_or_default();
-        if !id.is_empty() {
-            ids.insert(id);
+        if let Some((ids, _)) = cached_claude_keys(&candidate) {
+            if !ids.is_empty() {
+                sets.push(ids);
+            }
         }
     }
+    sets
 }
 
 /// 同目录里路径更前的 jsonl 已经入账的 `(message.id, requestId)`，用来丢掉跨文件拷贝。
-fn sibling_claimed_request_keys(path: &Path) -> HashSet<(String, String)> {
+fn sibling_claimed_request_keys(path: &Path) -> Vec<Arc<HashMap<String, Vec<String>>>> {
     let Some(dir) = path.parent() else {
-        return HashSet::new();
+        return Vec::new();
     };
     let Ok(entries) = fs::read_dir(dir) else {
-        return HashSet::new();
+        return Vec::new();
     };
     let current = path.as_os_str();
-    let mut keys = HashSet::new();
+    let mut sets = Vec::new();
     for entry in entries.flatten() {
         let candidate = entry.path();
         if candidate.as_os_str() >= current {
@@ -399,28 +557,13 @@ fn sibling_claimed_request_keys(path: &Path) -> HashSet<(String, String)> {
         if candidate.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
             continue;
         }
-        collect_assistant_request_keys(&candidate, &mut keys);
-    }
-    keys
-}
-
-fn collect_assistant_request_keys(path: &Path, keys: &mut HashSet<(String, String)>) {
-    for value in parse_jsonl_value_lines(crate::usage_json::open_usage_jsonl_lines(path)) {
-        if value.get("type").and_then(|v| v.as_str()) != Some("assistant") {
-            continue;
-        }
-        let request_id = text_field(&value, &["requestId", "request_id"]);
-        if request_id.is_empty() {
-            continue;
-        }
-        let message_id = value
-            .get("message")
-            .map(|message| text_field(message, &["id"]))
-            .unwrap_or_default();
-        if !message_id.is_empty() {
-            keys.insert((message_id, request_id));
+        if let Some((_, keys)) = cached_claude_keys(&candidate) {
+            if !keys.is_empty() {
+                sets.push(keys);
+            }
         }
     }
+    sets
 }
 
 /// `message.usage.iterations` 里只有 `type=advisor_message` 单独入账；

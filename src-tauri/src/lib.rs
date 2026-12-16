@@ -138,18 +138,41 @@ impl ReadPool {
     }
 }
 
-/// 惰性可回收的 LiteLLM 价目快照内存缓存。
+type FileStamp = Option<(u128, u64)>;
+
+fn file_stamp(path: &std::path::Path) -> FileStamp {
+    let meta = fs::metadata(path).ok()?;
+    let mtime_ns = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    Some((mtime_ns, meta.len()))
+}
+
+struct CachedPriceState {
+    snapshot: Option<PriceSnapshot>,
+    /// 缓存合并后的生效价表（按 `prices.json` 的 `(mtime_ns, len)` 与快照一致校验），
+    /// 消除每次 IPC 查询重复读盘、JSON 解析和深拷贝 2,000+ 条 LiteLLM 单价。
+    effective: Option<(FileStamp, Arc<PriceTable>)>,
+}
+
+/// 惰性可回收的 LiteLLM 价目快照与合并后生效价表内存缓存。
 /// 窗口隐藏或闲置达到阈值时主动清空堆内存，下次查询按需从磁盘缓存或内置快照重建。
 pub struct PriceSnapshotCache {
     path: PathBuf,
-    cached: Mutex<Option<PriceSnapshot>>,
+    cached: Mutex<CachedPriceState>,
 }
 
 impl PriceSnapshotCache {
     pub fn new(path: PathBuf) -> Self {
         Self {
             path,
-            cached: Mutex::new(None),
+            cached: Mutex::new(CachedPriceState {
+                snapshot: None,
+                effective: None,
+            }),
         }
     }
 
@@ -158,8 +181,38 @@ impl PriceSnapshotCache {
             .cached
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let snapshot = guard.get_or_insert_with(|| litellm::load_snapshot(&self.path).0);
+        let snapshot = guard
+            .snapshot
+            .get_or_insert_with(|| litellm::load_snapshot(&self.path).0);
         f(snapshot)
+    }
+
+    pub fn effective_prices(&self, prices_path: &PathBuf) -> Arc<PriceTable> {
+        let stamp = file_stamp(prices_path);
+        let mut guard = self
+            .cached
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((cached_stamp, ref table)) = guard.effective {
+            if cached_stamp == stamp {
+                return Arc::clone(table);
+            }
+        }
+        let user = load_prices(prices_path);
+        let snapshot = guard
+            .snapshot
+            .get_or_insert_with(|| litellm::load_snapshot(&self.path).0);
+        let merged = Arc::new(litellm::merge(&user, snapshot));
+        guard.effective = Some((stamp, Arc::clone(&merged)));
+        merged
+    }
+
+    pub fn invalidate_effective(&self) {
+        let mut guard = self
+            .cached
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.effective = None;
     }
 
     pub fn replace(&self, snapshot: PriceSnapshot) {
@@ -167,13 +220,18 @@ impl PriceSnapshotCache {
             .cached
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = Some(snapshot);
+        guard.snapshot = Some(snapshot);
+        guard.effective = None;
     }
 
-    /// 尝试回收常驻内存中的快照；若正被查询持有则跳过不阻塞。
+    /// 尝试回收常驻内存中的快照与合并价表；若正被查询持有则跳过不阻塞。
     pub fn evict(&self) -> bool {
         match self.cached.try_lock() {
-            Ok(mut guard) => guard.take().is_some(),
+            Ok(mut guard) => {
+                let had_snapshot = guard.snapshot.take().is_some();
+                let had_effective = guard.effective.take().is_some();
+                had_snapshot || had_effective
+            }
             Err(_) => false,
         }
     }
@@ -183,6 +241,7 @@ impl PriceSnapshotCache {
         self.cached
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .snapshot
             .is_some()
     }
 }
@@ -215,11 +274,9 @@ pub struct AppState {
 
 impl AppState {
     /// 生效单价表 = 用户配置的单价 + LiteLLM 快照兜底（用户已配置的模型不被兜底覆盖）。
-    /// 所有涉及费用的查询都应经由此方法取价，保证兜底语义在各处一致。
-    pub(crate) fn effective_prices(&self) -> PriceTable {
-        let user = load_prices(&self.prices_path);
-        self.snapshot
-            .with_snapshot(|snapshot| litellm::merge(&user, snapshot))
+    /// 返回共享 `Arc<PriceTable>`，所有涉及费用的查询共享零拷贝缓存。
+    pub(crate) fn effective_prices(&self) -> Arc<PriceTable> {
+        self.snapshot.effective_prices(&self.prices_path)
     }
 
     pub(crate) fn snapshot_entries(&self) -> Vec<crate::domain::PriceEntry> {
@@ -289,10 +346,26 @@ fn cache_dir() -> PathBuf {
 }
 
 pub(crate) fn load_prices(path: &PathBuf) -> PriceTable {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    match fs::read_to_string(path) {
+        Ok(text) => match serde_json::from_str(&text) {
+            Ok(table) => table,
+            Err(error) => {
+                eprintln!(
+                    "解析自定义价目表 {} 失败，已回退默认价目：{error}",
+                    path.display()
+                );
+                PriceTable::default()
+            }
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => PriceTable::default(),
+        Err(error) => {
+            eprintln!(
+                "读取自定义价目表 {} 失败，已回退默认价目：{error}",
+                path.display()
+            );
+            PriceTable::default()
+        }
+    }
 }
 
 /// 老库首次升级、或从不含预聚合表的旧备份恢复后，把它在后台补建起来。

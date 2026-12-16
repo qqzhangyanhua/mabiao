@@ -379,8 +379,8 @@ fn adapter_version_stats(conn: &Connection) -> Result<(i64, i64), String> {
         .count() as i64;
     let conversation = conn
         .query_row(
-            "SELECT COUNT(*) FROM conversation_session_files WHERE adapter_version != 0 AND adapter_version != 12",
-            [],
+            "SELECT COUNT(*) FROM conversation_session_files WHERE adapter_version != 0 AND adapter_version != ?1",
+            params![mabiao_lib::conversation::CONVERSATION_ADAPTER_VERSION],
             |row| row.get(0),
         )
         .map_err(|e| e.to_string())?;

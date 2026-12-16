@@ -211,14 +211,9 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
 
     builder.build(app).map_err(|e| e.to_string())?;
 
-    if let Ok(overview) = query_today(app) {
-        let quota = load_quota_dto(app).ok();
-        apply_labels_now(app, &overview, quota.as_ref());
-    }
-
     let handle = app.clone();
     std::thread::spawn(move || {
-        // 启动只刷菜单栏缓存，全量摄取交给主窗口。两边一起扫盘会把首屏查询拖死。
+        // 启动只刷菜单栏缓存（避免主线程同步阻塞 SQLite 查询与重复查额度），全量摄取交给主窗口。
         let _ = refresh(&handle);
         loop {
             std::thread::sleep(REFRESH_INTERVAL);
@@ -444,7 +439,7 @@ fn refresh_usage_and_await_deferred_catalog(app: &AppHandle) -> Result<(), Strin
 fn sync_official_quota(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
     let env = official_quota::QuotaEnv::live(state.quota_paths.clone())
-        .with_prices(state.effective_prices());
+        .with_prices((*state.effective_prices()).clone());
     let on_alert = |_alert: &official_quota::notify::QuotaAlert, title: &str, body: &str| {
         official_quota::notify::send_notification(app, title, body);
     };
@@ -487,7 +482,7 @@ fn apply_labels(app: &AppHandle, overview: &OverviewDto) -> Result<(), String> {
 pub fn load_quota_dto(app: &AppHandle) -> Result<OfficialQuotaDto, String> {
     let state = app.state::<AppState>();
     let env = official_quota::QuotaEnv::live(state.quota_paths.clone())
-        .with_prices(state.effective_prices());
+        .with_prices((*state.effective_prices()).clone());
     let conn = state.lock_read()?;
     Ok(official_quota::snapshot_visible(&conn, &env))
 }

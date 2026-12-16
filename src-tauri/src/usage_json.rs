@@ -55,7 +55,7 @@ struct ScanOut {
 impl Scanner {
     fn new() -> Self {
         Self {
-            out: Vec::new(),
+            out: Vec::with_capacity(256),
             mode: Mode::Normal,
             truncated: false,
         }
@@ -326,6 +326,10 @@ pub(crate) fn value_from_usage_line(line: &str) -> Option<serde_json::Value> {
     if trimmed.is_empty() {
         return None;
     }
+    // 整行长度不超过 MAX_STRING_BYTES 时，其中不可能存在超长字符串，直接交给 serde_json。
+    if trimmed.len() <= MAX_STRING_BYTES {
+        return serde_json::from_str(trimmed).ok();
+    }
     match truncate_oversized_strings(trimmed) {
         Ok(Some(truncated)) => serde_json::from_str(&truncated).ok(),
         Ok(None) => serde_json::from_str(trimmed).ok(),
@@ -342,6 +346,22 @@ enum ReadAction {
 pub(crate) fn read_truncated_jsonl_line<R: BufRead>(
     reader: &mut R,
 ) -> Result<Option<String>, String> {
+    // 快路径：当前缓冲区内换行符距行首 ≤ MAX_STRING_BYTES，不可能有超长字符串，跳过逐字节状态机。
+    {
+        let buf = reader.fill_buf().map_err(|error| error.to_string())?;
+        if buf.is_empty() {
+            return Ok(None);
+        }
+        let limit = buf.len().min(MAX_STRING_BYTES + 1);
+        if let Some(nl) = buf[..limit].iter().position(|&b| b == b'\n') {
+            let line = std::str::from_utf8(&buf[..nl])
+                .map_err(|_| "截断结果不是 UTF-8".to_string())?
+                .to_string();
+            reader.consume(nl + 1);
+            return Ok(Some(line));
+        }
+    }
+
     let mut scanner = Scanner::new();
     let mut saw_byte = false;
     loop {
@@ -412,7 +432,7 @@ pub(crate) fn open_usage_jsonl_lines(path: &Path) -> Box<dyn Iterator<Item = Str
         return Box::new(std::iter::empty());
     };
     Box::new(UsageLines {
-        reader: BufReader::new(file),
+        reader: BufReader::with_capacity(64 * 1024, file),
         done: false,
     })
 }

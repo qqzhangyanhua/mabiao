@@ -44,9 +44,15 @@ pub(super) fn build(
     end: NaiveDate,
     ranked: &RankedProjects,
     total: i64,
+    precomputed: Option<AnnualActivity>,
 ) -> Result<Journey, String> {
-    let filter = period_filter(start, next_day(end, "年周期超出范围")?);
-    let activity = annual_activity(conn, &filter)?;
+    let activity = match precomputed {
+        Some(activity) => activity,
+        None => {
+            let filter = period_filter(start, next_day(end, "年周期超出范围")?);
+            annual_activity(conn, &filter)?
+        }
+    };
     let mut history = vec![period(start.year(), &activity)];
     let mut projects = Vec::new();
     for row in ranked.top_projects.iter().take(3) {

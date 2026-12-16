@@ -1,23 +1,19 @@
 use std::collections::BTreeMap;
 
-use rusqlite::Connection;
-
 use crate::domain::{
-    Filter, ModelLatencyAccumulator, NamedAmount, ProjectUsageRow, ReportCostLeader,
-    ReportRedactedText, ReportResponseSpeed, ReportUsageMetrics,
+    ModelLatencyAccumulator, NamedAmount, ProjectUsageRow, ReportCostLeader, ReportRedactedText,
+    ReportResponseSpeed, ReportUsageMetrics,
 };
-use crate::query::speed::load_timed_latency_samples;
 
 use super::semantic::redact::redact_pair;
 use super::unlabeled_model;
 
 pub(super) fn build(
-    conn: &Connection,
-    filter: &Filter,
     models: &[NamedAmount],
     projects: &[ProjectUsageRow],
     aliases: &BTreeMap<String, String>,
-) -> Result<ReportUsageMetrics, String> {
+    groups: BTreeMap<(String, String), ModelLatencyAccumulator>,
+) -> ReportUsageMetrics {
     let mut model_costs: Vec<_> = models
         .iter()
         .filter_map(|row| Some((&row.name, row.cost.filter(|cost| *cost > 0.0)?)))
@@ -50,18 +46,6 @@ pub(super) fn build(
                 cost: *cost,
             });
 
-    let mut groups = BTreeMap::<_, ModelLatencyAccumulator>::new();
-    for sample in load_timed_latency_samples(conn, filter)? {
-        if unlabeled_model(&sample.model)
-            || (sample.metrics.ttft_ms.is_none() && sample.metrics.tokens_per_second.is_none())
-        {
-            continue;
-        }
-        groups
-            .entry((sample.source, sample.model))
-            .or_default()
-            .add(sample.metrics);
-    }
     let mut response_speed: Vec<_> = groups
         .into_iter()
         .map(|((source, model), group)| {
@@ -83,10 +67,10 @@ pub(super) fn build(
         )
     });
     response_speed.truncate(4);
-    Ok(ReportUsageMetrics {
+    ReportUsageMetrics {
         cost_leaders: model_leaders.chain(project_leaders).collect(),
         response_speed,
-    })
+    }
 }
 
 #[cfg(test)]

@@ -24,8 +24,8 @@ pub(crate) const CATALOG_PROGRESS_EVENT: &str = "conversation-catalog-progress";
 /// 启动后没人触发过用量阶段（例如只开托盘）时，延后的启动任务最迟在这之后拉起。
 const STARTUP_FALLBACK: Duration = Duration::from_secs(60);
 
-/// 补建线程每处理一个会话后让出的间隔，避免和摄取的整份文件读取同时叠高内存峰值。
-const BACKFILL_STEP_DELAY: Duration = Duration::from_millis(30);
+/// 补建线程每处理一批会话后让出的间隔，兼顾吞吐与内存峰值。
+const BACKFILL_STEP_DELAY: Duration = Duration::from_millis(2);
 
 /// 优先队列最多记住的会话数；用户来回翻阅时丢最旧的。
 const PRIORITY_CAPACITY: usize = 32;

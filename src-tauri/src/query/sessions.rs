@@ -52,12 +52,12 @@ pub(super) fn top_sessions_installed(
         ),
         filter,
     );
-    let sql = session_rollup_sql(&inner.sql, true, true, basis);
-    let mut params = inner.params;
+    // 先不算费用挑出 Top N 会话，把 4 路 price_rows JOIN 从数万行缩到仅这 N 场会话。
+    let sql = session_rollup_sql(&inner.sql, false, true, basis);
+    let mut params = inner.params.clone();
     params.push(Value::Integer(i64::try_from(limit).unwrap_or(i64::MAX)));
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-    let mut timing = SessionTimingQuery::new(conn, filter)?;
-    let rows = stmt
+    let mut rows: Vec<SessionRow> = stmt
         .query_map(params_from_iter(params.iter()), |row| {
             Ok(SessionRow {
                 source: row.get(0)?,
@@ -74,13 +74,69 @@ pub(super) fn top_sessions_installed(
                 timing: Default::default(),
             })
         })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
-    rows.map(|row| {
-        let mut row = row.map_err(|e| e.to_string())?;
-        row.timing = timing.get(&row.source, &row.session_id)?;
-        Ok(row)
-    })
-    .collect()
+    if rows.is_empty() {
+        return Ok(rows);
+    }
+
+    let keys: Vec<(String, String)> = rows
+        .iter()
+        .map(|row| (row.source.clone(), row.session_id.clone()))
+        .collect();
+    let key_predicates = keys
+        .iter()
+        .map(|_| "(src.source = ? AND src.session_id = ?)")
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    let filtered_inner = format!("SELECT * FROM ({}) src WHERE {key_predicates}", inner.sql);
+    let preagg = preagg_rollup_for_pricing(
+        &filtered_inner,
+        "src.source AS source, src.session_id AS session_id",
+        "src.source, src.session_id",
+    );
+    let cost_sql = format!(
+        "SELECT d.source, d.session_id,
+                SUM({ROLLUP_COST_EXPR}) AS cost,
+                COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0) AS unpriced_count
+         FROM ({preagg}) d
+         {ROLLUP_PRICE_JOINS}
+         GROUP BY d.source, d.session_id"
+    );
+    let mut cost_params = inner.params;
+    for (source, session_id) in &keys {
+        cost_params.push(Value::Text(source.clone()));
+        cost_params.push(Value::Text(session_id.clone()));
+    }
+    let mut cost_stmt = conn.prepare(&cost_sql).map_err(|e| e.to_string())?;
+    let mut costs: std::collections::HashMap<(String, String), (Option<f64>, bool)> =
+        std::collections::HashMap::with_capacity(keys.len());
+    for item in cost_stmt
+        .query_map(params_from_iter(cost_params.iter()), |row| {
+            Ok((
+                (row.get::<_, String>(0)?, row.get::<_, String>(1)?),
+                (row.get::<_, Option<f64>>(2)?, row.get::<_, i64>(3)? > 0),
+            ))
+        })
+        .map_err(|e| e.to_string())?
+    {
+        let (key, val) = item.map_err(|e| e.to_string())?;
+        costs.insert(key, val);
+    }
+
+    let mut timings = SessionTimingQuery::load_batch(conn, filter, &keys)?;
+    for row in &mut rows {
+        let key = (row.source.clone(), row.session_id.clone());
+        if let Some((cost, unpriced)) = costs.remove(&key) {
+            row.cost = cost;
+            row.unpriced = unpriced;
+        }
+        if let Some(timing) = timings.remove(&key) {
+            row.timing = timing;
+        }
+    }
+    Ok(rows)
 }
 
 /// 会话列表的分页查询：搜索（session/项目/模型/应用/原始文件）、排序、分页均在 SQL 层完成。

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -8,8 +9,20 @@ use crate::domain::{Source, UsageRecord};
 use super::{usage_adapter_version_is_current, ADAPTER_VERSION};
 
 pub fn insert_records(conn: &Connection, records: &[UsageRecord]) -> Result<u64, String> {
+    let mut canonical_by_project = HashMap::<String, String>::new();
+    insert_records_with_cache(conn, records, &mut canonical_by_project)
+}
+
+pub fn insert_records_with_cache(
+    conn: &Connection,
+    records: &[UsageRecord],
+    canonical_by_project: &mut HashMap<String, String>,
+) -> Result<u64, String> {
+    if records.is_empty() {
+        return Ok(0);
+    }
     let mut stmt = conn
-        .prepare(
+        .prepare_cached(
             r#"
             INSERT INTO usage_records (
                 occurred_at, source, model, provider, project, canonical_project, session_id, source_file,
@@ -21,16 +34,25 @@ pub fn insert_records(conn: &Connection, records: &[UsageRecord]) -> Result<u64,
         )
         .map_err(|e| e.to_string())?;
     let mut written = 0u64;
-    let mut canonical_by_project = HashMap::<String, String>::new();
     for record in records {
-        let canonical = canonical_by_project
-            .entry(record.project.clone())
-            .or_insert_with_key(|project| canonical_project(project))
-            .clone();
+        let canonical: &str = if let Some(existing) = canonical_by_project.get(&record.project) {
+            existing.as_str()
+        } else {
+            let computed = canonical_project(&record.project);
+            canonical_by_project
+                .entry(record.project.clone())
+                .or_insert(computed)
+                .as_str()
+        };
+        let model_lower: Cow<'_, str> = if record.model.bytes().any(|b| b.is_ascii_uppercase()) {
+            Cow::Owned(record.model.to_ascii_lowercase())
+        } else {
+            Cow::Borrowed(record.model.as_str())
+        };
         stmt.execute(params![
             record.occurred_at,
             record.source.as_str(),
-            record.model.to_ascii_lowercase(),
+            model_lower.as_ref(),
             record.provider,
             record.project,
             canonical,
@@ -55,32 +77,27 @@ pub fn insert_records(conn: &Connection, records: &[UsageRecord]) -> Result<u64,
 }
 
 pub fn record_count_for_file(conn: &Connection, source_file: &str) -> Result<u64, String> {
-    conn.query_row(
-        "SELECT COUNT(*) FROM usage_records WHERE source_file = ?1",
-        params![source_file],
-        |row| row.get::<_, i64>(0),
-    )
-    .map(|count| count as u64)
-    .map_err(|e| e.to_string())
+    conn.prepare_cached("SELECT COUNT(*) FROM usage_records WHERE source_file = ?1")
+        .map_err(|e| e.to_string())?
+        .query_row(params![source_file], |row| row.get::<_, i64>(0))
+        .map(|count| count as u64)
+        .map_err(|e| e.to_string())
 }
 
 pub fn cached_adapter_version(conn: &Connection, path: &str) -> Result<Option<i64>, String> {
-    conn.query_row(
-        "SELECT adapter_version FROM ingested_files WHERE path = ?1",
-        params![path],
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(|e| e.to_string())
+    conn.prepare_cached("SELECT adapter_version FROM ingested_files WHERE path = ?1")
+        .map_err(|e| e.to_string())?
+        .query_row(params![path], |row| row.get(0))
+        .optional()
+        .map_err(|e| e.to_string())
 }
 
 pub fn delete_records_for_file(conn: &Connection, source_file: &str) -> Result<u64, String> {
-    conn.execute(
-        "DELETE FROM usage_records WHERE source_file = ?1",
-        params![source_file],
-    )
-    .map(|count| count as u64)
-    .map_err(|e| e.to_string())
+    conn.prepare_cached("DELETE FROM usage_records WHERE source_file = ?1")
+        .map_err(|e| e.to_string())?
+        .execute(params![source_file])
+        .map(|count| count as u64)
+        .map_err(|e| e.to_string())
 }
 
 pub fn file_unchanged(
@@ -139,6 +156,37 @@ pub fn cached_ingested_files(conn: &Connection) -> Result<Vec<IngestedFileCacheR
         .map_err(|e| e.to_string())
 }
 
+pub fn cached_ingested_files_for_source(
+    conn: &Connection,
+    source: Source,
+) -> Result<HashMap<String, IngestedFileCacheRow>, String> {
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT path, mtime_ms, size, source, fingerprint, adapter_version
+             FROM ingested_files
+             WHERE source = ?1",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![source.as_str()], |row| {
+            let path: String = row.get(0)?;
+            Ok((
+                path.clone(),
+                IngestedFileCacheRow {
+                    path,
+                    mtime_ms: row.get(1)?,
+                    size: row.get(2)?,
+                    source: row.get(3)?,
+                    fingerprint: row.get(4)?,
+                    adapter_version: row.get(5)?,
+                },
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<HashMap<_, _>, _>>()
+        .map_err(|e| e.to_string())
+}
+
 pub fn mark_file(
     conn: &Connection,
     path: &str,
@@ -147,7 +195,7 @@ pub fn mark_file(
     source: Source,
     fingerprint: &str,
 ) -> Result<(), String> {
-    conn.execute(
+    conn.prepare_cached(
         r#"
         INSERT INTO ingested_files(path, mtime_ms, size, source, fingerprint, adapter_version)
         VALUES(?1,?2,?3,?4,?5,?6)
@@ -158,15 +206,16 @@ pub fn mark_file(
             fingerprint = excluded.fingerprint,
             adapter_version = excluded.adapter_version
         "#,
-        params![
-            path,
-            mtime_ms,
-            size,
-            source.as_str(),
-            fingerprint,
-            ADAPTER_VERSION
-        ],
     )
+    .map_err(|e| e.to_string())?
+    .execute(params![
+        path,
+        mtime_ms,
+        size,
+        source.as_str(),
+        fingerprint,
+        ADAPTER_VERSION
+    ])
     .map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -272,6 +321,98 @@ pub fn remove_unknown_sources(conn: &Connection) -> Result<u64, String> {
     let removed = remove("usage_records")?;
     remove("ingested_files")?;
     Ok(removed as u64)
+}
+
+pub type SourceCacheStats = (u64, u64, i64, u64);
+
+/// 批量返回全部来源的 (缓存文件数, 记录总数（含已归档）, Token 总数（含已归档）, 已归档记录数)。
+/// 将原本 39×2=78 次逐源扫描合并为 2~3 次按来源分组查询（就绪时复用 `usage_rollup` + 归档部分索引）。
+pub fn all_source_cache_stats(
+    conn: &Connection,
+) -> Result<HashMap<String, SourceCacheStats>, String> {
+    let mut stats: HashMap<String, SourceCacheStats> = HashMap::new();
+    {
+        let mut stmt = conn
+            .prepare("SELECT source, COUNT(*) FROM ingested_files GROUP BY source")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (source, count) = row.map_err(|e| e.to_string())?;
+            stats.entry(source).or_default().0 = count.max(0) as u64;
+        }
+    }
+    if super::rollup::rollup_is_ready(conn) {
+        {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT source, COALESCE(SUM(record_count), 0), COALESCE(SUM(total_tokens), 0)
+                     FROM usage_rollup GROUP BY source",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, i64>(2)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            for row in rows {
+                let (source, records, tokens) = row.map_err(|e| e.to_string())?;
+                let entry = stats.entry(source).or_default();
+                entry.1 = records.max(0) as u64;
+                entry.2 = tokens;
+            }
+        }
+        {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT source, COUNT(*) FROM usage_records
+                     WHERE archived_at IS NOT NULL GROUP BY source",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                })
+                .map_err(|e| e.to_string())?;
+            for row in rows {
+                let (source, archived) = row.map_err(|e| e.to_string())?;
+                stats.entry(source).or_default().3 = archived.max(0) as u64;
+            }
+        }
+    } else {
+        let mut stmt = conn
+            .prepare(
+                "SELECT source, COUNT(*), COALESCE(SUM(total_tokens), 0),
+                        COUNT(*) FILTER (WHERE archived_at IS NOT NULL)
+                 FROM usage_records GROUP BY source",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (source, records, tokens, archived) = row.map_err(|e| e.to_string())?;
+            let entry = stats.entry(source).or_default();
+            entry.1 = records.max(0) as u64;
+            entry.2 = tokens;
+            entry.3 = archived.max(0) as u64;
+        }
+    }
+    Ok(stats)
 }
 
 /// 返回 (缓存文件数, 记录总数（含已归档）, Token 总数（含已归档）, 已归档记录数)。

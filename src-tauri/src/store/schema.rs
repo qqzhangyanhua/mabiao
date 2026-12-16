@@ -35,20 +35,19 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             service_tier TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS idx_usage_occurred ON usage_records(occurred_at);
-        CREATE INDEX IF NOT EXISTS idx_usage_source ON usage_records(source);
         CREATE INDEX IF NOT EXISTS idx_usage_model ON usage_records(model);
         CREATE INDEX IF NOT EXISTS idx_usage_project ON usage_records(project);
         CREATE INDEX IF NOT EXISTS idx_usage_session ON usage_records(session_id);
-        -- filter_options 每次首屏都要 SELECT DISTINCT provider；没有这个索引就是全表扫描
-        -- 加临时 B 树排序（实测 17 万行要 450ms，只为取回 26 个值）。
-        CREATE INDEX IF NOT EXISTS idx_usage_provider ON usage_records(provider);
         -- Ingestion replaces records by file; without this index every changed file scans the full cache.
         CREATE INDEX IF NOT EXISTS idx_usage_source_file ON usage_records(source_file);
         -- Almost every aggregate query in query.rs filters by source and/or occurred_at together
-        -- (overview/trend/billing_windows); a composite index lets those use one index instead of
-        -- a full scan + occurred_at index-only scan.
+        -- (overview/trend/billing_windows); composite indexes also cover leading-column scans
+        -- (source / provider DISTINCT), making single-column idx_usage_source/idx_usage_provider redundant.
         CREATE INDEX IF NOT EXISTS idx_usage_source_occurred ON usage_records(source, occurred_at);
         CREATE INDEX IF NOT EXISTS idx_usage_provider_occurred ON usage_records(provider, occurred_at);
+        CREATE INDEX IF NOT EXISTS idx_usage_source_session ON usage_records(source, session_id);
+        DROP INDEX IF EXISTS idx_usage_source;
+        DROP INDEX IF EXISTS idx_usage_provider;
 
         -- 按 UTC 天预聚合。时间窗切成中间完整 UTC 天 + 两端 partial：整天走这张表，
         -- 两端补差走明细。无时间窗时整段走这张表；小时粒度无法从日级还原，仍走明细。
@@ -154,6 +153,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
         );
         CREATE INDEX IF NOT EXISTS idx_cursor_sessions_project ON cursor_sessions(project);
         CREATE INDEX IF NOT EXISTS idx_cursor_sessions_last_seen ON cursor_sessions(last_seen_at);
+        CREATE INDEX IF NOT EXISTS idx_cursor_sessions_session_id ON cursor_sessions(session_id);
 
         CREATE TABLE IF NOT EXISTS cursor_session_files (
             path TEXT PRIMARY KEY,
@@ -241,126 +241,69 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
         "#,
     )
     .map_err(|e| e.to_string())?;
-    ensure_column(conn, "official_quota", "plan", "TEXT")?;
-    ensure_column(conn, "official_quota", "prev_windows_json", "TEXT")?;
-    ensure_column(conn, "official_quota", "prev_captured_at", "TEXT")?;
-    ensure_column(conn, "official_quota", "local_estimates_json", "TEXT")?;
-    ensure_column(conn, "ingested_files", "source", "TEXT NOT NULL DEFAULT ''")?;
-    ensure_column(
+    ensure_columns(
         conn,
-        "ingested_files",
-        "fingerprint",
-        "TEXT NOT NULL DEFAULT ''",
+        "official_quota",
+        &[
+            ("plan", "TEXT"),
+            ("prev_windows_json", "TEXT"),
+            ("prev_captured_at", "TEXT"),
+            ("local_estimates_json", "TEXT"),
+        ],
     )?;
-    ensure_column(
+    ensure_columns(
         conn,
         "ingested_files",
-        "adapter_version",
-        "INTEGER NOT NULL DEFAULT 0",
+        &[
+            ("source", "TEXT NOT NULL DEFAULT ''"),
+            ("fingerprint", "TEXT NOT NULL DEFAULT ''"),
+            ("adapter_version", "INTEGER NOT NULL DEFAULT 0"),
+        ],
     )?;
     // 源文件被工具自身清理后不再物理删除历史记录，只打时间戳归档（ADR 0004）。
-    ensure_column(conn, "usage_records", "archived_at", "TEXT")?;
-    ensure_column(
+    ensure_columns(
         conn,
         "usage_records",
-        "canonical_project",
-        "TEXT NOT NULL DEFAULT ''",
+        &[
+            ("archived_at", "TEXT"),
+            ("canonical_project", "TEXT NOT NULL DEFAULT ''"),
+            ("service_tier", "TEXT NOT NULL DEFAULT ''"),
+            ("cache_creation_1h_tokens", "INTEGER NOT NULL DEFAULT 0"),
+            ("ttft_ms", "INTEGER"),
+            ("decode_ms", "INTEGER"),
+        ],
     )?;
-    ensure_column(
-        conn,
-        "usage_records",
-        "service_tier",
-        "TEXT NOT NULL DEFAULT ''",
-    )?;
-    ensure_column(
-        conn,
-        "usage_records",
-        "cache_creation_1h_tokens",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(conn, "usage_records", "ttft_ms", "INTEGER")?;
-    ensure_column(conn, "usage_records", "decode_ms", "INTEGER")?;
+    // 部分索引必须在 ensure_columns 之后创建（老库原本没有 archived_at / ttft_ms / decode_ms 列）。
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_usage_latency_occurred
+             ON usage_records(occurred_at) WHERE ttft_ms IS NOT NULL OR decode_ms IS NOT NULL;
+         CREATE INDEX IF NOT EXISTS idx_usage_archived
+             ON usage_records(archived_at) WHERE archived_at IS NOT NULL;",
+    )
+    .map_err(|e| e.to_string())?;
     ensure_rollup_pricing_columns(conn)?;
-    ensure_column(
+    ensure_columns(
         conn,
         "conversation_sessions",
-        "file_available",
-        "INTEGER NOT NULL DEFAULT 1",
+        &[
+            ("file_available", "INTEGER NOT NULL DEFAULT 1"),
+            ("source_file_mtime_ms", "INTEGER NOT NULL DEFAULT 0"),
+            ("source_file_mtime_ns", "INTEGER NOT NULL DEFAULT 0"),
+            ("source_file_size", "INTEGER NOT NULL DEFAULT 0"),
+            ("adapter_version", "INTEGER NOT NULL DEFAULT 0"),
+            ("source_revision", "TEXT NOT NULL DEFAULT ''"),
+            ("is_top_level", "INTEGER NOT NULL DEFAULT 1"),
+            ("agent_metadata_json", "TEXT NOT NULL DEFAULT '{}'"),
+            ("event_index_generation", "INTEGER"),
+            ("event_index_dirty", "INTEGER NOT NULL DEFAULT 0"),
+            ("event_count", "INTEGER"),
+            ("canonical_project", "TEXT NOT NULL DEFAULT ''"),
+            ("lineage_root", "TEXT NOT NULL DEFAULT ''"),
+            ("lineage_json", "TEXT NOT NULL DEFAULT ''"),
+            ("folded_into", "TEXT NOT NULL DEFAULT ''"),
+            ("branch_parent", "TEXT NOT NULL DEFAULT ''"),
+        ],
     )?;
-    ensure_column(
-        conn,
-        "conversation_sessions",
-        "source_file_mtime_ms",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_sessions",
-        "source_file_mtime_ns",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_sessions",
-        "source_file_size",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_sessions",
-        "adapter_version",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_sessions",
-        "source_revision",
-        "TEXT NOT NULL DEFAULT ''",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_sessions",
-        "is_top_level",
-        "INTEGER NOT NULL DEFAULT 1",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_sessions",
-        "agent_metadata_json",
-        "TEXT NOT NULL DEFAULT '{}'",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_sessions",
-        "event_index_generation",
-        "INTEGER",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_sessions",
-        "event_index_dirty",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(conn, "conversation_sessions", "event_count", "INTEGER")?;
-    ensure_column(
-        conn,
-        "conversation_sessions",
-        "canonical_project",
-        "TEXT NOT NULL DEFAULT ''",
-    )?;
-    for column in [
-        "lineage_root",
-        "lineage_json",
-        "folded_into",
-        "branch_parent",
-    ] {
-        ensure_column(
-            conn,
-            "conversation_sessions",
-            column,
-            "TEXT NOT NULL DEFAULT ''",
-        )?;
-    }
     // 族谱重算按链首分组、目录按父会话数分支；绝大多数行两列都为空，只给非空行建索引。
     conn.execute_batch(
         "CREATE INDEX IF NOT EXISTS idx_conversation_sessions_lineage_root
@@ -369,47 +312,18 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
              ON conversation_sessions(source, branch_parent) WHERE branch_parent != '';",
     )
     .map_err(|error| error.to_string())?;
-    ensure_column(
+    ensure_columns(
         conn,
         "conversation_session_files",
-        "source_file_mtime_ns",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_session_files",
-        "source_file_size",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_session_files",
-        "adapter_version",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_session_files",
-        "source_revision",
-        "TEXT NOT NULL DEFAULT ''",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_session_files",
-        "indexed_byte_offset",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_session_files",
-        "indexed_line",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(
-        conn,
-        "conversation_session_files",
-        "max_sequence",
-        "INTEGER",
+        &[
+            ("source_file_mtime_ns", "INTEGER NOT NULL DEFAULT 0"),
+            ("source_file_size", "INTEGER NOT NULL DEFAULT 0"),
+            ("adapter_version", "INTEGER NOT NULL DEFAULT 0"),
+            ("source_revision", "TEXT NOT NULL DEFAULT ''"),
+            ("indexed_byte_offset", "INTEGER NOT NULL DEFAULT 0"),
+            ("indexed_line", "INTEGER NOT NULL DEFAULT 0"),
+            ("max_sequence", "INTEGER"),
+        ],
     )?;
     migrate_conversation_session_files_key(conn)?;
     // 目录刷新逐个源文件查已见指纹；没有它就是按来源整段扫描，文件多了是平方级。
@@ -418,35 +332,16 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
              ON conversation_session_files(source, source_file);",
     )
     .map_err(|error| error.to_string())?;
-    ensure_column(
+    ensure_columns(
         conn,
         "cursor_sessions",
-        "user_prompt_count",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(
-        conn,
-        "cursor_sessions",
-        "subagent_count",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
-    ensure_column(
-        conn,
-        "cursor_sessions",
-        "sources_json",
-        "TEXT NOT NULL DEFAULT '[]'",
-    )?;
-    ensure_column(
-        conn,
-        "cursor_sessions",
-        "extensions_json",
-        "TEXT NOT NULL DEFAULT '{}'",
-    )?;
-    ensure_column(
-        conn,
-        "cursor_sessions",
-        "canonical_project",
-        "TEXT NOT NULL DEFAULT ''",
+        &[
+            ("user_prompt_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("subagent_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("sources_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("extensions_json", "TEXT NOT NULL DEFAULT '{}'"),
+            ("canonical_project", "TEXT NOT NULL DEFAULT ''"),
+        ],
     )?;
     // 必须放在上面的 ensure_column 之后：老版本缓存库的 ingested_files 表可能还没有
     // source 列，若把这条建索引语句挪进最上面的初始 CREATE TABLE batch，会在旧库上先于
@@ -984,19 +879,24 @@ fn migrate_conversation_session_files_key(conn: &Connection) -> Result<(), Strin
 /// 老库的 `usage_rollup` 在这些列加入前就建好了；补列后默认全 0，分层计价会对不上，
 /// 所以只要新加了任何一列就把预聚合标成未就绪，下次查询走明细、后台再补建。
 fn ensure_rollup_pricing_columns(conn: &Connection) -> Result<(), String> {
-    let mut added = false;
-    for column in [
-        "cache_creation_1h_tokens",
-        "input_tokens_above_200k",
-        "output_tokens_above_200k",
-        "cache_read_tokens_above_200k",
-        "cache_creation_tokens_above_200k",
-        "cache_creation_1h_tokens_above_200k",
-    ] {
-        if ensure_column_added(conn, "usage_rollup", column, "INTEGER NOT NULL DEFAULT 0")? {
-            added = true;
-        }
-    }
+    let added = ensure_columns_added(
+        conn,
+        "usage_rollup",
+        &[
+            ("cache_creation_1h_tokens", "INTEGER NOT NULL DEFAULT 0"),
+            ("input_tokens_above_200k", "INTEGER NOT NULL DEFAULT 0"),
+            ("output_tokens_above_200k", "INTEGER NOT NULL DEFAULT 0"),
+            ("cache_read_tokens_above_200k", "INTEGER NOT NULL DEFAULT 0"),
+            (
+                "cache_creation_tokens_above_200k",
+                "INTEGER NOT NULL DEFAULT 0",
+            ),
+            (
+                "cache_creation_1h_tokens_above_200k",
+                "INTEGER NOT NULL DEFAULT 0",
+            ),
+        ],
+    )?;
     if added {
         conn.execute("UPDATE rollup_state SET ready = 0 WHERE id = 1", [])
             .map_err(|e| e.to_string())?;
@@ -1016,28 +916,36 @@ fn table_columns(conn: &Connection, table: &str) -> Result<Vec<String>, String> 
     Ok(columns)
 }
 
+fn ensure_columns(conn: &Connection, table: &str, specs: &[(&str, &str)]) -> Result<(), String> {
+    ensure_columns_added(conn, table, specs).map(|_| ())
+}
+
+fn ensure_columns_added(
+    conn: &Connection,
+    table: &str,
+    specs: &[(&str, &str)],
+) -> Result<bool, String> {
+    let columns = table_columns(conn, table)?;
+    let mut added = false;
+    for &(column, definition) in specs {
+        if columns.iter().any(|name| name == column) {
+            continue;
+        }
+        conn.execute_batch(&format!(
+            "ALTER TABLE {table} ADD COLUMN {column} {definition}"
+        ))
+        .map_err(|e| e.to_string())?;
+        added = true;
+    }
+    Ok(added)
+}
+
+#[allow(dead_code)]
 fn ensure_column(
     conn: &Connection,
     table: &str,
     column: &str,
     definition: &str,
 ) -> Result<(), String> {
-    ensure_column_added(conn, table, column, definition).map(|_| ())
-}
-
-fn ensure_column_added(
-    conn: &Connection,
-    table: &str,
-    column: &str,
-    definition: &str,
-) -> Result<bool, String> {
-    let columns = table_columns(conn, table)?;
-    if columns.iter().any(|name| name == column) {
-        return Ok(false);
-    }
-    conn.execute_batch(&format!(
-        "ALTER TABLE {table} ADD COLUMN {column} {definition}"
-    ))
-    .map_err(|e| e.to_string())?;
-    Ok(true)
+    ensure_columns_added(conn, table, &[(column, definition)]).map(|_| ())
 }

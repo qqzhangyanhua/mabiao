@@ -21,14 +21,18 @@ pub fn validate_jsonl(content: &str) -> Result<(), String> {
 /// 这时文件通常已经在 OS page cache 里，重复读盘的代价远小于把整份文件留在内存里）。
 pub fn validate_jsonl_file(path: &Path) -> Result<(), String> {
     let file = fs::File::open(path).map_err(|error| error.to_string())?;
-    crate::usage_json::validate_reader(BufReader::new(file))
+    crate::usage_json::validate_reader(BufReader::with_capacity(64 * 1024, file))
 }
 
 /// 打开文件并按行流式产出内容；打开失败时返回空迭代器——调用方已经在
 /// `validate_jsonl_file` 里对同一个 `path` 做过一次可读性检查，这里理论上不会失败。
 pub fn open_jsonl_lines(path: &Path) -> Box<dyn Iterator<Item = String>> {
     match fs::File::open(path) {
-        Ok(file) => Box::new(BufReader::new(file).lines().map_while(Result::ok)),
+        Ok(file) => Box::new(
+            BufReader::with_capacity(64 * 1024, file)
+                .lines()
+                .map_while(Result::ok),
+        ),
         Err(_) => Box::new(std::iter::empty()),
     }
 }

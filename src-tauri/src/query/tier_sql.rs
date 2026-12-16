@@ -1,29 +1,25 @@
-//! 价目行按 `(model, provider, service_tier)` 连接。`pe` / `pf` 是实收行，`*_base` 是标准价。
+//! 价目行按 `(model, provider, service_tier)` 连接（仅需 4 路 LEFT JOIN：
+//! `pe_base` / `pe_tier` 为精确匹配，`pf_base` / `pf_tier` 为按模型兜底，
+//! 实收单价通过 `COALESCE(pe_tier.col, pe_base.col, pf_tier.col, pf_base.col)` 解析，
+//! 省去原先多余的 2 路 `pe` / `pf` 重复索引查找）。
 
 macro_rules! price_joins {
     ($row:literal) => {
         concat!(
             "\n    LEFT JOIN price_rows pe_base ON pe_base.model = ",
             $row,
-            ".model AND pe_base.provider = lower(",
+            ".model AND pe_base.provider IS NOT NULL AND pe_base.provider = lower(",
             $row,
             ".provider) AND pe_base.service_tier = ''",
             "\n    LEFT JOIN price_rows pe_tier ON pe_tier.model = ",
             $row,
-            ".model AND pe_tier.provider = lower(",
+            ".model AND pe_tier.provider IS NOT NULL AND pe_tier.provider = lower(",
             $row,
             ".provider) AND pe_tier.service_tier = ",
             $row,
             ".service_tier AND ",
             $row,
             ".service_tier != ''",
-            "\n    LEFT JOIN price_rows pe ON pe.model = ",
-            $row,
-            ".model AND pe.provider = lower(",
-            $row,
-            ".provider) AND pe.service_tier = CASE WHEN pe_tier.model IS NOT NULL THEN ",
-            $row,
-            ".service_tier ELSE '' END",
             "\n    LEFT JOIN price_rows pf_base ON pf_base.model = ",
             $row,
             ".model AND pf_base.provider IS NULL AND pf_base.service_tier = ''",
@@ -33,12 +29,7 @@ macro_rules! price_joins {
             $row,
             ".service_tier AND ",
             $row,
-            ".service_tier != ''",
-            "\n    LEFT JOIN price_rows pf ON pf.model = ",
-            $row,
-            ".model AND pf.provider IS NULL AND pf.service_tier = CASE WHEN pf_tier.model IS NOT NULL THEN ",
-            $row,
-            ".service_tier ELSE '' END"
+            ".service_tier != ''"
         )
     };
 }
@@ -102,7 +93,7 @@ pub(crate) fn bucket_sql(native: &str, standard_component: &str) -> String {
         "
     CASE
         WHEN {native} THEN NULL
-        WHEN COALESCE(pe.input, pf.input) IS NULL THEN NULL
+        WHEN COALESCE(pe_base.input, pf_base.input) IS NULL THEN NULL
         ELSE ({standard_component})
     END"
     )

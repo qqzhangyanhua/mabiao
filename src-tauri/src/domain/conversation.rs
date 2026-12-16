@@ -285,11 +285,31 @@ pub enum ConversationEventCapabilityStatus {
     UnadaptedMissingTimestamp,
 }
 
+impl ConversationEventCapabilityStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Complete => "complete",
+            Self::MissingTimestamp => "missing_timestamp",
+            Self::Unadapted => "unadapted",
+            Self::UnadaptedMissingTimestamp => "unadapted_missing_timestamp",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConversationEventContentStatus {
     Complete,
     Deferred,
+}
+
+impl ConversationEventContentStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Complete => "complete",
+            Self::Deferred => "deferred",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

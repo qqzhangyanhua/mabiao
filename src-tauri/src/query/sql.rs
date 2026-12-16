@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use pricing::PriceIndex;
-use rusqlite::{params, params_from_iter, types::Value, Connection};
+use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
 
 use crate::domain::{Filter, PriceEntry, PriceTable};
 use crate::rollup_source::dimension_clauses;
@@ -15,13 +15,17 @@ pub(crate) use tier_sql::{PRICE_JOINS, ROLLUP_PRICE_JOINS};
 pub(crate) static ROLLUP_SPEED_TIER_UNMET_EXPR: SqlText =
     SqlText(LazyLock::new(tier_sql::rollup_speed_tier_unmet_expr));
 
-/// `COALESCE(pe.col, pf.col)`：精确条目优先，否则兜底。
+/// `COALESCE(pe_tier.col, pe_base.col, pf_tier.col, pf_base.col)`：精确条目（优先档位再标准）> 兜底条目（优先档位再标准）。
 macro_rules! p {
     ($col:ident) => {
         concat!(
-            "COALESCE(pe.",
+            "COALESCE(pe_tier.",
             stringify!($col),
-            ", pf.",
+            ", pe_base.",
+            stringify!($col),
+            ", pf_tier.",
+            stringify!($col),
+            ", pf_base.",
             stringify!($col),
             ")"
         )
@@ -30,9 +34,13 @@ macro_rules! p {
 macro_rules! p0 {
     ($col:ident) => {
         concat!(
-            "COALESCE(pe.",
+            "COALESCE(pe_tier.",
             stringify!($col),
-            ", pf.",
+            ", pe_base.",
+            stringify!($col),
+            ", pf_tier.",
+            stringify!($col),
+            ", pf_base.",
             stringify!($col),
             ", 0)"
         )
@@ -96,7 +104,7 @@ impl std::fmt::Display for SqlText {
 /// 档位行的 1h 单价已经叠好；标准行仍按未配置时 `2 × input` 回落。
 fn charged_rate(stored: &str, fallback: &str) -> String {
     format!(
-        "(CASE WHEN COALESCE(pe.service_tier, pf.service_tier, '') != '' THEN {stored} ELSE {fallback} END)"
+        "(CASE WHEN COALESCE(pe_tier.service_tier, pe_base.service_tier, pf_tier.service_tier, pf_base.service_tier, '') != '' THEN {stored} ELSE {fallback} END)"
     )
 }
 
@@ -121,7 +129,7 @@ fn build_cost_expr() -> String {
         "
     CASE
         WHEN r.native_cost IS NOT NULL THEN r.native_cost
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN {input} + {output} + {cache_read} + {five_m} + {one_h}
+        WHEN COALESCE(pe_base.input, pf_base.input) IS NOT NULL THEN {input} + {output} + {cache_read} + {five_m} + {one_h}
         ELSE NULL
     END",
         input = tiered_raw!("r.input_tokens", p!(input), p0!(input_above_200k)),
@@ -146,7 +154,7 @@ pub(crate) static COST_EXPR: SqlText = SqlText(LazyLock::new(build_cost_expr));
 pub(crate) const UNPRICED_EXPR: &str = "
     CASE
         WHEN r.native_cost IS NOT NULL THEN 0
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN 0
+        WHEN COALESCE(pe_base.input, pf_base.input) IS NOT NULL THEN 0
         ELSE 1
     END";
 
@@ -154,8 +162,8 @@ pub(crate) const UNPRICED_EXPR: &str = "
 pub(crate) const COST_SOURCE_EXPR: &str = "
     CASE
         WHEN r.native_cost IS NOT NULL THEN 'native'
-        WHEN pe.model IS NOT NULL THEN COALESCE(pe.origin, 'user')
-        WHEN pf.model IS NOT NULL THEN COALESCE(pf.origin, 'user')
+        WHEN pe_base.model IS NOT NULL THEN COALESCE(pe_base.origin, 'user')
+        WHEN pf_base.model IS NOT NULL THEN COALESCE(pf_base.origin, 'user')
         ELSE 'none'
     END";
 
@@ -173,10 +181,142 @@ pub(crate) const COST_SOURCE_EXPR: &str = "
 ///
 /// 别名在 [`PriceIndex`] 里展成目标单价后再写入。标准行带目标的阶梯价和 `max_input_tokens`。
 /// 加速行另写，`fast` 没有自己的单价时写入 `priority`。展不开的别名不插入，避免被当成 $0。
+/// 在按维度聚合前先把预聚合表（或混合源）按 `(额外维度, model, provider, service_tier, has_native)` 折叠，
+/// 使 4 路 `ROLLUP_PRICE_JOINS` 与分层单价公式只作用在几十个唯一模型/档位组合上，而非数万行。
+pub(crate) fn preagg_rollup_for_pricing(
+    inner_sql: &str,
+    extra_select: &str,
+    extra_group: &str,
+) -> String {
+    let prefix_select = if extra_select.is_empty() {
+        String::new()
+    } else {
+        format!("{extra_select}, ")
+    };
+    let prefix_group = if extra_group.is_empty() {
+        String::new()
+    } else {
+        format!("{extra_group}, ")
+    };
+    format!(
+        "SELECT {prefix_select}
+                src.model AS model,
+                src.provider AS provider,
+                src.service_tier AS service_tier,
+                src.has_native AS has_native,
+                SUM(src.record_count) AS record_count,
+                SUM(src.input_tokens) AS input_tokens,
+                SUM(src.input_tokens_above_200k) AS input_tokens_above_200k,
+                SUM(src.output_tokens) AS output_tokens,
+                SUM(src.output_tokens_above_200k) AS output_tokens_above_200k,
+                SUM(src.cache_read_tokens) AS cache_read_tokens,
+                SUM(src.cache_read_tokens_above_200k) AS cache_read_tokens_above_200k,
+                SUM(src.cache_creation_tokens) AS cache_creation_tokens,
+                SUM(src.cache_creation_tokens_above_200k) AS cache_creation_tokens_above_200k,
+                SUM(src.cache_creation_1h_tokens) AS cache_creation_1h_tokens,
+                SUM(src.cache_creation_1h_tokens_above_200k) AS cache_creation_1h_tokens_above_200k,
+                SUM(src.reasoning_tokens) AS reasoning_tokens,
+                SUM(src.total_tokens) AS total_tokens,
+                SUM(src.native_cost) AS native_cost
+         FROM ({inner_sql}) src
+         GROUP BY {prefix_group}src.model, src.provider, src.service_tier, src.has_native"
+    )
+}
+
+fn fnv1a_bytes(hash: &mut u64, bytes: &[u8]) {
+    for &b in bytes {
+        *hash ^= u64::from(b);
+        *hash = hash.wrapping_mul(0x100000001b3);
+    }
+}
+
+fn fnv1a_f64(hash: &mut u64, v: f64) {
+    fnv1a_bytes(hash, &v.to_bits().to_le_bytes());
+}
+
+fn price_table_signature(prices: &PriceTable) -> i64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    fnv1a_bytes(&mut h, &(prices.prices.len() as u64).to_le_bytes());
+    for entry in &prices.prices {
+        fnv1a_bytes(&mut h, entry.model.as_bytes());
+        fnv1a_bytes(&mut h, &[0xff]);
+        if let Some(provider) = entry.provider.as_deref() {
+            fnv1a_bytes(&mut h, provider.as_bytes());
+        }
+        fnv1a_bytes(&mut h, &[0xfe]);
+        if let Some(alias) = entry.alias_of.as_deref() {
+            fnv1a_bytes(&mut h, alias.as_bytes());
+        }
+        fnv1a_bytes(&mut h, &[0xfd]);
+        fnv1a_f64(&mut h, entry.input);
+        fnv1a_f64(&mut h, entry.output);
+        fnv1a_f64(&mut h, entry.cache_read);
+        fnv1a_f64(&mut h, entry.cache_creation);
+        fnv1a_f64(&mut h, entry.cache_creation_1h);
+        fnv1a_f64(&mut h, entry.input_above_200k);
+        fnv1a_f64(&mut h, entry.output_above_200k);
+        fnv1a_f64(&mut h, entry.cache_read_above_200k);
+        fnv1a_f64(&mut h, entry.cache_creation_above_200k);
+        fnv1a_f64(&mut h, entry.cache_creation_1h_above_200k);
+        fnv1a_bytes(
+            &mut h,
+            &entry.max_input_tokens.unwrap_or(u64::MAX).to_le_bytes(),
+        );
+        fnv1a_bytes(&mut h, entry.origin.as_str().as_bytes());
+        for tier in pricing::service_tier_prices(entry) {
+            fnv1a_bytes(&mut h, tier.service_tier.as_bytes());
+            fnv1a_bytes(&mut h, &[0xfc]);
+            fnv1a_f64(&mut h, tier.input);
+            fnv1a_f64(&mut h, tier.output);
+            fnv1a_f64(&mut h, tier.cache_read);
+            fnv1a_f64(&mut h, tier.cache_creation);
+            fnv1a_f64(&mut h, tier.cache_creation_1h);
+            fnv1a_f64(&mut h, tier.input_above_200k);
+            fnv1a_f64(&mut h, tier.output_above_200k);
+            fnv1a_f64(&mut h, tier.cache_read_above_200k);
+            fnv1a_f64(&mut h, tier.cache_creation_above_200k);
+            fnv1a_f64(&mut h, tier.cache_creation_1h_above_200k);
+        }
+    }
+    h as i64
+}
+
+fn models_signature(models: &[String]) -> i64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    fnv1a_bytes(&mut h, &(models.len() as u64).to_le_bytes());
+    for model in models {
+        fnv1a_bytes(&mut h, model.as_bytes());
+        fnv1a_bytes(&mut h, &[0xff]);
+    }
+    h as i64
+}
+
 pub(crate) fn install_prices(conn: &Connection, prices: &PriceTable) -> Result<(), String> {
+    // 复用 TEMP TABLE 与唯一索引，并按 `(price_sig, models_sig)` 做同连接幂等缓存：
+    // 同一只读/复用连接连续多次查询时直接跳过 `PriceIndex::new` 与临时表重灌。
+    let price_sig = price_table_signature(prices);
+    let models = if prices.prices.is_empty() {
+        Vec::new()
+    } else {
+        distinct_values(conn, "model", true)?
+    };
+    let models_sig = models_signature(&models);
+
+    let cached: Option<(i64, i64)> = conn
+        .query_row(
+            "SELECT price_sig, models_sig FROM temp.price_rows_state WHERE id = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .ok()
+        .flatten();
+    if cached == Some((price_sig, models_sig)) {
+        return Ok(());
+    }
+
     conn.execute_batch(
-        "DROP TABLE IF EXISTS price_rows;
-         CREATE TEMP TABLE price_rows (
+        "CREATE TEMP TABLE IF NOT EXISTS price_rows (
              model TEXT NOT NULL,
              provider TEXT,
              service_tier TEXT NOT NULL DEFAULT '',
@@ -193,68 +333,96 @@ pub(crate) fn install_prices(conn: &Connection, prices: &PriceTable) -> Result<(
              max_input_tokens INTEGER,
              origin TEXT NOT NULL DEFAULT 'user'
          );
-         CREATE UNIQUE INDEX price_rows_exact
+         CREATE UNIQUE INDEX IF NOT EXISTS price_rows_exact
              ON price_rows(model, provider, service_tier) WHERE provider IS NOT NULL;
-         CREATE UNIQUE INDEX price_rows_fallback
-             ON price_rows(model, service_tier) WHERE provider IS NULL;",
+         CREATE UNIQUE INDEX IF NOT EXISTS price_rows_fallback
+             ON price_rows(model, service_tier) WHERE provider IS NULL;
+         CREATE TEMP TABLE IF NOT EXISTS price_rows_state (
+             id INTEGER PRIMARY KEY CHECK (id = 1),
+             price_sig INTEGER NOT NULL,
+             models_sig INTEGER NOT NULL
+         );",
     )
     .map_err(|e| e.to_string())?;
-    if prices.prices.is_empty() {
-        return Ok(());
-    }
-    let models = distinct_values(conn, "model", true)?;
-    if models.is_empty() {
-        return Ok(());
-    }
-    let index = PriceIndex::new(prices);
-    let mut stmt = conn
-        .prepare(
-            "INSERT INTO price_rows (
-                model, provider, service_tier, input, output, cache_read, cache_creation,
-                cache_creation_1h, input_above_200k, output_above_200k, cache_read_above_200k,
-                cache_creation_above_200k, cache_creation_1h_above_200k,
-                max_input_tokens, origin
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-        )
+    conn.execute_batch("SAVEPOINT install_prices_sp")
         .map_err(|e| e.to_string())?;
-    let mut insert =
-        |model: &str, provider: Option<&str>, entry: &PriceEntry| -> Result<(), String> {
-            let max_input_tokens = entry
-                .max_input_tokens
-                .map(|value| i64::try_from(value).map_err(|err| err.to_string()))
-                .transpose()?;
-            for tier in pricing::service_tier_prices(entry) {
-                stmt.execute(params![
-                    model,
-                    provider,
-                    tier.service_tier,
-                    tier.input,
-                    tier.output,
-                    tier.cache_read,
-                    tier.cache_creation,
-                    tier.cache_creation_1h,
-                    tier.input_above_200k,
-                    tier.output_above_200k,
-                    tier.cache_read_above_200k,
-                    tier.cache_creation_above_200k,
-                    tier.cache_creation_1h_above_200k,
-                    max_input_tokens,
-                    entry.origin.as_str(),
-                ])
-                .map(|_| ())
-                .map_err(|e| e.to_string())?;
-            }
-            Ok(())
-        };
-    for model in &models {
-        let (fallback, exact) = index.resolve_model_rows(model);
-        if let Some(entry) = fallback {
-            insert(model, None, entry)?;
-        }
-        for (provider, entry) in exact {
-            insert(model, Some(provider.as_str()), entry)?;
+    let result = populate_price_rows(conn, prices, &models, price_sig, models_sig);
+    match result {
+        Ok(()) => conn
+            .execute_batch("RELEASE install_prices_sp")
+            .map_err(|e| e.to_string()),
+        Err(err) => {
+            let _ = conn.execute_batch("ROLLBACK TO install_prices_sp; RELEASE install_prices_sp;");
+            Err(err)
         }
     }
+}
+
+fn populate_price_rows(
+    conn: &Connection,
+    prices: &PriceTable,
+    models: &[String],
+    price_sig: i64,
+    models_sig: i64,
+) -> Result<(), String> {
+    conn.execute("DELETE FROM price_rows", [])
+        .map_err(|e| e.to_string())?;
+    if !prices.prices.is_empty() && !models.is_empty() {
+        let index = PriceIndex::new(prices);
+        let mut stmt = conn
+            .prepare_cached(
+                "INSERT INTO price_rows (
+                    model, provider, service_tier, input, output, cache_read, cache_creation,
+                    cache_creation_1h, input_above_200k, output_above_200k, cache_read_above_200k,
+                    cache_creation_above_200k, cache_creation_1h_above_200k,
+                    max_input_tokens, origin
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            )
+            .map_err(|e| e.to_string())?;
+        let mut insert =
+            |model: &str, provider: Option<&str>, entry: &PriceEntry| -> Result<(), String> {
+                let max_input_tokens = entry
+                    .max_input_tokens
+                    .map(|value| i64::try_from(value).map_err(|err| err.to_string()))
+                    .transpose()?;
+                for tier in pricing::service_tier_prices(entry) {
+                    stmt.execute(params![
+                        model,
+                        provider,
+                        tier.service_tier,
+                        tier.input,
+                        tier.output,
+                        tier.cache_read,
+                        tier.cache_creation,
+                        tier.cache_creation_1h,
+                        tier.input_above_200k,
+                        tier.output_above_200k,
+                        tier.cache_read_above_200k,
+                        tier.cache_creation_above_200k,
+                        tier.cache_creation_1h_above_200k,
+                        max_input_tokens,
+                        entry.origin.as_str(),
+                    ])
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())?;
+                }
+                Ok(())
+            };
+        for model in models {
+            let (fallback, exact) = index.resolve_model_rows(model);
+            if let Some(entry) = fallback {
+                insert(model, None, entry)?;
+            }
+            for (provider, entry) in exact {
+                insert(model, Some(provider.as_str()), entry)?;
+            }
+        }
+    }
+    conn.execute(
+        "INSERT OR REPLACE INTO temp.price_rows_state(id, price_sig, models_sig) VALUES (1, ?1, ?2)",
+        params![price_sig, models_sig],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -294,27 +462,45 @@ pub(crate) fn usage_rollups_for_sessions(
         return Ok(totals);
     }
     install_prices(conn, prices)?;
+    let use_rollup = crate::store::rollup_is_ready(conn);
+    let alias = if use_rollup { "d" } else { "r" };
     let mut clauses = Vec::with_capacity(keys.len());
     let mut params: Vec<Value> = Vec::with_capacity(keys.len() * 2);
     for (source, session_id) in keys {
-        clauses.push("(r.source = ? AND r.session_id = ?)".to_string());
+        clauses.push(format!("({alias}.source = ? AND {alias}.session_id = ?)"));
         params.push(Value::Text(source.clone()));
         params.push(Value::Text(session_id.clone()));
     }
-    let sql = format!(
-        "SELECT r.source, r.session_id,
-            COALESCE(SUM(r.total_tokens), 0),
-            SUM({COST_EXPR}),
-            COALESCE(SUM({UNPRICED_EXPR}), 0),
-            COALESCE(SUM(r.cache_read_tokens), 0),
-            COALESCE(SUM(r.cache_creation_tokens), 0)
-         FROM usage_records r
-         {PRICE_JOINS}
-         WHERE {}
-         GROUP BY r.source, r.session_id",
-        clauses.join(" OR "),
-    );
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let sql = if use_rollup {
+        format!(
+            "SELECT d.source, d.session_id,
+                COALESCE(SUM(d.total_tokens), 0),
+                SUM({ROLLUP_COST_EXPR}),
+                COALESCE(SUM({ROLLUP_UNPRICED_EXPR}), 0),
+                COALESCE(SUM(d.cache_read_tokens), 0),
+                COALESCE(SUM(d.cache_creation_tokens), 0)
+             FROM usage_rollup d
+             {ROLLUP_PRICE_JOINS}
+             WHERE {}
+             GROUP BY d.source, d.session_id",
+            clauses.join(" OR "),
+        )
+    } else {
+        format!(
+            "SELECT r.source, r.session_id,
+                COALESCE(SUM(r.total_tokens), 0),
+                SUM({COST_EXPR}),
+                COALESCE(SUM({UNPRICED_EXPR}), 0),
+                COALESCE(SUM(r.cache_read_tokens), 0),
+                COALESCE(SUM(r.cache_creation_tokens), 0)
+             FROM usage_records r
+             {PRICE_JOINS}
+             WHERE {}
+             GROUP BY r.source, r.session_id",
+            clauses.join(" OR "),
+        )
+    };
+    let mut stmt = conn.prepare_cached(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map(params_from_iter(params.iter()), |row| {
             Ok((
@@ -386,7 +572,7 @@ fn rollup_case(native: &str, body: String) -> String {
         "
     CASE
         WHEN d.has_native = 1 THEN {native}
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN {body}
+        WHEN COALESCE(pe_base.input, pf_base.input) IS NOT NULL THEN {body}
         ELSE NULL
     END"
     )
@@ -482,7 +668,7 @@ fn build_rollup_cache_savings_expr() -> String {
     format!(
         "
     CASE
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN {}
+        WHEN COALESCE(pe_base.input, pf_base.input) IS NOT NULL THEN {}
         ELSE NULL
     END",
         pricing::cache_savings_sql("d.cache_read_tokens", pb!(input), pb0!(cache_read)),
@@ -496,7 +682,7 @@ pub(crate) static ROLLUP_CACHE_SAVINGS_EXPR: SqlText =
 pub(crate) const ROLLUP_UNPRICED_EXPR: &str = "
     CASE
         WHEN d.has_native = 1 THEN 0
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN 0
+        WHEN COALESCE(pe_base.input, pf_base.input) IS NOT NULL THEN 0
         ELSE d.record_count
     END";
 
@@ -504,7 +690,7 @@ pub(crate) const ROLLUP_UNPRICED_EXPR: &str = "
 pub(crate) const ROLLUP_PRICED_TOKENS_EXPR: &str = "
     CASE
         WHEN d.has_native = 1 THEN d.total_tokens
-        WHEN COALESCE(pe.input, pf.input) IS NOT NULL THEN d.total_tokens
+        WHEN COALESCE(pe_base.input, pf_base.input) IS NOT NULL THEN d.total_tokens
         ELSE 0
     END";
 
@@ -512,8 +698,8 @@ pub(crate) const ROLLUP_PRICED_TOKENS_EXPR: &str = "
 pub(crate) const ROLLUP_COST_SOURCE_EXPR: &str = "
     CASE
         WHEN d.has_native = 1 THEN 'native'
-        WHEN pe.model IS NOT NULL THEN COALESCE(pe.origin, 'user')
-        WHEN pf.model IS NOT NULL THEN COALESCE(pf.origin, 'user')
+        WHEN pe_base.model IS NOT NULL THEN COALESCE(pe_base.origin, 'user')
+        WHEN pf_base.model IS NOT NULL THEN COALESCE(pf_base.origin, 'user')
         ELSE 'none'
     END";
 
@@ -718,7 +904,7 @@ pub(crate) fn distinct_values(
          )
          SELECT value FROM distinct_scan WHERE value IS NOT NULL"
     );
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare_cached(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |row| row.get::<_, String>(0))
         .map_err(|e| e.to_string())?;

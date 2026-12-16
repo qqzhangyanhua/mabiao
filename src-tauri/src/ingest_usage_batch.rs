@@ -1,7 +1,7 @@
 //! 单来源消耗记录批量摄取：预规划（发现 + 元数据 + 缓存命中检查）、LFF 排序、
 //! 受配额限制的纯磁盘并行解析、单事务确定性落库与归档对账。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -12,7 +12,7 @@ use crate::adapters::{usage_adapter, UsageAdapter};
 use crate::domain::{
     IngestIssue, IngestReport, Source, SourceIngestReport, UsageIngestProgressDto, UsageRecord,
 };
-use crate::ingest::{cache_key, modified_millis};
+use crate::ingest::{cache_key_from_metadata, modified_millis};
 use crate::ingest_schedule::{run_parallel_lff, sort_lff, IngestPriority};
 use crate::scan_paths::ScanEnv;
 use crate::store;
@@ -27,6 +27,7 @@ struct PendingUsageFile {
     size: u64,
     mtime_ms: i64,
     cache_fingerprint: String,
+    cached_adapter_version: Option<i64>,
 }
 
 struct PlannedUsageSource {
@@ -125,6 +126,7 @@ fn plan_usage_source(
     adapter: &UsageAdapter,
     dirs: &[PathBuf],
 ) -> Result<PlannedUsageSource, String> {
+    let cached_files = store::cached_ingested_files_for_source(conn, adapter.source)?;
     let mut planned = PlannedUsageSource {
         source: adapter.source,
         detected: adapter.roots_detected(dirs),
@@ -184,15 +186,14 @@ fn plan_usage_source(
             let size = meta.len();
             let mtime_ms = modified_millis(&meta);
             let fingerprint = (adapter.sidecar_fingerprint)(&path, dirs);
-            let cache_fingerprint = cache_key(&path, &fingerprint);
-            if store::file_unchanged(
-                conn,
-                &loc,
-                mtime_ms,
-                size as i64,
-                adapter.source,
-                &cache_fingerprint,
-            )? {
+            let cache_fingerprint = cache_key_from_metadata(&meta, &fingerprint);
+            let cached_row = cached_files.get(&loc);
+            if cached_row.is_some_and(|row| {
+                row.mtime_ms == mtime_ms
+                    && row.size == size as i64
+                    && row.fingerprint == cache_fingerprint
+                    && store::usage_adapter_version_is_current(adapter.source, row.adapter_version)
+            }) {
                 planned.files_skipped += 1;
                 continue;
             }
@@ -203,6 +204,7 @@ fn plan_usage_source(
                 size,
                 mtime_ms,
                 cache_fingerprint,
+                cached_adapter_version: cached_row.map(|row| row.adapter_version),
             });
         }
     }
@@ -242,12 +244,22 @@ fn execute_planned_source(
     }
 
     let parse_fn = adapter.parse;
+    let mut canonical_by_project = HashMap::<String, String>::new();
     run_parallel_lff(
         planned.pending,
         max_workers,
         |job| parse_fn(&job.path, &job.root),
         |job| on_file_bytes(job.size),
-        |job, parsed| commit_parsed_usage_file(conn, adapter, job, parsed, report),
+        |job, parsed| {
+            commit_parsed_usage_file(
+                conn,
+                adapter,
+                job,
+                parsed,
+                report,
+                &mut canonical_by_project,
+            )
+        },
     )?;
 
     if !planned.skip_reconcile {
@@ -263,6 +275,7 @@ fn commit_parsed_usage_file(
     job: &PendingUsageFile,
     parsed: Result<Vec<UsageRecord>, String>,
     report: &mut IngestReport,
+    canonical_by_project: &mut HashMap<String, String>,
 ) -> Result<(), String> {
     let source = adapter.source;
     let loc = job.loc.as_str();
@@ -278,31 +291,36 @@ fn commit_parsed_usage_file(
         }
     };
     let previous_count = store::record_count_for_file(conn, loc)?;
-    // 追加型日志条数下降通常是截断。只有旧缓存与当前解析规则不兼容时，
-    // 才允许较少的记录覆盖，避免解析规则升级后永远写不进新版缓存。
-    let cached_adapter_version = store::cached_adapter_version(conn, loc)?;
-    if previous_count > 0
-        && records.len() < previous_count as usize
-        && adapter.append_log
-        && cached_adapter_version
-            .is_some_and(|version| store::usage_adapter_version_is_current(source, version))
-    {
-        record_failure(
-            report,
-            source,
-            loc,
-            &format!(
-                "解析记录从 {previous_count} 条降为 {} 条，已保留上次正确缓存",
-                records.len()
-            ),
-        );
-        return Ok(());
+    if previous_count > 0 {
+        // 追加型日志条数下降通常是截断。只有旧缓存与当前解析规则不兼容时，
+        // 才允许较少的记录覆盖，避免解析规则升级后永远写不进新版缓存。
+        let cached_adapter_version = match job.cached_adapter_version {
+            Some(version) => Some(version),
+            None => store::cached_adapter_version(conn, loc)?,
+        };
+        if records.len() < previous_count as usize
+            && adapter.append_log
+            && cached_adapter_version
+                .is_some_and(|version| store::usage_adapter_version_is_current(source, version))
+        {
+            record_failure(
+                report,
+                source,
+                loc,
+                &format!(
+                    "解析记录从 {previous_count} 条降为 {} 条，已保留上次正确缓存",
+                    records.len()
+                ),
+            );
+            return Ok(());
+        }
+        // 必须在删除之前问：记录一删，就查不出它们原来落在哪几天了。
+        let previous_days = store::days_for_file(conn, loc)?;
+        report.touched_days.extend(previous_days);
+        store::delete_records_for_file(conn, loc)?;
     }
-    // 必须在删除之前问：记录一删，就查不出它们原来落在哪几天了。
-    let previous_days = store::days_for_file(conn, loc)?;
 
-    store::delete_records_for_file(conn, loc)?;
-    let written = store::insert_records(conn, &records)?;
+    let written = store::insert_records_with_cache(conn, &records, canonical_by_project)?;
     store::mark_file(
         conn,
         loc,
@@ -311,10 +329,19 @@ fn commit_parsed_usage_file(
         source,
         &job.cache_fingerprint,
     )?;
-    // 删掉的旧记录和刚写入的新记录各自占了哪些天，这些天的预聚合行都得重算。
-    // 两次查询都走 idx_usage_source_file，比重建整张表便宜得多。
-    report.touched_days.extend(previous_days);
-    report.touched_days.extend(store::days_for_file(conn, loc)?);
+    // 直接从内存里的 records 收集本次涉及的天数（语义同 SQLite substr(occurred_at, 1, 10)），省掉写后再扫一次表。
+    for record in &records {
+        let occurred = record.occurred_at.as_str();
+        if occurred.is_ascii() {
+            let day = &occurred[..occurred.len().min(10)];
+            if !report.touched_days.contains(day) {
+                report.touched_days.insert(day.to_string());
+            }
+        } else {
+            let day: String = occurred.chars().take(10).collect();
+            report.touched_days.insert(day);
+        }
+    }
     report.records_written += written;
     report.files_parsed += 1;
     increment(report, source, |source_report| {

@@ -21,6 +21,7 @@ pub(crate) mod session_timing;
 pub mod sessions;
 pub(crate) mod speed;
 pub mod sql;
+pub(crate) mod stream;
 pub mod windows;
 
 pub use analytics::*;

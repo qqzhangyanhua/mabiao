@@ -183,24 +183,26 @@ fn metric_search_page(
     prices: &PriceTable,
     ranked: MetricSearch<'_>,
 ) -> Result<ConversationPage, String> {
-    install_prices(conn, prices)?;
+    let order = catalog_sort::catalog_order(query);
+    if order.key == catalog_sort::CatalogSortKey::Cost {
+        install_prices(conn, prices)?;
+    }
+    let rollup_ready = crate::store::rollup_is_ready(conn);
+    let (metric_cols, joins) =
+        catalog_sort::metric_select_and_joins("ranked", order.key, rollup_ready);
     let sql = format!(
         r#"
         {with_sql}
         SELECT ranked.source, ranked.session_id, ranked.match_rank, filtered.ended_at,
-               usage_metrics.total_tokens, usage_metrics.cost,
-               timing_metrics.ttft_ms, timing_metrics.tokens_per_second,
-               usage_metrics.non_cache_tokens
+               {metric_cols}
         FROM ranked
         JOIN filtered
           ON filtered.source = ranked.source AND filtered.session_id = ranked.session_id
         {joins}
         "#,
         with_sql = ranked.with_sql,
-        joins = catalog_sort::metric_joins_on("ranked"),
     );
     let mut keys = catalog_sort::query_sort_rows(conn, &sql, &ranked.params)?;
-    let order = catalog_sort::catalog_order(query);
     let basis = crate::domain::TokenDisplayBasis::parse(query.token_basis.as_deref());
     keys.sort_by(|left, right| catalog_sort::cmp_catalog_rows(left, right, order, basis));
     let (mut rows, total) = catalog_sort::rows_for_sorted_keys(conn, keys, query, ranked.cap)?;

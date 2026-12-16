@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use push_protocol::{
-    ApiError, ApiErrorCode, LoginRequest, LoginResponse, PushSessionRequest, PushSessionResponse,
-    PushUsageRequest, PushUsageResponse,
+    ApiError, ApiErrorCode, DeviceInfo, LoginRequest, LoginResponse, PushSessionRequest,
+    PushSessionResponse, PushUsageRequest, PushUsageResponse, UsageRecordPayload, PROTOCOL_VERSION,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -39,13 +39,77 @@ fn agent(timeout: Duration) -> Result<reqwest::blocking::Client, RemoteError> {
     crate::net::http_client(timeout, false).map_err(RemoteError::message)
 }
 
+#[derive(serde::Serialize)]
+struct PushUsageSliceRequest<'a> {
+    protocol_version: u32,
+    device: &'a DeviceInfo,
+    records: &'a [UsageRecordPayload],
+}
+
+/// 可复用连接池的推送客户端：一次推送全程共享同一条 Keep-Alive/TLS 连接池与网络配置，
+/// 避免每场会话重复读 `network.json`、解析企业根证书和重建 TLS 握手。
+pub struct PushClient {
+    http: reqwest::blocking::Client,
+}
+
+impl PushClient {
+    pub fn new() -> Result<Self, RemoteError> {
+        Ok(Self {
+            http: agent(PUSH_TIMEOUT)?,
+        })
+    }
+
+    pub fn push_session(
+        &self,
+        base_url: &str,
+        token: &str,
+        request: &PushSessionRequest,
+    ) -> Result<PushSessionResponse, RemoteError> {
+        self.post_json(base_url, token, "/api/v1/push/session", request)
+    }
+
+    /// 直接按切片序列化，免去每批克隆 5000 条 `UsageRecordPayload`。
+    pub fn push_usage_slice(
+        &self,
+        base_url: &str,
+        token: &str,
+        device: &DeviceInfo,
+        records: &[UsageRecordPayload],
+    ) -> Result<PushUsageResponse, RemoteError> {
+        let body = PushUsageSliceRequest {
+            protocol_version: PROTOCOL_VERSION,
+            device,
+            records,
+        };
+        self.post_json(base_url, token, "/api/v1/push/usage", &body)
+    }
+
+    fn post_json<B: serde::Serialize, R: serde::de::DeserializeOwned>(
+        &self,
+        base_url: &str,
+        token: &str,
+        path: &str,
+        body: &B,
+    ) -> Result<R, RemoteError> {
+        let response = self
+            .http
+            .post(format!("{base_url}{path}"))
+            .header("Authorization", format!("Bearer {token}"))
+            .json(body)
+            .send();
+        settle(response)?.json::<R>().map_err(|_| {
+            RemoteError::message("这个地址返回的不是码表远程服务的响应，请检查地址是否填对")
+        })
+    }
+}
+
 /// 推一场会话（一个请求）。
 pub fn push_session(
     base_url: &str,
     token: &str,
     request: &PushSessionRequest,
 ) -> Result<PushSessionResponse, RemoteError> {
-    post_json(base_url, token, "/api/v1/push/session", request)
+    PushClient::new()?.push_session(base_url, token, request)
 }
 
 /// 推一批消耗记录。
@@ -54,23 +118,7 @@ pub fn push_usage(
     token: &str,
     request: &PushUsageRequest,
 ) -> Result<PushUsageResponse, RemoteError> {
-    post_json(base_url, token, "/api/v1/push/usage", request)
-}
-
-fn post_json<B: serde::Serialize, R: serde::de::DeserializeOwned>(
-    base_url: &str,
-    token: &str,
-    path: &str,
-    body: &B,
-) -> Result<R, RemoteError> {
-    let response = agent(PUSH_TIMEOUT)?
-        .post(format!("{base_url}{path}"))
-        .header("Authorization", format!("Bearer {token}"))
-        .json(body)
-        .send();
-    settle(response)?.json::<R>().map_err(|_| {
-        RemoteError::message("这个地址返回的不是码表远程服务的响应，请检查地址是否填对")
-    })
+    PushClient::new()?.post_json(base_url, token, "/api/v1/push/usage", request)
 }
 
 /// 用密码换 token。密码只存在于这一次请求里。

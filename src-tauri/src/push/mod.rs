@@ -14,17 +14,18 @@ pub mod payload;
 pub mod redact;
 pub(crate) mod usage;
 
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::{DateTime, Utc};
-use push_protocol::{DeviceInfo, PushUsageRequest, UsageRecordPayload, PROTOCOL_VERSION};
+use push_protocol::{DeviceInfo, UsageRecordPayload};
 use serde::{Deserialize, Serialize};
 
 use crate::conversation;
 use crate::domain::{ConversationQuery, ConversationSessionRow, PriceTable};
-use crate::remote_server::client::{self, RemoteError};
+use crate::remote_server::client::{self, PushClient, RemoteError};
 use crate::remote_server::store::{self, RemoteServerPaths};
 use crate::remote_server::{self, PushCredentials};
 use crate::store::ConnectionSource;
@@ -239,13 +240,15 @@ fn read_session(
     row: &ConversationSessionRow,
     device: &DeviceInfo,
     custom: Option<&regex::Regex>,
+    remotes: &mut HashMap<String, Option<String>>,
 ) -> Result<payload::BuiltSession, ReadError> {
     let staged = {
         let conn = env.conns.read().map_err(ReadError::Fatal)?;
         conversation::stage_push_session(&conn, row).map_err(ReadError::Skip)?
     };
     let source = conversation::finish_push_session(env.home, staged).map_err(ReadError::Skip)?;
-    let built = payload::build_session(source, device, custom).map_err(ReadError::Fatal)?;
+    let built = payload::build_session_with_remotes(source, device, custom, remotes)
+        .map_err(ReadError::Fatal)?;
     if built.bytes > MAX_SESSION_BODY_BYTES {
         return Err(ReadError::Skip(format!(
             "这一场打包后 {} MiB，超过服务端单场 {} MiB 的上限",
@@ -302,8 +305,9 @@ pub fn preview(env: &PushEnv<'_>, range: &PushRange) -> Result<PushPreviewDto, S
         skipped: Vec::new(),
         notice: ADMIN_NOTICE.to_string(),
     };
+    let mut remotes = HashMap::new();
     for row in list_sessions(env, range)? {
-        match read_session(env, &row, &device, custom.as_ref()) {
+        match read_session(env, &row, &device, custom.as_ref(), &mut remotes) {
             Ok(built)
                 if ledger.as_ref().is_some_and(|ledger| {
                     ledger.is_current(&row.source, &row.session_id, &built.content_fingerprint())
@@ -327,7 +331,7 @@ pub fn preview(env: &PushEnv<'_>, range: &PushRange) -> Result<PushPreviewDto, S
     dto.usage_records = fresh.len() as u32;
     dto.usage_already_pushed = already_pushed;
     dto.usage_skipped_invalid_time = usage.skipped_invalid_time;
-    dto.estimated_bytes += serde_json::to_vec(&fresh).map_or(0, |body| body.len() as u64);
+    dto.estimated_bytes += payload::json_byte_len(&fresh);
     Ok(dto)
 }
 
@@ -352,18 +356,20 @@ pub fn run_with(
 
     let mut rows = list_sessions(env, &input.range)?;
     if !input.only.is_empty() {
-        rows.retain(|row| {
-            input
-                .only
-                .iter()
-                .any(|key| key.source == row.source && key.session_id == row.session_id)
-        });
+        let only_set: HashSet<(&str, &str)> = input
+            .only
+            .iter()
+            .map(|key| (key.source.as_str(), key.session_id.as_str()))
+            .collect();
+        rows.retain(|row| only_set.contains(&(row.source.as_str(), row.session_id.as_str())));
     }
     if automatic {
         rows.retain(|row| !auto::project_excluded(&row.project, &input.exclude_project_prefixes));
     }
     let total = rows.len() as u32;
     let mut ledger = open_ledger(env);
+    let mut http: Option<PushClient> = None;
+    let mut remotes = HashMap::new();
     let mut outcome = PushOutcome {
         sessions_succeeded: 0,
         sessions_unchanged: 0,
@@ -389,7 +395,7 @@ pub fn run_with(
                 .push(PushSessionIssue::new(row, client::TOKEN_REJECTED));
             continue;
         }
-        match read_session(env, row, &credentials.device, custom.as_ref()) {
+        match read_session(env, row, &credentials.device, custom.as_ref(), &mut remotes) {
             Err(ReadError::Skip(reason)) => {
                 outcome.skipped.push(PushSessionIssue::new(row, reason))
             }
@@ -405,7 +411,7 @@ pub fn run_with(
                     });
                 if unchanged {
                     outcome.sessions_unchanged += 1;
-                } else if push_one(env, &credentials, row, &built, &mut outcome) {
+                } else if push_one(env, &mut http, &credentials, row, &built, &mut outcome) {
                     if let Some(ledger) = ledger.as_mut() {
                         ledger.record(&row.source, &row.session_id, fingerprint);
                     }
@@ -421,7 +427,7 @@ pub fn run_with(
     });
 
     if input.include_usage && !outcome.login_required {
-        push_usage(env, &credentials, input, automatic, &mut outcome)?;
+        push_usage(env, &mut http, &credentials, input, automatic, &mut outcome)?;
     }
 
     // 历史是回看用的，写不进去不该把已经成功的推送报成失败。
@@ -435,14 +441,25 @@ fn token_rejected(env: &PushEnv<'_>, outcome: &mut PushOutcome) {
     outcome.login_required = true;
 }
 
+fn ensure_push_client(slot: &mut Option<PushClient>) -> Result<&PushClient, RemoteError> {
+    if slot.is_none() {
+        *slot = Some(PushClient::new()?);
+    }
+    Ok(slot.as_ref().expect("initialized push client"))
+}
+
 fn push_one(
     env: &PushEnv<'_>,
+    http: &mut Option<PushClient>,
     credentials: &PushCredentials,
     row: &ConversationSessionRow,
     built: &payload::BuiltSession,
     outcome: &mut PushOutcome,
 ) -> bool {
-    match client::push_session(&credentials.base_url, &credentials.token, &built.request) {
+    let result = ensure_push_client(http).and_then(|client| {
+        client.push_session(&credentials.base_url, &credentials.token, &built.request)
+    });
+    match result {
         Ok(_) => {
             outcome.sessions_succeeded += 1;
             true
@@ -499,6 +516,7 @@ fn save_ledger(ledger: &Option<ledger::Ledger>) {
 
 fn push_usage(
     env: &PushEnv<'_>,
+    http: &mut Option<PushClient>,
     credentials: &PushCredentials,
     input: &PushRunInput,
     automatic: bool,
@@ -515,12 +533,15 @@ fn push_usage(
     let (fresh, already_pushed) = split_pushed_usage(ledger.as_ref(), usage.records, input.force);
     outcome.usage_unchanged = already_pushed;
     for batch in fresh.chunks(USAGE_BATCH) {
-        let request = PushUsageRequest {
-            protocol_version: PROTOCOL_VERSION,
-            device: credentials.device.clone(),
-            records: batch.to_vec(),
-        };
-        match client::push_usage(&credentials.base_url, &credentials.token, &request) {
+        let result = ensure_push_client(http).and_then(|client| {
+            client.push_usage_slice(
+                &credentials.base_url,
+                &credentials.token,
+                &credentials.device,
+                batch,
+            )
+        });
+        match result {
             Ok(response) => {
                 outcome.usage_inserted += response.inserted;
                 outcome.usage_duplicates += response.duplicates;

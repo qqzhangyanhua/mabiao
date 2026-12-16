@@ -189,33 +189,83 @@ fn push_index_token(out: &mut String, token: &str) {
     out.push_str(token);
 }
 
-fn emit_atoms_for_index(out: &mut String, atoms: &[TokenAtom]) {
-    for atom in atoms {
-        match atom {
-            TokenAtom::CjkRun(run) => {
-                let chars: Vec<char> = run.chars().collect();
-                for window in chars.windows(2) {
-                    if !out.is_empty() {
-                        out.push(' ');
-                    }
-                    out.push(window[0]);
-                    out.push(window[1]);
-                }
-                if let Some(&last) = chars.last() {
-                    if !out.is_empty() {
-                        out.push(' ');
-                    }
-                    out.push(last);
-                }
+fn emit_cjk_run_for_index(out: &mut String, run: &str) {
+    let mut prev: Option<char> = None;
+    for ch in run.chars() {
+        if let Some(first) = prev {
+            if !out.is_empty() {
+                out.push(' ');
             }
-            TokenAtom::Word { raw, camel_parts } => {
-                push_index_token(out, raw);
-                for part in camel_parts {
-                    push_index_token(out, part);
-                }
+            out.push(first);
+            out.push(ch);
+        }
+        prev = Some(ch);
+    }
+    if let Some(last) = prev {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push(last);
+    }
+}
+
+fn emit_camel_parts_for_index(out: &mut String, word: &str) {
+    if !word.chars().any(char::is_uppercase) {
+        return;
+    }
+    let mut iter = word.char_indices().peekable();
+    let Some((_, mut prev)) = iter.next() else {
+        return;
+    };
+    if iter.peek().is_none() {
+        return;
+    }
+    let mut start = 0usize;
+    let mut found_boundary = false;
+    while let Some((idx, curr)) = iter.next() {
+        let next_is_lower = iter.peek().is_some_and(|&(_, ch)| ch.is_lowercase());
+        let is_boundary = (!prev.is_uppercase() && curr.is_uppercase())
+            || (prev.is_uppercase() && curr.is_uppercase() && next_is_lower);
+        if is_boundary {
+            push_index_token(out, &word[start..idx]);
+            start = idx;
+            found_boundary = true;
+        }
+        prev = curr;
+    }
+    if found_boundary {
+        push_index_token(out, &word[start..]);
+    }
+}
+
+/// 流式扫描切词并直接写入 `out`，省掉写入路径上的 `Vec<TokenAtom>` / per-word `String` / `Vec<char>` 分配。
+fn emit_text_for_index(out: &mut String, input: &str) {
+    let mut kind = CharKind::Separator;
+    let mut start = 0usize;
+
+    let flush = |out: &mut String, kind: CharKind, slice: &str| {
+        if slice.is_empty() {
+            return;
+        }
+        match kind {
+            CharKind::Cjk => emit_cjk_run_for_index(out, slice),
+            CharKind::Word => {
+                push_index_token(out, slice);
+                emit_camel_parts_for_index(out, slice);
             }
+            CharKind::Separator => {}
+        }
+    };
+
+    for (idx, ch) in input.char_indices() {
+        let next_kind = classify_char(ch);
+        if next_kind != kind {
+            flush(out, kind, &input[start..idx]);
+            kind = next_kind;
+            start = idx;
         }
     }
+    flush(out, kind, &input[start..]);
 }
 
 /// 写入侧预处理：输出空格分隔的词元串，交由 SQLite `unicode61 remove_diacritics 2` 建倒排。
@@ -223,15 +273,13 @@ pub(crate) fn preprocess_for_fts_index(input: &str) -> String {
     if input.is_empty() {
         return String::new();
     }
-    let mut out = String::with_capacity(input.len());
-    let (atoms, _) = tokenize_atoms(input);
-    emit_atoms_for_index(&mut out, &atoms);
+    let mut out = String::with_capacity(input.len() + input.len() / 2);
+    emit_text_for_index(&mut out, input);
 
     if input.contains('%') {
         for segment in input.split_whitespace() {
             if let Some(decoded) = decode_percent_text(segment) {
-                let (decoded_atoms, _) = tokenize_atoms(&decoded);
-                emit_atoms_for_index(&mut out, &decoded_atoms);
+                emit_text_for_index(&mut out, &decoded);
             }
         }
     }

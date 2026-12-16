@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use rusqlite::{params_from_iter, Connection};
 
@@ -69,18 +69,30 @@ fn query_provider_timings(
     conn: &Connection,
     filter: &Filter,
 ) -> Result<BTreeMap<String, ProviderTiming>, String> {
-    let mut accs: BTreeMap<String, (SessionLatencyAccumulator, SpeedGroup)> = BTreeMap::new();
-    for sample in super::speed::load_latency_samples(conn, filter)? {
-        let entry = accs.entry(sample.provider).or_default();
-        entry.0.add(sample.metrics);
-        entry.1.observe_speed(
-            sample.metrics.tokens_per_second,
-            sample.metrics.speed_absent_reason,
-        );
-    }
+    let mut index: HashMap<String, usize> = HashMap::new();
+    let mut accs: Vec<(String, SessionLatencyAccumulator, SpeedGroup)> = Vec::new();
+    super::speed::for_each_latency_sample(conn, filter, false, |_, _, provider, metrics| {
+        let slot = if let Some(&slot) = index.get(provider) {
+            slot
+        } else {
+            let slot = accs.len();
+            let owned = provider.to_owned();
+            index.insert(owned.clone(), slot);
+            accs.push((
+                owned,
+                SessionLatencyAccumulator::default(),
+                SpeedGroup::default(),
+            ));
+            slot
+        };
+        accs[slot].1.add(metrics);
+        accs[slot]
+            .2
+            .observe_speed(metrics.tokens_per_second, metrics.speed_absent_reason);
+    })?;
     Ok(accs
         .into_iter()
-        .map(|(provider, (session, speed))| {
+        .map(|(provider, session, speed)| {
             let mut timing = session.finish();
             timing.tokens_per_second = speed.median();
             timing.speed_absent_reason = speed.absent_reason();

@@ -27,6 +27,10 @@ path = "src/bin/litellm_snapshot.rs"
 name = "bench_ingest"
 path = "src/bin/bench_ingest.rs"
 
+[[bin]]
+name = "bench_synth"
+path = "src/bin/bench_synth.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -60,3 +64,22 @@ pricing = { path = "../crates/pricing" }
 tempfile = "3"
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
+
+# 开发与测试构建中为计算/IO 密集型底层依赖开 O3，显著缩短测试与本地热迭代耗时。
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
+[profile.dev.package.zstd-sys]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.regex]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.aes-gcm]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

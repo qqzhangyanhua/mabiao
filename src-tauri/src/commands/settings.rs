@@ -30,7 +30,9 @@ pub fn save_price_table(
     mut prices: PriceTable,
 ) -> Result<(), String> {
     pricing::normalize_user_prices(&mut prices);
-    save_prices(&state.prices_path, &prices)
+    let result = save_prices(&state.prices_path, &prices);
+    state.snapshot.invalidate_effective();
+    result
 }
 
 /// 别名目标：合并价目里 provider 为空、且自己不是别名的条目。

@@ -15,6 +15,21 @@ pub fn filter_options(conn: &Connection) -> Result<FilterOptions, String> {
 }
 
 fn distinct_projects(conn: &Connection) -> Result<Vec<String>, String> {
+    if crate::store::rollup_is_ready(conn) {
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT canonical_project FROM usage_rollup
+                 WHERE canonical_project != ''
+                 ORDER BY canonical_project",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| row.get(0))
+            .map_err(|e| e.to_string())?;
+        return rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string());
+    }
     // 规范项目是无索引的表达式，一次扫描去重，只排序去重后的路径。
     let project = crate::canonical_project::sql_expr("");
     let mut stmt = conn
@@ -34,6 +49,22 @@ fn distinct_projects(conn: &Connection) -> Result<Vec<String>, String> {
 }
 
 pub fn recent_projects(conn: &Connection) -> Result<Vec<String>, String> {
+    if crate::store::rollup_is_ready(conn) {
+        let mut stmt = conn
+            .prepare(
+                "SELECT canonical_project FROM usage_rollup
+                 WHERE canonical_project != ''
+                 GROUP BY canonical_project
+                 ORDER BY MAX(last_at) DESC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        return rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string());
+    }
     let project = crate::canonical_project::sql_expr("");
     let mut stmt = conn
         .prepare(&format!(
@@ -51,12 +82,17 @@ pub fn recent_projects(conn: &Connection) -> Result<Vec<String>, String> {
 }
 
 pub fn source_token_totals(conn: &Connection) -> Result<InstructionUsageSummary, String> {
+    let table = if crate::store::rollup_is_ready(conn) {
+        "usage_rollup"
+    } else {
+        "usage_records"
+    };
     let mut stmt = conn
-        .prepare(
-            "SELECT source, SUM(total_tokens) FROM usage_records
+        .prepare(&format!(
+            "SELECT source, SUM(total_tokens) FROM {table}
              GROUP BY source
-             ORDER BY SUM(total_tokens) DESC, source ASC",
-        )
+             ORDER BY SUM(total_tokens) DESC, source ASC"
+        ))
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |row| {

@@ -14,6 +14,11 @@ pub trait ConnectionSource {
 }
 
 const WAL_SIZE_LIMIT_BYTES: i64 = 32 * 1024 * 1024;
+const BUSY_TIMEOUT_MS: i64 = 5_000;
+/// 16 MiB 页缓存（负值单位 KiB），窗口隐藏或闲置时仍由 `PRAGMA shrink_memory` 主动归还。
+const CACHE_SIZE_KIB: i64 = -16_384;
+/// 128 MiB 内存映射只读窗口，减少热表查询的 read() 系统调用拷贝。
+const MMAP_SIZE_BYTES: i64 = 128 * 1024 * 1024;
 
 pub fn open_db(path: &str) -> Result<Connection, String> {
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
@@ -24,6 +29,7 @@ pub fn open_db(path: &str) -> Result<Connection, String> {
 
 pub fn open_memory() -> Result<Connection, String> {
     let conn = Connection::open_in_memory().map_err(|e| e.to_string())?;
+    let _ = conn.pragma_update(None, "temp_store", "MEMORY");
     init_schema(&conn)?;
     Ok(conn)
 }
@@ -31,7 +37,19 @@ pub fn open_memory() -> Result<Connection, String> {
 /// 只读连接。摄取会长时间占着写连接和写事务；查询必须走另一条连接，才能用上 WAL
 /// 的「读者不阻塞未提交写者」。这里不能跑 `init_schema` / `journal_mode`，那些是写操作。
 pub fn open_readonly(path: &str) -> Result<Connection, String> {
-    Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| e.to_string())?;
+    configure_query_pragmas(&conn);
+    Ok(conn)
+}
+
+/// 读写连接共用的查询加速 PRAGMA（全部不改主库文件，对只读连接安全）。
+/// 注意不设 `query_only = ON`，因为查询仍需在连接私有的 `TEMP` 库建 `price_rows` 临时表。
+fn configure_query_pragmas(conn: &Connection) {
+    let _ = conn.pragma_update(None, "busy_timeout", BUSY_TIMEOUT_MS);
+    let _ = conn.pragma_update(None, "temp_store", "MEMORY");
+    let _ = conn.pragma_update(None, "cache_size", CACHE_SIZE_KIB);
+    let _ = conn.pragma_update(None, "mmap_size", MMAP_SIZE_BYTES);
 }
 
 /// 只对真实文件落盘的连接生效：`:memory:` 数据库本来就没有并发读写者，WAL/NORMAL 这两个
@@ -44,12 +62,15 @@ pub fn open_readonly(path: &str) -> Result<Connection, String> {
 /// - `journal_size_limit`：整轮摄取是一个大事务，「重建全部」会把整库的页都写进 WAL；
 ///   不设上限的话 checkpoint 之后 WAL 文件仍按峰值大小常驻磁盘。
 fn configure_connection(conn: &Connection) -> Result<(), String> {
+    conn.pragma_update(None, "busy_timeout", BUSY_TIMEOUT_MS)
+        .map_err(|e| e.to_string())?;
     conn.pragma_update(None, "journal_mode", "WAL")
         .map_err(|e| e.to_string())?;
     conn.pragma_update(None, "synchronous", "NORMAL")
         .map_err(|e| e.to_string())?;
     conn.pragma_update(None, "journal_size_limit", WAL_SIZE_LIMIT_BYTES)
         .map_err(|e| e.to_string())?;
+    configure_query_pragmas(conn);
     Ok(())
 }
 
