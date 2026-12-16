@@ -1,0 +1,148 @@
+src-tauri/src/domain/report.rs
+  h_4132837b09b7e7 397-398,484-486
+src-tauri/src/report/mod.rs
+  h_4132837b09b7e7 187,208,216-220,225-226
+src-tauri/src/report/narrative/prompt.rs
+  h_4132837b09b7e7 239-255
+src-tauri/src/report/semantic/redact.rs
+  h_4132837b09b7e7 20-135,140,143-144,154-155,163-168,192,194,201-202,206-294,417-419
+src-tauri/src/report/wrapped.rs
+  h_4132837b09b7e7 246-251,254
+src-tauri/src/tests/report.rs
+  h_4132837b09b7e7 2116-2150
+src-tauri/src/tests/report_semantic.rs
+  h_4132837b09b7e7 19-20,645-692
+src/components/ReportCardGallery.hook.test.tsx
+  h_4132837b09b7e7 173-175
+src/components/ReportCardGallery.tsx
+  h_4132837b09b7e7 6,21,33-34,47-48,63-69,83-116,123,132-137,160-179,181
+src/components/ReportLongToolbar.tsx
+  h_4132837b09b7e7 1-91
+src/components/ReportPage.hook.test.tsx
+  h_4132837b09b7e7 23-25,55-56,585-586,738,740-743,1318-1319,1324-1345,1347,1363,1383,1391,1394,1398-1772,1774-1788
+src/components/ReportPage.tsx
+  h_4132837b09b7e7 20-21,29,43,56,75,109-113,116,141,144,152,155,157,164-166,204-208,233,318-359,380-382,407-409,443,447-461,545-552,560-562,564-569,571-578
+src/components/ReportStoryDeck.tsx
+  h_4132837b09b7e7 157
+src/hooks/useReportExport.ts
+  h_4132837b09b7e7 2,12,14,64-76,120-127,129-132,278-283,296-299,356-377,397
+src/i18n/messages/core.ts
+  h_4132837b09b7e7 278,885
+src/i18n/messages/reportAnnual.ts
+  h_4132837b09b7e7 234-290,534-590
+src/lib/reportCopy.ts
+  h_4132837b09b7e7 3-4,6,18-19,22-30,174,201-204,226,243,258,267,271-273,286,290-293,297-298,300-301,315-319,341-351
+src/lib/reportShareCaption.test.ts
+  h_4132837b09b7e7 1-237
+src/lib/reportShareCaption.ts
+  h_4132837b09b7e7 1-130
+src/lib/sharePreference.test.ts
+  h_4132837b09b7e7 6,9,12,50,56-58,100-102,145-147,153-162,166,170,172-174,183,185-187,213-215,228-229,231-233
+src/lib/sharePreference.ts
+  h_4132837b09b7e7 12,14,20,29-31,41-43,48-60,76,100-102,118-120
+src/lib/wrappedAnnualCards.ts
+  h_4132837b09b7e7 6-12,15,88,100,116,141,167
+src/lib/wrappedAnnualCompact.ts
+  h_4132837b09b7e7 2,5,11-13,16,81,101,112-114,171,265-266,363,374,394,406-408,415,426,436-440,460,481-555,560,562,565,569-583,586,588-589,594,605,614,616-617,619-621,623,626-628
+src/lib/wrappedCopy.ts
+  h_4132837b09b7e7 33-34,37,158,165,425,430,491-493,502,586,596,608
+src/lib/wrappedLongSections.ts
+  h_4132837b09b7e7 1-62
+src/lib/wrappedMetricCopy.ts
+  h_4132837b09b7e7 157,165
+src/lib/wrappedSemanticCopy.ts
+  h_4132837b09b7e7 258-259,334,447-448
+src/lib/wrappedVocabularyCopy.ts
+  h_4132837b09b7e7 273
+src/report/bauhausPaint.ts
+  h_4132837b09b7e7 346
+src/report/capturePoster.test.ts
+  h_4132837b09b7e7 1-80
+src/report/capturePoster.ts
+  h_4132837b09b7e7 18-83,89-92,96,98,102-117,119-120
+src/report/castConcretePaint.ts
+  h_4132837b09b7e7 297
+src/report/darkAnalyticsPoster.tsx
+  h_4132837b09b7e7 19
+src/report/fuseBeadPaint.ts
+  h_4132837b09b7e7 331
+src/report/inkWashPaint.ts
+  h_4132837b09b7e7 236
+src/report/lightGlassPoster.tsx
+  h_4132837b09b7e7 50
+src/report/newsprintPaint.ts
+  h_4132837b09b7e7 295
+src/report/posterFrame.ts
+  h_4132837b09b7e7 2,4-14
+src/report/posterTypes.ts
+  h_4132837b09b7e7 35
+src/report/ticketStubPaint.ts
+  h_4132837b09b7e7 179
+src/report/wrapped/RhythmHeatmapPanel.tsx
+  h_4132837b09b7e7 23-44
+src/report/wrapped/WrappedAnnualCompactPoster.hook.test.tsx
+  h_4132837b09b7e7 325-444
+src/report/wrapped/WrappedAnnualCompactPoster.tsx
+  h_4132837b09b7e7 5,14-17,20-35,135-141,143-149,191,229-315,386-388,427-429,444-446,467-469,495-497,504-508
+src/report/wrapped/WrappedAnnualHighlightsCards.tsx
+  h_4132837b09b7e7 2,39-113,120-126,129,134-150,153,156-160,171,175-177
+src/report/wrapped/WrappedAnnualReviewCard.hook.test.tsx
+  h_4132837b09b7e7 58-59,68-69,78-79,177-180,195,198,207,211
+src/report/wrapped/WrappedCard.tsx
+  h_4132837b09b7e7 8,43,112,327,329,362
+src/report/wrapped/WrappedLongPoster.hook.test.tsx
+  h_4132837b09b7e7 6,8,258-291
+src/report/wrapped/WrappedLongPoster.tsx
+  h_4132837b09b7e7 5,54-66,68-69,102,107-120,123-124,126-131,135-142,144-152,154-155,157-167,169-231,234,259,271,276-278,287,304,341,376,395,404,407-409,415,430
+src/report/wrapped/WrappedVocabularyCard.tsx
+  h_4132837b09b7e7 193-199,244-256,272-277
+src/report/wrapped/skinRegistry.ts
+  h_4132837b09b7e7 12,28,34-44,50,61,78
+src/report/wrapped/svg/index.ts
+  h_4132837b09b7e7 6,38,200,202,251,256,261
+src/report/wrapped/svg/palette.ts
+  h_4132837b09b7e7 104-149
+src/report/wrapped/svg/primitives.ts
+  h_4132837b09b7e7 103,114
+src/report/wrapped/svg/renderAnnualCompact.ts
+  h_4132837b09b7e7 4,7-14,44-67,156-200,211,214-220,235,237,394-403,429-431,434-443,445-446,462-471,513-515,518-527,529-530,551,554,557,559-562,566-575,581-607,609-616,618-666,670,672-674,676-677,679-681,689-692,698,707
+src/report/wrapped/svg/renderAnnualHighlights.ts
+  h_4132837b09b7e7 2,116-154,167-175,198-200,202-205,208-209,211,213,215-222,224-230,233,237,241-256,260-262,264-265,267-268,271-273,275,280-281,288-298,302
+src/report/wrapped/svg/renderCoreCards.ts
+  h_4132837b09b7e7 39,43-46,67,79,89-101,228
+src/report/wrapped/svg/renderLongPoster.ts
+  h_4132837b09b7e7 4,58,134,141-143,147,149-151,153-154,157-172,174,178,180,182-221,225,239,249,262,276,291,306,315,330,344,357,372,386-389,395,400,405
+src/report/wrapped/svg/renderSemanticCards.ts
+  h_4132837b09b7e7 407,699,796
+src/report/wrapped/svg/wrappedSvg.test.ts
+  h_4132837b09b7e7 494-496,509,513
+src/report/wrapped/wrappedAnnualCompact.css
+  h_4132837b09b7e7 361-362,368-370,378-379
+src/report/wrapped/wrappedAspects.css
+  h_4132837b09b7e7 1,9-10,14-76
+src/report/wrapped/wrappedBase.css
+  h_4132837b09b7e7 178-184,391
+src/report/wrapped/wrappedDaylight.css
+  h_4132837b09b7e7 1-88
+src/report/wrapped/wrappedHighlights.css
+  h_4132837b09b7e7 97-101,105,109-110,113-115,119-142,149-160,163-188,190-193,196-202,204-205,209-211,213-216,222-223,226,230-263,329-330,336-350,360-368,370-380,384-393
+src/styles/views/report-gallery.css
+  h_4132837b09b7e7 20-21,56-59,77-82,99-102,131,187-254
+src/styles/views/report-page.css
+  h_4132837b09b7e7 340-399
+src/styles/views/report-story.css
+  h_4132837b09b7e7 58-59,66,68-69,109-124
+src/types.ts
+  h_4132837b09b7e7 1628,1850
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "73fdd6c7f8094106cac105daf58b70e5ae1a19d1",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
