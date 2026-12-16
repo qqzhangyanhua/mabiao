@@ -1,0 +1,42 @@
+src/components/ReportPage.hook.test.tsx
+  h_4132837b09b7e7 1331-1332,1334,1424,1427-1432,1434,1440,1443-1445,1451-1453,1469
+src/lib/wrappedAnnualCompact.ts
+  h_4132837b09b7e7 20,591,630
+src/report/posterFrame.ts
+  h_4132837b09b7e7 3-4,8
+src/report/wrapped/WrappedAnnualCompactPoster.hook.test.tsx
+  h_4132837b09b7e7 360-363,366-369,380
+src/report/wrapped/WrappedAnnualCompactPoster.tsx
+  h_4132837b09b7e7 5,336-353,359-369
+src/report/wrapped/WrappedAnnualReviewCard.hook.test.tsx
+  h_4132837b09b7e7 58-60,69-71,80
+src/report/wrapped/WrappedCard.tsx
+  h_4132837b09b7e7 8,327,341-362
+src/report/wrapped/WrappedLongPoster.hook.test.tsx
+  h_4132837b09b7e7 282-286,289
+src/report/wrapped/WrappedLongPoster.tsx
+  h_4132837b09b7e7 5,68,84-100
+src/report/wrapped/svg/index.ts
+  h_4132837b09b7e7 6,9-18,209,212-213,217-241,261,268-269,291,296
+src/report/wrapped/svg/primitives.ts
+  h_4132837b09b7e7 155-223
+src/report/wrapped/svg/renderAnnualCompact.ts
+  h_4132837b09b7e7 4,11-12,214-215,218-241,243,245,248-261,301
+src/report/wrapped/svg/renderLongPoster.ts
+  h_4132837b09b7e7 4,19,22,65-89,93-94,101-102,104,414,427,432
+src/report/wrapped/wrappedAnnualCompact.css
+  h_4132837b09b7e7 116-117,121-123
+src/report/wrapped/wrappedBase.css
+  h_4132837b09b7e7 58-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "30ac96835d0dfaad21b70498ec976aad57af0833",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
