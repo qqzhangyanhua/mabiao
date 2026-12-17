@@ -217,6 +217,8 @@
 
 .conversation-event-details {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   color: var(--text-faint);
   font-size: 12px;
 }
@@ -237,6 +239,7 @@
 }
 
 .conversation-event-details pre {
+  max-width: 100%;
   max-height: 360px;
   margin: 10px 0 0;
   padding: 12px;

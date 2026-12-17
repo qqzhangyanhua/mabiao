@@ -101,6 +101,18 @@ describe("仓库样式树", () => {
       });
     expect(findUndefinedCssVars(files, ["--matrix-alpha", "--heat-weeks"])).toEqual([]);
   });
+
+  it("对话详情关键单列网格声明 minmax(0, 1fr)，避免长标题或展开详情横向撑破视口", () => {
+    const stylesDir = new URL("../styles/", import.meta.url);
+    const workbench = readFileSync(new URL("views/conversation-workbench.css", stylesDir), "utf8");
+    const chat = readFileSync(new URL("views/conversation-chat.css", stylesDir), "utf8");
+    const timeline = readFileSync(new URL("views/conversation-timeline.css", stylesDir), "utf8");
+    expect(workbench).toMatch(/\.conversation-detail-view\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
+    expect(workbench).toMatch(/\.conversation-detail-head\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
+    expect(chat).toMatch(/\.conversation-chat-main\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
+    expect(chat).toMatch(/\.conversation-chat-parts\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
+    expect(timeline).toMatch(/\.conversation-event-content\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
+  });
 });
 
 describe("findUndefinedCssVars", () => {

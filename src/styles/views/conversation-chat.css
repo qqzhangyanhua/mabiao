@@ -44,6 +44,7 @@
 
 .conversation-chat-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
   min-width: 0;
   max-width: 100%;
@@ -163,6 +164,8 @@
 }
 
 .conversation-chat-op {
+  min-width: 0;
+  max-width: 100%;
   margin: 2px 0;
 }
 
@@ -214,6 +217,8 @@
 
 .conversation-chat-op-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 10px;
   margin: 6px 0 8px 24px;
   padding-left: 12px;
@@ -222,6 +227,8 @@
 
 .conversation-chat-op-step {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 4px;
 }
 
@@ -232,14 +239,22 @@
 
 .conversation-event.is-body {
   display: block;
+  min-width: 0;
+  max-width: 100%;
   padding: 0;
   border-bottom: 0;
 }
 
 .conversation-chat-parts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
+}
+
+.conversation-chat-parts > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .conversation-chat-turn.is-user .conversation-chat-parts {
@@ -277,6 +292,8 @@
 
 .conversation-chat-notice {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 4px;
 }
 
