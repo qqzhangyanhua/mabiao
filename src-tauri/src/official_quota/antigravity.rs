@@ -14,8 +14,10 @@
 //! 运行时从本机安装里扫：老版本在 `out/main.js`，macOS 2.7+ 把客户端打进
 //! `language_server` 二进制；`Antigravity IDE.app` 仍是旧布局。Google 轮换密钥时能跟上。
 //!
-//! cloudcode-pa 按 **User-Agent** 判定 Code Assist 权限：UA 里不带 `Antigravity/`
-//! 标记就一律 403「no valid license」。实测版本号不影响，只认这个标记。
+//! cloudcode-pa 按 **User-Agent** 判定 Code Assist 权限与功能开关：
+//! 不带 `antigravity/` 标记会 403「no valid license」；缺少 `aidev_client`
+//! 或 `cl=<changelist>` 时，`retrieveUserQuotaSummary` 会裁掉 `Gemini Models`
+//! 组（进而丢失 `gemini-weekly` 周额度）。
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -43,8 +45,9 @@ const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(5);
 const AUTH_STATUS_KEY: &str = "antigravityAuthStatus";
 const OAUTH_TOKEN_KEY: &str = "antigravityUnifiedStateSync.oauthToken";
 pub(crate) const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-/// 必须带 `Antigravity/` 标记，否则 cloudcode-pa 直接 403。
-const USER_AGENT: &str = "vscode/1.X.X (Antigravity/4.3.0)";
+/// 必须带 `antigravity/`（否则 403），且 `retrieveUserQuotaSummary` 需同时带
+/// `aidev_client` 与 `cl=<changelist>` 才会返回 `Gemini Models`（含 `gemini-weekly`）。
+const USER_AGENT: &str = "antigravity/1.5.32 (aidev_client; cl=1042562424)";
 /// Antigravity 消费级账号（Free / Google AI Pro / Ultra）实际落在 `daily-cloudcode-pa`；
 /// `cloudcode-pa` 仅对应 GCP ToS / 企业账号。消费级账号打 `cloudcode-pa` 也会回 200，
 /// 但全是 `remainingFraction: 1`（0% 已用）与随请求漂移的假 `resetTime`。

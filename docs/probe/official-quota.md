@@ -108,7 +108,7 @@ Cursor 订阅限额是多档并行，不能只取总量：
 
 - **必须先走 `loadCodeAssist` 判断是否 GCP ToS（`paidTier.usesGcpTos` / `currentTier.usesGcpTos`）再选端点**：实测 `Antigravity.app` 默认 `--cloud_code_endpoint` 是 `https://daily-cloudcode-pa.googleapis.com`，旧 IDE 也在 `usesGcpTos` 非真时切到它。消费级账号（Free / Google AI Pro / Ultra）如果先打 `cloudcode-pa.googleapis.com`，接口也会回 200，但所有桶都是 `remainingFraction: 1`（0% 已用）且 `resetTime` 每次随当前时间漂移 `+5h`/`+7d`，不会触发兜底。
 - **摘要 RPC 是 `retrieveUserQuotaSummary`。** `retrieveUserQuota` 按模型拆额度，摘要没有 Gemini 组时才打，见下。
-- **`User-Agent` 必须带 `Antigravity/` 标记**，否则 403「no valid license」。实测 `vscode/1.X.X (Antigravity/4.3.0)`、`…(Antigravity/0.0.0)`、`Antigravity/4.3.0` 都通，`vscode/1.X.X` 和其它 UA 都 403 —— 只认标记，不认版本号。那个 403 是 UA 门禁，不是真的没 license。
+- **`User-Agent` 必须带 `antigravity/` 标记**，否则 403「no valid license」；另外 `retrieveUserQuotaSummary` 还要求 UA 同时包含 `aidev_client` 与 `cl=<changelist>`（对齐 `agy` 客户端的 `antigravity/<ver> (aidev_client; cl=<cl>)`），缺少任一项时服务端会把 `Gemini Models` 整组裁掉（只剩 `Claude and GPT models`，导致丢失 `gemini-weekly` 周额度）。
 - 响应 `groups[].buckets[]`：`bucketId`（→ 窗口 kind，`-` 换 `_`）、`window`（`weekly` / `5h`）、`remainingFraction`（**剩余**，`(1-x)*100` 才是已用）、`resetTime`（未使用的新桶在 `daily-cloudcode-pa` 上会省略）、`disabled`（为 true 跳过）。
 - 桶的 `displayName` 是「Weekly Limit Remaining」这种剩余口径，直接展示会和已用读反，所以按 `window` 自己起名，group 的 `displayName` 做前缀。Gemini 组写成「Gemini · 周」「Gemini · 5h」。
 - 端点按账号类型分流：消费级按 `daily` → `prod` → `sandbox` 兜底，GCP ToS 按 `prod` → `daily` → `sandbox` 兜底；401/403 不换环境直接结束。

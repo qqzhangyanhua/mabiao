@@ -421,6 +421,18 @@ fn antigravity_consumer_fetch_routes_summary_to_daily_cloudcode_with_project() {
             req.body,
             HttpBody::Text(r#"{"project":"redacted-project"}"#.to_string())
         );
+        let ua = req
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("user-agent"))
+            .map(|(_, v)| v.as_str())
+            .unwrap_or("");
+        assert!(
+            ua.to_ascii_lowercase().contains("antigravity/")
+                && ua.contains("aidev_client")
+                && ua.contains("cl="),
+            "User-Agent 必须同时包含 antigravity/、aidev_client 和 cl=，否则服务端裁掉 Gemini 周额度：{ua}"
+        );
     }
 }
 
@@ -702,6 +714,14 @@ fn antigravity_macos_prefers_current_app_over_legacy_ide() {
 fn antigravity_live_fetch_rate_limits() {
     let snapshot = antigravity::fetch_rate_limits().expect("本机 Antigravity 额度拉取失败");
     assert!(!snapshot.windows.is_empty());
+    assert!(
+        snapshot
+            .windows
+            .iter()
+            .any(|window| window.kind == "gemini_weekly"),
+        "实机 Antigravity 额度应包含 gemini_weekly：{:?}",
+        snapshot.windows
+    );
     if let Some(plan) = &snapshot.plan {
         assert_ne!(plan, "Antigravity", "档次不该是产品名");
     }
