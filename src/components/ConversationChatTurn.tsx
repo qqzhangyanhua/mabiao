@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../icons";
 import { chatStepCount, type ChatPart, type ChatToolStep, type ChatTurn } from "../lib/conversationChat";
 import {
@@ -7,6 +7,7 @@ import {
   promptOriginLabel,
 } from "../lib/conversationEventDisplay";
 import { conversationSourceLabel } from "../lib/conversationDisplay";
+import type { ConversationToolsMode } from "../lib/conversationSplitPrefs";
 import { formatClock } from "../lib/format";
 import { HighlightedSnippet } from "../lib/highlightMatch";
 import type { ConversationAgentLink, ConversationEventContentDto } from "../types";
@@ -26,10 +27,21 @@ function stepNames(steps: ChatToolStep[]): string {
   return names.slice(0, 3).join(t("、"));
 }
 
+function turnCopyText(turn: ChatTurn): string {
+  const chunks: string[] = [];
+  for (const part of turn.parts) {
+    if (part.type === "prose" && part.event.text?.trim()) {
+      chunks.push(part.event.text.trim());
+    }
+  }
+  return chunks.join("\n\n");
+}
+
 function ToolRun({
   steps,
   source,
   sessionId,
+  toolsMode,
   highlightEventId,
   highlightQuery,
   highlightSnippet,
@@ -38,38 +50,54 @@ function ToolRun({
   steps: ChatToolStep[];
   source: string;
   sessionId: string;
+  toolsMode: ConversationToolsMode;
   highlightEventId: string | null;
   highlightQuery: string | null;
   highlightSnippet: string | null;
   onEventContentLoaded: (content: ConversationEventContentDto) => void;
 }) {
   const names = stepNames(steps);
+  const hasError = steps.some(
+    (step) => step.call.kind === "error" || step.result?.kind === "error",
+  );
   const containsHighlight =
     highlightEventId !== null &&
     steps.some(
       (step) =>
         step.call.event_id === highlightEventId || step.result?.event_id === highlightEventId,
     );
-  const [open, setOpen] = useState(containsHighlight);
+  const defaultOpen = containsHighlight || toolsMode === "expanded";
+  const [open, setOpen] = useState(defaultOpen);
+  const [seenToolsMode, setSeenToolsMode] = useState(toolsMode);
   const [lastHighlight, setLastHighlight] = useState<string | null>(
     containsHighlight ? highlightEventId : null,
   );
+  if (seenToolsMode !== toolsMode) {
+    setSeenToolsMode(toolsMode);
+    setOpen(containsHighlight || toolsMode === "expanded");
+  }
   if (containsHighlight && highlightEventId !== lastHighlight) {
     setLastHighlight(highlightEventId);
     setOpen(true);
   }
   return (
     <details
-      className="conversation-chat-op"
+      className={hasError ? "conversation-chat-op is-error" : "conversation-chat-op"}
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>
-        <span className="conversation-chat-check" aria-hidden>
-          <Icon name="check" size={12} />
+        <span
+          className={hasError ? "conversation-chat-check is-error" : "conversation-chat-check"}
+          aria-hidden
+        >
+          <Icon name={hasError ? "alertTriangle" : "check"} size={11} />
         </span>
-        <span>{t("完成了")} {steps.length} {t("步操作")}</span>
-        {names ? <span className="muted">{names}</span> : null}
+        <span>
+          {t("完成了")} {steps.length} {t("步操作")}
+        </span>
+        {names ? <span className="conversation-chat-op-names">{names}</span> : null}
+        {hasError ? <span className="conversation-chat-op-err">{t("包含错误")}</span> : null}
         <Icon name="chevron" size={12} className="conversation-chat-chevron" />
       </summary>
       <div className="conversation-chat-op-body">
@@ -120,6 +148,7 @@ function PartBody({
   part,
   source,
   sessionId,
+  toolsMode,
   highlightEventId,
   highlightQuery,
   highlightSnippet,
@@ -128,6 +157,7 @@ function PartBody({
   part: ChatPart;
   source: string;
   sessionId: string;
+  toolsMode: ConversationToolsMode;
   highlightEventId: string | null;
   highlightQuery: string | null;
   highlightSnippet: string | null;
@@ -139,6 +169,7 @@ function PartBody({
         steps={part.steps}
         source={source}
         sessionId={sessionId}
+        toolsMode={toolsMode}
         highlightEventId={highlightEventId}
         highlightQuery={highlightQuery}
         highlightSnippet={highlightSnippet}
@@ -185,6 +216,7 @@ export function ConversationChatTurn({
   turn,
   source,
   sessionId,
+  toolsMode = "compact",
   highlightEventId,
   highlightQuery,
   highlightSnippet,
@@ -195,6 +227,7 @@ export function ConversationChatTurn({
   turn: ChatTurn;
   source: string;
   sessionId: string;
+  toolsMode?: ConversationToolsMode;
   highlightEventId: string | null;
   highlightQuery: string | null;
   highlightSnippet: string | null;
@@ -203,7 +236,6 @@ export function ConversationChatTurn({
   renderLinks: (links: ConversationAgentLink[]) => ReactNode;
 }) {
   const steps = chatStepCount(turn);
-  const [stepsOpen, setStepsOpen] = useState(true);
   const hasHighlightedTool =
     highlightEventId !== null &&
     turn.parts.some(
@@ -214,13 +246,49 @@ export function ConversationChatTurn({
             step.call.event_id === highlightEventId || step.result?.event_id === highlightEventId,
         ),
     );
+  const [stepsOpen, setStepsOpen] = useState(hasHighlightedTool || toolsMode !== "hidden");
+  const [seenToolsMode, setSeenToolsMode] = useState(toolsMode);
   const [lastToolHighlight, setLastToolHighlight] = useState<string | null>(
     hasHighlightedTool ? highlightEventId : null,
   );
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  if (seenToolsMode !== toolsMode) {
+    setSeenToolsMode(toolsMode);
+    setStepsOpen(hasHighlightedTool || toolsMode !== "hidden");
+  }
   if (hasHighlightedTool && highlightEventId !== lastToolHighlight) {
     setLastToolHighlight(highlightEventId);
     setStepsOpen(true);
   }
+
+  const copyPayload = turnCopyText(turn);
+  async function handleCopyTurn() {
+    if (!copyPayload) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(copyPayload);
+      setCopied(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   const speaker =
     turn.role === "user"
       ? actorLabel("user")
@@ -233,7 +301,9 @@ export function ConversationChatTurn({
     turn.role === "user" && firstProse?.type === "prose"
       ? promptOriginLabel(firstProse.event.prompt_origin)
       : null;
-  const boundary = turn.role === "system" ? turn.parts.find((part) => part.type === "boundary") : null;
+  const boundary =
+    turn.role === "system" ? turn.parts.find((part) => part.type === "boundary") : null;
+  const showFoldButton = steps > 1 || (steps > 0 && !stepsOpen);
 
   if (boundary?.type === "boundary") {
     return (
@@ -242,7 +312,11 @@ export function ConversationChatTurn({
           .filter(Boolean)
           .join(" ")}
       >
-        <div className="conversation-compaction-boundary" role="separator" data-event-id={boundary.event.event_id}>
+        <div
+          className="conversation-compaction-boundary"
+          role="separator"
+          data-event-id={boundary.event.event_id}
+        >
           <time dateTime={turn.occurredAt ?? undefined}>{clockLabel(turn.occurredAt)}</time>
           <span>{compactionBoundaryLabel(boundary.event)}</span>
         </div>
@@ -259,7 +333,7 @@ export function ConversationChatTurn({
     >
       <div className="conversation-chat-mark">
         {turn.role === "assistant" ? (
-          <SourceIcon source={source} size={32} />
+          <SourceIcon source={source} size={28} />
         ) : (
           <UserAvatar seed={sessionId} />
         )}
@@ -278,8 +352,20 @@ export function ConversationChatTurn({
           <time dateTime={turn.occurredAt ?? undefined} title={formatClock(turn.occurredAt)}>
             {clockLabel(turn.occurredAt)}
           </time>
+          {copyPayload ? (
+            <button
+              type="button"
+              className={copied ? "conversation-turn-copy is-copied" : "conversation-turn-copy"}
+              aria-label={copied ? t("已复制") : t("复制本轮内容")}
+              title={copied ? t("已复制") : t("复制本轮内容")}
+              onClick={() => void handleCopyTurn()}
+            >
+              <Icon name={copied ? "check" : "copy"} size={11} />
+              <span>{copied ? t("已复制") : t("复制")}</span>
+            </button>
+          ) : null}
         </header>
-        {steps > 0 ? (
+        {showFoldButton ? (
           <button
             type="button"
             className="conversation-chat-fold"
@@ -287,7 +373,9 @@ export function ConversationChatTurn({
             onClick={() => setStepsOpen((open) => !open)}
           >
             <Icon name="chevron" size={12} className="conversation-chat-chevron" />
-            {stepsOpen ? t("收起 {v0} 个步骤", { v0: steps }) : t("展开 {v0} 个步骤", { v0: steps })}
+            {stepsOpen
+              ? t("收起 {v0} 个步骤", { v0: steps })
+              : t("展开 {v0} 个步骤", { v0: steps })}
           </button>
         ) : null}
         <div className="conversation-chat-parts">
@@ -295,7 +383,9 @@ export function ConversationChatTurn({
             const eventIds = partEventIds(part);
             const links = eventIds.flatMap((eventId) => linksFor(eventId));
             if (part.type === "tools" && !stepsOpen) {
-              return links.length > 0 ? <div key={eventIds[0] ?? index}>{renderLinks(links)}</div> : null;
+              return links.length > 0 ? (
+                <div key={eventIds[0] ?? index}>{renderLinks(links)}</div>
+              ) : null;
             }
             return (
               <div
@@ -306,6 +396,7 @@ export function ConversationChatTurn({
                   part={part}
                   source={source}
                   sessionId={sessionId}
+                  toolsMode={toolsMode}
                   highlightEventId={highlightEventId}
                   highlightQuery={highlightQuery}
                   highlightSnippet={highlightSnippet}

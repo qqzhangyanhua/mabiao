@@ -47,6 +47,7 @@
 @import "./styles/views/conversation-catalog.css";
 @import "./styles/views/conversation-catalog-grouped.css";
 @import "./styles/views/conversation-split.css";
+@import "./styles/views/conversation-split-list.css";
 @import "./styles/views/conversation-relocate.css";
 @import "./styles/views/conversation-trash.css";
 @import "./styles/views/conversation-checkup.css";
@@ -60,6 +61,8 @@
 @import "./styles/views/conversation-lineage.css";
 @import "./styles/views/conversation-context.css";
 @import "./styles/views/conversation-context-visual.css";
+@import "./styles/views/conversation-workbench.css";
+@import "./styles/views/conversation-toolbar.css";
 @import "./styles/shared/feedback.css";
 @import "./styles/views/instruction.css";
 @import "./styles/views/instruction-editor.css";

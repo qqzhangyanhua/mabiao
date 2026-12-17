@@ -2,6 +2,7 @@ import type { ThemeMode } from "../hooks/useTheme";
 import type { IconName } from "../icons";
 import type { ClaudeRelocateCandidate } from "../lib/claudeRelocate";
 import type { CatalogViewMode } from "../lib/conversationCatalogGrouping";
+import type { TurnOutlineItem } from "../lib/conversationSplitPrefs";
 import type { OfficialQuotaProviderId } from "../lib/overviewLayout";
 import type { SettingsTabId } from "../lib/type";
 import type {
@@ -33,6 +34,17 @@ export type ConversationTurnNavProps = {
   activeTurnIndex: number;
   totalTurns: number;
   enabled: boolean;
+  canPrev: boolean;
+  canNext: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  items?: readonly TurnOutlineItem[];
+  onJumpToTurn?: (index: number) => void;
+};
+
+export type ConversationSessionNavProps = {
+  index: number;
+  total: number;
   canPrev: boolean;
   canNext: boolean;
   onPrev: () => void;
@@ -176,6 +188,12 @@ export type ConversationDetailHeadProps = {
   exportDisabled: boolean;
   rawExportUnavailable?: string | null;
   resume?: SessionResumeDto | null;
+  splitMode?: boolean;
+  masterCollapsed?: boolean;
+  onToggleMasterCollapsed?: () => void;
+  focusMode?: boolean;
+  onToggleFocusMode?: () => void;
+  sessionNav?: ConversationSessionNavProps | null;
   onBack: () => void;
   onExport: (format: ConversationExportFormat) => void;
   onSummarize: () => void;

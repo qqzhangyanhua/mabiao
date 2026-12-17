@@ -27,6 +27,7 @@ import {
   timelineVisibleSequence,
   type TimelineHeightAnchor,
 } from "../lib/conversationTimelineVirtual";
+import type { ConversationToolsMode } from "../lib/conversationSplitPrefs";
 import type {
   ConversationAgentLink,
   ConversationContextFirstUse,
@@ -50,6 +51,7 @@ export type ConversationTimelineProps = {
   revision: string;
   eventCount: number;
   category?: ConversationEventCategory;
+  toolsMode?: ConversationToolsMode;
   agentLinks: ConversationAgentLink[];
   expandedRelationshipIds: string[];
   depth?: number;
@@ -80,6 +82,7 @@ export function ConversationTimeline({
   revision,
   eventCount,
   category = "all",
+  toolsMode = "compact",
   agentLinks,
   expandedRelationshipIds,
   depth = 0,
@@ -581,6 +584,7 @@ export function ConversationTimeline({
                   row={row}
                   source={source}
                   sessionId={sessionId}
+                  toolsMode={toolsMode}
                   highlightEventId={highlightEventId}
                   highlightQuery={highlightQuery}
                   highlightSnippet={highlightSnippet}

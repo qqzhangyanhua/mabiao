@@ -1,12 +1,21 @@
 import { SessionCommitAttribution } from "./CommitAttribution";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons";
+import {
+  contextManifestSummary,
+} from "../lib/conversationContext";
 import {
   formatEventCountLabel,
   isFindInPageShortcut,
 } from "../lib/conversationEventSearch";
 import { subagentLinks } from "../lib/conversationAgentLinks";
 import type { ConversationDetailTab } from "../lib/conversationNavigation";
+import {
+  buildTurnOutlineItems,
+  loadToolsMode,
+  saveToolsMode,
+  type ConversationToolsMode,
+} from "../lib/conversationSplitPrefs";
 import {
   activeTurnIndexForSequence,
   resolveTurnAnchors,
@@ -31,9 +40,14 @@ import { ConversationTimeline } from "./ConversationTimeline";
 import { ConversationUsageTable } from "./ConversationUsageTable";
 import { CursorSessionDetail } from "./CursorSessionDetail";
 import { EmptyState } from "./EmptyState";
-import type { ConversationExportFormat, ConversationTurnNavProps } from "./type";
+import type {
+  ConversationExportFormat,
+  ConversationSessionNavProps,
+  ConversationTurnNavProps,
+} from "./type";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
+import { SideDrawer, SideDrawerToolbar } from "./ui/SideDrawer";
 import { t } from "../i18n/index";
 
 const DETAIL_TABS: { value: ConversationDetailTab; label: string }[] = [
@@ -64,6 +78,12 @@ export function ConversationDetailView({
   exportStatus,
   exportError,
   follow,
+  splitMode = false,
+  masterCollapsed = false,
+  onToggleMasterCollapsed,
+  focusMode = false,
+  onToggleFocusMode,
+  sessionNav = null,
   onBack,
   onExport,
   onSummarize,
@@ -97,6 +117,12 @@ export function ConversationDetailView({
   exportStatus: string | null;
   exportError: boolean;
   follow: ConversationTimelineFollow;
+  splitMode?: boolean;
+  masterCollapsed?: boolean;
+  onToggleMasterCollapsed?: () => void;
+  focusMode?: boolean;
+  onToggleFocusMode?: () => void;
+  sessionNav?: ConversationSessionNavProps | null;
   onBack: () => void;
   onExport: (format: ConversationExportFormat) => void;
   onSummarize: () => void;
@@ -111,6 +137,8 @@ export function ConversationDetailView({
   const [usageIdentitySeen, setUsageIdentitySeen] = useState("");
   const [usageTotal, setUsageTotal] = useState<number | null>(null);
   const [contextFocusKey, setContextFocusKey] = useState<string | null>(contextFocusKeyProp);
+  const [contextDrawerOpen, setContextDrawerOpen] = useState<boolean>(Boolean(contextFocusKeyProp));
+  const [toolsMode, setToolsModeState] = useState<ConversationToolsMode>(loadToolsMode);
   const [category, setCategory] = useState<ConversationEventCategory>("all");
   const [filteredTotal, setFilteredTotal] = useState<number | null>(null);
   const [loadedEvents, setLoadedEvents] = useState<readonly ConversationEvent[]>([]);
@@ -118,8 +146,15 @@ export function ConversationDetailView({
   const [lastSearchJumpToken, setLastSearchJumpToken] = useState(0);
   const [focusSession, setFocusSession] = useState(`${session.source}:${session.session_id}`);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const contextDrawerTitleId = useId();
   const pinTimelineLayout = follow.pinTimelineLayout;
   const sessionKey = `${session.source}:${session.session_id}`;
+
+  function handleToolsModeChange(next: ConversationToolsMode) {
+    setToolsModeState(next);
+    saveToolsMode(next);
+  }
+
   if (usageIdentity !== usageIdentitySeen) {
     setUsageIdentitySeen(usageIdentity);
     setUsageTotal(null);
@@ -127,6 +162,7 @@ export function ConversationDetailView({
   if (focusSession !== sessionKey) {
     setFocusSession(sessionKey);
     setContextFocusKey(contextFocusKeyProp);
+    setContextDrawerOpen(Boolean(contextFocusKeyProp));
     setCategory("all");
     setFilteredTotal(null);
     setLoadedEvents([]);
@@ -134,6 +170,7 @@ export function ConversationDetailView({
     setLastSearchJumpToken(0);
   } else if (contextFocusKeyProp && contextFocusKeyProp !== contextFocusKey) {
     setContextFocusKey(contextFocusKeyProp);
+    setContextDrawerOpen(true);
   }
 
   const eventSearch = useConversationEventSearch({
@@ -159,6 +196,11 @@ export function ConversationDetailView({
       follow.captureTimelineAnchor();
     }
   }
+
+  const handleRevealContextItem = useCallback((itemKey: string) => {
+    setContextFocusKey(itemKey);
+    setContextDrawerOpen(true);
+  }, []);
 
   useEffect(() => {
     if (!detail || detailTab !== "events") {
@@ -192,24 +234,38 @@ export function ConversationDetailView({
     () => resolveTurnAnchors(detailTurnAnchors, loadedEvents),
     [detailTurnAnchors, loadedEvents],
   );
+  const turnOutlineItems = useMemo(
+    () => buildTurnOutlineItems(turnAnchors, loadedEvents),
+    [turnAnchors, loadedEvents],
+  );
   const effectiveVisibleSequence =
     visibleSequence ??
     (category === "all" && !eventSearch.hasQuery && matchFocus ? matchFocus.sequence : null);
   const activeTurnIndex = activeTurnIndexForSequence(turnAnchors, effectiveVisibleSequence);
   const turnNavEnabled = supportsTurnNavigation(category);
 
-  function handleStepTurn(delta: 1 | -1) {
-    if (!turnNavEnabled || turnAnchors.length === 0) {
+  function handleJumpToTurn(targetIndex: number) {
+    if (!turnNavEnabled || targetIndex < 0 || targetIndex >= turnAnchors.length) {
       return;
     }
-    const nextIndex = stepTurnIndex(activeTurnIndex, turnAnchors.length, delta);
-    const target = turnAnchors[nextIndex];
-    if (!target || nextIndex === activeTurnIndex) {
+    const target = turnAnchors[targetIndex];
+    if (!target) {
       return;
     }
     follow.captureTimelineAnchor();
     setVisibleSequence(target.sequence);
     void follow.timelineApiRef.current?.jumpToEvent(target.event_id, target.sequence);
+  }
+
+  function handleStepTurn(delta: 1 | -1) {
+    if (!turnNavEnabled || turnAnchors.length === 0) {
+      return;
+    }
+    const nextIndex = stepTurnIndex(activeTurnIndex, turnAnchors.length, delta);
+    if (nextIndex === activeTurnIndex) {
+      return;
+    }
+    handleJumpToTurn(nextIndex);
   }
 
   function handleJumpEdge(edge: "top" | "bottom") {
@@ -229,6 +285,8 @@ export function ConversationDetailView({
     canNext: turnNavEnabled && activeTurnIndex >= 0 && activeTurnIndex < turnAnchors.length - 1,
     onPrev: () => handleStepTurn(-1),
     onNext: () => handleStepTurn(1),
+    items: turnOutlineItems,
+    onJumpToTurn: handleJumpToTurn,
   };
 
   const activeCatalogFocus = category === "all" && !eventSearch.hasQuery ? matchFocus : null;
@@ -244,6 +302,12 @@ export function ConversationDetailView({
     ? (eventSearch.activeHit?.snippet ?? null)
     : (activeCatalogFocus?.snippet ?? null);
 
+  const manifest = detail?.context_manifest ?? null;
+  const manifestSummary = manifest ? contextManifestSummary(manifest) : "";
+  const noiseCount = manifest
+    ? manifest.items.filter((item) => item.is_noise === true).length
+    : 0;
+
   return (
     <div className="conversation-detail-view">
       <ConversationDetailHead
@@ -257,13 +321,26 @@ export function ConversationDetailView({
         exportDisabled={!detailFileAvailable || !detail}
         rawExportUnavailable={detail?.raw_export_unavailable}
         resume={detail?.resume}
+        splitMode={splitMode}
+        masterCollapsed={masterCollapsed}
+        onToggleMasterCollapsed={onToggleMasterCollapsed}
+        focusMode={focusMode}
+        onToggleFocusMode={onToggleFocusMode}
+        sessionNav={sessionNav}
         onBack={onBack}
         onExport={onExport}
         onSummarize={onSummarize}
         onViewSummary={onViewSummary}
       />
 
-      <section className="conversation-detail-body" aria-busy={detailLoading}>
+      <section
+        className={
+          detailTab === "events"
+            ? "conversation-detail-body is-events-tab"
+            : "conversation-detail-body"
+        }
+        aria-busy={detailLoading}
+      >
         <div className="conversation-detail-tabs">
           <Segmented
             value={detailTab}
@@ -272,35 +349,56 @@ export function ConversationDetailView({
             ariaLabel={t("对话详情视图")}
             onChange={onTabChange}
           />
-          {detail && detailTab !== "attribution" ? (
-            <span className="muted">
-              {detailTab === "events"
-                ? formatEventCountLabel(detail.event_count, category, filteredTotal)
-                : detailTab === "behavior"
-                  ? t("Cursor 行为聚合")
-                  : usageTotal === null
-                    ? t("用量明细")
-                    : t("{v0} 条记录", { v0: usageTotal })}
-            </span>
-          ) : null}
+          <div className="conversation-detail-tabs-meta">
+            {manifest ? (
+              <button
+                type="button"
+                className={[
+                  "conversation-context-trigger",
+                  contextDrawerOpen ? "is-open" : "",
+                  noiseCount > 0 ? "has-noise" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                aria-expanded={contextDrawerOpen}
+                aria-label={t("打开上下文清单")}
+                title={manifestSummary}
+                onClick={() => setContextDrawerOpen(true)}
+              >
+                <Icon name="layers" size={12} />
+                <span>{t("上下文")}</span>
+                {noiseCount > 0 ? (
+                  <span className="conversation-context-noise-pill">
+                    {t("噪音 {v0}", { v0: noiseCount })}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
+            {detail && detailTab !== "attribution" ? (
+              <span className="muted conversation-detail-count">
+                {detailTab === "events"
+                  ? formatEventCountLabel(detail.event_count, category, filteredTotal)
+                  : detailTab === "behavior"
+                    ? t("Cursor 行为聚合")
+                    : usageTotal === null
+                      ? t("用量明细")
+                      : t("{v0} 条记录", { v0: usageTotal })}
+              </span>
+            ) : null}
+          </div>
         </div>
         {!detailFileAvailable ? (
           <ConversationDetailFileNotice source={session.source} hasDetail={Boolean(detail)} />
-        ) : null}
-        {detail?.context_manifest ? (
-          <ConversationContextManifestPanel
-            manifest={detail.context_manifest}
-            source={session.source}
-            sessionId={session.session_id}
-            highlightItemKey={contextFocusKey}
-          />
         ) : null}
         {pollError ? (
           <div className="conversation-detail-notice" role="status">
             <Icon name="alertTriangle" size={16} />
             <div>
               <strong>{t("暂时无法检查最新内容")}</strong>
-              <span>{pollError}{t("；后台将继续重试。")}</span>
+              <span>
+                {pollError}
+                {t("；后台将继续重试。")}
+              </span>
             </div>
           </div>
         ) : null}
@@ -318,7 +416,11 @@ export function ConversationDetailView({
           </div>
         ) : detail ? (
           detailTab === "attribution" ? (
-            <SessionCommitAttribution key={sessionKey} source={session.source} sessionId={session.session_id} />
+            <SessionCommitAttribution
+              key={sessionKey}
+              source={session.source}
+              sessionId={session.session_id}
+            />
           ) : detailTab === "usage" ? (
             <ConversationUsageTable
               key={usageIdentity}
@@ -340,6 +442,8 @@ export function ConversationDetailView({
               <ConversationEventToolbar
                 category={category}
                 onCategoryChange={handleCategoryChange}
+                toolsMode={toolsMode}
+                onToolsModeChange={handleToolsModeChange}
                 query={eventSearch.query}
                 hasQuery={eventSearch.hasQuery}
                 searching={eventSearch.searching}
@@ -360,6 +464,7 @@ export function ConversationDetailView({
                 revision={detail.revision}
                 eventCount={detail.event_count}
                 category={category}
+                toolsMode={toolsMode}
                 agentLinks={subagentLinks(detail.agent_relations.children)}
                 expandedRelationshipIds={expandedRelationshipIds}
                 followLatest={category === "all" && !eventSearch.hasQuery && follow.atBottom}
@@ -371,7 +476,7 @@ export function ConversationDetailView({
                 highlightSnippet={highlightSnippet}
                 firstUses={detail.context_manifest?.first_uses ?? []}
                 onTotalCountChange={setFilteredTotal}
-                onRevealContextItem={setContextFocusKey}
+                onRevealContextItem={handleRevealContextItem}
                 onToggleChild={onToggleChild}
                 onOpenChild={onOpenChild}
                 timelineRef={follow.timelineRef}
@@ -394,6 +499,38 @@ export function ConversationDetailView({
           )
         ) : null}
       </section>
+
+      {contextDrawerOpen && manifest ? (
+        <SideDrawer
+          titleId={contextDrawerTitleId}
+          drawerClassName="conversation-context-drawer"
+          onClose={() => setContextDrawerOpen(false)}
+        >
+          <section className="side-drawer-content">
+            <header className="side-drawer-head">
+              <div className="side-drawer-head-top">
+                <h2 id={contextDrawerTitleId}>{t("上下文清单")}</h2>
+                <SideDrawerToolbar
+                  closeLabel={t("关闭上下文清单")}
+                  onClose={() => setContextDrawerOpen(false)}
+                />
+              </div>
+              <div className="side-drawer-head-meta">
+                <span className="side-drawer-summary muted">{manifestSummary}</span>
+              </div>
+            </header>
+            <div className="side-drawer-body">
+              <ConversationContextManifestPanel
+                manifest={manifest}
+                source={session.source}
+                sessionId={session.session_id}
+                highlightItemKey={contextFocusKey}
+                embedded
+              />
+            </div>
+          </section>
+        </SideDrawer>
+      ) : null}
     </div>
   );
 }

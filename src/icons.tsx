@@ -30,9 +30,11 @@ import {
   Info,
   Layers,
   LayoutDashboard,
+  ListTree,
   Maximize2,
   MessageSquare,
   MessageSquareText,
+  Minimize2,
   Monitor,
   Moon,
   MoreHorizontal,
@@ -123,6 +125,8 @@ export type IconName =
   | "shield"
   | "palette"
   | "expand"
+  | "minimize"
+  | "listTree"
   | "atSign"
   | "frame";
 
@@ -188,6 +192,8 @@ const ICONS: Record<IconName, LucideIcon> = {
   shield: ShieldCheck,
   palette: Palette,
   expand: Maximize2,
+  minimize: Minimize2,
+  listTree: ListTree,
   atSign: AtSign,
   frame: Frame,
 };

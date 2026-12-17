@@ -4,7 +4,7 @@
   flex-direction: column;
   flex: 1 1 auto;
   width: 100%;
-  min-height: 240px;
+  min-height: 0;
   margin: 0;
 }
 
@@ -12,13 +12,21 @@
   box-sizing: border-box;
   width: 100%;
   height: clamp(280px, 56vh, 680px);
-  padding: 0 12px;
+  padding: 4px 16px;
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
+}
+
+.conversation-timeline-stack {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
 }
 
 .conversation-first-use-marker {
@@ -54,9 +62,9 @@
 
 .conversation-events-view > .conversation-timeline {
   flex: 1 1 auto;
-  min-height: 240px;
+  min-height: 0;
   height: auto;
-  padding-bottom: 52px;
+  padding-bottom: 64px;
 }
 
 .conversation-timeline-page-gate {

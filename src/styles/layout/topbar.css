@@ -22,7 +22,9 @@
   border-bottom: 1px solid var(--line);
 }
 
-.workspace:has(.conversation-detail-view):not(:has(.conversation-split-shell)) .topbar {
+.workspace:has(.conversation-detail-view):not(:has(.conversation-split-shell)) .topbar,
+.workspace:has(.conversation-records.is-focus-mode) .topbar,
+.workspace:has(.conversation-standalone-shell.is-focus-mode) .topbar {
   display: none;
 }
 
@@ -34,7 +36,12 @@
 }
 
 .workspace:has(.conversation-detail-view) .main {
-  padding-top: 8px;
+  padding-top: 6px;
+}
+
+.workspace:has(.conversation-records.is-focus-mode) .main,
+.workspace:has(.conversation-standalone-shell.is-focus-mode) .main {
+  padding: 6px 12px 10px;
 }
 
 .workspace:has(.conversation-detail-view) .main > .loading-overlay-wrap,

@@ -24,27 +24,29 @@
 
 .conversation-chat-mark {
   display: grid;
-  flex: 0 0 32px;
+  flex: 0 0 28px;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
 }
 
 .conversation-chat-mark .source-ico {
-  border-radius: 10px;
+  border-radius: 9px;
 }
 
 .conversation-chat-user {
   display: block;
+  width: 28px;
+  height: 28px;
   overflow: hidden;
   border-radius: 999px;
 }
 
 .conversation-chat-main {
   display: grid;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
-  max-width: min(86%, 760px);
+  max-width: 100%;
 }
 
 .conversation-chat-turn.is-assistant .conversation-chat-main {
@@ -53,7 +55,7 @@
 
 .conversation-chat-turn.is-user .conversation-chat-main {
   width: fit-content;
-  max-width: min(78%, 640px);
+  max-width: min(84%, 740px);
   min-width: 0;
 }
 
@@ -82,6 +84,43 @@
   color: var(--text-faint);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.conversation-turn-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) ease,
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.conversation-chat-turn:hover .conversation-turn-copy,
+.conversation-chat-turn:focus-within .conversation-turn-copy,
+.conversation-turn-copy.is-copied {
+  opacity: 1;
+}
+
+.conversation-turn-copy:hover {
+  border-color: var(--line-strong);
+  background: var(--overlay-2);
+  color: var(--text);
+}
+
+.conversation-turn-copy.is-copied {
+  border-color: var(--line-strong);
+  background: var(--status-ok-bg);
+  color: var(--green-fg);
 }
 
 .conversation-chat-fold,
@@ -141,8 +180,36 @@
   width: 16px;
   height: 16px;
   border-radius: 999px;
-  background: rgba(34, 197, 94, 0.16);
+  background: var(--status-ok-bg);
   color: var(--green-fg);
+}
+
+.conversation-chat-check.is-error {
+  background: var(--status-danger-bg);
+  color: var(--red-fg);
+}
+
+.conversation-chat-op.is-error summary {
+  border-color: var(--red-fg);
+}
+
+.conversation-chat-op-names {
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.conversation-chat-op-err {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--status-danger-bg);
+  color: var(--red-fg);
+  font-size: 10px;
+  line-height: 16px;
 }
 
 .conversation-chat-op-body {

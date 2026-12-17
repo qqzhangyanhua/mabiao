@@ -21,11 +21,13 @@ export function ConversationContextManifestPanel({
   source,
   sessionId,
   highlightItemKey = null,
+  embedded = false,
 }: {
   manifest: ConversationContextManifest;
   source: string;
   sessionId: string;
   highlightItemKey?: string | null;
+  embedded?: boolean;
 }) {
   const mcpSummary = contextMcpInitSummary(manifest);
   const completeness = contextCompletenessNote(manifest);
@@ -81,15 +83,8 @@ export function ConversationContextManifestPanel({
     node?.scrollIntoView?.({ block: "nearest" });
   }, [effectiveSelectedKey]);
 
-  return (
-    <CollapsibleSection
-      sectionId="conversation-context-manifest"
-      title={t("上下文清单")}
-      defaultOpen={false}
-      forceOpen={Boolean(highlightItemKey)}
-      className="conversation-context-manifest"
-      collapsedSummary={contextManifestSummary(manifest)}
-    >
+  const body = (
+    <>
       <p className="muted conversation-context-lead">
         {contextLacksInjectionSnapshot(manifest)
           ? t("复盘噪音用。该来源没有首轮注入快照。已观测来自本会话事件；磁盘项只表示可能生效。")
@@ -132,6 +127,23 @@ export function ConversationContextManifestPanel({
           );
         })}
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="conversation-context-manifest is-embedded">{body}</div>;
+  }
+
+  return (
+    <CollapsibleSection
+      sectionId="conversation-context-manifest"
+      title={t("上下文清单")}
+      defaultOpen={false}
+      forceOpen={Boolean(highlightItemKey)}
+      className="conversation-context-manifest"
+      collapsedSummary={contextManifestSummary(manifest)}
+    >
+      {body}
     </CollapsibleSection>
   );
 }

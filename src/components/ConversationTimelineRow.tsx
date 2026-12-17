@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { TimelineRow } from "../lib/conversationTimelineVirtual";
 import { firstUseItemKey, firstUseMarkerText } from "../lib/conversationContext";
+import type { ConversationToolsMode } from "../lib/conversationSplitPrefs";
 import type {
   ConversationAgentLink,
   ConversationEvent,
@@ -70,6 +71,7 @@ export const TimelineRowView = memo(function TimelineRowView({
   row,
   source,
   sessionId,
+  toolsMode = "compact",
   highlightEventId,
   highlightQuery,
   highlightSnippet,
@@ -88,6 +90,7 @@ export const TimelineRowView = memo(function TimelineRowView({
   row: TimelineRow;
   source: string;
   sessionId: string;
+  toolsMode?: ConversationToolsMode;
   highlightEventId: string | null;
   highlightQuery: string | null;
   highlightSnippet: string | null;
@@ -144,6 +147,7 @@ export const TimelineRowView = memo(function TimelineRowView({
         turn={row.turn}
         source={source}
         sessionId={sessionId}
+        toolsMode={toolsMode}
         highlightEventId={highlightEventId}
         highlightQuery={highlightQuery}
         highlightSnippet={highlightSnippet}

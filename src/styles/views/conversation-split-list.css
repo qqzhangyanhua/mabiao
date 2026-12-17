@@ -1,0 +1,178 @@
+/* 分栏工作台左侧会话条目、标签与底部分页快捷提示。 */
+.conversation-master-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.conversation-master-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+
+.conversation-master-item:hover {
+  background: var(--overlay-2);
+}
+
+.conversation-master-item.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  box-shadow: var(--inner-highlight);
+}
+
+.conversation-master-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.conversation-master-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.conversation-master-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-body);
+  font-weight: 560;
+  color: var(--text);
+}
+
+.conversation-master-time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.conversation-master-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-micro);
+  color: var(--muted);
+}
+
+.conversation-master-project {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.conversation-master-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.conversation-master-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 7px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-soft);
+}
+
+.conversation-master-cost {
+  color: var(--muted);
+}
+
+.conversation-master-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--overlay-1);
+  color: var(--text-faint);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.conversation-master-tag.is-branch {
+  color: var(--purple-fg);
+}
+
+.conversation-master-tag.is-summary {
+  color: var(--cyan-fg);
+  border-color: var(--line-strong);
+}
+
+.conversation-master-warn {
+  margin-left: auto;
+  color: var(--orange-fg);
+  display: inline-flex;
+}
+
+.conversation-split-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 9px 7px;
+  border-top: 1px solid var(--line);
+}
+
+.conversation-split-pager .pagination {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.conversation-split-pager .pagination-total {
+  display: none;
+}
+
+.conversation-split-shortcuts {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+}
+
+.conversation-split-shortcuts span {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  background: var(--overlay-1);
+  color: var(--text-faint-2);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 15px;
+}

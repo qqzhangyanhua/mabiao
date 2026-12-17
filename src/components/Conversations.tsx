@@ -1,5 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
 import {
   conversationFocusToRestore,
@@ -8,6 +17,17 @@ import {
 } from "../lib/viewHash";
 import { conversationKey } from "../lib/conversationCache";
 import { conversationSourcesFromUsageFilter } from "../lib/conversationDisplay";
+import {
+  clampSplitWidth,
+  DEFAULT_SPLIT_WIDTH,
+  loadMasterCollapsed,
+  loadSplitWidth,
+  MAX_SPLIT_WIDTH,
+  MIN_SPLIT_WIDTH,
+  saveMasterCollapsed,
+  saveSplitWidth,
+  SPLIT_RESIZE_STEP,
+} from "../lib/conversationSplitPrefs";
 import {
   currentConversationFrame,
   initialConversationNavigationState,
@@ -37,8 +57,10 @@ import { ConversationSplitList } from "./ConversationSplitList";
 import { EmptyState } from "./EmptyState";
 import { SessionCheckupPanel } from "./SessionCheckupPanel";
 import { SessionTrashPanel } from "./SessionTrashPanel";
+import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
 import { t } from "../i18n/index";
+import type { ConversationSessionNavProps } from "./type";
 
 type ConversationLayoutMode = "split" | "table";
 const CONVERSATION_LAYOUT_KEY = "mabiao:conversation-layout";
@@ -109,14 +131,113 @@ export function Conversations({
   const [navigation, setNavigation] = useState(initialConversationNavigationState);
   const [recordsView, setRecordsView] = useState<"catalog" | "checkup" | "trash">("catalog");
   const [layoutMode, setLayoutModeState] = useState<ConversationLayoutMode>(loadConversationLayout);
+  const [splitWidth, setSplitWidth] = useState<number>(loadSplitWidth);
+  const [resizingSplit, setResizingSplit] = useState(false);
+  const [masterCollapsed, setMasterCollapsedState] = useState<boolean>(loadMasterCollapsed);
+  const [focusMode, setFocusMode] = useState(false);
   const splitSearchRef = useRef<HTMLInputElement | null>(null);
+  const splitShellRef = useRef<HTMLDivElement | null>(null);
+  const splitDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startWidth: number;
+    containerWidth: number;
+  } | null>(null);
+  const splitWidthRef = useRef(splitWidth);
+  useEffect(() => {
+    splitWidthRef.current = splitWidth;
+  }, [splitWidth]);
 
   function setLayoutMode(next: ConversationLayoutMode) {
     setLayoutModeState(next);
+    if (next === "table") {
+      setFocusMode(false);
+    }
     try {
       window.localStorage.setItem(CONVERSATION_LAYOUT_KEY, next);
     } catch {
       // ignore storage errors
+    }
+  }
+
+  const setMasterCollapsed = useCallback((next: boolean) => {
+    setMasterCollapsedState(next);
+    saveMasterCollapsed(next);
+  }, []);
+
+  const toggleMasterCollapsed = useCallback(() => {
+    if (focusMode) {
+      setFocusMode(false);
+      setMasterCollapsed(false);
+      return;
+    }
+    setMasterCollapsedState((current) => {
+      const next = !current;
+      saveMasterCollapsed(next);
+      return next;
+    });
+  }, [focusMode, setMasterCollapsed]);
+
+  const toggleFocusMode = useCallback(() => {
+    setFocusMode((current) => !current);
+  }, []);
+
+  function handleSplitPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const containerWidth = splitShellRef.current?.getBoundingClientRect().width ?? 0;
+    splitDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth: splitWidthRef.current,
+      containerWidth,
+    };
+    setResizingSplit(true);
+  }
+
+  function handleSplitPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = splitDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    const next = clampSplitWidth(drag.startWidth + (event.clientX - drag.startX), drag.containerWidth);
+    setSplitWidth(next);
+  }
+
+  function finishSplitDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = splitDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    splitDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setResizingSplit(false);
+    saveSplitWidth(splitWidthRef.current);
+  }
+
+  function resetSplitWidth() {
+    const containerWidth = splitShellRef.current?.getBoundingClientRect().width ?? 0;
+    const next = clampSplitWidth(DEFAULT_SPLIT_WIDTH, containerWidth);
+    setSplitWidth(next);
+    saveSplitWidth(next);
+  }
+
+  function handleSplitKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const containerWidth = splitShellRef.current?.getBoundingClientRect().width ?? 0;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      const delta = event.key === "ArrowRight" ? SPLIT_RESIZE_STEP : -SPLIT_RESIZE_STEP;
+      const next = clampSplitWidth(splitWidthRef.current + delta, containerWidth);
+      setSplitWidth(next);
+      saveSplitWidth(next);
+    } else if (event.key === "Home" || event.key === "Enter") {
+      event.preventDefault();
+      resetSplitWidth();
     }
   }
   const catalogQuery = useMemo<ConversationQuery>(
@@ -263,6 +384,7 @@ export function Conversations({
 
   function closeDetail() {
     replaceLocationHash("conversations");
+    setFocusMode(false);
     setNavigation((current) => transitionConversationNavigation(current, { type: "close" }));
     resetDetail();
     prepareClose();
@@ -275,9 +397,50 @@ export function Conversations({
     prepareBack(scrollTop);
   }
 
-  const onDetailEscapeRef = useRef(closeDetail);
+  const inSplitCatalog = recordsView === "catalog" && layoutMode === "split" && !trash.selectionMode;
+  const effectiveFocusMode = Boolean(selected) && focusMode && recordsView === "catalog";
+  const effectiveMasterCollapsed = masterCollapsed || effectiveFocusMode;
+
   useEffect(() => {
-    onDetailEscapeRef.current = navigation.frames.length > 1 ? backToParent : closeDetail;
+    if (
+      !inSplitCatalog ||
+      selected ||
+      catalogLoading ||
+      pageData.rows.length === 0 ||
+      conversationFocusToRestore(focus ?? null, window.location.hash)
+    ) {
+      return;
+    }
+    const first = pageData.rows[0];
+    if (!first) {
+      return;
+    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        loadDetail(first);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogLoading, focus, inSplitCatalog, loadDetail, pageData.rows, selected]);
+
+  const onDetailEscapeRef = useRef<() => void>(closeDetail);
+  useEffect(() => {
+    onDetailEscapeRef.current = () => {
+      if (effectiveFocusMode) {
+        setFocusMode(false);
+        return;
+      }
+      if (navigation.frames.length > 1) {
+        backToParent();
+        return;
+      }
+      if (!inSplitCatalog) {
+        closeDetail();
+      }
+    };
   });
 
   useEffect(() => {
@@ -291,6 +454,9 @@ export function Conversations({
       if (!isTypingTarget(event.target) && consumeRefreshShortcut(event)) {
         return;
       }
+      if (!effectiveFocusMode && navigation.frames.length <= 1 && inSplitCatalog) {
+        return;
+      }
       if (!consumeEscape(event)) {
         return;
       }
@@ -298,7 +464,7 @@ export function Conversations({
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [selectedKey]);
+  }, [effectiveFocusMode, inSplitCatalog, navigation.frames.length, selectedKey]);
 
   function setDetailTab(tab: typeof detailTab) {
     setNavigation((current) => transitionConversationNavigation(current, { type: "set_tab", tab }));
@@ -373,13 +539,31 @@ export function Conversations({
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
         return;
       }
-      if (event.key === "/" && layoutMode === "split") {
+      if (event.key === "/" && inSplitCatalog) {
         event.preventDefault();
-        splitSearchRef.current?.focus();
-        splitSearchRef.current?.select();
+        if (effectiveFocusMode) {
+          setFocusMode(false);
+        }
+        if (masterCollapsed) {
+          setMasterCollapsed(false);
+        }
+        window.requestAnimationFrame(() => {
+          splitSearchRef.current?.focus();
+          splitSearchRef.current?.select();
+        });
         return;
       }
-      if ((event.key === "j" || event.key === "k") && rows.length > 0 && (layoutMode === "split" || selectedKey)) {
+      if (event.key === "[" && inSplitCatalog) {
+        event.preventDefault();
+        toggleMasterCollapsed();
+        return;
+      }
+      if ((event.key === "z" || event.key === "Z") && selectedKey) {
+        event.preventDefault();
+        toggleFocusMode();
+        return;
+      }
+      if ((event.key === "j" || event.key === "k") && rows.length > 0 && (inSplitCatalog || selectedKey)) {
         event.preventDefault();
         const currentIndex = selectedKey
           ? rows.findIndex((row) => conversationKey(row) === selectedKey)
@@ -399,11 +583,41 @@ export function Conversations({
     }
     document.addEventListener("keydown", onListKeyDown);
     return () => document.removeEventListener("keydown", onListKeyDown);
-  }, [layoutMode, loadDetail, pageData.rows, recordsView, selectedKey]);
+  }, [
+    effectiveFocusMode,
+    inSplitCatalog,
+    loadDetail,
+    masterCollapsed,
+    pageData.rows,
+    recordsView,
+    selectedKey,
+    setMasterCollapsed,
+    toggleFocusMode,
+    toggleMasterCollapsed,
+  ]);
 
   const linkedParent = loader.detail?.agent_relations.parent;
   const directParent = linkedParent?.status === "linked" ? linkedParent.session : null;
-  const inSplitCatalog = recordsView === "catalog" && layoutMode === "split" && !trash.selectionMode;
+  const activeSessionIndex = selectedKey
+    ? pageData.rows.findIndex((row) => conversationKey(row) === selectedKey)
+    : -1;
+  const sessionNav: ConversationSessionNavProps | null =
+    activeSessionIndex >= 0 && pageData.rows.length > 1
+      ? {
+          index: activeSessionIndex,
+          total: pageData.rows.length,
+          canPrev: activeSessionIndex > 0,
+          canNext: activeSessionIndex < pageData.rows.length - 1,
+          onPrev: () => {
+            const target = pageData.rows[activeSessionIndex - 1];
+            if (target) loadDetail(target);
+          },
+          onNext: () => {
+            const target = pageData.rows[activeSessionIndex + 1];
+            if (target) loadDetail(target);
+          },
+        }
+      : null;
 
   const detailPanel = selected ? (
     <ConversationDetailView
@@ -428,6 +642,12 @@ export function Conversations({
       exportStatus={loader.exportStatus}
       exportError={loader.exportError}
       follow={follow}
+      splitMode={inSplitCatalog}
+      masterCollapsed={effectiveMasterCollapsed}
+      onToggleMasterCollapsed={inSplitCatalog ? toggleMasterCollapsed : undefined}
+      focusMode={effectiveFocusMode}
+      onToggleFocusMode={toggleFocusMode}
+      sessionNav={sessionNav}
       onBack={navigation.frames.length > 1 ? backToParent : () => {
         if (directParent) loadDetail(directParent);
         else closeDetail();
@@ -447,10 +667,16 @@ export function Conversations({
     />
   ) : null;
 
+  const splitShellStyle = {
+    "--split-master-w": `${splitWidth}px`,
+  } as CSSProperties;
+
   const view = selected && !inSplitCatalog ? (
-    detailPanel
+    <div className={effectiveFocusMode ? "conversation-standalone-shell is-focus-mode" : "conversation-standalone-shell"}>
+      {detailPanel}
+    </div>
   ) : (
-    <div className="conversation-records">
+    <div className={effectiveFocusMode ? "conversation-records is-focus-mode" : "conversation-records"}>
       <div className="conversation-records-bar">
         <div className="conversation-records-switch">
           <Segmented
@@ -460,7 +686,10 @@ export function Conversations({
               { value: "catalog", label: t("目录") },
               { value: "checkup", label: t("会话体检") },
             ]}
-            onChange={setRecordsView}
+            onChange={(next) => {
+              setFocusMode(false);
+              setRecordsView(next);
+            }}
           />
         </div>
         {recordsView === "catalog" ? (
@@ -493,32 +722,75 @@ export function Conversations({
           onBack={() => setRecordsView("catalog")}
         />
       ) : inSplitCatalog ? (
-        <div className="conversation-split-shell">
-          <ConversationSplitList
-            searchInput={searchInput}
-            onSearchInput={setSearchInput}
-            search={search}
-            searchInputRef={splitSearchRef}
-            toolFailed={toolFailed}
-            onToolFailed={setToolFailed}
-            page={page}
-            pageSize={pageSize}
-            pageData={pageData}
-            loading={catalogLoading}
-            error={catalogError}
-            selectedKey={selectedKey}
-            onPage={setPage}
-            onSelect={loadDetail}
-            onPush={() => setPushOpen(true)}
-          />
+        <div
+          ref={splitShellRef}
+          style={splitShellStyle}
+          className={[
+            "conversation-split-shell",
+            effectiveMasterCollapsed ? "is-master-collapsed" : "",
+            resizingSplit ? "is-resizing" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          {!effectiveMasterCollapsed ? (
+            <>
+              <ConversationSplitList
+                searchInput={searchInput}
+                onSearchInput={setSearchInput}
+                search={search}
+                searchInputRef={splitSearchRef}
+                toolFailed={toolFailed}
+                onToolFailed={setToolFailed}
+                sortBy={sortBy}
+                sortDir={sortDir}
+                sortExplicit={sortExplicit}
+                onSort={setSort}
+                indexProgress={indexProgress}
+                indexProgressVisible={indexProgressVisible}
+                indexEtaSeconds={indexEtaSeconds}
+                page={page}
+                pageSize={pageSize}
+                pageData={pageData}
+                loading={catalogLoading}
+                error={catalogError}
+                selectedKey={selectedKey}
+                onPage={setPage}
+                onSelect={loadDetail}
+                onPush={() => setPushOpen(true)}
+              />
+              <div
+                className="conversation-split-resizer"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={t("调整分栏宽度（双击重置）")}
+                aria-valuemin={MIN_SPLIT_WIDTH}
+                aria-valuemax={MAX_SPLIT_WIDTH}
+                aria-valuenow={splitWidth}
+                title={t("调整分栏宽度（双击重置）")}
+                tabIndex={0}
+                onPointerDown={handleSplitPointerDown}
+                onPointerMove={handleSplitPointerMove}
+                onPointerUp={finishSplitDrag}
+                onPointerCancel={finishSplitDrag}
+                onDoubleClick={resetSplitWidth}
+                onKeyDown={handleSplitKeyDown}
+              />
+            </>
+          ) : null}
           <div className="conversation-split-detail">
             {detailPanel ?? (
               <div className="conversation-split-empty">
                 <EmptyState
                   icon="chat"
                   title={t("在左侧选择一条会话以查看完整对话与上下文")}
-                  hint={t("支持 j / k 键切换会话，/ 聚焦搜索")}
+                  hint={t("支持 J / K 切换会话，/ 聚焦搜索，[ 收起列表，Z 专注阅读")}
                 />
+                {effectiveMasterCollapsed ? (
+                  <Button size="sm" onClick={toggleMasterCollapsed}>
+                    {t("展开会话列表")}
+                  </Button>
+                ) : null}
               </div>
             )}
           </div>

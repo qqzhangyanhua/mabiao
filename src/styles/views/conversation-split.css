@@ -1,11 +1,16 @@
-/* 对话记录 Master-Detail 分栏工作台与工具/思考折叠精修。 */
-.conversation-records {
+/* 对话记录 Master-Detail 分栏工作台壳层：可拖拽分栏、收起/专注模式、搜索与排序条。 */
+.conversation-records,
+.conversation-standalone-shell {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
+}
+
+.conversation-records.is-focus-mode .conversation-records-bar {
+  display: none;
 }
 
 .conversation-records-bar {
@@ -13,7 +18,7 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   flex: 0 0 auto;
 }
 
@@ -24,18 +29,57 @@
 }
 
 .conversation-split-shell {
+  --split-master-w: 304px;
   display: grid;
-  grid-template-columns: 344px minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: var(--split-master-w) 10px minmax(0, 1fr);
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+}
+
+.conversation-split-shell.is-master-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.conversation-split-shell.is-resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+
+.conversation-split-resizer {
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.conversation-split-resizer::after {
+  content: "";
+  width: 2px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  transition:
+    height var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) ease,
+    width var(--dur-fast) ease;
+}
+
+.conversation-split-resizer:hover::after,
+.conversation-split-resizer:focus-visible::after,
+.conversation-split-shell.is-resizing .conversation-split-resizer::after {
+  width: 3px;
+  height: 72px;
+  background: var(--accent);
 }
 
 .conversation-split-master {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
   padding: 0;
   overflow: hidden;
 }
@@ -43,160 +87,163 @@
 .conversation-split-search-bar {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px;
+  gap: 6px;
+  padding: 8px 9px;
   border-bottom: 1px solid var(--line);
+}
+
+.conversation-split-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .conversation-split-search {
   max-width: none;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 7px 0 9px;
+}
+
+.conversation-split-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-faint);
+}
+
+.conversation-split-clear:hover {
+  background: var(--overlay-2);
+  color: var(--text);
+}
+
+.conversation-split-kbd {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xs);
+  background: var(--overlay-1);
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.conversation-split-search:focus-within .conversation-split-kbd {
+  opacity: 0;
+}
+
+.conversation-split-push {
+  flex: none;
 }
 
 .conversation-split-subbar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.conversation-split-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--overlay-recessed);
+}
+
+.conversation-split-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 22px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.conversation-split-chip:hover {
+  color: var(--text);
+  background: var(--overlay-1);
+}
+
+.conversation-split-chip.is-active {
+  background: var(--surface-3);
+  border-color: var(--line-strong);
+  color: var(--text);
+  box-shadow: var(--shadow-xs);
+}
+
+.conversation-split-chip.is-warn {
+  border-color: var(--line);
+}
+
+.conversation-split-chip.is-warn.is-active {
+  border-color: var(--orange-fg);
+  background: var(--status-warn-bg);
+  color: var(--orange-fg);
+}
+
+.conversation-split-dir {
+  font-size: 10px;
+  color: var(--accent-fg);
 }
 
 .conversation-split-count {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-}
-
-.conversation-master-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.conversation-master-item {
-  position: relative;
-  display: flex;
-  flex-direction: column;
   gap: 4px;
-  width: 100%;
-  padding: 9px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  transition:
-    background-color var(--dur-fast) ease,
-    border-color var(--dur-fast) ease;
-}
-
-.conversation-master-item:hover {
-  background: var(--overlay-2);
-}
-
-.conversation-master-item.is-active {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-}
-
-.conversation-master-item.is-active::before {
-  content: "";
-  position: absolute;
-  left: -1px;
-  top: 8px;
-  bottom: 8px;
-  width: 2.5px;
-  border-radius: 999px;
-  background: var(--accent);
-}
-
-.conversation-master-top {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.conversation-master-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-body);
-  font-weight: 560;
-  color: var(--text);
-}
-
-.conversation-master-time {
-  flex: none;
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-faint);
-}
-
-.conversation-master-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
   font-size: var(--text-micro);
-  color: var(--muted);
 }
 
-.conversation-master-project {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
+.conversation-split-index-bar {
+  display: grid;
+  gap: 4px;
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--line);
+  background: var(--overlay-1);
 }
 
-.conversation-master-model {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-}
-
-.conversation-master-foot {
+.conversation-split-index-copy {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
 }
 
-.conversation-master-cost {
-  color: var(--muted);
+.conversation-split-index-track {
+  display: block;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  overflow: hidden;
 }
 
-.conversation-master-warn {
-  margin-left: auto;
-  color: var(--orange-fg);
-  display: inline-flex;
-}
-
-.conversation-split-pager {
-  padding: 6px 10px 8px;
-  border-top: 1px solid var(--line);
-}
-
-.conversation-split-pager .pagination {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-
-.conversation-split-pager .pagination-total {
-  display: none;
+.conversation-split-index-track > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--dur-base) var(--ease-out);
 }
 
 .conversation-split-detail {
@@ -209,8 +256,11 @@
 
 .conversation-split-empty {
   flex: 1 1 auto;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   border: 1px dashed var(--line-strong);
   border-radius: var(--r-lg);
   background: var(--overlay-1);
@@ -218,6 +268,10 @@
 
 @container workspace (max-width: 980px) {
   .conversation-split-shell {
-    grid-template-columns: 280px minmax(0, 1fr);
+    --split-master-w: 268px;
+  }
+
+  .conversation-split-shortcuts {
+    display: none;
   }
 }
