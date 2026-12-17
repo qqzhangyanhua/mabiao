@@ -108,7 +108,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #64748b;
+  background: var(--muted);
 }
 
 .health-state.ok {
@@ -116,8 +116,8 @@
 }
 
 .health-state.ok::before {
-  background: #22c55e;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.12);
+  background: var(--green);
+  box-shadow: 0 0 0 3px var(--status-ok-bg);
 }
 
 .ingest-issues {

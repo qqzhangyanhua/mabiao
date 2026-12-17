@@ -180,3 +180,10 @@
     opacity: 1;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .side-drawer-backdrop,
+  .side-drawer {
+    animation: none;
+  }
+}

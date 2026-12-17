@@ -30,7 +30,8 @@
 
 .official-quota-alert-field input:focus {
   outline: none;
-  border-color: var(--purple);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .official-quota-alert-field em {

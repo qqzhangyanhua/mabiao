@@ -222,7 +222,7 @@
 }
 
 .report-dialog-style:focus-visible {
-  outline: 2px solid var(--accent-ring);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -369,7 +369,8 @@
 
 .report-signature-input:focus {
   outline: none;
-  border-color: var(--purple-fg);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .report-signature-input:disabled {

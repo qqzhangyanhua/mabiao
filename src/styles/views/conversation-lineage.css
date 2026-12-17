@@ -58,7 +58,7 @@
 
 .conversation-branches code {
   color: var(--text-faint);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   overflow-wrap: anywhere;
 }

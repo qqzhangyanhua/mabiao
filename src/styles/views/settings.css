@@ -136,7 +136,8 @@
 
 .scan-path-input-row input:focus {
   outline: none;
-  border-color: var(--purple);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .scan-path-meta {

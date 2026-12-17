@@ -162,7 +162,7 @@
 .worktime-chip:focus-visible,
 .worktime-segment:focus-visible {
   z-index: 2;
-  outline: 2px solid var(--accent-ring);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -216,7 +216,7 @@
   bottom: 0;
   width: 1.5px;
   background: var(--accent);
-  box-shadow: 0 0 8px var(--accent-ring);
+  box-shadow: 0 0 8px var(--focus-ring);
   pointer-events: none;
   z-index: 4;
 }

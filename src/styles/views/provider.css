@@ -266,7 +266,7 @@
 .provider-channel-card.is-active {
   border-color: var(--accent-border);
   background: var(--accent-soft);
-  box-shadow: 0 0 0 1px var(--accent-ring);
+  box-shadow: 0 0 0 1px var(--focus-ring);
 }
 
 .provider-channel-card-top {
@@ -291,12 +291,6 @@
   font-size: 11.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-[data-theme="light"] .provider-analytics .kpi,
-[data-theme="light"] .provider-analytics .panel {
-  border-color: var(--line);
-  box-shadow: var(--shadow-xs);
 }
 
 [data-theme="light"] .provider-channel-card {

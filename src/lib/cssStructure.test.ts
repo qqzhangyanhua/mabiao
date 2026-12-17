@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   countSourceLines,
+  findUndefinedCssVars,
   inspectStyleLayout,
   parseStyleEntry,
 } from "./cssStructure";
@@ -84,5 +85,41 @@ describe("仓库样式树", () => {
         };
       });
     expect(inspectStyleLayout({ entrySource: entry, files })).toEqual([]);
+  });
+
+  it("所有 var(--*) 引用都已在样式树定义或声明为内联变量", () => {
+    const stylesDir = new URL("../styles/", import.meta.url);
+    const names = readdirSync(stylesDir, { recursive: true });
+    const files = names
+      .filter((name) => name.endsWith(".css"))
+      .map((name) => {
+        const path = name.replaceAll("\\", "/");
+        return {
+          path,
+          source: readFileSync(new URL(path, stylesDir), "utf8"),
+        };
+      });
+    expect(findUndefinedCssVars(files, ["--matrix-alpha", "--heat-weeks"])).toEqual([]);
+  });
+});
+
+describe("findUndefinedCssVars", () => {
+  it("检出未定义的自定义属性，忽略注释和声明的内联变量", () => {
+    const issues = findUndefinedCssVars(
+      [
+        { path: "tokens.css", source: ":root { --ok: #fff; }\n" },
+        {
+          path: "view.css",
+          source: [
+            "/* var(--ignored-comment) */",
+            ".a { color: var(--ok); }",
+            ".b { opacity: var(--runtime-var); }",
+            ".c { outline: 2px solid var(--missing-ring); }",
+          ].join("\n"),
+        },
+      ],
+      ["--runtime-var"],
+    );
+    expect(issues).toEqual([{ path: "view.css", line: 4, name: "--missing-ring" }]);
   });
 });

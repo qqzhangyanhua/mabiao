@@ -188,7 +188,7 @@
   gap: 4px;
   margin: 0;
   padding-left: 16px;
-  color: var(--warn, var(--text-soft));
+  color: var(--orange-fg);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -205,10 +205,10 @@
 .session-carry-error {
   margin: 0;
   padding: 9px 11px;
-  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--red) 45%, var(--line));
   border-radius: 8px;
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
-  color: var(--danger);
+  background: var(--status-danger-bg);
+  color: var(--red-fg);
   font-size: 12px;
   line-height: 1.5;
 }

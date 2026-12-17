@@ -27,7 +27,7 @@
 
 .conversation-attachment-main > code {
   color: var(--text-faint);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -119,7 +119,9 @@
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(5, 8, 13, 0.88);
+  background: var(--scrim);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .conversation-image-dialog {
@@ -129,8 +131,8 @@
   height: min(820px, calc(100vh - 48px));
   min-height: 0;
   border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: var(--panel);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
   box-shadow: var(--shadow-lg);
 }
 
@@ -155,7 +157,7 @@
   min-height: 0;
   padding: 14px;
   overflow: auto;
-  background: #090b0f;
+  background: var(--surface-0);
 }
 
 .conversation-image-stage img {

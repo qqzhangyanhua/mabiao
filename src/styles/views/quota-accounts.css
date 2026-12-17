@@ -43,7 +43,8 @@
 
 .quota-board-search input:focus {
   outline: none;
-  border-color: var(--purple);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .quota-board-sort {
@@ -273,7 +274,7 @@
   border-radius: 8px;
   background: var(--field-bg);
   color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.45;
   resize: vertical;
@@ -283,7 +284,8 @@
 .quota-url-copy-row input:focus,
 .quota-dir-picker-row input:focus {
   outline: none;
-  border-color: var(--purple);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .quota-callback-Collapse {

@@ -32,8 +32,8 @@
   border: 1px solid var(--glass-border);
   border-radius: var(--r-lg);
   background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
@@ -153,7 +153,7 @@
 
 .filter-preset-item:focus-visible,
 .filter-preset-delete:focus-visible {
-  outline: 2px solid var(--accent-ring);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 

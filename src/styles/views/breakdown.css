@@ -306,13 +306,3 @@
 .breakdown-detail-panel table td {
   padding: 10px 12px;
 }
-
-[data-theme="light"] .breakdown-view .kpi,
-[data-theme="light"] .breakdown-view .panel {
-  border-color: var(--line);
-  box-shadow: var(--shadow-xs);
-}
-
-[data-theme="light"] .breakdown-detail-panel thead th {
-  background: var(--surface-1);
-}

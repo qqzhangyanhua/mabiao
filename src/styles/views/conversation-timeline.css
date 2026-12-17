@@ -115,6 +115,13 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .conversation-jump.ghost-btn {
+    animation: none;
+    transition: none;
+  }
+}
+
 .conversation-jump-glyph {
   display: grid;
   place-items: center;
@@ -254,7 +261,7 @@
 }
 
 .conversation-agent-link-title code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
 
@@ -344,7 +351,7 @@
 
 .conversation-event-identity code {
   color: var(--text-faint);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
 
@@ -365,7 +372,7 @@
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--overlay-recessed);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 

@@ -380,3 +380,9 @@
     opacity: 0.35;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot.busy {
+    animation: none;
+  }
+}

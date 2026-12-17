@@ -121,7 +121,7 @@
   margin: 0;
   font-size: 11px;
   line-height: 1.45;
-  color: var(--amber);
+  color: var(--orange-fg);
 }
 
 .report-narrative-error {
@@ -212,7 +212,7 @@
   border-radius: 6px;
   background: var(--bg);
   color: var(--text-soft);
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-size: 10px;
   line-height: 1.4;
   white-space: pre-wrap;

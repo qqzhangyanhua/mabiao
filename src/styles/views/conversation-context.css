@@ -193,7 +193,7 @@
 
 .conversation-context-layer li code {
   color: var(--text-faint);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -219,7 +219,7 @@
   border-radius: 7px;
   background: var(--overlay-recessed);
   color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.5;
   overflow-wrap: anywhere;

@@ -253,7 +253,3 @@
 .provider-cost-col {
   font-weight: 600;
 }
-
-[data-theme="light"] .provider-table thead th {
-  background: #f8f9fc;
-}
