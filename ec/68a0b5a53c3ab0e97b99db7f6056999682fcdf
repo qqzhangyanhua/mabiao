@@ -1,0 +1,164 @@
+docs/adr/0010-writing-user-owned-files.md
+  h_4132837b09b7e7 33
+docs/adr/0029-quota-accounts.md
+  h_4132837b09b7e7 13
+docs/platforms.md
+  h_4132837b09b7e7 14
+src-tauri/src/commands/quota.rs
+  h_4132837b09b7e7 435-444,493-494,502,504,541,544,659,662,713,717,843,846,896,899
+src-tauri/src/domain/quota.rs
+  h_4132837b09b7e7 261-269
+src-tauri/src/net.rs
+  h_4132837b09b7e7 114-201
+src-tauri/src/official_quota/accounts/antigravity_oauth.rs
+  h_4132837b09b7e7 260,289,296,321,349,357,372,401,409,411-413,420-421,424-432,450-453,459-464,466-469,471-474
+src-tauri/src/official_quota/accounts/codex_pkce.rs
+  h_4132837b09b7e7 236,265,273,299,344,353,661-666,668-679
+src-tauri/src/official_quota/accounts/copilot_device.rs
+  h_4132837b09b7e7 3,120,124,164,181,222,263-267,269,271-282,314-319,321-332
+src-tauri/src/official_quota/accounts/fetch_row.rs
+  h_4132837b09b7e7 7,9,12,23-28,40,42-44,70,107,125,136-143,145-173,191,203,213,242,343-348,351-353,355-361,363,369,375,381,388-462,469-488,491,497-501,507,512,533,552,556-563
+src-tauri/src/official_quota/accounts/mod.rs
+  h_4132837b09b7e7 60,92-94,260-261,404,607,741
+src-tauri/src/official_quota/accounts/refresh.rs
+  h_4132837b09b7e7 26,82-86,154,180-183,196-199,240,280-284,288
+src-tauri/src/official_quota/accounts/storage.rs
+  h_4132837b09b7e7 7,15,25-28,32-33,41-51,101-113
+src-tauri/src/official_quota/accounts/switch.rs
+  h_4132837b09b7e7 16-17,19-21,25,74,78-80,87,90-95,120-133,136-140,143-150,254,264-314,328-336,349-380,384-388,391-418,426,429,478,485-561,611,635-652,656-669,787-788,797-812,820-822
+src-tauri/src/official_quota/antigravity.rs
+  h_4132837b09b7e7 39,41,43,100-101,105,110,163-165,173,179,185,206-208,215,234-237,259,265,301,331-417,643,645,649,653-661,668-676,708-713,771-772,788-884,907-966,968,1015-1030,1034,1055-1266,1269-1273,1277-1291,1295-1326,1641-1648,1655,1673-1675,1700,1714-1723,1732,1741,1751,1754,1766,1772-1776,1782-1796,1803-1882
+src-tauri/src/official_quota/backoff.rs
+  h_4132837b09b7e7 20-22,26-28,115-116,122-132,134-144,150,160-227
+src-tauri/src/official_quota/claude_usage.rs
+  h_4132837b09b7e7 58-60,185,193-195,202-206,210-398
+src-tauri/src/official_quota/codex_usage.rs
+  h_4132837b09b7e7 53,187,196-198,214-218
+src-tauri/src/official_quota/copilot.rs
+  h_4132837b09b7e7 47-49,281,290-292,298-302
+src-tauri/src/official_quota/cursor.rs
+  h_4132837b09b7e7 58-59,62,191,196-198,204-208
+src-tauri/src/official_quota/devin.rs
+  h_4132837b09b7e7 49-51,157,172-174,180-184
+src-tauri/src/official_quota/droid.rs
+  h_4132837b09b7e7 60,111-113,468,473-475,481-485
+src-tauri/src/official_quota/env.rs
+  h_4132837b09b7e7 14-15,174,179-192,224,228-240,298,309,498-508
+src-tauri/src/official_quota/fetch.rs
+  h_4132837b09b7e7 25,34,42-46,524,531
+src-tauri/src/official_quota/grok.rs
+  h_4132837b09b7e7 209,213,231-233,263-265,285-289,293,599-601,607-611
+src-tauri/src/official_quota/identity.rs
+  h_4132837b09b7e7 245
+src-tauri/src/official_quota/lifecycle.rs
+  h_4132837b09b7e7 288,304,569-571
+src-tauri/src/official_quota/mod.rs
+  h_4132837b09b7e7 332-338,456-458,475-477
+src-tauri/src/official_quota/opencode.rs
+  h_4132837b09b7e7 46-48,138,143-145,157-161
+src-tauri/src/store/official_quota.rs
+  h_4132837b09b7e7 15-26,34,37,39,46-47,55-56,155,160,172,193-196,223-231,235-236,241,256,274
+src-tauri/src/store/schema.rs
+  h_4132837b09b7e7 231-232,253
+src-tauri/src/tests/antigravity_quota.rs
+  h_4132837b09b7e7 760-965
+src-tauri/src/tests/custom_quota/balance_presets.rs
+  h_4132837b09b7e7 207-209,242-244
+src-tauri/src/tests/custom_quota/rows.rs
+  h_4132837b09b7e7 229-231
+src-tauri/src/tests/custom_quota/tray_and_alerts.rs
+  h_4132837b09b7e7 56-58,346-348
+src-tauri/src/tests/net.rs
+  h_4132837b09b7e7 164-188
+src-tauri/src/tests/official_quota.rs
+  h_4132837b09b7e7 184-186,333-335,349-351
+src-tauri/src/tests/quota_account_profile.rs
+  h_4132837b09b7e7 1080-1359
+src-tauri/src/tests/quota_account_switch.rs
+  h_4132837b09b7e7 626-1291
+src-tauri/src/tests/quota_accounts.rs
+  h_4132837b09b7e7 194-196
+src-tauri/src/tests/quota_alerts.rs
+  h_4132837b09b7e7 24-26,71-73,113-115
+src-tauri/src/tests/quota_antigravity_oauth.rs
+  h_4132837b09b7e7 141-147,184-185,218-224
+src-tauri/src/tests/quota_backoff.rs
+  h_4132837b09b7e7 188-227
+src-tauri/src/tests/quota_codex_pkce.rs
+  h_4132837b09b7e7 27-34
+src-tauri/src/tests/quota_copilot_device.rs
+  h_4132837b09b7e7 19-26
+src-tauri/src/tests/quota_env_loopback.rs
+  h_4132837b09b7e7 43
+src-tauri/src/tests/quota_lifecycle.rs
+  h_4132837b09b7e7 1395
+src-tauri/src/tests/quota_pace.rs
+  h_4132837b09b7e7 356-358
+src-tauri/src/user_files.rs
+  h_4132837b09b7e7 286-308
+src/App.tsx
+  h_4132837b09b7e7 167,221
+src/TrayQuotaApp.tsx
+  h_4132837b09b7e7 11,14,18,122-127,149,151-154,156-157,159,166-196,265,320-373,387-389,391-392
+src/components/OfficialQuotaList.tsx
+  h_4132837b09b7e7 6-9,18-30,38,51-54,56-59,67-96,98-111,116,121-131,133-140,165-175,188-193,227,234-242,244-247,258,265-273,275-278,290-291,295-297,340-356,366-380,385-390,394,400-401,406-451,466-468,471-476,478-479,482-484,487-492,494-495,497-511,514-515,517-520,522-567,571,573,590,599,605-606,611,617-618,623-625,628-650,661-666,670-672,677-678,689-691,697-698,703-705,711-712,719-720,725-729,742-759,777-787
+src/components/OfficialQuotaPanel.hook.test.tsx
+  h_4132837b09b7e7 1,363-972
+src/components/OfficialQuotaPanel.tsx
+  h_4132837b09b7e7 2-5,13-19,24,26,36-37,43-44,50,54-71,85-100,104-112,114-136,154-172,174-189,197-233,250-258,271-371,373-393,401-404,406-409,419-426
+src/components/Overview.tsx
+  h_4132837b09b7e7 83,113,131,161,366,383
+src/components/OverviewPanels.tsx
+  h_4132837b09b7e7 48,65,87,104,170-171
+src/components/QuotaAccountCard.tsx
+  h_4132837b09b7e7 3-4,23,28,46,74,103-118,197-203,374-379,411,440,446
+src/components/QuotaAccountCardGrid.tsx
+  h_4132837b09b7e7 6,17,43,89-91
+src/components/QuotaAccountPanel.tsx
+  h_4132837b09b7e7 3,82,240-245,247,415
+src/components/type.ts
+  h_4132837b09b7e7 5,142-143,155-158,160-163
+src/hooks/usage/usageViewController.test.ts
+  h_4132837b09b7e7 113,117-137
+src/hooks/usage/usageViewController.ts
+  h_4132837b09b7e7 134,289,425-429,1187,1309-1326,1496-1521,1614-1622
+src/hooks/useQuotaRefreshFeedback.ts
+  h_4132837b09b7e7 1-44
+src/hooks/useUsageData.ts
+  h_4132837b09b7e7 284
+src/i18n/messages/uiRedesign.ts
+  h_4132837b09b7e7 56-73,130-147
+src/icons.tsx
+  h_4132837b09b7e7 38,114,173
+src/lib/officialQuotaDisplay.ts
+  h_4132837b09b7e7 286-316,425-448,460,463-469
+src/lib/quotaAccountCards.test.ts
+  h_4132837b09b7e7 7,13,303-387
+src/lib/quotaAccountCards.ts
+  h_4132837b09b7e7 1-5,350-398
+src/lib/quotaAccountMeta.ts
+  h_4132837b09b7e7 21,89-100
+src/styles.css
+  h_4132837b09b7e7 36
+src/styles/views/official-quota-notice.css
+  h_4132837b09b7e7 24-25,36-39
+src/styles/views/official-quota-switch.css
+  h_4132837b09b7e7 1-155
+src/styles/views/quota-account-cards.css
+  h_4132837b09b7e7 151-167
+src/styles/views/tray-popup.css
+  h_4132837b09b7e7 203-274
+src/types.ts
+  h_4132837b09b7e7 189-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "ec68a0b5a53c3ab0e97b99db7f6056999682fcdf",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
