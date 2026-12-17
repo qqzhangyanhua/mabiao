@@ -1,0 +1,20 @@
+scripts/release/package-manifests.mjs
+  h_4132837b09b7e7 4,20,26-36,127,160-174,178-183,190
+src-tauri/src/official_quota/antigravity.rs
+  h_4132837b09b7e7 39,41
+src-tauri/src/official_quota/claude_usage.rs
+  h_4132837b09b7e7 246
+src/lib/releaseManifest.test.ts
+  h_4132837b09b7e7 100-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "c6affde329183fc26651bc16ab9ef013d495629d",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
