@@ -68,8 +68,17 @@ pub fn resolve_session_resume_with_env(
     target: SessionResumeTarget<'_>,
     platform: TerminalPlatform,
 ) -> ResolvedSessionResume {
-    // Antigravity 的项目字段只存目录名，CLI 会按会话 ID 选回原项目。
-    let cwd = target.cwd.filter(|_| target.source != Source::Agy);
+    // Antigravity 的项目字段只存末段目录名；恢复时优先使用绝对 cwd，否则从可信 `.db` 回读完整工作区路径。
+    let agy_cwd = if target.source == Source::Agy {
+        resolve_agy_resume_cwd(env, target.cwd, target.source_files)
+    } else {
+        None
+    };
+    let cwd = if target.source == Source::Agy {
+        agy_cwd.as_deref()
+    } else {
+        target.cwd
+    };
     let wsl = detect_wsl_target(platform, cwd, target.source_files);
     let codex_provider = if target.source == Source::Codex {
         resolve_codex_provider_for_session(env, target.source_files, wsl.is_some())
@@ -150,4 +159,29 @@ pub(crate) fn session_source_files(session: &ConversationSessionRow) -> Vec<Stri
     } else {
         vec![session.source_file.clone()]
     }
+}
+
+fn resolve_agy_resume_cwd(
+    env: &ScanEnv,
+    cwd: Option<&str>,
+    source_files: &[String],
+) -> Option<String> {
+    if let Some(raw) = cwd.map(str::trim).filter(|value| !value.is_empty()) {
+        if raw.chars().any(|ch| matches!(ch, '\0' | '\r' | '\n'))
+            || crate::adapters::agy::is_absolute_workspace_path(raw)
+        {
+            return Some(raw.to_string());
+        }
+    }
+    let trust_roots = env.conversation_trust_roots(Source::Agy);
+    for raw in source_files {
+        let path = Path::new(raw);
+        if crate::conversation::trusted_path::ensure_trusted_path(path, &trust_roots).is_err() {
+            continue;
+        }
+        if let Some(dir) = crate::adapters::agy::load_workspace_dir_from_path(path) {
+            return Some(dir);
+        }
+    }
+    None
 }

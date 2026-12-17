@@ -130,7 +130,7 @@ export function SessionResumeCommand({
     <div className="session-resume">
       <div className="session-resume-label">
         <span>{t("恢复会话")}</span>
-        {command && source !== "agy" ? (
+        {command ? (
           <em>{t("在对应项目目录下执行，可直接粘贴或一键在终端打开")}</em>
         ) : null}
       </div>

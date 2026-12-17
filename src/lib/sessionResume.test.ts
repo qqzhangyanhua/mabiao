@@ -71,6 +71,13 @@ describe("sessionResumeHint", () => {
     expect(sessionResumeHint("cursor_agent", "cur-1").command).toBe("cursor-agent --resume cur-1");
     expect(sessionResumeHint("copilot", "cp-1").command).toBe("copilot --resume=cp-1");
     expect(sessionResumeHint("agy", "g-1", { cwd: "AI" }).command).toBe("agy --conversation g-1");
+    expect(sessionResumeHint("agy", "g-1", { cwd: "/work/AI", windows: false }).command).toBe(
+      "cd /work/AI && agy --conversation g-1",
+    );
+    expect(sessionResumeHint("agy", "g-1", { cwd: "C:\\work\\AI", windows: true }).command).toBe(
+      "Set-Location -LiteralPath 'C:\\work\\AI'; agy --conversation g-1",
+    );
+    expect(sessionResumeHint("agy", "g-1", { cwd: "AI\nid" }).command).toBeNull();
     expect(sessionResumeHint("qoder", "q-1").command).toBe("qodercli --resume q-1");
     expect(sessionResumeHint("qoder_cn", "qcn-1").command).toBe("qoderclicn --resume qcn-1");
     expect(sessionResumeHint("cline", "cl-1").command).toBe("cline --id cl-1");

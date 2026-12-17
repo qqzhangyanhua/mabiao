@@ -210,6 +210,142 @@ pub(crate) fn load_project(conn: &rusqlite::Connection) -> String {
     String::new()
 }
 
+/// 从 agy 会话库读取首个 workspace 的完整本地目录路径，供会话恢复命令 `cd` / 设置终端工作目录。
+/// 与只留末段目录名的 `load_project` 分开，避免影响消耗记录既有的项目归组口径。
+pub(crate) fn load_workspace_dir(conn: &rusqlite::Connection) -> Option<String> {
+    let mut stmt = conn
+        .prepare("SELECT data FROM trajectory_metadata_blob WHERE data IS NOT NULL")
+        .ok()?;
+    let rows = stmt.query_map([], |row| row.get::<_, Vec<u8>>(0)).ok()?;
+    for blob in rows.filter_map(Result::ok) {
+        if let Some(dir) = first_workspace_dir(&blob) {
+            return Some(dir);
+        }
+    }
+    None
+}
+
+pub(crate) fn load_workspace_dir_from_path(path: &Path) -> Option<String> {
+    let conn = source_sqlite::open_wal_readonly(path).ok()?;
+    load_workspace_dir(&conn)
+}
+
+fn first_workspace_dir(blob: &[u8]) -> Option<String> {
+    let mut found = None;
+    proto_wire::for_each_bytes_field(blob, |field, inner| {
+        if found.is_some() || field != u64::from(TRAJECTORY_WORKSPACE) {
+            return;
+        }
+        if let Some(uri) = proto_wire::text_at_path(inner, &[WORKSPACE_URI]) {
+            found = workspace_dir_from_uri(uri);
+        }
+    });
+    found
+}
+
+pub(crate) fn is_absolute_workspace_path(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || has_control_chars(trimmed) {
+        return false;
+    }
+    if trimmed.starts_with('/') || trimmed.starts_with(r"\\") {
+        return true;
+    }
+    is_windows_drive_path(trimmed)
+}
+
+fn has_control_chars(value: &str) -> bool {
+    value.chars().any(|ch| matches!(ch, '\0' | '\r' | '\n'))
+}
+
+fn is_windows_drive_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'/' | b'\\')
+}
+
+fn strip_file_uri_scheme(uri: &str) -> Option<&str> {
+    let prefix = uri.get(..7)?;
+    prefix.eq_ignore_ascii_case("file://").then(|| &uri[7..])
+}
+
+fn strip_localhost_authority(rest: &str) -> Option<&str> {
+    let prefix = rest.get(..10)?;
+    prefix
+        .eq_ignore_ascii_case("localhost/")
+        .then(|| &rest[9..])
+}
+
+pub(crate) fn workspace_dir_from_uri(uri: &str) -> Option<String> {
+    let trimmed = uri.trim();
+    if trimmed.is_empty() || has_control_chars(trimmed) {
+        return None;
+    }
+    let resolved = if let Some(rest) = strip_file_uri_scheme(trimmed) {
+        if let Some(local) = rest
+            .starts_with('/')
+            .then_some(rest)
+            .or_else(|| strip_localhost_authority(rest))
+        {
+            let raw_path = strip_windows_drive_leading_slash(local);
+            let decoded_buf = crate::adapters::amp::percent_decode(local);
+            let decoded_path = strip_windows_drive_leading_slash(&decoded_buf);
+            if decoded_path != raw_path
+                && Path::new(raw_path).exists()
+                && !Path::new(decoded_path).exists()
+            {
+                raw_path.to_string()
+            } else {
+                decoded_path.to_string()
+            }
+        } else if !rest.is_empty() && rest.contains('/') {
+            // `file://<host>/<share>/...`（例如 WSL UNC `file://wsl.localhost/Ubuntu/...`）
+            let decoded = crate::adapters::amp::percent_decode(rest);
+            format!(r"\\{}", decoded.replace('/', r"\"))
+        } else {
+            return None;
+        }
+    } else if is_absolute_workspace_path(trimmed) {
+        trimmed.to_string()
+    } else {
+        return None;
+    };
+
+    normalize_workspace_dir(resolved)
+}
+
+fn normalize_workspace_dir(raw: String) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || has_control_chars(trimmed) {
+        return None;
+    }
+    let normalized = if is_windows_drive_path(trimmed) {
+        let mut win = trimmed.replace('/', r"\");
+        while win.len() > 3 && win.ends_with('\\') {
+            win.pop();
+        }
+        win
+    } else if trimmed.starts_with(r"\\") {
+        let mut unc = trimmed.replace('/', r"\");
+        while unc.len() > 2 && unc.ends_with('\\') {
+            unc.pop();
+        }
+        unc
+    } else if trimmed.starts_with('/') {
+        let mut unix = trimmed.to_string();
+        while unix.len() > 1 && unix.ends_with('/') {
+            unix.pop();
+        }
+        unix
+    } else {
+        return None;
+    };
+
+    is_absolute_workspace_path(&normalized).then_some(normalized)
+}
+
 /// 剥 `file://`，再处理 Windows `file:///C:/…` 留下的 `/C:/` 前导斜杠。
 fn filesystem_path_from_workspace_uri(uri: &str) -> Option<PathBuf> {
     let stripped = uri.strip_prefix("file://").unwrap_or(uri);

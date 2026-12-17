@@ -46,6 +46,10 @@ function hasControlChars(value: string): boolean {
   return /[\0\r\n]/.test(value);
 }
 
+function isAbsoluteWorkspacePath(value: string): boolean {
+  return value.startsWith("/") || value.startsWith("\\\\") || /^[A-Za-z]:[/\\]/.test(value);
+}
+
 function isResumeSlug(source: string): source is keyof typeof RESUME_TEMPLATES {
   return Object.hasOwn(RESUME_TEMPLATES, source);
 }
@@ -86,8 +90,12 @@ export function sessionResumeHint(
   if (!id) {
     return { command: null, hint: MISSING_ID_HINT };
   }
-  // Antigravity 的项目字段只存目录名，CLI 会按会话 ID 选回原项目。
-  const folder = source === "agy" ? "" : (options.cwd?.trim() ?? "");
+  const rawFolder = options.cwd?.trim() ?? "";
+  // Antigravity 目录行的 project 字段仅存末段目录名；纯目录名不拼无效 cd，绝对路径正常前置 cd。
+  const folder =
+    source === "agy" && rawFolder && !hasControlChars(rawFolder) && !isAbsoluteWorkspacePath(rawFolder)
+      ? ""
+      : rawFolder;
   const codexProvider =
     source === "codex" ? (options.codexModelProvider?.trim() ?? "") : "";
   if (

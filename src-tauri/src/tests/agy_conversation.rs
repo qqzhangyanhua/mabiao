@@ -65,10 +65,12 @@ fn agy_session_feeds_catalog_detail_and_search() {
         .unwrap()
         .resume
         .expect("Antigravity resume");
-    assert_eq!(
-        resume.command.unwrap(),
-        format!("agy --conversation {SESSION}")
-    );
+    let expected_resume = if cfg!(windows) {
+        format!("Set-Location -LiteralPath '/no/such/repo/AI'; agy --conversation {SESSION}")
+    } else {
+        format!("cd /no/such/repo/AI && agy --conversation {SESSION}")
+    };
+    assert_eq!(resume.command.unwrap(), expected_resume);
 
     let detail = conversation::load_parsed_detail(&conn, home, "agy", SESSION).unwrap();
     assert_eq!(

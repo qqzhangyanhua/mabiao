@@ -1032,3 +1032,269 @@ fn wsl_codex_session_reads_wsl_codex_config_instead_of_host_config() {
     assert_eq!(resolved.rollout_provider, "openai");
     assert_eq!(resolved.current_provider, "wsl-relay");
 }
+
+#[test]
+fn agy_resume_resolves_workspace_dir_from_trusted_db_and_sets_terminal_cwd() {
+    use crate::test_support::{
+        trajectory_workspace_hex, write_agy_conversation_db_with_trajectory, GEN_HIGH,
+        STEP_SIX_TUPLE,
+    };
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path();
+    let conv_dir = home.join(".gemini/antigravity-cli/conversations");
+    let session_id = "agy-sess-1";
+
+    // 双 workspace（模拟 --add-dir）：应优先取首个主工作区，并正确解码空格与中文路径、剥离尾部斜杠。
+    let primary_hex = trajectory_workspace_hex(
+        "file:///Users/dev/my%20app/%E9%A1%B9%E7%9B%AE/",
+        Some("git@github.com:org/repo.git"),
+    );
+    let extra_hex = trajectory_workspace_hex("file:///Users/dev/secondary-dir", None);
+    let combined_hex = format!("{primary_hex} {extra_hex}");
+    let db = write_agy_conversation_db_with_trajectory(
+        &conv_dir.join(format!("{session_id}.db")),
+        &[STEP_SIX_TUPLE],
+        &[GEN_HIGH],
+        Some(&combined_hex),
+    );
+    let files = vec![db.to_string_lossy().into_owned()];
+    let env = ScanEnv::new(home);
+
+    let resolved = resolve_session_resume_with_env(
+        &env,
+        SessionResumeTarget {
+            source: Source::Agy,
+            session_id,
+            cwd: Some("项目"),
+            source_files: &files,
+        },
+        TerminalPlatform::Macos,
+    );
+    let expected_dir = "/Users/dev/my app/项目";
+    let expected_cmd = format!("cd '{expected_dir}' && agy --conversation {session_id}");
+    assert_eq!(resolved.dto.command.as_deref(), Some(expected_cmd.as_str()));
+    assert_eq!(
+        resolved.plan.as_ref().and_then(|plan| plan.cwd.as_deref()),
+        Some(expected_dir)
+    );
+
+    let prefs_file = home.join("terminal_prefs.json");
+    save_prefs(&prefs_file, TerminalPlatform::Macos, Some("ghostty")).expect("save ghostty");
+    let probe = FakeProbe::empty().with_bundle("Ghostty", "/Applications/Ghostty.app");
+    let executor = RecordingExecutor::new();
+    let opened = open_session_in_terminal_with(
+        &prefs_file,
+        &env,
+        SessionResumeTarget {
+            source: Source::Agy,
+            session_id,
+            cwd: Some("项目"),
+            source_files: &files,
+        },
+        TerminalPlatform::Macos,
+        &probe,
+        &executor,
+    )
+    .expect("open agy in ghostty");
+    assert_eq!(opened.command, expected_cmd);
+    let launched = executor.take();
+    assert_eq!(launched.len(), 1);
+    assert!(
+        launched[0]
+            .args
+            .contains(&format!("--working-directory={expected_dir}")),
+        "Ghostty 必须切到 agy 工作区目录：{:?}",
+        launched[0].args
+    );
+
+    // Windows 盘符 URI（含 %3A 与空格）以及 file://localhost 与 file://wsl.localhost UNC URI。
+    let win_hex = trajectory_workspace_hex("file:///c%3A/Users/foo/my%20app/", None);
+    let win_db = write_agy_conversation_db_with_trajectory(
+        &conv_dir.join("agy-win.db"),
+        &[STEP_SIX_TUPLE],
+        &[GEN_HIGH],
+        Some(&win_hex),
+    );
+    let win_files = vec![win_db.to_string_lossy().into_owned()];
+    let win_resolved = resolve_session_resume_with_env(
+        &env,
+        SessionResumeTarget {
+            source: Source::Agy,
+            session_id: "agy-win",
+            cwd: Some("my app"),
+            source_files: &win_files,
+        },
+        TerminalPlatform::Windows,
+    );
+    assert_eq!(
+        win_resolved
+            .plan
+            .as_ref()
+            .and_then(|plan| plan.cwd.as_deref()),
+        Some(r"c:\Users\foo\my app")
+    );
+    assert_eq!(
+        win_resolved.dto.command.as_deref(),
+        Some("Set-Location -LiteralPath 'c:\\Users\\foo\\my app'; agy --conversation agy-win")
+    );
+
+    let localhost_hex = trajectory_workspace_hex("file://localhost/work/app/", None);
+    let localhost_db = write_agy_conversation_db_with_trajectory(
+        &conv_dir.join("agy-local.db"),
+        &[STEP_SIX_TUPLE],
+        &[GEN_HIGH],
+        Some(&localhost_hex),
+    );
+    let localhost_files = vec![localhost_db.to_string_lossy().into_owned()];
+    let linux_resolved = resolve_session_resume_with_env(
+        &env,
+        SessionResumeTarget {
+            source: Source::Agy,
+            session_id: "agy-local",
+            cwd: Some("app"),
+            source_files: &localhost_files,
+        },
+        TerminalPlatform::Linux,
+    );
+    assert_eq!(
+        linux_resolved.dto.command.as_deref(),
+        Some("cd /work/app && agy --conversation agy-local")
+    );
+
+    let wsl_hex = trajectory_workspace_hex("file://wsl.localhost/Ubuntu/home/dev/app", None);
+    let wsl_db = write_agy_conversation_db_with_trajectory(
+        &conv_dir.join("agy-wsl.db"),
+        &[STEP_SIX_TUPLE],
+        &[GEN_HIGH],
+        Some(&wsl_hex),
+    );
+    let wsl_files = vec![wsl_db.to_string_lossy().into_owned()];
+    let wsl_resolved = resolve_session_resume_with_env(
+        &env,
+        SessionResumeTarget {
+            source: Source::Agy,
+            session_id: "agy-wsl",
+            cwd: Some("app"),
+            source_files: &wsl_files,
+        },
+        TerminalPlatform::Windows,
+    );
+    assert_eq!(wsl_resolved.dto.wsl_distro.as_deref(), Some("Ubuntu"));
+    assert_eq!(
+        wsl_resolved.dto.command.as_deref(),
+        Some(
+            "wsl.exe -d Ubuntu --exec /bin/sh -lc 'cd /home/dev/app && agy --conversation agy-wsl'"
+        )
+    );
+}
+
+#[test]
+fn agy_resume_enforces_trust_roots_and_handles_missing_or_malformed_workspace() {
+    use crate::test_support::{
+        trajectory_workspace_hex, write_agy_conversation_db_with_trajectory, GEN_HIGH,
+        STEP_SIX_TUPLE, TRAJECTORY_EMPTY_URI, TRAJECTORY_MALFORMED,
+    };
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path();
+    let env = ScanEnv::new(home);
+
+    // 1. 不在信任根下的 .db 不得被打开，也不会误拼 `cd AI`。
+    let untrusted_hex = trajectory_workspace_hex("file:///secret/dir", None);
+    let untrusted_db = write_agy_conversation_db_with_trajectory(
+        &home.join("outside/evil.db"),
+        &[STEP_SIX_TUPLE],
+        &[GEN_HIGH],
+        Some(&untrusted_hex),
+    );
+    let untrusted_files = vec![untrusted_db.to_string_lossy().into_owned()];
+    let untrusted = resolve_session_resume_with_env(
+        &env,
+        SessionResumeTarget {
+            source: Source::Agy,
+            session_id: "agy-untrusted",
+            cwd: Some("AI"),
+            source_files: &untrusted_files,
+        },
+        TerminalPlatform::Macos,
+    );
+    assert_eq!(
+        untrusted.dto.command.as_deref(),
+        Some("agy --conversation agy-untrusted")
+    );
+
+    // 2. 信任根下的空 URI、畸形 blob 与含换行注入的 URI 均安全退化为不带 cd。
+    let conv_dir = home.join(".gemini/antigravity-cli/conversations");
+    let evil_uri_hex = trajectory_workspace_hex("file:///tmp/bad%0Aid", None);
+    for (name, hex) in [
+        ("empty", TRAJECTORY_EMPTY_URI),
+        ("malformed", TRAJECTORY_MALFORMED),
+        ("newline", evil_uri_hex.as_str()),
+    ] {
+        let db = write_agy_conversation_db_with_trajectory(
+            &conv_dir.join(format!("{name}.db")),
+            &[STEP_SIX_TUPLE],
+            &[GEN_HIGH],
+            Some(hex),
+        );
+        let files = vec![db.to_string_lossy().into_owned()];
+        let resolved = resolve_session_resume_with_env(
+            &env,
+            SessionResumeTarget {
+                source: Source::Agy,
+                session_id: name,
+                cwd: Some("AI"),
+                source_files: &files,
+            },
+            TerminalPlatform::Macos,
+        );
+        assert_eq!(
+            resolved.dto.command.as_deref(),
+            Some(format!("agy --conversation {name}").as_str()),
+            "case={name}"
+        );
+    }
+
+    // 3. AGY_DATA_DIR 覆盖根同样受信任，可正常回读目录。
+    let custom_root = home.join("custom-agy");
+    let custom_hex = trajectory_workspace_hex("file:///work/custom-proj", None);
+    let custom_db = write_agy_conversation_db_with_trajectory(
+        &custom_root.join("conversations/agy-custom.db"),
+        &[STEP_SIX_TUPLE],
+        &[GEN_HIGH],
+        Some(&custom_hex),
+    );
+    let custom_env = ScanEnv::new(home).with_env_override("AGY_DATA_DIR", vec![custom_root]);
+    let custom_files = vec![custom_db.to_string_lossy().into_owned()];
+    let custom_resolved = resolve_session_resume_with_env(
+        &custom_env,
+        SessionResumeTarget {
+            source: Source::Agy,
+            session_id: "agy-custom",
+            cwd: Some("custom-proj"),
+            source_files: &custom_files,
+        },
+        TerminalPlatform::Linux,
+    );
+    assert_eq!(
+        custom_resolved.dto.command.as_deref(),
+        Some("cd /work/custom-proj && agy --conversation agy-custom")
+    );
+
+    // 4. 直接传入绝对 cwd 时无需回读文件即可前置 cd。
+    let direct = resolve_session_resume_with_env(
+        &env,
+        SessionResumeTarget {
+            source: Source::Agy,
+            session_id: "agy-direct",
+            cwd: Some("/work/direct"),
+            source_files: &[],
+        },
+        TerminalPlatform::Macos,
+    );
+    assert_eq!(
+        direct.dto.command.as_deref(),
+        Some("cd /work/direct && agy --conversation agy-direct")
+    );
+}

@@ -130,6 +130,37 @@ describe("SessionResumeCommand", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
+  it("renders directory hint and backend-resolved workspace command for agy", async () => {
+    const resume: SessionResumeDto = {
+      command: "cd /work/AI && agy --conversation agy-1",
+    };
+    invokeMock.mockResolvedValueOnce({
+      terminal_id: "terminal",
+      terminal_name: "Terminal",
+      command: resume.command!,
+      manual_paste_required: false,
+    } satisfies OpenTerminalResultDto);
+
+    render(
+      <I18nProvider>
+        <SessionResumeCommand source="agy" sessionId="agy-1" cwd="AI" resume={resume} />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText("在对应项目目录下执行，可直接粘贴或一键在终端打开")).toBeTruthy();
+    expect(screen.getByText("cd /work/AI && agy --conversation agy-1")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "在终端中打开" }));
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("open_session_in_terminal", {
+        source: "agy",
+        sessionId: "agy-1",
+        cwd: "AI",
+      });
+    });
+    expect(await screen.findByText("已在 Terminal 中打开")).toBeTruthy();
+  });
+
   it("hides copy and open buttons when source has no public resume command", () => {
     render(
       <I18nProvider>
