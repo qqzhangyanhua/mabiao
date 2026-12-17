@@ -1,0 +1,52 @@
+.cursor/rules/adapters.mdc
+  h_4132837b09b7e7 9,13-15,17-18,28
+.cursor/rules/frontend-react.mdc
+  h_4132837b09b7e7 13,25-26
+.cursor/rules/ingestion-cache.mdc
+  h_4132837b09b7e7 14,21
+.cursor/rules/project-overview.mdc
+  h_4132837b09b7e7 13,23-24,27-36,40-41,43,45-46,49,56,60,62-63,66-71
+.cursor/rules/rust-backend.mdc
+  h_4132837b09b7e7 31,33-34
+.cursor/rules/testing.mdc
+  h_4132837b09b7e7 30
+AGENTS.md
+  h_4132837b09b7e7 62,64,69-71,113
+ARCHITECTURE.md
+  h_4132837b09b7e7 5,8,15-16,18-20,23-24
+CONTEXT.md
+  h_4132837b09b7e7 124,140
+README.en.md
+  h_4132837b09b7e7 5,32,50-53,62-71,75-76,78-79,125-130,133-134,143-145,147,149
+README.md
+  h_4132837b09b7e7 5,32,50-53,62-71,75-76,78-79,125-130,133-134,143-145,147,149
+deploy/README.md
+  h_4132837b09b7e7 27,32,42
+docs/adr/0005-configurable-source-paths.md
+  h_4132837b09b7e7 49-52
+docs/adr/0016-css-layer-split.md
+  h_4132837b09b7e7 23,29
+docs/adr/0039-periodic-wrapped-reports.md
+  h_4132837b09b7e7 24,31
+docs/agent-layers.md
+  h_4132837b09b7e7 77,103-106,110-114,198,234,236,246,265,279-286
+docs/platforms.md
+  h_4132837b09b7e7 10-11,83,85
+docs/probe/official-quota.md
+  h_4132837b09b7e7 15-16,93,95-97,125,127,131,232,234,238-239,245-247,249,253,257,260-261
+docs/spikes/annual-report-research.md
+  h_4132837b09b7e7 3-5
+docs/spikes/report-dimensions.md
+  h_4132837b09b7e7 3-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "375cc1a5643cda543d5e8f5755fed6e8a52bec8e",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
