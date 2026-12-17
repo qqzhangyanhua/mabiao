@@ -1,0 +1,16 @@
+src/styles/layout/responsive.css
+  h_4132837b09b7e7 274-293
+src/styles/views/provider-charts.css
+  h_4132837b09b7e7 49-56,153,181-182,190-193,196-218,233-235,237,241-242,245-246,249-255,258-274,280-289,292-297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "f1d9e57bfe617b5ad9d2f02287bcc6be787f3323",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
