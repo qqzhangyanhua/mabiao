@@ -1,0 +1,62 @@
+src/lib/cssStructure.test.ts
+  h_4132837b09b7e7 5,89-124
+src/lib/cssStructure.ts
+  h_4132837b09b7e7 76-112
+src/styles/layout/filter-presets.css
+  h_4132837b09b7e7 35-36,156
+src/styles/layout/shell.css
+  h_4132837b09b7e7 383-388
+src/styles/ui/drawer.css
+  h_4132837b09b7e7 183-189
+src/styles/views/conversation-carry.css
+  h_4132837b09b7e7 191,208,210-211
+src/styles/views/conversation-context-visual.css
+  h_4132837b09b7e7 45
+src/styles/views/conversation-context.css
+  h_4132837b09b7e7 196,222
+src/styles/views/conversation-events.css
+  h_4132837b09b7e7 30,122-124,134-135,160
+src/styles/views/conversation-lineage.css
+  h_4132837b09b7e7 61
+src/styles/views/conversation-markdown.css
+  h_4132837b09b7e7 57,191
+src/styles/views/conversation-timeline.css
+  h_4132837b09b7e7 118-124,264,354,375
+src/styles/views/instruction-editor.css
+  h_4132837b09b7e7 263,353-358
+src/styles/views/official-quota-alerts.css
+  h_4132837b09b7e7 33-34
+src/styles/views/provider.css
+  h_4132837b09b7e7 269
+src/styles/views/quota-accounts.css
+  h_4132837b09b7e7 46-47,277,287-288
+src/styles/views/report-narrative.css
+  h_4132837b09b7e7 124,215
+src/styles/views/report-page.css
+  h_4132837b09b7e7 225,372-373
+src/styles/views/settings-extra.css
+  h_4132837b09b7e7 111,119-120
+src/styles/views/settings.css
+  h_4132837b09b7e7 139-140
+src/styles/views/studio-polish.css
+  h_4132837b09b7e7 6,74-77
+src/styles/views/work-notes-history.css
+  h_4132837b09b7e7 81
+src/styles/views/work-notes.css
+  h_4132837b09b7e7 217
+src/styles/views/work-timeline-controls.css
+  h_4132837b09b7e7 165,219
+src/styles/views/work-timeline.css
+  h_4132837b09b7e7 20,155-156,378
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "178b0ac0c9e90314021ca64d73a9321d2e70a94f",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
