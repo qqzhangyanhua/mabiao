@@ -59,12 +59,16 @@ pnpm build
 | 层 | 命令 |
 |----|------|
 | Adapter | `cargo test adapters` |
+| 扫描路径 | `cargo test scan_paths` |
 | 聚合 / 报告时段 | `cargo test parity` |
+| 报告 / Wrapped / 叙事 | `cargo test report` |
 | 摄取 | `cargo test ingest` |
 | Cursor 会话 / 账号 | `cargo test cursor` |
 | 官方额度 | `cargo test quota` |
 | 对话记录 | `cargo test conversation` |
-| 全局指令 | `cargo test instructions` |
+| 全局指令 / 用户文件 | `cargo test instructions` / `cargo test user_files` |
+| 受控会话文件操作 | `cargo test session_carry` / `cargo test session_trash` / `cargo test claude_relocate` |
+| 只读命令行 / MCP | `cargo test cli` |
 | 备份 | `cargo test backup` |
 | 远程服务登录与凭证 | `cargo test remote_server` |
 | 推送（读会话、打码、分批发送） | `cargo test push` |
@@ -106,7 +110,7 @@ pnpm build
 <!-- harness:generated:start scan=2026-11-02T07:18:50Z -->
 - auth or authentication / permissions：`crates/push-protocol/src/auth.rs`、`server/src/auth.rs`、`server/web/src/auth.tsx`。
 - billing：`src-tauri/src/billing_window.rs`、`src-tauri/src/domain/billing.rs`、`src-tauri/src/query/billing.rs`、`src-tauri/src/tests/billing.rs`、`src/components/BillingWindows.tsx`、`src/styles/views/billing.css`；共享计价另见 `crates/pricing/` 与层清单。
-- database migrations：`server/migrations/0001_accounts_devices_tokens.sql`、`0002_push_store.sql`、`0003_team_prices.sql`、`0004_project_merge.sql`、`0005_usage_cache_creation_1h.sql`、`0006_usage_response_timing.sql`、`0007_account_operations.sql`、`0008_team_price_tiers_and_snapshot.sql`、`0009_session_search_behavior_alerts.sql`、`0010_usage_service_tier.sql`。
+- database migrations：`server/migrations/0001_accounts_devices_tokens.sql`、`0002_push_store.sql`、`0003_team_prices.sql`、`0004_project_merge.sql`、`0005_usage_cache_creation_1h.sql`、`0006_usage_response_timing.sql`、`0007_account_operations.sql`、`0008_team_price_tiers_and_snapshot.sql`、`0009_session_search_behavior_alerts.sql`、`0010_usage_service_tier.sql`、`0011_performance_indexes.sql`。
 - deployment：`deploy/.env.example`、`deploy/README.md`、`deploy/docker-compose.yml`；CI / 安装包还涉及 `.github/workflows/`、`server/Dockerfile`。
 - public API or generated clients：`src-tauri/src/proto_wire.rs`；共享传输格式另见 `crates/push-protocol/`。
 - generated files：已确认项与名称误报见 Forbidden；扫描标签是检查线索，不自动扩大禁改范围。

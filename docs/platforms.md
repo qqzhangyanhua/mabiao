@@ -7,8 +7,8 @@
 | 平台 | GitHub 打包 | 菜单栏托盘 | 说明 |
 |------|-------------|------------|------|
 | macOS Apple Silicon / Intel | ✅ `.dmg` | ✅ | 关闭窗口后托盘继续刷新今日花费；主窗口启用 Overlay 透明标题栏融合侧栏顶部；未签名，需右键打开 |
-| Linux x64 | ✅ `.deb` / AppImage | ⚠️ 状态栏菜单 | 左键回退为状态栏菜单，不弹悬浮窗。CI 装 `webkit2gtk`。未在本机桌面验证 |
-| Windows x64 | ✅ NSIS `.exe` | ✅ 任务栏托盘 | 左键按任务栏边定位悬浮窗；用 32×32 图标且不当成模板。再次打开会取消最小化、聚焦，并短暂置顶再放下。未在本机桌面验证 |
+| Linux x64 | ✅ `.deb` / AppImage / `.rpm` | ⚠️ 状态栏菜单 | 左键回退为状态栏菜单，不弹悬浮窗。CI 装 `webkit2gtk`。未在本机桌面验证 |
+| Windows x64 | ✅ NSIS `.exe` / MSI | ✅ 任务栏托盘 | 左键按任务栏边定位悬浮窗；用 32×32 图标且不当成模板。再次打开会取消最小化、聚焦，并短暂置顶再放下。未在本机桌面验证 |
 | Linux ARM | ❌ 未纳入矩阵 | ⚠️ | 公开仓库可用 `ubuntu-22.04-arm`，需要时再加 |
 
 官方额度的凭证都是读各客户端本机已有的登录态，跨平台可用；Antigravity 的 `go-keyring` 系统凭据在 macOS 走登录钥匙串（`gemini` / `antigravity`）、Linux 走 `secret-tool`（需 `libsecret-tools` 与解锁桌面密钥环）、Windows 走 Credential Manager（`gemini:antigravity`），并在三个平台都支持读回和切号同步已存在的 `~/.gemini/jetski-standalone-oauth-token` / `~/.gemini/antigravity-cli/antigravity-oauth-token` 本地回退文件，最后回落到只读 `state.vscdb`。Claude Code 在 macOS 上显式切号时除写 `.credentials.json` 外，也会同步更新 `Claude Code-credentials`（或自定义 `CLAUDE_CONFIG_DIR` 对应的哈希服务名）钥匙串条目。其余本机文件摄取不受影响。
@@ -80,9 +80,9 @@ pnpm tauri build -- --target aarch64-apple-darwin
 pnpm tauri build -- --target x86_64-apple-darwin
 ```
 
-## 报告剪贴板
+## 报告剪贴板与导出
 
-周报海报首选写入系统剪贴板。用户显式「另存 PNG」走 ADR 0032，不在后台自动落盘。剪贴板路径：webview 用 `modern-screenshot` 的 `foreignObject` 截成 PNG → Rust 解码为未预乘 RGBA → `arboard` 写入。不要把 PNG 字节直接塞进剪贴板。
+周期报告（周报 / 月报 / 年报 / 自选区间，含故事流单卡、浓缩长图、简版单图与经典海报）首选写入系统剪贴板；用户显式「另存 PNG」、卡片墙批量 PNG 目录导出与纯矢量 `.svg` 导出走 ADR 0010 / 0032 / 0039 白名单入口，不在后台自动落盘。剪贴板路径：webview 用 `modern-screenshot` 的 `foreignObject` 截成 PNG → Rust 解码为未预乘 RGBA → `arboard` 写入。不要把 PNG 字节直接塞进剪贴板。
 
 | 平台 | 写入形态 | 已知差异 |
 |------|----------|----------|

@@ -12,8 +12,8 @@
 
 - `accessToken` + `expiresAt`（毫秒）。**`expiresAt` 为 0 或缺失不当成过期**——第三方代理会写 0，交给接口判。
 - 必须有 `user:profile` scope；`claude setup-token` 生成的纯推理 token 没有，接口会拒，先本地筛掉。
-- 只读不刷新：刷新会把新 token 写回第三方文件，违反 ADR 0010。过期就提示打开一次 Claude Code。
-- macOS 上 Claude Code 以钥匙串为准、文件为镜像；当前只读文件。
+- 只读不刷新：零配置取数不把新 token 写回第三方文件，过期就提示打开一次 Claude Code。
+- macOS 上 Claude Code 以钥匙串为准、文件为镜像；零配置取数只读 `.credentials.json`，仅在用户显式切号时同步合并写入 `Claude Code-credentials`（或自定义 `CLAUDE_CONFIG_DIR` 路径 SHA-256 前 8 位后缀）钥匙串条目并保留 `mcpOAuth` 等同级键（见 ADR 0029）。
 
 响应：
 
@@ -90,11 +90,11 @@ Cursor 订阅限额是多档并行，不能只取总量：
 
 ## Antigravity
 
-登录态两条，**macOS 上 AGY / 2.7+ 优先读钥匙串**：
+登录态分三条路径，**AGY / 2.7+ 优先读系统凭据库**：
 
-- service=`gemini`、account=`antigravity`（zalando go-keyring）
-- 值是 `go-keyring-base64:` + JSON：`token.{access_token,refresh_token,expiry}`、`auth_method`
-- 走 `/usr/bin/security find-generic-password`（和 Droid 同一条已授权路径，通常不弹框），5 秒超时
+- macOS 走登录钥匙串（`/usr/bin/security find-generic-password`，service=`gemini`、account=`antigravity`，5 秒超时）；Linux 走 `secret-tool`（需 `libsecret-tools` 与解锁桌面密钥环）；Windows 走 Credential Manager（`gemini:antigravity`）。
+- 值是 `go-keyring-base64:` + JSON：`token.{access_token,refresh_token,expiry}`、`auth_method`（zalando go-keyring）。
+- 其次检查本地回退凭据文件：`~/.gemini/jetski-standalone-oauth-token` 与 `~/.gemini/antigravity-cli/antigravity-oauth-token`（用户显式切号时若文件已存在则经 ADR 0010 同步原子更新，避免旧文件复活已切走账号）。
 
 旧 VSCode 壳才读 `state.vscdb`（和 Cursor 同样落在 `dirs::config_dir()` 下，Win 是 `%APPDATA%\Antigravity\User\globalStorage`，旧包还有 `Antigravity IDE/`）的 `ItemTable`：
 
@@ -122,12 +122,13 @@ Cursor 订阅限额是多档并行，不能只取总量：
 
 ## Droid (Factory)
 
-凭证读本机 `~/.factory`（`FACTORY_HOME_OVERRIDE` 可覆盖）：
+凭证读本机 `~/.factory`（`FACTORY_HOME_OVERRIDE` 可覆盖），按以下顺序发现（与零配置取数及默认本机导入共用）：
 
+- `login-keychain-v2`（仅 macOS）：密文在 `auth.v2.loginkeychain`，通过 `/usr/bin/security find-generic-password` 从 macOS 登录钥匙串（service=`Factory CLI`、account=`auth-encryption-key-security-cli` / `-dev`，5 秒超时）读取解密密钥；该条目信任 `/usr/bin/security` 二进制本身，通常不弹窗。
 - `auth.v2.file`：`base64(iv):base64(tag):base64(密文)`，AES-256-GCM，**iv 是 16 字节**（不是常见的 12），tag 单独一段而不是拼在密文尾。
 - `auth.v2.key`：明文放在旁边的 base64 32 字节密钥。
 - 解出 `{access_token, refresh_token, active_organization_id}`；`access_token` 是 WorkOS JWT（`iss=https://api.workos.com`）。
-- 旧版 `auth.json` 是明文同结构，作为兜底。macOS 上 droid 可能改用系统钥匙串，那种情况读不到，该行 `unavailable`。
+- 旧版 `auth.json` 是明文同结构，作为兜底。指定显式文件/目录导入时不碰系统钥匙串。
 
 `GET https://api.factory.ai/api/billing/limits`，`Authorization: Bearer <access_token>`：
 
@@ -228,36 +229,36 @@ REST `?format=credits` 对部分账号会 500（`Failed to serialize billing res
 
 ## 出网与代理
 
-所有 provider 请求都走 `net::agent_with_timeout`，不要再直接 `ureq::get/post`——ureq 不会自己读 `HTTPS_PROXY` 之类的环境变量，裸调用等于让必须走代理的用户全线连不上。
+所有对外请求都走 `net.rs` 统一出口（额度取数走 `net::agent_with_timeout` / `net::http_client`，OAuth 令牌交换与用户信息走 `net::oauth_http_client` 并禁止跨主机重定向），不要再直接裸调 `ureq::get/post`——裸调用不会读取应用代理配置、自定义根证书或环境变量。
 
-代理解析顺序：应用数据目录的 `network.json`（`{"proxy": "http://host:port"}`）> 环境变量 `HTTPS_PROXY` / `https_proxy` / `ALL_PROXY` / `all_proxy` / `HTTP_PROXY` / `http_proxy`。
+代理解析顺序：应用数据目录的 `network.json`（`{"proxy": "http://host:port", "no_proxy": "...", "root_certificate": "/path/to/ca.pem"}`）> 环境变量 `HTTPS_PROXY` / `https_proxy` / `ALL_PROXY` / `all_proxy` / `HTTP_PROXY` / `http_proxy`。
 
 - 两者都要支持：桌面应用从图形界面启动，拿不到用户在 shell profile 里 export 的变量。
 - `network.json` 里 `proxy` 写空串 = **明确直连**，用来盖掉不想要的环境变量。
-- 支持 `socks5://`（ureq 的 `socks-proxy` feature）。
-- 代理串解析失败时退回直连，而不是让所有 provider 一起挂掉。
-- `NO_PROXY` 当前不支持。
+- 支持 `socks5://`、可选 `no_proxy`（缺省回落环境变量 `NO_PROXY` / `no_proxy`）以及自定义 PEM 根证书（`root_certificate`，经 `reqwest` 生效）。
+- `ureq` 路径在代理串解析失败时退回直连；`reqwest` 路径校验配置并返回中文传输层诊断信息。
 
 ## 取数退避
 
 连续失败的 provider 先歇一会儿再试，状态在应用数据目录的 `official_quota_backoff.json`。
 
-- **被限流（错误里含「限流」或 429）**：起步 10 分钟，每次连续失败翻倍，封顶 60 分钟。
-- **其它失败**：起步 1 分钟，翻倍，封顶 15 分钟。
+- **被限流（错误里含「限流」或 429）**：起步 10 分钟，每次连续失败翻倍，封顶 60 分钟；若上游 429 响应带 `Retry-After`，优先尊重该建议时长（30 秒–60 分钟）。
+- **鉴权 / 权限失败（401 / 403 / 凭证失效或受限）**：起步 15 分钟，翻倍，封顶 60 分钟（重新授权或显式切号后立即清除冷却）。
+- **其它失败（网络抖动、结构变更等）**：起步 1 分钟，翻倍，封顶 15 分钟。
 - 成功即清零，下次失败从最短等待重新起步。封顶后不再增长，不会把 provider 永久拉黑。
-- **手动刷新同样受约束**——「多点几次」正是让限流恢复更慢的原因；但会返回「还要等 N 分钟」的提示，不能让按钮看起来没反应。
+- **普通刷新受退避约束**：冷却中返回「还要等 N 分钟」的提示；单行操作支持用户在冷却态显式点击「强制重试」（`fetch_target_forced_in`），改配置或切号时也会清掉对应冷却。
 - 状态落盘而不是只放内存：否则重启一次就绕过去了。
 - 冷却期间不覆盖已存的行，界面继续显示上次成功的结果。
 
-限流判定目前靠错误字符串里的标记（provider 的错误还是纯 `String`）。新增 provider 时，限流提示里要带「限流」或 HTTP 码。
+限流与鉴权分类目前靠错误字符串标记（provider 的错误还是纯 `String`）。新增 provider 时，限流提示里要带「限流」或 HTTP 码。
 
 ## 一次性 CLI
 
-`mabiao-quota` 输出上面这些额度的稳定 JSON，给 agent / 脚本用。
+`mabiao quota`（统一主命令，见 ADR 0034）与兼容入口 `mabiao-quota` 输出上面这些额度的稳定 JSON，给 agent / 脚本用。
 
 ```
-mabiao-quota            # 读缓存，不联网
-mabiao-quota --refresh  # 先取一次再输出（受退避与按需启用约束）
+mabiao quota            # 或 mabiao-quota：读缓存，不联网
+mabiao quota --refresh  # 或 mabiao-quota --refresh：先取一次再输出（受退避与按需启用约束）
 ```
 
 - **默认不联网**：额度接口大多限流很紧，脚本轮询应该打我们已缓存的结果。要新鲜数据才显式 `--refresh`。

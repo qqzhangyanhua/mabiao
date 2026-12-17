@@ -46,6 +46,10 @@
 | Aider | `AIDER_ANALYTICS_LOG` | 只读 `--analytics-log` 落盘的 JSONL。默认认 `~/.aider/analytics.jsonl`；覆盖可以是该文件或目录。不读、不写 `.aider.conf.yml` |
 | Warp | `WARP_HOME` | 指向含 `warp.sqlite` 的目录或该文件本身。默认扫 Linux `~/.local/state/warp-terminal`、macOS Group Container Stable/Preview、Windows `%LOCALAPPDATA%/warp/Warp/data` |
 | Windsurf | `WINDSURF_ACP_HOME` | 指向 `User/acp-events` 目录。默认扫 Linux/macOS/Windows 的 Devin 与 Windsurf 客户端路径 |
+| Cline IDE | `CLINE_IDE_TASKS_DIR` | 覆盖时直接扫该目录（应指向 `…/tasks`）；默认扫 VS Code / Insiders / VSCodium / Cursor / Windsurf / Trae 以及 vscode-server 的 `User/globalStorage/saoudrizwan.claude-dev/tasks`（与 Cline CLI 不是同一来源） |
+| Continue | `CONTINUE_GLOBAL_DIR` | 覆盖时扫 `<root>/sessions/*.json`（跳过索引 `sessions.json`）；默认 `~/.continue/sessions` |
+| GitHub Copilot Chat | `COPILOT_CHAT_DIR` | 覆盖时替换扫描目录；默认扫 VS Code 家族 `emptyWindowChatSessions` 与已存在的 `workspaceStorage/*/chatSessions`（与 Copilot CLI 不是同一来源） |
+| Kiro | `KIRO_HOME` | 覆盖时扫 `<root>/sessions/`（CLI 会话在 `cli/*.json` / `*.jsonl`）；默认 `~/.kiro/sessions` |
 
 环境变量的值可以是逗号分隔的多个绝对路径，会全部扫描并合并到同一次摄取/对账里（不是相互独立的多份缓存）。覆盖是整体替换默认值，不是追加；默认的多路径（Claude Code 的 XDG 双路径、Antigravity 的 CLI/IDE 双路径、Kimi 的 `~/.kimi` 与 `~/.kimi-code`）在显式设置对应环境变量后也不再自动附加。
 

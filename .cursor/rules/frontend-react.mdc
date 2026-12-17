@@ -10,7 +10,7 @@ alwaysApply: false
 
 - `tsconfig.json` 已开启 `strict`、`noUnusedLocals`、`noUnusedParameters`；禁止使用 `any`，禁止用 `as any` 逃逸类型检查
 - `src/types.ts` 里的类型手动对应 Rust `domain` 模块的 DTO（`domain.rs` 全量 re-export；字段名保持 `snake_case`，和后端序列化一致，不要转成 camelCase）；改了 Rust DTO 字段必须同步改这里
-- 来源显示名和来源联合类型不手写。`src/generated/displayIdentity.ts` 由 Rust 测试生成并提交（ADR 0028），全部导出都是 `as const` 字面量。`src/types.ts` 的手写镜像不再包含来源联合类型：`UsageSource` 从生成文件的 `SOURCE_SLUGS` 推导后 re-export。`sourceLabel` 仍在 `src/lib/format.ts`，读生成文件的 `DISPLAY_NAMES`，未知 slug 原样返回。官方额度开关文案走 `officialQuotaProviderLabel`，内置提供方同样读 `DISPLAY_NAMES`，不要再手写短名表。改了 Rust 侧来源或官方额度提供方的 slug、显示名、品牌或恢复命令后，先设 `MABIAO_UPDATE_DISPLAY_IDENTITY=1` 重写生成文件，再去掉该环境变量跑同一条测试，第二次必须通过：`cargo test --manifest-path src-tauri/Cargo.toml --lib tests::display_identity::display_identity_file_matches_committed_snapshot -- --exact`。不要手改生成文件。新增来源且属于已有品牌时，前端只把 slug 加进 `QUOTA_SOURCE_IDS`（手排顺序）。新品牌才补 `sourceGlyph.tsx` 的 SVG 和 `sourceIcon.ts` 的 `BRAND_TONE`。见 ADR 0001。
+- 来源显示名、品牌图形和来源联合类型不手写。`src/generated/displayIdentity.ts` 与 `src/generated/brandMarks.ts` 由 Rust 测试双端生成并提交（同步写入 `server/web/src/generated/`，见 ADR 0028），全部导出都是 `as const` 字面量。`src/types.ts` 的手写镜像不再包含来源联合类型：`UsageSource` 从生成文件的 `SOURCE_SLUGS` 推导后 re-export。`sourceLabel` 仍在 `src/lib/format.ts`，读生成文件的 `DISPLAY_NAMES`，未知 slug 原样返回。官方额度开关文案走 `officialQuotaProviderLabel`，内置提供方同样读 `DISPLAY_NAMES`，不要再手写短名表。改了 Rust 侧来源、官方额度提供方或 `CONVERSATION_ADAPTERS` 的 `has_conversation_body` 后，先设 `MABIAO_UPDATE_DISPLAY_IDENTITY=1` 重写生成文件，再去掉该环境变量跑同一条测试，第二次必须通过：`cargo test --manifest-path src-tauri/Cargo.toml --lib tests::display_identity::display_identity_file_matches_committed_snapshot -- --exact`。不要手改生成文件。新增来源且属于已有品牌时，前端只把 slug 加进 `QUOTA_SOURCE_IDS`（手排顺序）；引入新品牌时在 `src-tauri/src/tests/display_identity/marks.rs` 补图形再重新生成，`sourceGlyph.tsx` 直接读取 `BRAND_MARKS`，桌面端徽章默认回落 `tone-other`，仅需要专属色板时再补 `src/lib/sourceIcon.ts`（`CUSTOM_BRAND_TONES`）与 `src/styles/shared/tones.css`。见 ADR 0001、0028。
 - 组件 props 用内联对象类型或就近的 `type`，不需要为每个组件单独建 `.types.ts` 文件
 
 ## 组件规范
@@ -22,8 +22,8 @@ alwaysApply: false
 ## 样式
 
 - 入口是 `src/styles.css`，只放 `@import` 与注释，webview 仍只在这里引入一次。分层文件在 `src/styles/`：`base/`（token、reset）、`layout/`（外壳、尺寸断点）、`ui/`（`components/ui/` 原子件）、`shared/`（表格、色调、空态/加载）、`views/`（按域）。新样式写进对应层/域文件，不要把规则塞回入口。
-- 保持全局类名 + BEM 风格 + CSS 自定义属性主题（`--bg`、`--purple`、`--cyan` 等）。**不要引入** Tailwind、CSS Modules、CSS-in-JS。尺寸断点写在 `styles/layout/responsive.css`；`prefers-reduced-motion` 紧贴各自的动画定义。单文件不超过 400 行（`src/lib/cssStructure.ts` 门禁）。
-- 深色主题是唯一主题（`color-scheme: dark`），不需要考虑浅色模式适配。见 `docs/adr/0016-css-layer-split.md`。
+- 保持全局类名 + BEM 风格 + CSS 自定义属性主题（`--bg`、`--purple`、`--cyan` 等）。**不要引入** Tailwind、CSS Modules、CSS-in-JS。尺寸断点写在 `styles/layout/responsive.css`；`prefers-reduced-motion` 紧贴各自的动画定义。单文件不超过 400 行，且样式树不得引用未定义的 CSS 变量（均由 `src/lib/cssStructure.ts` + Vitest 门禁校验）。
+- 桌面端支持 Obsidian 深色（默认 `color-scheme: dark`）与 Warm Porcelain 浅色（`[data-theme="light"]`）双主题；新增颜色令牌须在两套主题下成对定义，避免硬编码单色导致浅色模式对比度失效。见 `docs/adr/0016-css-layer-split.md`。
 
 ## 与 Tauri 后端通信
 

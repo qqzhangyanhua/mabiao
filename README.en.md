@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Website](https://mabiao.dev)
 
-A local desktop app that scans AI coding CLI session files on your machine, normalizes them into **usage records**, and shows token usage, a work timeline, and the full event stream. **Read-only by default. Local usage records are not uploaded.**
+A local desktop app that scans AI coding CLI / IDE session files on your machine, normalizes them into **usage records**, and shows token usage, cost estimates, a work timeline, the full event stream, official quotas, periodic reports, and work notes. **Read-only by default with no uploads**; optionally push redacted records one-way to your own self-hosted remote server for team analytics.
 
 [![CI](https://github.com/qqzhangyanhua/mabiao/actions/workflows/ci.yml/badge.svg)](https://github.com/qqzhangyanhua/mabiao/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/qqzhangyanhua/mabiao)](https://github.com/qqzhangyanhua/mabiao/releases/latest)
@@ -29,6 +29,7 @@ Mabiao reads local directories. It does not replace vendor dashboards. **The ful
 | opencode | ✅ | ✅ | |
 | grok | ✅ | ✅ | |
 | Hermes | ✅ | ✅ | Native `actual_cost_usd` |
+| Antigravity (`agy`) | ✅ | ❌ | Per-session SQLite + protobuf; per-turn token breakdown (CLI + IDE) |
 | Crush | ✅ | ✅ | Native `cost`; root sessions only |
 | Aider | ✅ | ✅ | Only the JSONL the user enabled with `--analytics-log` |
 | kimi / gemini / dsh / copilot | ✅ | ❌ | dsh needs decompress; copilot totals only at session end |
@@ -46,7 +47,10 @@ Mabiao reads local directories. It does not replace vendor dashboards. **The ful
 | Warp | ✅ | ❌ | `warp.sqlite` session totals; credits are not USD |
 | Windsurf | ✅ | ❌ | ACP `usage_update` ndjson; no encrypted Cascade |
 | Qoder / Qoder CN | ✅ | ✅ | Claude Code shape; native `costUSD` |
-| Cline | ✅ | ✅ | CLI `messages.json`; native `metrics.cost` |
+| Cline / Cline IDE | ✅ | ✅ | CLI `messages.json` (`metrics.cost`) and VS Code-family `ui_messages.json` (`cost`) |
+| Continue | ✅ | ✅ | `~/.continue/sessions/*.json`; native `cost` / `totalCost` / `costUsd` |
+| GitHub Copilot Chat | ✅ | ✅ | VS Code-family `chatSessions`; native `costUsd` / `usd` / `cost` |
+| Kiro | ✅ | ✅ | `~/.kiro/sessions/cli/*.json`; explicit USD cost only (credits are not USD) |
 | Goose | ✅ | ❌ | `sessions.db` session totals; skip `hidden` |
 | Trae CLI | ✅ | ❌ | Codex rollout shape; includes jsonl.zst |
 | WorkBuddy / ZCode / Alma / CodeBuddy | ✅ | varies | See CONTEXT.md |
@@ -55,22 +59,24 @@ Dimensions, default paths, and limits: [`CONTEXT.md`](CONTEXT.md).
 
 ## Features
 
-- **Overview and breakdowns**: trends by hour / day / week / month; split by source, model, provider, project, and session; export CSV / JSON; save charts as images
-- **Work timeline**: lay sessions out as daily segments — duration, turns, and how much you ran in parallel
-- **Conversation records**: read local bodies and the event stream on demand (prompt / thought / tool / reply); export Markdown / JSON
-- **Quotas stay separate**: local 5-hour / 7-day estimate windows (not official caps) vs **official quota**. Nine built-in accounts — Claude / Codex / Cursor / Grok / Droid / Antigravity / OpenCode / Copilot / Devin — each with its plan label; Settings also accepts custom providers. Official quota rows can estimate time-to-100% from two consecutive snapshots (not the local 5-hour burn). The menubar shows today's spend and the tightest official percentage
-- **Global instructions**: lists the user-written instructions each source actually loads, kept out of token KPIs
-- **Cursor code volume**: editor AI line counts are a separate dimension, not mixed into token KPIs
-- **Local cache**: sqlite backup / restore / per-source rebuild; records stay archived (and counted) after source files rotate away
-- **Budget alerts**: optional monthly budget (USD); one system notification per threshold for local estimates or official quota
+- **Overview and breakdowns**: trends by hour / day / week / month; split by source, model, provider, project, and session; shows response timing estimates, cache savings, and service-tier (`priority` / `fast` / `ultrafast` / `flex`) pricing; export CSV / JSON and save charts as images
+- **Work timeline**: lay sessions from local usage sources and local Cursor sessions out into daily swimlanes — duration, turns, and parallel overlap
+- **Conversation records & session tools**: split-pane reader and on-demand event stream (prompt / thought / tool / reply), bilingual full-text search, context manifest & session checkup (with parameter tuning replay), cross-agent Session Carry, Session Trash, one-click terminal resume, and session commit attribution; export Markdown / JSON
+- **Periodic report studio**: weekly, monthly, annual, and custom ranges up to 366 days (including in-progress periods); five view modes (Story Deck, multi-aspect Card Gallery, Long Poster, Compact Poster, and 8 Classic Posters), 4 built-in Wrapped skins, one-click privacy masking, clipboard / pure-vector SVG / batch PNG export, and optional local-CLI 3-Call narrative enhancement
+- **Work notes**: summarize selected session ranges into a shareable recap using your locally installed AI CLI (Codex / Claude / Grok / Cursor Agent / Gemini / OpenCode / Qwen) — Mabiao stores no model API keys
+- **Quotas stay separate & multi-account switching**: local 5-hour / 7-day estimate windows (not official caps) vs **official quota**. Nine built-in providers — Claude / Codex / Cursor / Grok / Droid / Antigravity / OpenCode / Copilot / Devin — with plan labels, time-to-100% estimates, multi-account import / isolated dirs / in-app auth, and cross-platform one-click switching; plus 12 built-in custom provider presets. The menubar shows today's spend, the tightest official window, and quick account switching
+- **Global instructions & separate Cursor dimensions**: lists and safely edits the user-written instructions each source actually loads; Cursor code volume, cloud account usage, and local session behavior stay separate from local token KPIs
+- **Read-only CLI & MCP**: `mabiao quota / stats / search / export / push / mcp` (plus `mabiao-quota`) read local sqlite directly with no local OTLP listener, ready for scripts and external agents
+- **Optional team remote server & push**: self-hosted remote server (`server/`) and web dashboard (`server/web/`) in the same repo for unified team pricing, cross-member/project analytics, full-text search, read-only service API keys, and budget webhooks; see [`deploy/README.md`](deploy/README.md)
+- **Local cache, dual themes & alerts**: sqlite backup / restore / per-source rebuild with archived history when source files rotate away; Obsidian Dark & Warm Porcelain Light themes with `⌘K` command palette; budget, official quota, and low-balance system notifications
 
 ## Data and privacy
 
-- Default scan is read-only. **Local usage records are not uploaded**
-- Aggregates live in local sqlite; backup, restore, or rebuild from Settings
+- Default scan is read-only with **no uploads by default**. **Push** is the sole outbound channel for local records/bodies — opt-in only, with preview and secret redaction before sending one-way to your self-hosted remote server; see [`docs/adr/0026-push-to-remote-server.md`](docs/adr/0026-push-to-remote-server.md)
+- Aggregates live in local sqlite; backup, restore, or rebuild from Settings. Conversation bodies, derived FTS indexes, and credentials are excluded from backups
 - Cursor account usage only reads the local client's `state.vscdb` login state. There is no paste path, and it does not write a keychain
-- Zero-config official quota reads login state each client already keeps. When Cursor's `state.vscdb` has no usable credential, quota falls back to the `cursor-agent` keychain item `cursor-access-token` and `~/.cursor/auth.json`. Antigravity and Droid read the macOS Keychain. Quota accounts can also import or paste credentials; those go only to `quota_account_secrets.json`, which is left out of backup and push. None of these reads rewrite session bodies. See [`docs/adr/0029-quota-accounts.md`](docs/adr/0029-quota-accounts.md)
-- Editing global instructions writes the user's own instruction files through a whitelist; see [`docs/adr/0010-writing-user-owned-files.md`](docs/adr/0010-writing-user-owned-files.md)
+- Zero-config official quota reads login state each client already keeps (Cursor falls back to `cursor-agent` keychain / `~/.cursor/auth.json` when encrypted; Droid reads the macOS Keychain before keyfile / `auth.json`; Antigravity reads the OS keyring before local fallback files and `state.vscdb`). Quota account secrets are stored only in `quota_account_secrets.json` (0600, excluded from backup and push). Explicit account switching updates CLI credential files or keyring items via ADR 0010 backup protection while keeping IDE `state.vscdb` strictly read-only; see [`docs/adr/0029-quota-accounts.md`](docs/adr/0029-quota-accounts.md)
+- Editing global instructions, explicit PNG / SVG / Markdown exports, and controlled session file operations (Session Carry, Session Trash, Claude project relocation) all go through the single whitelist write entry (mtime check, pre-write backup, atomic rename), never permanently deleting (`rm`) or mutating third-party databases; see [`docs/adr/0010-writing-user-owned-files.md`](docs/adr/0010-writing-user-owned-files.md) and [`docs/adr/0037-controlled-session-file-operations.md`](docs/adr/0037-controlled-session-file-operations.md)
 
 ## Install
 
@@ -116,12 +122,15 @@ Ship cross-platform packages through the GitHub Release workflow. Do not treat a
 ## Development
 
 ```bash
-pnpm lint
-pnpm lint:fix
-pnpm format
-pnpm test       # Vitest (pure functions in src/lib)
-pnpm build      # tsc + vite build
+pnpm lint          # ESLint
+pnpm lint:fix      # auto-fix
+pnpm format        # Prettier
+pnpm test          # Vitest (pure functions, hooks, components & CSS guards)
+pnpm build         # tsc + vite build
+./scripts/check.sh # Root frontend + desktop Rust checks (fmt / clippy / cargo test)
 ```
+
+For independent checks covering `crates/`, `server/`, and `server/web/`, see [`AGENTS.md`](AGENTS.md).
 
 Re-run local token-field probing (developer machine only):
 
@@ -131,10 +140,13 @@ cargo run --bin probe --manifest-path src-tauri/Cargo.toml
 
 | Doc | What it covers |
 |------|------|
-| [`CONTEXT.md`](CONTEXT.md) | Domain terms and per-source coverage |
+| [`CONTEXT.md`](CONTEXT.md) | Domain terms and per-source coverage (all 39 sources) |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Module boundaries and dependencies |
+| [`docs/agent-layers.md`](docs/agent-layers.md) | Per-layer checklists and verification rules |
 | [`docs/platforms.md`](docs/platforms.md) | Cross-platform build and release |
+| [`deploy/README.md`](deploy/README.md) | Self-hosted remote server & web dashboard deployment |
 | [`docs/adr/`](docs/adr/) | Architecture decisions |
-| [`AGENTS.md`](AGENTS.md) | How to test and add an adapter |
+| [`AGENTS.md`](AGENTS.md) | Repo checks, tests, and contributor workflow |
 | [`docs/probe/`](docs/probe/) | Local field-probe notes |
 
 ## Contributing

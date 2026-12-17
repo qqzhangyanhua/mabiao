@@ -74,7 +74,7 @@
 
 1. 内置账号在 `domain::OfficialQuotaProvider::ALL`（`src-tauri/src/domain/quota.rs`）。新增一家：加 `official_quota/<provider>.rs`，并接到 `detect.rs` 与 `fetch.rs`（统一通过 `QuotaEnv` 获取 `ScanEnv` 凭证根 / `profile_dir` 与网络传输）。给 `display_name` 和 `brand` 补穷举分支，再重新生成展示身份文件（命令见 Adapter 节第 8 步）。首页额度开关的提供方 id 来自生成文件的 `OFFICIAL_QUOTA_PROVIDER_SLUGS`，文案经 `officialQuotaProviderLabel` 读 `DISPLAY_NAMES`，不要再手写短名表。
 2. 生命周期入口在 `official_quota/lifecycle.rs`：纯只读 `snapshot` / `snapshot_visible`（GUI `get_official_quota` 走读锁、`mabiao-quota` 默认走 `open_readonly`）在内存里叠加更新的本地 Claude statusline 捕获，不写 SQLite、不改告警状态、不弹通知；主动 `refresh_and_notify` / `refresh_target_*`（GUI、托盘 `sync_official_quota`、`mabiao-quota --refresh`）持久化结果与 Claude 捕获、评估一次阈值告警，并由 GUI 与托盘共同广播 `official-quota-updated`。
-3. 零配置取数只读各客户端已有登录态；默认客户端根由 `QuotaEnv` 内嵌的 `ScanEnv` 推导（含用户自定义扫描路径与环境变量），隔离 `profile_dir` 额度账号严格只读各自目录。额度账号的应用内授权（Codex PKCE、Copilot 设备码）只写应用密钥文件 `quota_account_secrets.json`，不进备份、不进推送；客户端文件、钥匙串和第三方数据库保持只读。见 ADR 0029。自定义提供商密钥是另一份被备份排除的文件。
+3. 零配置取数只读各客户端已有登录态；默认客户端根由 `QuotaEnv` 内嵌的 `ScanEnv` 推导（含用户自定义扫描路径与环境变量），隔离 `profile_dir` 额度账号严格只读各自目录。额度账号的应用内授权（Codex PKCE、Copilot 设备码、Antigravity Google 浏览器 OAuth）只写应用密钥文件 `quota_account_secrets.json`，不进备份、不进推送，仓库不存 `client_secret`。仅在用户显式点击切号时，经 ADR 0010 专用入口同步纯 JSON CLI 凭据文件（含 macOS Claude Code / Cursor CLI 钥匙串与跨平台 Antigravity 系统凭据及 `~/.gemini/` 已存在回退文件），IDE 平台 `state.vscdb` 始终只读。退避状态在 `official_quota_backoff.json`（含限流 + `Retry-After`、鉴权失败 15→60 分钟、一般失败三档，支持冷却态单行强制重试），见 ADR 0029。自定义提供商密钥是另一份被备份排除的文件。
 4. `official_quota.json` 是主窗口与托盘共享的官方额度可见性（`hidden_providers`）与告警配置唯一权威；修改走原子命令 `patch_official_quota_config`（`official_quota::patch_config`），前端不再把 `officialProviders` 写回 `localStorage`。
 5. `tray.rs::sync_official_quota` 在刷新、全量摄取后、每 5 分钟 stale 检查时走 `official_quota::refresh_and_notify`（受退避约束）并广播 `official-quota-updated`。总览额度面板不再自己轮询。最紧一档走 `official_quota::tightest_window`：`kind == balance` 的纯余额，以及无 `resets_at` 的自定义窗口，都不参与；有重置时间的自定义预算窗参与。低余额提醒在 `official_quota/notify.rs`：跌破阈值报一次，余额回到阈值以上才清锁。菜单栏文字偏好在 `tray_prefs.json`，macOS 默认打开。
 6. fixture 与 `QuotaEnv` 集成测试覆盖响应解析、只读纯度、托盘/CLI 同口径及配置原子更新。读 ADR 0008、0012、0013、0029、0033。
@@ -100,17 +100,18 @@
 
 ## 用户文件
 
-1. 全应用一个写入入口，路径在白名单内。
-2. 每次写入同时：写入前 mtime 校验、写入前备份到应用数据目录、同目录临时文件再 `rename`。
-3. 读 ADR 0010。`cargo test instructions` 绿。
+1. 全应用一个写入入口（`src-tauri/src/user_files/`），路径在白名单内，禁止直写第三方数据库（`state.vscdb`、sqlite / leveldb 等）。
+2. 覆盖既有文件时同时满足：写入前 mtime 校验、写入前备份到应用数据目录（密钥/钩子/凭据类备份用 0600 且不进用户备份包）、同目录临时文件再原子 `rename`；一次性导出（`.md` / `.json` / `.jsonl` / `.ndjson` / `.csv` / `.png` / `.svg`）与批量 PNG 目录导出以 no-replace 原子创建。
+3. 覆盖四类能力：全局指令编辑（ADR 0009 / 0010）、显式切号写 CLI 凭据与回退文件（ADR 0029）、显式导出与批量 PNG 目录（ADR 0032 / 0039）、以及受控会话文件操作（跨 Agent 会话流转 `session_carry`、会话回收站 `session_trash`、Claude 项目目录迁移 `claude_relocate`，严禁永久 `rm` 且保持消耗账本零双计，见 ADR 0037）。
+4. 读 ADR 0010、0029、0032、0037、0039。`cargo test instructions`、`cargo test user_files`、`cargo test session_carry`、`cargo test session_trash`、`cargo test claude_relocate` 绿。
 
 ## 报告
 
-1. 洞察规则写在 Rust `report`；前端 `reportCopy` 只把 payload 映射成文案。
-2. 七个槽位数字只取消耗记录。Cursor 账号用量可另开分区（ADR 0023），不得并进槽位数字。
-3. 新增时段聚合同步 `query.rs` 与 `aggregate.rs`，`cargo test parity` 绿。
-4. 海报 CSS 只走 `src/report/*.css` 与 `posterStyleRegistry`（ADR 0019）。
-5. 分享入口只出报告（ADR 0020）。读到 ADR 0018「周报 | 额度」时以 0020 为准。
+1. 侧栏一级页面（`#report`），三阶段分层模型（ADR 0039）：Stage 1 消耗记录基底同步原子返回（核心量化指标、按天/按月节奏严格本地 00:00 日切，05:00 逻辑切日仅限 `late_night` 卡凌晨分支）；Stage 2 本机已就绪对话正文确定性统计走异步命令与 SQLite 派生缓存（排除「码表生成」会话、上限 3,000 场抽样、纳入 `backup.rs::strip_conversation_event_index` 备份排除清单）；Stage 3 可选 3-Call 叙事增强默认关闭，仅复用本机 CLI「纪要引擎」与工作纪要互斥闸门，绝不内置模型 API Key 或 HTTP 客户端。
+2. 洞察与人格规则写在 Rust `report`；前端 `reportCopy` / `wrapped*Copy` 只把结构化 payload 映射成双语措辞。Cursor 账号用量可另开分区及热力图按日叠加并显式标注口径（ADR 0023 / 0039），不得并进消耗记录总量、活跃天数、来源占比、模型排行或洞察；官方额度与代码量仍不出现。
+3. 新增时段聚合同步 `query.rs` 与 `aggregate.rs`，`cargo test parity` 与 `cargo test report` 绿。
+4. 视图与样式隔离：支持五种视图模式（故事流 / 卡片墙 `9:16`·`3:4`·`1:1`·`16:9` / 浓缩长图 / 简版单图 / 经典 8 套单图海报），4 套 Wrapped 皮肤（`wrapped-midnight`、`wrapped-daylight`、`wrapped-editorial`、`wrapped-terminal`）与 8 套经典海报全部走 `src/report/` 独立 CSS 并由 `posterCss.test.ts` 门禁校验；纯矢量 SVG 与卡片墙批量 PNG 目录导出走 ADR 0010 / 0039 白名单入口。
+5. 读 ADR 0015、0018、0019、0020、0023、0032、0039（有冲突条款以 ADR 0039 为准）。`cargo test report`、`cargo test parity` 与 `pnpm test` 绿。
 
 ## 工作纪要
 
@@ -194,7 +195,7 @@
 
 `server/`：axum + sqlx + PostgreSQL，独立 Cargo 项目，不在 workspace 里。部署文件在 `deploy/`。
 
-1. **没有注册接口。** 账号只能由命令行 `mabiao-server create-admin` 或管理员接口创建；管理员接口只建成员。账号只停用不删除，停用时立即吊销该账号全部 token。
+1. **没有注册接口。** 账号只能由命令行 `mabiao-server create-admin` 或管理员接口创建；管理员接口只建成员。账号只停用不删除，停用时立即吊销该账号全部 token。账号运维、登出、改密、令牌/设备吊销、重启用、角色变更、重置密码、服务密钥（只读外部聚合 `AggregateReader`，禁止推送/写操作/读会话正文）与审计日志路由集中在 `server/src/account_routes.rs`。
 2. 密码用 argon2id 哈希；token 是 256 位随机数，库里只存 SHA-256，有效期 30 天。登录对「账号不存在 / 密码错 / 已停用」返回同一个错误。
 3. 数据隔离只有一个判定：`AuthedAccount::can_access`。每个按账号归属的数据接口先过它；管理员专属 handler 用 `AdminAccount` 参数。新增接口必须配「成员访问别人数据被拒」的测试。
 4. 凡是 body 带 `protocol_version` 的请求（登录、两个推送接口）先过 `push_protocol::check_protocol_version`，新增这类接口要补不兼容版本的测试；错误体一律是 `push_protocol::ApiError`。
@@ -230,9 +231,9 @@
 
 完成：fmt、clippy、`cargo test --manifest-path server/Cargo.toml` 三条绿。
 
-### 网页用的聚合与会话列表（`server/src/summary.rs`、`sessions::list`）
+### 网页用的聚合、检索与告警（`server/src/summary.rs`、`sessions::list`、`session_http.rs`、`alerts.rs`）
 
-接口：`GET /api/v1/usage/summary`、`GET /api/v1/usage/composition`、`GET /api/v1/usage`、`GET /api/v1/sessions`、`GET /api/v1/sessions/behavior`、`GET /api/v1/work-timeline`。
+接口：`GET /api/v1/usage/summary`、`GET /api/v1/usage/composition`、`GET /api/v1/usage`、`GET /api/v1/sessions`、`GET /api/v1/sessions/behavior`、`GET /api/v1/sessions/noise`、`GET /api/v1/sessions/export`、`GET /api/v1/sessions/{id}/export`、`GET /api/v1/work-timeline`、`GET/PUT /api/v1/admin/budgets`、`GET/POST /api/v1/admin/alerts/webhooks`、`DELETE /api/v1/admin/alerts/webhooks/{id}`、`POST /api/v1/admin/alerts/test`。
 
 1. 聚合在服务端做，网页只展示。费用与 token 只对 `usage_records` 求和（统一费用、客户端快照并列），不另算价格；改计价先改 `crates/pricing/` 与 `team_pricing`。按来源另外并上已推送会话：没有消耗记录的来源仍出现，`session_count` 是会话数，token 与费用为 0。
 2. 这些接口都走 `scope::Scope::resolve`（经 `AuthedAccount::can_access` 判定账号隔离并统一校验可选 `project_id`）：成员只看自己、指定别人的 `account_id` 得 403，管理员默认看全体；带了不存在、已合并或成员无数据的 `project_id` 一律得 404。新增同类接口要复用它并配越权测试。
@@ -242,7 +243,7 @@
 6. `GET /api/v1/usage/composition` 与消耗查询同一范围（账号、项目、from、to），一次给出 token 五口径的全量合计，以及按模型、来源、项目拆开。项目键是项目 id 的字符串，没有项目用空串。`unpriced_models` 只含 `unified_cost_source = 'none'`，三列都空的「没算过」不算未定价，最多 200 个模型，不从 `by_model` 的前几行里挑。网页的 token 构成走这个接口，不要把明细分页拉到浏览器里加总。
 7. `GET /api/v1/usage` 另收可选精确过滤 `source`、`model`、`unified_cost_source`（`native` / `team` / `snapshot` / `none`）。`totals` 仍是该过滤下的全部合计，不受分页影响。这些过滤不进 summary，避免合计被明细筛选带偏。每行按（账号, 设备, 来源, session_id）左连 `sessions`，对上则带 `session_pk`，对不上为空。
 8. `GET /api/v1/sessions/behavior` 统计已推送会话的语义事件，时间与会话列表相同，可按账号、项目过滤，不按消耗记录的 `occurred_at`。工具调用是 `kind = tool_call`；工具失败是 `kind = error` 且 `actor = tool`；失败率是工具失败 ÷ 工具调用，没有调用则为空。其它错误（`kind = error` 且执行者不是工具）单独计数，不进失败率。工具按 `name` 合并，空名字算「未命名」，按调用数、失败数、名字排序，最多 30 个，超出标 `tools_truncated`，合计始终是全量。这不是桌面端 Cursor 会话的失败率（那个是错误数除以轮次）。事件仍在 `sessions.events`，不另建表。
-9. 收窄测试：`cargo test --manifest-path server/Cargo.toml --test summary`；时间线 `cargo test --manifest-path server/Cargo.toml --test work_timeline`；构成、明细过滤与行为 `cargo test --manifest-path server/Cargo.toml --test analytics`。
+9. 收窄测试：`cargo test --manifest-path server/Cargo.toml --test summary`；时间线 `--test work_timeline`；构成、明细过滤与行为 `--test analytics`；账号运维与服务密钥 `--test account_operations` / `--test account_security`；全文检索、噪音与预算告警 `--test search_alerts` / `--test alert_grain`；权限隔离 `--test scope`。
 
 ### 会话详情、项目页与项目合并（`sessions::detail`、`project_admin.rs`）
 
@@ -261,7 +262,7 @@ React + Vite + Tailwind，独立前端项目（自己的 `package.json` 与 `pnp
 
 1. 响应类型在 `src/api/types.ts`，与 `server/src/api.rs` 一一对应；改了服务端响应就同步改它。
 2. 登录后 token 只放 `sessionStorage`。401 一律退回登录页；登录请求自己的 401 不算。
-3. hash 路由（`#/overview`、`#/members`、`#/member/:id`、`#/projects`、`#/project/:id`、`#/sources`、`#/session/:id`、`#/timeline`、`#/pricing`），可带 `?range=&mode=` 查询串。服务端静态托管不做「未知路径回退 index.html」。成员越权的路由被 `lib/route.ts::allowedRoute` 拉回自己页面（项目页、来源页、会话页与工作时间线成员也能进，数据范围由服务端判定；价目只给管理员），真正的拦截仍在服务端。
+3. hash 路由（`#/overview`、`#/members`、`#/member/:id`、`#/projects`、`#/project/:id`、`#/sources`、`#/sessions`、`#/session/:id`、`#/timeline`、`#/pricing`、`#/alerts`），可带 `?range=&mode=` 查询串。服务端静态托管不做「未知路径回退 index.html」。成员越权的路由被 `lib/route.ts::allowedRoute` 拉回自己页面（项目页、来源页、全部会话、会话页与工作时间线成员也能进，数据范围由服务端判定；总览、成员管理、价目与预算告警只给管理员），真正的拦截仍在服务端。
 4. 费用口径（统一价 / 客户端快照）只改展示，不重新请求。导出 CSV 两种费用都带；`lib/csv.ts` 会给以 `= + - @` 开头的文本加 `'`，防公式注入。
 5. 会话详情的上下文清单按证据层级分组（`lib/context.ts::tierOf`）：只有 `injected` 层且清单不是来自缓存、有注入快照、条目带原文才写「已注入（原文）」；磁盘可能生效、来自缓存无原文、按磁盘重建都各用自己的说法，不得写成已注入。改说法要同步 `context.test.ts`。项目改名与合并只在项目页对管理员显示，成员不请求 `/admin/` 接口。
 6. 服务端用 `--web-dir` / `MABIAO_WEB_DIR` 托管 `dist`（`router_with_web`）；镜像里已设好，镜像只拷贝 `dist`。调试构建（`cargo run -- serve`）若该目录上一级有 `vite.config.ts`，会自动 `vite build --watch`，保存源码后刷新浏览器即可；`MABIAO_WEB_WATCH=0` 关掉。发行构建不监视。静态托管测试：`cargo test --manifest-path server/Cargo.toml --test web`。
@@ -275,9 +276,14 @@ React + Vite + Tailwind，独立前端项目（自己的 `package.json` 与 `pnp
 
 ## 样式
 
-1. 按 `src/styles/` 分层、按域拆文件。入口 `src/styles.css` 只含 `@import`。
-2. 单文件 ≤ 400 行。门禁是 `src/lib/cssStructure.ts` + Vitest。
-3. 海报 CSS 走「报告」。读 ADR 0016。`pnpm test` 绿。
+1. 按 `src/styles/` 分层、按域拆文件。入口 `src/styles.css` 只含 `@import`。桌面端支持 Obsidian 深色（默认）与 Warm Porcelain 浅色（`[data-theme="light"]`）双主题，新增颜色令牌需成对定义。
+2. 单文件 ≤ 400 行，且样式树不得引用未定义的 CSS 自定义属性。门禁是 `src/lib/cssStructure.ts`（含 `findUndefinedCssVars`）+ Vitest。
+3. 海报与 Wrapped 样式走「报告」。读 ADR 0016、0039。`pnpm test` 绿。
+
+## 模型族生成快照
+
+1. 模型族归类规则以 Rust `src-tauri/src/model_family.rs` 为权威，经快照测试生成 `src/generated/modelFamily.ts`（禁止手改）。
+2. 改规则后两步刷新：`MABIAO_UPDATE_MODEL_FAMILY=1 cargo test --manifest-path src-tauri/Cargo.toml --lib tests::model_family::model_family_file_matches_committed_snapshot -- --exact`，再去掉环境变量重跑一次确认通过。
 
 ## Rust 模块边界
 

@@ -28,10 +28,10 @@ alwaysApply: false
 - 每个 command 都用 `tauri::async_runtime::spawn_blocking` 包裹阻塞的 sqlite/文件 IO，再 `.await.map_err(...)?`
 - command 内部只做：取 `AppState`、锁 `conn`、按需 `load_prices`，然后委托给 `query`/`ingest` 模块；不要把业务逻辑写进 command
 
-## 费用计算（cost.rs）
+## 费用计算（crates/pricing 与 cost.rs）
 
-- 费用优先级固定为：`native_cost`（来源自带）> 价目表精确匹配（model+provider）> 价目表 model 兜底（provider 为 None，含 LiteLLM 快照）> 标记 `unpriced`
-- 任何聚合路径（`aggregate.rs` 与 `query.rs`）都必须保持这个优先级语义一致；Cursor 账号用量走同一套 `cost.rs` 计价，不写进 UsageRecord
+- 计价规则与匹配本体在共享 crate `crates/pricing/`（`price_usage` / `price_usage_cached`），桌面端与远程服务共用；`cost.rs` 负责批量折叠与未定价诊断。优先级固定为：`native_cost`（来源自带）> 价目表精确匹配（model+provider）> 价目表 model 兜底（provider 为 None，含 LiteLLM 快照，支持别名、200k 阶梯价、1 小时缓存写与加速档位）> 标记 `unpriced`
+- 任何聚合路径（`aggregate.rs` 与 `query.rs`）都必须保持这个优先级语义一致；Cursor 账号用量走同一套计价逻辑，不写进 UsageRecord
 
 ## 通用
 

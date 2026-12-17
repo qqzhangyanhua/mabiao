@@ -10,7 +10,7 @@ alwaysApply: true
 ## 技术栈
 
 - 核心逻辑：Rust（`src-tauri/src`），Tauri 2 打包成原生桌面 App
-- 界面：React 19 + TypeScript（strict）+ Vite 6 + ECharts，纯前端展示，不含业务逻辑
+- 界面：React 19 + TypeScript（strict）+ Vite 8 + ECharts 6，纯前端展示，不含业务逻辑；另有独立的远程服务管理网页 `server/web/`（React 19 + Vite 6 + Tailwind 4）
 - 缓存：sqlite（`rusqlite`，bundled），可完全重建
 - 依赖安装用 `pnpm`（不要用 `npm`/`yarn`）；`npm run tauri dev` / `npm run tauri build` 等 script 名保留但仍应通过 `pnpm run` 调用
 
@@ -20,37 +20,55 @@ alwaysApply: true
 src-tauri/src/
   domain.rs / domain/     # 数据模型；根文件全量 re-export
   adapters/               # 每个 Usage Source 一个适配器
-  conversation/           # 对话记录编排（子模块私有，根上 re-export）
+  scan_paths/             # 39 来源声明式扫描路径规格与 ScanEnv 快照（ADR 0005）
+  conversation/           # 对话记录编排与 event_store（子模块私有，根上 re-export）
   commands/               # Tauri command 函数体
   instructions/           # 全局指令扫描（实时读盘）
-  official_quota/         # 官方额度（内置九家 + 自定义）
-  report/                 # 报告 / 洞察（Rust）
+  official_quota/         # 官方额度（内置九家 + 额度账号 + 自定义提供商）
+  report/                 # 周期报告 / Wrapped 洞察、语义统计与叙事编排（ADR 0015 / 0039）
+  work_notes/             # 本机 CLI 工作纪要与落盘识别（ADR 0021）
+  push/                   # 脱敏推送、台账与每日自动推送（ADR 0026）
+  remote_server/          # 远程服务地址校验、登录与 HTTP 客户端
+  cli/                    # 统一只读 CLI 与 MCP 子命令（ADR 0034）
+  session_carry/          # 跨 Agent 会话流转（ADR 0037）
+  session_trash/          # 会话回收站（ADR 0037）
+  claude_relocate/        # Claude Code 项目目录迁移（ADR 0037）
+  commit_attribution/     # 会话产出归因（本地 git 启发式关联）
   cursor_session.rs       # Cursor 会话 KPI 摄取
   cursor_account.rs       # Cursor 账号用量联网
   cursor_overlay.rs       # Cursor 账号用量叠进趋势 / 项目 / 应用分析
-  ingest.rs               # 扫描、可信摄取、归档对账
+  billing_window.rs       # 本机 5 小时 / 7 天估计计费窗
+  ingest.rs / staged.rs   # 扫描、分段可信摄取、归档对账（ADR 0003 / 0004 / 0027）
   store.rs / store/       # sqlite；ADAPTER_VERSION 在 store 根
-  query.rs / query/       # 聚合 SQL（analytics / billing / …）
+  query.rs / query/       # 聚合 SQL（analytics / billing / series / report_series / …）
   aggregate.rs            # 内存基准，parity 测试用
-  cost.rs                 # 费用推导
-  user_files.rs           # 用户文件唯一写入入口（ADR 0010）
+  cost.rs                 # 费用折叠与未定价诊断（规则本体在 crates/pricing/）
+  user_files/             # 用户文件唯一写入入口（ADR 0010 / 0032 / 0037 / 0039）
   backup.rs               # 备份 / 恢复
   work_timeline.rs        # 工作时间线
-  tray.rs / tray_*.rs     # 菜单栏托盘
+  tray.rs / tray/         # 菜单栏托盘与弹窗
   lib.rs                  # generate_handler! + AppState
   bin/
     probe.rs              # 本机字段探测
     quota.rs              # 官方额度 CLI（mabiao-quota）
     litellm_snapshot.rs
     bench_ingest.rs
+    bench_synth.rs
 src/
   App.tsx
   components/
+  generated/              # Rust 快照生成的展示身份、品牌图形与模型族（禁手改）
   hooks/                  # 前端 hooks（含 Cursor 账号自动刷新）
-  report/                 # 周报海报风格注册表
-  styles/                 # 分层 CSS（入口 styles.css）
+  report/                 # 周期报告：8 套经典海报 + wrapped/ 多视图与纯矢量 SVG
+  styles/                 # 分层 CSS（入口 styles.css，Obsidian 深色 / Warm Porcelain 浅色）
   lib/
   types.ts
+crates/
+  pricing/                # 桌面端与远程服务共用计价规则
+  push-protocol/          # 桌面端与远程服务共用推送协议
+server/                   # 独立 axum + sqlx + PostgreSQL 远程服务
+server/web/               # 独立管理网页前端
+deploy/                   # Docker Compose 部署配置
 docs/adr/
 ```
 

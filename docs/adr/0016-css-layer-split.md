@@ -20,10 +20,10 @@
 
 ## 门禁
 
-单文件不超过 400 行；入口不得夹带规则。校验是 `src/lib/cssStructure.ts` 的纯函数，由既有 Vitest seam 读真实文件断言，不新增 lint 挂点。
+单文件不超过 400 行；入口不得夹带规则；样式树不得引用未定义的 CSS 自定义属性（`findUndefinedCssVars`）。校验均为 `src/lib/cssStructure.ts` 的纯函数，由既有 Vitest seam 读真实文件断言，不新增 lint 挂点。桌面端支持深色（默认 `color-scheme: dark`）与浅色（`[data-theme="light"]`）双主题，新增颜色令牌需在两套主题下成对定义。
 
 ## 后果
 
 - 改对话记录样式打开对应域文件即可，不必搜整库。
 - 入口只聚合，单文件重新胀到几千行会被测试拦住。
-- webview **主壳**仍只在 `main.tsx` 引入 `styles.css` 这一处入口。周报 / 额度卡海报走 ADR 0019 的独立 CSS（`src/report/*.css`，由 `posterStyleRegistry` 引用），**不受**本 ADR 400 行门禁约束，但仍有 `posterCss.test.ts` 隔离校验。
+- webview **主壳**仍只在 `main.tsx` 引入 `styles.css` 这一处入口。周期报告海报与 Wrapped 皮肤走 ADR 0019 / 0039 的独立 CSS（`src/report/*.css` 与 `src/report/wrapped/*.css`，由 `posterStyleRegistry` / `skinRegistry` 引用），**不受**本 ADR 400 行门禁约束，但仍有 `posterCss.test.ts` 隔离校验。

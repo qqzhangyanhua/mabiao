@@ -121,7 +121,7 @@ _Avoid_: 把它当成又一份 token KPI，或把 Cursor 会话伪造成消耗�
 _Avoid_: 模板、后台自动落盘、把官方额度卡当成分享产物
 
 **报告 (Report)**：
-桌面端侧栏一级页面生成的周报 / 月报 / 年报及自选闭区间（最长 366 天）可分享周期回顾，支持历史已结束完整自然周期与标注截至日期的当前进行中周期。不是独立数据维度。核心量化指标、按天/按月节奏只来自消耗记录并严格遵守本地 00:00 日切（05:00 逻辑切日仅限深夜最晚时刻卡片）；Cursor 账号用量另开分区并另标口径，允许在「构建热力图」（`rhythm.heatmap_days`）上叠加按日活跃并显式标注口径，仍不得并进总量、活跃天数、来源占比、模型排行或洞察；代码量与官方额度不出现。在严格分层下，本机确定性统计层可只读已就绪对话记录（排除「码表生成」自生会话）产出高频词、口头禅、探索方向与高光候选，无正文时动态裁剪对应卡片；可选的**报告叙事增强**默认关闭，仅经既有本机 CLI「纪要引擎」执行脱敏 3-Call 润色（绝不内置模型 API Key 或 HTTP 通路），派生缓存不进备份。洞察与人格规则在 Rust 侧产生，前端只做双语措辞、实时隐私打码字段切换与**报告视图模式**（故事流 / 卡片墙 / 浓缩长图 / 经典单图海报）排版及纯矢量 SVG 生成。口径与演进见 ADR 0015 / 0019 / 0020 / 0023 / 0039。
+桌面端侧栏一级页面生成的周报 / 月报 / 年报及自选闭区间（最长 366 天）可分享周期回顾，支持历史已结束完整自然周期与标注截至日期的当前进行中周期。不是独立数据维度。核心量化指标、按天/按月节奏只来自消耗记录并严格遵守本地 00:00 日切（05:00 逻辑切日仅限深夜最晚时刻卡片）；Cursor 账号用量另开分区并另标口径，允许在「构建热力图」（`rhythm.heatmap_days`）上叠加按日活跃并显式标注口径，仍不得并进总量、活跃天数、来源占比、模型排行或洞察；代码量与官方额度不出现。在严格分层下，本机确定性统计层可只读已就绪对话记录（排除「码表生成」自生会话）产出高频词、口头禅、探索方向与高光候选，无正文时动态裁剪对应卡片；可选的**报告叙事增强**默认关闭，仅经既有本机 CLI「纪要引擎」执行脱敏 3-Call 润色（绝不内置模型 API Key 或 HTTP 通路），派生缓存不进备份。洞察与人格规则在 Rust 侧产生，前端只做双语措辞、实时隐私打码字段切换与**报告视图模式**（故事流 / 卡片墙 / 浓缩长图 / 简版单图 / 经典单图海报）排版及纯矢量 SVG 生成。口径与演进见 ADR 0015 / 0019 / 0020 / 0023 / 0039。
 _Avoid_: 摄取报告（那是 `IngestReport`）；滚动 7 天（那是计费窗）；把报告叫成导出或仪表盘截图；把官方额度或代码量写进报告；把 Cursor 账号用量并进消耗记录总量；与工作纪要混称（那个是独立页的逐会话自然语言工作汇总）；另造「年鉴 / Wrapped」作为平行一级领域词
 
 **洞察 (Insight)**：
@@ -137,7 +137,7 @@ _Avoid_: 报告（那个只读消耗记录、规则在 Rust）；周报；洞察
 _Avoid_: 适配器（那指把原始格式解析成消耗记录或对话记录的模块，方向相反）；来源 (Source)；把它当成又一个数据采集通道
 
 **全局指令 (Global Instruction)**：
-某个 Source 会跨项目加载的、由用户手写的自定义指令文本。独立于消耗记录、代码量、Cursor 会话与官方额度，不并入本机 token KPI。判定口径是「该 Source 真正会加载的」，不是磁盘上有哪些 markdown。**已扫描 22 个来源**（`instructions/mod.rs::scan`）：claude、codex、gemini、cursor、pi、opencode、kimi、dsh、grok、qwen、factory、cursor_agent、copilot、trae、cline、roo、kilo、zed、windsurf、omp、goose、aider；**未扫描** hermes、amp、agy、qoder、qoder_cn、workbuddy、zcode、alma、codebuddy、codebuddy_ide、cherry、openclaw、crush、warp。aider 没有用户级纯 Markdown 加载机制，记为无机制，不读也不写 `.aider.conf.yml`。agy 没有跨项目的用户手写指令文件：产品文档里 rules 只有目录级 `GEMINI.md` / `AGENTS.md`；全局根下无 rules 目录或全局规则文件；用户记忆经 language-server RPC 注入系统提示，不落本机 markdown。实时读盘，不写入 sqlite；可编辑文件走 ADR 0010 唯一写入入口。Cursor 遗留 memories、Claude 自动记忆是机器写的残渣，只可作体检项，不进本词条。
+某个 Source 会跨项目加载的、由用户手写的自定义指令文本。独立于消耗记录、代码量、Cursor 会话与官方额度，不并入本机 token KPI。判定口径是「该 Source 真正会加载的」，不是磁盘上有哪些 markdown。**已扫描 22 个来源**（`instructions/mod.rs::scan`）：claude、codex、gemini、cursor、pi、opencode、kimi、dsh、grok、qwen、factory、cursor_agent、copilot、trae、cline、roo、kilo、zed、windsurf、omp、goose、aider；**未扫描** hermes、amp、agy、qoder、qoder_cn、workbuddy、zcode、alma、codebuddy、codebuddy_ide、cherry、openclaw、crush、warp、cline_ide、continue_dev、copilot_chat、kiro。aider 没有用户级纯 Markdown 加载机制，记为无机制，不读也不写 `.aider.conf.yml`。agy 没有跨项目的用户手写指令文件：产品文档里 rules 只有目录级 `GEMINI.md` / `AGENTS.md`；全局根下无 rules 目录或全局规则文件；用户记忆经 language-server RPC 注入系统提示，不落本机 markdown。实时读盘，不写入 sqlite；可编辑文件走 ADR 0010 唯一写入入口。Cursor 遗留 memories、Claude 自动记忆是机器写的残渣，只可作体检项，不进本词条。
 _Avoid_: 规则、rules（会和本仓库的项目规则撞名）；记忆、memory（会和 Claude 自动记忆、Cursor 残留 memories 撞名）；提示词
 
 ## 采集源现状
