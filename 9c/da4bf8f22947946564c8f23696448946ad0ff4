@@ -1,0 +1,20 @@
+package.json
+  h_4132837b09b7e7 4
+src-tauri/Cargo.lock
+  h_4132837b09b7e7 2394
+src-tauri/Cargo.toml
+  h_4132837b09b7e7 3
+src-tauri/tauri.conf.json
+  h_4132837b09b7e7 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "9cda4bf8f22947946564c8f23696448946ad0ff4",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
