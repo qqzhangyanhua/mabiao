@@ -39,6 +39,8 @@
 .custom-quota-switch {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   min-height: 24px;
   padding: 0 10px;
   border: 1px solid var(--line-strong);
@@ -46,6 +48,8 @@
   background: transparent;
   color: var(--muted);
   font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
 }
 

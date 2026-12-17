@@ -31,14 +31,48 @@ fn local_day_filter_uses_local_midnight_and_end_as_utc_z() {
 }
 
 #[test]
-fn menu_bar_title_is_on_by_default_only_on_macos() {
-    assert!(crate::tray::menu_bar_title_default("macos"));
+fn menu_bar_title_is_off_by_default_on_all_platforms() {
+    assert!(!crate::tray::menu_bar_title_default("macos"));
     assert!(!crate::tray::menu_bar_title_default("linux"));
     assert!(!crate::tray::menu_bar_title_default("windows"));
-    assert!(crate::tray::menu_bar_text_enabled(None, "macos"));
+    assert!(!crate::tray::menu_bar_text_enabled(None, "macos"));
+    assert!(!crate::tray::menu_bar_text_enabled(None, "linux"));
     assert!(!crate::tray::menu_bar_text_enabled(None, "windows"));
+    assert!(crate::tray::menu_bar_text_enabled(Some(true), "macos"));
     assert!(!crate::tray::menu_bar_text_enabled(Some(false), "macos"));
     assert!(crate::tray::menu_bar_text_enabled(Some(true), "linux"));
+}
+
+#[test]
+fn label_prefs_view_defaults_to_icon_only_and_persists_explicit_toggle() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(crate::tray::LABEL_PREFS_NAME);
+
+    let initial = crate::tray::label_prefs_view(&path, "macos");
+    assert_eq!(initial.menu_bar_text, None);
+    assert!(!initial.effective);
+
+    crate::tray::save_label_prefs(
+        &path,
+        &crate::tray::TrayLabelPrefs {
+            menu_bar_text: Some(true),
+        },
+    )
+    .unwrap();
+    let enabled = crate::tray::label_prefs_view(&path, "macos");
+    assert_eq!(enabled.menu_bar_text, Some(true));
+    assert!(enabled.effective);
+
+    crate::tray::save_label_prefs(
+        &path,
+        &crate::tray::TrayLabelPrefs {
+            menu_bar_text: Some(false),
+        },
+    )
+    .unwrap();
+    let disabled = crate::tray::label_prefs_view(&path, "macos");
+    assert_eq!(disabled.menu_bar_text, Some(false));
+    assert!(!disabled.effective);
 }
 
 #[test]

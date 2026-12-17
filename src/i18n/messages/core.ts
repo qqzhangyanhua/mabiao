@@ -177,8 +177,8 @@ export const coreZh = {
     "按间隔重新摄取本机会话数据。Cursor 账号用量不在此列，可在 Cursor 页单独打开。",
   自动刷新间隔: "自动刷新间隔",
   菜单栏文字: "菜单栏文字",
-  "在菜单栏写出今日花费和最紧的一条额度。macOS 默认打开，其它系统默认关闭。":
-    "在菜单栏写出今日花费和最紧的一条额度。macOS 默认打开，其它系统默认关闭。",
+  "默认关闭，只显示图标。打开后在菜单栏写出今日花费和最紧的一条额度。":
+    "默认关闭，只显示图标。打开后在菜单栏写出今日花费和最紧的一条额度。",
   已打开: "已打开",
   已关闭: "已关闭",
   打开主窗口: "打开主窗口",
@@ -783,8 +783,8 @@ export const coreEn: { [K in keyof typeof coreZh]: string } = {
     "Re-read local sessions on an interval. Cursor account usage has its own switch on the Cursor page.",
   自动刷新间隔: "Auto-refresh interval",
   菜单栏文字: "Menu bar text",
-  "在菜单栏写出今日花费和最紧的一条额度。macOS 默认打开，其它系统默认关闭。":
-    "Show today's spend and the tightest quota in the menu bar. On by default on macOS, off elsewhere.",
+  "默认关闭，只显示图标。打开后在菜单栏写出今日花费和最紧的一条额度。":
+    "Off by default, showing only the icon. Turn on to show today's spend and the tightest quota in the menu bar.",
   已打开: "On",
   已关闭: "Off",
   打开主窗口: "Open main window",

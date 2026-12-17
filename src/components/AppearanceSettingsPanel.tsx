@@ -128,7 +128,7 @@ export function AppearanceSettingsPanel({
         <div className="settings-row">
           <div className="settings-row-copy">
             <h3>{t("菜单栏文字")}</h3>
-            <p>{t("在菜单栏写出今日花费和最紧的一条额度。macOS 默认打开，其它系统默认关闭。")}</p>
+            <p>{t("默认关闭，只显示图标。打开后在菜单栏写出今日花费和最紧的一条额度。")}</p>
           </div>
           <button
             type="button"

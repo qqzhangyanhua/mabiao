@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 use crate::domain::OfficialQuotaDisplayMode;
 use crate::official_quota;
 
-/// macOS 菜单栏默认写出今日花费；其它系统默认不占标题。
-pub fn menu_bar_title_default(os: &str) -> bool {
-    os == "macos"
+/// 默认不在菜单栏写出文字，各平台均只显示图标；需要时可在设置页手动打开。
+pub fn menu_bar_title_default(_os: &str) -> bool {
+    false
 }
 
 pub fn menu_bar_text_enabled(pref: Option<bool>, os: &str) -> bool {
@@ -47,7 +47,7 @@ pub const LABEL_PREFS_NAME: &str = "tray_prefs.json";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrayLabelPrefs {
-    /// `None` 用本机系统的默认。`Some` 是用户在设置页拨过的开关。
+    /// `None` 用默认行为（关闭，只显示图标）。`Some` 是用户在设置页拨过的开关。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub menu_bar_text: Option<bool>,
 }

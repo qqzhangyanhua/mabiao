@@ -298,6 +298,10 @@
     align-items: stretch;
   }
 
+  .settings-row > .custom-quota-switch {
+    align-self: flex-start;
+  }
+
   .cursor-overview-metrics,
   .split-2 {
     grid-template-columns: 1fr;
