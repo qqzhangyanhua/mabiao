@@ -1,0 +1,30 @@
+docs/adr/0033-pure-balance-quota-windows.md
+  h_4132837b09b7e7 3-4
+docs/agent-layers.md
+  h_4132837b09b7e7 79
+src-tauri/src/tests/tray.rs
+  h_4132837b09b7e7 34-35,38-39,41,46-77
+src-tauri/src/tray/label.rs
+  h_4132837b09b7e7 8-10,50
+src/components/AppearanceSettingsPanel.tsx
+  h_4132837b09b7e7 131
+src/i18n/messages/core.ts
+  h_4132837b09b7e7 180-181,786-787
+src/styles/shared/feedback.css
+  h_4132837b09b7e7 301-304
+src/styles/views/quota-tray.css
+  h_4132837b09b7e7 42-43,51-52
+src/styles/views/settings.css
+  h_4132837b09b7e7 63-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "f20ee74e763954c53b62161b6f63cefe04ffe4cd",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
