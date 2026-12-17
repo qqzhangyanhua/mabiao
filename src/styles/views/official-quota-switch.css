@@ -1,0 +1,155 @@
+/* 概览页官方额度多账号当前标识、快捷切换底栏与添加账号按钮 */
+
+.official-quota-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.official-quota-recommend-list {
+  margin-top: 10px;
+}
+
+.official-quota-switch-banner {
+  margin-top: 10px;
+}
+
+.official-quota-list:not(.is-arrangeable) .official-quota-row {
+  display: flex;
+  flex-direction: column;
+}
+
+.official-quota-row.is-current {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px var(--accent-soft);
+}
+
+.official-quota-row.is-current:hover {
+  border-color: var(--accent);
+}
+
+.official-quota-row.is-recommended {
+  border-color: rgba(34, 197, 94, 0.55);
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.22);
+}
+
+.official-quota-row.is-recommended:hover {
+  border-color: rgba(34, 197, 94, 0.78);
+}
+
+.official-quota-title > strong {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.official-quota-current-pill,
+.official-quota-recommended-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: var(--r-full);
+  background: var(--status-ok-bg);
+  color: var(--green-fg);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.official-quota-switched-at {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 6px;
+  color: var(--muted);
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.official-quota-credits {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  color: var(--text-soft);
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.official-quota-row.has-footer > .official-quota-windows,
+.official-quota-row.has-footer > .official-quota-credits,
+.official-quota-row.has-footer > .official-quota-error-box,
+.official-quota-row.has-footer > .official-quota-todo,
+.official-quota-row.has-footer > .muted {
+  margin-bottom: 10px;
+}
+
+.official-quota-row.has-footer > .official-quota-windows:has(+ .official-quota-credits) {
+  margin-bottom: 0;
+}
+
+.official-quota-refresh.is-ok {
+  color: var(--green-fg);
+}
+
+.official-quota-refresh.is-fail {
+  color: var(--red-fg);
+}
+
+.official-quota-row-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.official-quota-current-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--green-fg);
+  font-size: var(--text-micro);
+  font-weight: 500;
+}
+
+.official-quota-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.official-quota-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
+  font-size: var(--text-micro);
+}
+
+.official-quota-switch-btn:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.official-quota-switch-btn.is-busy {
+  color: var(--accent-fg);
+}
+
+.official-quota-switch-btn.is-busy svg {
+  animation: spinner-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .official-quota-switch-btn.is-busy svg {
+    animation: none;
+  }
+}

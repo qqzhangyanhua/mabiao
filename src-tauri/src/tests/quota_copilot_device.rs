@@ -16,8 +16,14 @@ const OLD_TOKEN: &str = "gho_COPILOT_LOCAL_SECRET_old";
 const LOGIN: &str = "octocat";
 const CLIENT_ID: &str = "178c6fc778ccc68e1d6a";
 
-fn agent() -> ureq::Agent {
-    net::agent_with_timeout(Duration::from_secs(3))
+fn agent() -> reqwest::blocking::Client {
+    net::configured_client(
+        &net::NetworkConfig::default(),
+        Duration::from_secs(3),
+        false,
+        |_| None,
+    )
+    .unwrap()
 }
 
 fn paths(dir: &Path) -> QuotaAccountPaths {

@@ -23,6 +23,7 @@ pub(crate) struct RefreshRequest<'a> {
 pub(crate) struct Refreshed {
     pub access_token: String,
     pub refresh_token: Option<String>,
+    pub expires_in: Option<u64>,
 }
 
 pub(crate) enum RefreshFail {
@@ -78,8 +79,11 @@ fn refresh_claude(env: &QuotaEnv, refresh_token: &str) -> Result<Refreshed, Refr
     let request = HttpRequest::post_text(url, body, TIMEOUT)
         .header("Content-Type", "application/json")
         .header("Accept", "application/json");
-    let response = env.transport.http(&request).map_err(|_| {
-        RefreshFail::Other("无法连接 Claude 登录服务，请检查网络后重试".to_string())
+    let response = env.transport.http(&request).map_err(|error| {
+        RefreshFail::Other(crate::net::format_network_error(
+            "无法连接 Claude 登录服务，请检查网络后重试",
+            &error,
+        ))
     })?;
     match response.status {
         200..=299 => response
@@ -147,6 +151,7 @@ fn refresh_grok(
     .map(|tokens| Refreshed {
         access_token: tokens.access_token,
         refresh_token: tokens.refresh_token,
+        expires_in: tokens.expires_in,
     })
     .map_err(classify_provider_error)
 }
@@ -172,9 +177,10 @@ fn refresh_antigravity(
             refresh_token,
             &[(client_id, client_secret)],
         )
-        .map(|(access_token, refresh_token)| Refreshed {
-            access_token,
-            refresh_token,
+        .map(|tokens| Refreshed {
+            access_token: tokens.access_token,
+            refresh_token: tokens.refresh_token,
+            expires_in: tokens.expires_in,
         })
         .map_err(classify_provider_error);
     }
@@ -187,9 +193,10 @@ fn refresh_antigravity(
         refresh_token,
         &clients,
     )
-    .map(|(access_token, refresh_token)| Refreshed {
-        access_token,
-        refresh_token,
+    .map(|tokens| Refreshed {
+        access_token: tokens.access_token,
+        refresh_token: tokens.refresh_token,
+        expires_in: tokens.expires_in,
     })
     .map_err(classify_provider_error)
 }
@@ -230,7 +237,7 @@ fn post_form(
     .header("Accept", "application/json");
     let response = transport
         .http(&request)
-        .map_err(|_| RefreshFail::Other(offline.to_string()))?;
+        .map_err(|error| RefreshFail::Other(crate::net::format_network_error(offline, &error)))?;
     match response.status {
         200..=299 => response
             .body_string()
@@ -270,9 +277,15 @@ fn parse_token_body(body: &str) -> Result<Refreshed, RefreshFail> {
         .map(str::trim)
         .filter(|token| !token.is_empty())
         .map(str::to_string);
+    let expires_in = value.get("expires_in").and_then(|node| match node {
+        Value::Number(number) => number.as_u64(),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    });
     Ok(Refreshed {
         access_token,
         refresh_token,
+        expires_in,
     })
 }
 

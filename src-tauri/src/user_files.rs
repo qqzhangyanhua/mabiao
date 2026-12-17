@@ -283,10 +283,29 @@ pub fn is_allowed_quota_auth_path(path: &Path) -> bool {
     {
         return false;
     }
-    matches!(
-        path.file_name().and_then(|name| name.to_str()),
-        Some("auth.json" | ".credentials.json")
-    )
+    match path.file_name().and_then(|name| name.to_str()) {
+        Some("auth.json" | ".credentials.json") => true,
+        // Antigravity / AGY 本地回退凭据文件（仅限 ~/.gemini/ 下确切路径）。
+        Some("jetski-standalone-oauth-token") => {
+            path.parent()
+                .and_then(|parent| parent.file_name())
+                .and_then(|name| name.to_str())
+                == Some(".gemini")
+        }
+        Some("antigravity-oauth-token") => {
+            let parent = path.parent();
+            let grandparent = parent.and_then(Path::parent);
+            parent
+                .and_then(|dir| dir.file_name())
+                .and_then(|name| name.to_str())
+                == Some("antigravity-cli")
+                && grandparent
+                    .and_then(|dir| dir.file_name())
+                    .and_then(|name| name.to_str())
+                    == Some(".gemini")
+        }
+        _ => false,
+    }
 }
 
 pub fn is_allowed(home: &Path, path: &Path) -> bool {

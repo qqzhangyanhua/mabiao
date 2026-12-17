@@ -285,6 +285,7 @@ pub(crate) fn overlay_claude_capture(
                 prev_windows,
                 prev_captured_at,
                 local_estimates,
+                available_credits: None,
             })
         }
         Err(error) => match stored {
@@ -300,6 +301,7 @@ pub(crate) fn overlay_claude_capture(
                 prev_windows: Vec::new(),
                 prev_captured_at: None,
                 local_estimates: Default::default(),
+                available_credits: None,
             }),
         },
     }
@@ -564,6 +566,9 @@ fn overlay_cooldown_message(
             base_provider: None,
             account_label: None,
             is_active_local: false,
+            has_profile_dir: false,
+            last_switched_at: None,
+            available_credits: None,
         }),
     }
 }

@@ -11,7 +11,7 @@
 | Windows x64 | ✅ NSIS `.exe` | ✅ 任务栏托盘 | 左键按任务栏边定位悬浮窗；用 32×32 图标且不当成模板。再次打开会取消最小化、聚焦，并短暂置顶再放下。未在本机桌面验证 |
 | Linux ARM | ❌ 未纳入矩阵 | ⚠️ | 公开仓库可用 `ubuntu-22.04-arm`，需要时再加 |
 
-官方额度的凭证都是读各客户端本机已有的登录态，跨平台可用；例外是 Antigravity——它的登录态由 zalando go-keyring 写进 macOS 钥匙串，`macos_keychain_password()` 在非 macOS 上直接返回 `None`，所以这一家在 Windows / Linux 上只能靠客户端 `state.vscdb` 里那份，读不到就整行不可用。其余本机文件摄取不受影响。
+官方额度的凭证都是读各客户端本机已有的登录态，跨平台可用；Antigravity 的 `go-keyring` 系统凭据在 macOS 走登录钥匙串（`gemini` / `antigravity`）、Linux 走 `secret-tool`（需 `libsecret-tools` 与解锁桌面密钥环）、Windows 走 Credential Manager（`gemini:antigravity`），并在三个平台都支持读回和切号同步已存在的 `~/.gemini/jetski-standalone-oauth-token` / `~/.gemini/antigravity-cli/antigravity-oauth-token` 本地回退文件，最后回落到只读 `state.vscdb`。Claude Code 在 macOS 上显式切号时除写 `.credentials.json` 外，也会同步更新 `Claude Code-credentials`（或自定义 `CLAUDE_CONFIG_DIR` 对应的哈希服务名）钥匙串条目。其余本机文件摄取不受影响。
 
 ## macOS（推荐）
 

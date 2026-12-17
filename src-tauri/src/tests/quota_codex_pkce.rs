@@ -24,8 +24,14 @@ const REFRESH: &str = "codex-refresh-SHOULD-NOT-LEAK";
 const OLD_ACCESS: &str = "codex-local-access-OLD";
 const OLD_REFRESH: &str = "codex-local-refresh-OLD";
 
-fn agent() -> ureq::Agent {
-    net::agent_with_timeout(Duration::from_secs(3))
+fn agent() -> reqwest::blocking::Client {
+    net::configured_client(
+        &net::NetworkConfig::default(),
+        Duration::from_secs(3),
+        false,
+        |_| None,
+    )
+    .unwrap()
 }
 
 fn paths(dir: &Path) -> QuotaAccountPaths {

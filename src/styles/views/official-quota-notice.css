@@ -21,7 +21,8 @@
   line-height: 1.4;
 }
 
-.official-quota-retry-btn {
+.official-quota-retry-btn,
+.official-quota-recover-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -30,6 +31,10 @@
   border-radius: 6px;
   font-size: 11px;
   line-height: 1;
+}
+
+.official-quota-recover-btn {
+  color: var(--accent-fg);
 }
 
 .official-quota-retry-btn.is-busy {

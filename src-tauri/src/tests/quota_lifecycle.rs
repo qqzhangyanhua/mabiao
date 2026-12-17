@@ -1392,6 +1392,7 @@ mod quota_env_tests {
             account_id: Some("user-42".into()),
             live_root: None,
             live_default: false,
+            active_local: false,
             refresh: None,
             secrets_path: None,
         };

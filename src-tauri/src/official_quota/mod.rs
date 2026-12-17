@@ -329,6 +329,13 @@ pub(crate) fn load_account_row(
     row.base_provider = provider.map(|item| item.as_str().to_string());
     row.account_label = Some(account.config.name.clone());
     row.is_active_local = active_local;
+    row.has_profile_dir = account.config.source == accounts::QuotaAccountSource::ProfileDir
+        && account
+            .config
+            .profile_dir
+            .as_deref()
+            .is_some_and(|dir| !dir.trim().is_empty());
+    row.last_switched_at = account.config.last_switched_at.clone();
     attach_account_missing_secret(&mut row, account.access_token_missing());
     (row, saved_estimates)
 }
@@ -446,6 +453,9 @@ pub(crate) fn row_from_stored(
         base_provider: None,
         account_label: None,
         is_active_local: false,
+        has_profile_dir: false,
+        last_switched_at: None,
+        available_credits: stored.available_credits,
     }
 }
 
@@ -462,6 +472,9 @@ pub(crate) fn empty_row(id: &str, display_name: &str, error: Option<String>) -> 
         base_provider: None,
         account_label: None,
         is_active_local: false,
+        has_profile_dir: false,
+        last_switched_at: None,
+        available_credits: None,
     }
 }
 

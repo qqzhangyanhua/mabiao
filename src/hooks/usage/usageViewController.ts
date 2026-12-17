@@ -131,6 +131,7 @@ export type UsageControllerSnapshot = {
   overview: OverviewDto | null;
   billingWindows: BillingWindowsDto | null;
   officialQuota: OfficialQuotaDto | null;
+  officialQuotaError: string | null;
   cursorAccountUsage: CursorAccountUsageDto | null;
   previous: OverviewDto | null;
   trend: SeriesPoint[];
@@ -285,6 +286,7 @@ export class UsageViewController {
       overview: null,
       billingWindows: null,
       officialQuota: null,
+      officialQuotaError: null,
       cursorAccountUsage: null,
       previous: null,
       trend: [],
@@ -420,7 +422,11 @@ export class UsageViewController {
   };
 
   setOfficialQuota = (next: StateUpdater<OfficialQuotaDto | null>): void => {
-    this.patch({ officialQuota: resolveUpdater(this.state.officialQuota, next) });
+    const resolved = resolveUpdater(this.state.officialQuota, next);
+    this.patch({
+      officialQuota: resolved,
+      ...(resolved !== null ? { officialQuotaError: null } : {}),
+    });
   };
 
   setHiddenOfficialProviders = async (hiddenProviders: readonly string[]): Promise<void> => {
@@ -1178,6 +1184,7 @@ export class UsageViewController {
         diagnostics,
         budgetStatus,
         officialQuota,
+        officialQuotaError: null,
         conversationIssues,
         cursorAccountUsage,
         status: t("已恢复备份"),
@@ -1297,6 +1304,24 @@ export class UsageViewController {
     this.lastOfficialQuotaRefreshAt = Date.now();
     const refreshed = await this.backend.refreshOfficialQuota();
     this.setOfficialQuota(refreshed);
+  };
+
+  retryOfficialQuotaLoad = async (): Promise<void> => {
+    this.patch({ officialQuotaError: null });
+    try {
+      const officialQuota = await this.backend.getOfficialQuota();
+      const reconciled = await this.reconcileLegacyOfficialProviders(officialQuota);
+      this.patch({ officialQuota: reconciled, officialQuotaError: null });
+      this.lastOfficialQuotaRefreshAt = Date.now();
+      void this.backend
+        .refreshOfficialQuota()
+        .then((refreshed) => {
+          this.patch({ officialQuota: refreshed, officialQuotaError: null });
+        })
+        .catch(() => undefined);
+    } catch (error) {
+      this.patch({ officialQuotaError: humanStatus(error) });
+    }
   };
 
   refreshCursorAccount = async (): Promise<void> => {
@@ -1468,23 +1493,32 @@ export class UsageViewController {
           }),
       );
       tasks.push(
-        this.backend.getOfficialQuota().then(async (officialQuota) => {
-          const reconciled = await this.reconcileLegacyOfficialProviders(officialQuota);
-          commit({ officialQuota: reconciled });
-          const now = Date.now();
-          if (
-            this.lastOfficialQuotaRefreshAt === null ||
-            now - this.lastOfficialQuotaRefreshAt >= OFFICIAL_QUOTA_REFRESH_COOLDOWN_MS
-          ) {
-            this.lastOfficialQuotaRefreshAt = now;
-            void this.backend
-              .refreshOfficialQuota()
-              .then((refreshed) => {
-                commit({ officialQuota: refreshed });
-              })
-              .catch(() => undefined);
-          }
-        }),
+        this.backend
+          .getOfficialQuota()
+          .then(async (officialQuota) => {
+            const reconciled = await this.reconcileLegacyOfficialProviders(officialQuota);
+            commit({ officialQuota: reconciled, officialQuotaError: null });
+            const now = Date.now();
+            if (
+              this.lastOfficialQuotaRefreshAt === null ||
+              now - this.lastOfficialQuotaRefreshAt >= OFFICIAL_QUOTA_REFRESH_COOLDOWN_MS
+            ) {
+              this.lastOfficialQuotaRefreshAt = now;
+              void this.backend
+                .refreshOfficialQuota()
+                .then((refreshed) => {
+                  commit({ officialQuota: refreshed, officialQuotaError: null });
+                })
+                .catch((error) => {
+                  if (this.state.officialQuota === null) {
+                    commit({ officialQuotaError: humanStatus(error) });
+                  }
+                });
+            }
+          })
+          .catch((error) => {
+            commit({ officialQuotaError: humanStatus(error) });
+          }),
       );
     } else {
       if (needsOptions) {
@@ -1577,10 +1611,15 @@ export class UsageViewController {
           this.backend.getBudgetStatus().then((budgetStatus) => {
             commit({ budgetStatus });
           }),
-          this.backend.getOfficialQuota().then(async (officialQuota) => {
-            const reconciled = await this.reconcileLegacyOfficialProviders(officialQuota);
-            commit({ officialQuota: reconciled });
-          }),
+          this.backend
+            .getOfficialQuota()
+            .then(async (officialQuota) => {
+              const reconciled = await this.reconcileLegacyOfficialProviders(officialQuota);
+              commit({ officialQuota: reconciled, officialQuotaError: null });
+            })
+            .catch((error) => {
+              commit({ officialQuotaError: humanStatus(error) });
+            }),
         );
       }
     }

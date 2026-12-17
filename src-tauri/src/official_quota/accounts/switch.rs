@@ -13,14 +13,16 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::fetch_row::{access_needs_refresh, account_refresh_lock};
+use super::refresh::{self, RefreshFail, RefreshRequest};
 use super::{
-    backoff, capture, fingerprints_match, import_default_in, list, load_resolved,
-    probe_provider_in, store_refreshed_tokens, AccountSecret, QuotaAccountPanelDto,
-    QuotaAccountPaths, QuotaAccountSource, ResolvedQuotaAccount,
+    backoff, capture, fingerprints_match, import_default_in, list, load_resolved, load_secret,
+    probe_provider_in, refreshable_secret, storage, store_refreshed_tokens, AccountSecret,
+    QuotaAccountPanelDto, QuotaAccountPaths, QuotaAccountSource, ResolvedQuotaAccount,
 };
 use crate::cursor_credentials;
 use crate::domain::OfficialQuotaProvider;
-use crate::official_quota::{antigravity, QuotaEnv};
+use crate::official_quota::{antigravity, claude_usage, QuotaEnv};
 use crate::user_files;
 
 const GROK_DEFAULT_SCOPE: &str = "https://auth.x.ai";
@@ -69,20 +71,28 @@ pub fn switch_account_in(
         .ok_or_else(|| format!("不支持的提供方：{}", target.config.provider))?;
 
     if provider == OfficialQuotaProvider::Antigravity {
-        return switch_antigravity_keychain(env, &accounts, target);
+        return switch_antigravity_keychain(env, data_dir, &accounts, target);
     }
 
     let target_path = target_auth_path(env, provider)?;
-    let secret = resolve_switch_secret(target, provider, env.now())?;
+    let initial_secret = resolve_switch_secret(target, provider, env.now())?;
+    let (secret, refreshed_before_switch) =
+        ensure_fresh_cli_secret(env, target, provider, initial_secret)?;
 
     let (previous_account_id, auto_saved_previous) =
         preserve_displaced_login(env, &accounts, target, provider);
 
     let existed = target_path.is_file();
     let expected_mtime = user_files::observe_mtime(&target_path)?;
+    let mut claude_oauth_value: Option<Value> = None;
     let (payload_bytes, cursor_jwt) = match provider {
         OfficialQuotaProvider::Codex => (build_codex_auth_bytes(&secret, env.now())?, None),
-        OfficialQuotaProvider::Claude => (build_claude_credentials_bytes(&secret)?, None),
+        OfficialQuotaProvider::Claude => {
+            let oauth = build_claude_oauth_value(&secret);
+            let bytes = build_claude_credentials_bytes(&oauth, &target_path)?;
+            claude_oauth_value = Some(oauth);
+            (bytes, None)
+        }
         OfficialQuotaProvider::Grok => (build_grok_auth_bytes(&secret)?, None),
         OfficialQuotaProvider::OpenCode => {
             (build_opencode_auth_bytes(&secret, &target_path)?, None)
@@ -107,11 +117,37 @@ pub fn switch_account_in(
         env.transport.write_cursor_agent_keychain_token(jwt)?;
     }
 
+    let claude_keychain_sync = if let Some(oauth) = claude_oauth_value.as_ref() {
+        let service = claude_usage::keychain_service_name(&target_path, env.scan_env.home());
+        let existing = env.transport.claude_keychain_credentials(&service);
+        match merge_claude_keychain_json(existing.as_deref(), oauth) {
+            Ok(payload) => Some(
+                env.transport
+                    .write_claude_keychain_credentials(&service, &payload),
+            ),
+            Err(error) => Some(Err(error)),
+        }
+    } else {
+        None
+    };
+
     backoff::clear(&env.paths.backoff, &target.config.id);
     backoff::clear(&env.paths.backoff, provider.as_str());
+    let _ = storage::mark_account_switched(
+        &env.paths.accounts.config,
+        &target.config.id,
+        &env.now().to_rfc3339(),
+    );
 
     let panel = list(&env.paths.accounts);
-    let note = build_switch_note(provider, &target.config.name, auto_saved_previous, existed);
+    let note = build_switch_note(
+        provider,
+        &target.config.name,
+        auto_saved_previous,
+        existed,
+        refreshed_before_switch,
+        claude_keychain_sync.as_ref(),
+    );
     Ok(SwitchAccountResultDto {
         switched_id: target.config.id.clone(),
         provider: provider.as_str().to_string(),
@@ -215,6 +251,7 @@ pub fn launch_isolated_instance(
 
 fn switch_antigravity_keychain(
     env: &QuotaEnv,
+    data_dir: &Path,
     accounts: &[ResolvedQuotaAccount],
     target: &ResolvedQuotaAccount,
 ) -> Result<SwitchAccountResultDto, String> {
@@ -224,33 +261,57 @@ fn switch_antigravity_keychain(
     let mut access_token = secret.access_token.trim().to_string();
     let mut refresh_token = nonempty(secret.refresh_token.as_deref());
     let mut expires_at = nonempty(secret.access_expires_at.as_deref());
+    let mut refreshed_before_switch = false;
 
-    let needs_refresh = access_token.is_empty()
-        || expires_at
-            .as_deref()
-            .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
-            .is_some_and(|dt| dt.with_timezone(&Utc) <= env.now() + chrono::Duration::seconds(60));
-    if needs_refresh {
-        if let Some(rt) = refresh_token.as_deref() {
-            let clients = env.transport.antigravity_oauth_clients()?;
-            let (new_access, rotated_refresh) = antigravity::exchange_refresh_token_via(
-                env.transport.as_ref(),
-                &env.rebase_url(antigravity::TOKEN_URL),
-                rt,
-                &clients,
-            )?;
-            access_token = new_access;
-            if let Some(rotated) = rotated_refresh.filter(|value| !value.trim().is_empty()) {
-                refresh_token = Some(rotated);
-            }
-            expires_at = Some((env.now() + chrono::Duration::seconds(3599)).to_rfc3339());
-            if let Some(secrets_path) = target.secrets_path.as_deref() {
-                let _ = store_refreshed_tokens(
-                    secrets_path,
-                    &target.config.id,
-                    &access_token,
-                    refresh_token.as_deref(),
-                );
+    if access_needs_refresh(&access_token, Some(&secret), env.now()) {
+        if let Some(rt) = refresh_token.clone() {
+            let refresh_lock = account_refresh_lock(&target.config.id);
+            let _refresh_guard = refresh_lock
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let disk_fresh = target
+                .secrets_path
+                .as_deref()
+                .and_then(|path| load_secret(path, &target.config.id))
+                .filter(|latest| {
+                    !latest.access_token.trim().is_empty()
+                        && !access_needs_refresh(&latest.access_token, Some(latest), env.now())
+                });
+            if let Some(latest) = disk_fresh {
+                access_token = latest.access_token;
+                refresh_token = nonempty(latest.refresh_token.as_deref()).or(refresh_token);
+                expires_at = nonempty(latest.access_expires_at.as_deref());
+            } else {
+                let clients = env.transport.antigravity_oauth_clients()?;
+                let refreshed = antigravity::exchange_refresh_token_via(
+                    env.transport.as_ref(),
+                    &env.rebase_url(antigravity::TOKEN_URL),
+                    &rt,
+                    &clients,
+                )?;
+                access_token = refreshed.access_token;
+                if let Some(rotated) = refreshed
+                    .refresh_token
+                    .filter(|value| !value.trim().is_empty())
+                {
+                    refresh_token = Some(rotated);
+                }
+                let ttl_secs = refreshed
+                    .expires_in
+                    .and_then(|secs| i64::try_from(secs).ok())
+                    .filter(|secs| *secs > 0)
+                    .unwrap_or(3599);
+                expires_at = Some((env.now() + chrono::Duration::seconds(ttl_secs)).to_rfc3339());
+                refreshed_before_switch = true;
+                if let Some(secrets_path) = target.secrets_path.as_deref() {
+                    let _ = store_refreshed_tokens(
+                        secrets_path,
+                        &target.config.id,
+                        &access_token,
+                        refresh_token.as_deref(),
+                        expires_at.as_deref(),
+                    );
+                }
             }
         }
     }
@@ -264,7 +325,15 @@ fn switch_antigravity_keychain(
         .hint
         .trim()
         .contains('@')
-        .then(|| target.config.hint.trim());
+        .then(|| target.config.hint.trim())
+        .or_else(|| {
+            target
+                .config
+                .fingerprint
+                .trim()
+                .contains('@')
+                .then(|| target.config.fingerprint.trim())
+        });
     let encoded = antigravity::encode_keyring_blob(
         existing_blob.as_deref(),
         &access_token,
@@ -277,16 +346,76 @@ fn switch_antigravity_keychain(
     let (previous_account_id, auto_saved_previous) =
         preserve_displaced_login(env, accounts, target, provider);
 
-    env.transport.write_antigravity_keychain_blob(&encoded)?;
+    let keychain_result = env.transport.write_antigravity_keychain_blob(&encoded);
+    let mut synced_fallbacks = Vec::new();
+    for fallback_path in env.antigravity_fallback_token_paths() {
+        if !fallback_path.is_file() {
+            continue;
+        }
+        let existing_raw = std::fs::read_to_string(&fallback_path).ok();
+        let expected_mtime = user_files::observe_mtime(&fallback_path)?;
+        let bytes = antigravity::encode_fallback_token_file(
+            existing_raw.as_deref(),
+            &access_token,
+            refresh_token.as_deref(),
+            email,
+            expires_at.as_deref(),
+            env.now(),
+        )?;
+        user_files::write_quota_auth_file(
+            env.scan_env.home(),
+            data_dir,
+            &fallback_path,
+            &fallback_path,
+            &bytes,
+            expected_mtime.as_deref(),
+        )?;
+        synced_fallbacks.push(fallback_path);
+    }
+
+    if let Err(keychain_error) = &keychain_result {
+        if synced_fallbacks.is_empty() {
+            return Err(keychain_error.clone());
+        }
+    }
 
     backoff::clear(&env.paths.backoff, &target.config.id);
     backoff::clear(&env.paths.backoff, provider.as_str());
+    let _ = storage::mark_account_switched(
+        &env.paths.accounts.config,
+        &target.config.id,
+        &env.now().to_rfc3339(),
+    );
 
     let panel = list(&env.paths.accounts);
-    let mut parts = vec![format!(
-        "已将 AGY / Antigravity 钥匙串切换到「{}」（未改动桌面端 state.vscdb）",
-        target.config.name
-    )];
+    let mut parts = Vec::new();
+    let target_path = match &keychain_result {
+        Ok(()) => {
+            parts.push(format!(
+                "已将 AGY / Antigravity 钥匙串切换到「{}」（未改动桌面端 state.vscdb）",
+                target.config.name
+            ));
+            if !synced_fallbacks.is_empty() {
+                parts.push(format!(
+                    "已同步更新 {} 个本地回退凭据文件（原文件已按 ADR 0010 备份）",
+                    synced_fallbacks.len()
+                ));
+            }
+            "keychain://gemini/antigravity".to_string()
+        }
+        Err(keychain_error) => {
+            parts.push(format!(
+                "已将 Antigravity 本地回退凭据文件切换到「{}」（未改动桌面端 state.vscdb）",
+                target.config.name
+            ));
+            parts.push(format!("系统凭据库未更新（{keychain_error}）"));
+            parts.push("原凭据文件已按 ADR 0010 备份".to_string());
+            synced_fallbacks[0].to_string_lossy().into_owned()
+        }
+    };
+    if refreshed_before_switch {
+        parts.push("切换前已自动续期访问令牌".to_string());
+    }
     if auto_saved_previous {
         parts.push("切换前已自动保存原登录态快照".to_string());
     }
@@ -294,10 +423,10 @@ fn switch_antigravity_keychain(
         switched_id: target.config.id.clone(),
         provider: provider.as_str().to_string(),
         account_name: target.config.name.clone(),
-        target_path: "keychain://gemini/antigravity".to_string(),
+        target_path,
         previous_account_id,
         auto_saved_previous,
-        backed_up_original: false,
+        backed_up_original: !synced_fallbacks.is_empty(),
         note: parts.join("；"),
         panel,
     })
@@ -346,12 +475,88 @@ fn resolve_switch_secret(
         .secret
         .clone()
         .ok_or_else(|| "该账号尚未保存可用凭证，请先重新导入或重新授权".to_string())?;
-    let has_refresh = provider == OfficialQuotaProvider::Antigravity
-        && nonempty(secret.refresh_token.as_deref()).is_some();
+    let has_refresh = refreshable_secret(provider, &secret);
     if secret.access_token.trim().is_empty() && !has_refresh {
         return Err("该账号缺少访问令牌，请先刷新或重新导入凭证".to_string());
     }
     Ok(secret)
+}
+
+/// 切换 Codex / Claude / Grok 之前检查 access token 是否即将过期或已过期；
+/// 有 refresh token 时按账号单飞锁先续期并回写码表凭证文件，避免切换后首条 CLI 命令立刻 401。
+/// 刷新令牌明确被拒时中止切换；纯网络异常且原 access token 非空时回落为继续写入现有凭证以支持离线切换。
+fn ensure_fresh_cli_secret(
+    env: &QuotaEnv,
+    target: &ResolvedQuotaAccount,
+    provider: OfficialQuotaProvider,
+    mut secret: AccountSecret,
+) -> Result<(AccountSecret, bool), String> {
+    if !matches!(
+        provider,
+        OfficialQuotaProvider::Codex | OfficialQuotaProvider::Claude | OfficialQuotaProvider::Grok
+    ) {
+        return Ok((secret, false));
+    }
+    if target.config.source == QuotaAccountSource::ProfileDir
+        || !refreshable_secret(provider, &secret)
+        || !access_needs_refresh(&secret.access_token, Some(&secret), env.now())
+    {
+        return Ok((secret, false));
+    }
+
+    let lock = account_refresh_lock(&target.config.id);
+    let _guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(latest) = target
+        .secrets_path
+        .as_deref()
+        .and_then(|path| load_secret(path, &target.config.id))
+    {
+        if !latest.access_token.trim().is_empty()
+            && !access_needs_refresh(&latest.access_token, Some(&latest), env.now())
+        {
+            return Ok((latest, false));
+        }
+        secret = latest;
+    }
+
+    let request = RefreshRequest {
+        provider,
+        secret: &secret,
+    };
+    match refresh::refresh_separated_in(env, &request) {
+        Ok(refreshed) => {
+            let access_expires_at = refreshed
+                .expires_in
+                .and_then(|secs| i64::try_from(secs).ok())
+                .filter(|secs| *secs > 0)
+                .map(|secs| (env.now() + chrono::Duration::seconds(secs)).to_rfc3339());
+            secret.access_token = refreshed.access_token;
+            if let Some(rotated) = nonempty(refreshed.refresh_token.as_deref()) {
+                secret.refresh_token = Some(rotated);
+            }
+            secret.access_expires_at = access_expires_at;
+            if let Some(secrets_path) = target.secrets_path.as_deref() {
+                let _ = store_refreshed_tokens(
+                    secrets_path,
+                    &target.config.id,
+                    &secret.access_token,
+                    secret.refresh_token.as_deref(),
+                    secret.access_expires_at.as_deref(),
+                );
+            }
+            Ok((secret, true))
+        }
+        Err(RefreshFail::Rejected) => {
+            Err("该账号登录已失效，请重新授权或重新导入凭证后再切换".to_string())
+        }
+        Err(RefreshFail::Other(message)) => {
+            if secret.access_token.trim().is_empty() {
+                Err(message)
+            } else {
+                Ok((secret, false))
+            }
+        }
+    }
 }
 
 /// 切换前检查当前本机登录：如果尚未被已有额度账号收录，就自动抓拍成快照，避免切号丢原号。
@@ -403,7 +608,7 @@ fn build_codex_auth_bytes(secret: &AccountSecret, now: DateTime<Utc>) -> Result<
     serialize_pretty(&Value::Object(root))
 }
 
-fn build_claude_credentials_bytes(secret: &AccountSecret) -> Result<Vec<u8>, String> {
+fn build_claude_oauth_value(secret: &AccountSecret) -> Value {
     let mut oauth = Map::new();
     if let Some(meta) = secret.auth_metadata.as_ref().and_then(Value::as_object) {
         for key in ["scopes", "subscriptionType", "rateLimitTier"] {
@@ -427,9 +632,39 @@ fn build_claude_credentials_bytes(secret: &AccountSecret) -> Result<Vec<u8>, Str
     {
         oauth.insert("expiresAt".to_string(), Value::from(expires_at));
     }
-    let mut root = Map::new();
-    root.insert("claudeAiOauth".to_string(), Value::Object(oauth));
+    Value::Object(oauth)
+}
+
+/// 保留现有 `.credentials.json` 中的同级键（如 `mcpOAuth`），只替换 `claudeAiOauth`。
+fn build_claude_credentials_bytes(oauth: &Value, existing_path: &Path) -> Result<Vec<u8>, String> {
+    let mut root = if existing_path.is_file() {
+        std::fs::read_to_string(existing_path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|value| match value {
+                Value::Object(map) => Some(map),
+                _ => None,
+            })
+            .unwrap_or_default()
+    } else {
+        Map::new()
+    };
+    root.insert("claudeAiOauth".to_string(), oauth.clone());
     serialize_pretty(&Value::Object(root))
+}
+
+/// 合并 macOS Keychain 里的已有同级键（如 `mcpOAuth`）并序列化为紧凑 JSON 写入钥匙串。
+fn merge_claude_keychain_json(existing_raw: Option<&str>, oauth: &Value) -> Result<String, String> {
+    let mut root = existing_raw
+        .and_then(claude_usage::decode_keychain_json_payload)
+        .and_then(|value| match value {
+            Value::Object(map) => Some(map),
+            _ => None,
+        })
+        .unwrap_or_default();
+    root.insert("claudeAiOauth".to_string(), oauth.clone());
+    serde_json::to_string(&Value::Object(root))
+        .map_err(|error| format!("序列化 Claude 钥匙串 JSON 失败：{error}"))
 }
 
 fn build_grok_auth_bytes(secret: &AccountSecret) -> Result<Vec<u8>, String> {
@@ -549,6 +784,8 @@ fn build_switch_note(
     account_name: &str,
     auto_saved_previous: bool,
     backed_up_original: bool,
+    refreshed_before_switch: bool,
+    claude_keychain_sync: Option<&Result<bool, String>>,
 ) -> String {
     let mut parts = Vec::new();
     match provider {
@@ -557,17 +794,31 @@ fn build_switch_note(
                 "已将 cursor-agent CLI 切换到「{account_name}」（未改动 Cursor 桌面端 state.vscdb）"
             ));
         }
-        OfficialQuotaProvider::Claude => {
-            parts.push(format!("已将 Claude Code 凭证文件切换到「{account_name}」"));
-            #[cfg(target_os = "macos")]
-            parts.push("若 macOS Claude Code 走系统钥匙串，需重启或重新读取文件".to_string());
-        }
+        OfficialQuotaProvider::Claude => match claude_keychain_sync {
+            Some(Ok(true)) => {
+                parts.push(format!(
+                    "已将 Claude Code 凭证文件与 macOS 钥匙串同步切换到「{account_name}」"
+                ));
+            }
+            Some(Err(error)) => {
+                parts.push(format!("已将 Claude Code 凭证文件切换到「{account_name}」"));
+                parts.push(format!(
+                    "macOS 钥匙串同步未完成（{error}），若 Claude Code 走钥匙串请重启或重新读取文件"
+                ));
+            }
+            _ => {
+                parts.push(format!("已将 Claude Code 凭证文件切换到「{account_name}」"));
+            }
+        },
         _ => {
             parts.push(format!(
                 "已将 {} 切换到「{account_name}」",
                 provider.display_name()
             ));
         }
+    }
+    if refreshed_before_switch {
+        parts.push("切换前已自动续期访问令牌".to_string());
     }
     if auto_saved_previous {
         parts.push("切换前已自动保存原登录态快照".to_string());

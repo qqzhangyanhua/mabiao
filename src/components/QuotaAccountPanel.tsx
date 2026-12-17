@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuotaRefreshFeedback } from "../hooks/useQuotaRefreshFeedback";
 import { useTickingNow } from "../hooks/useTickingNow";
 import { humanStatus } from "../lib/format";
 import { officialQuotaProviderLabel } from "../lib/overviewLayout";
@@ -78,6 +79,7 @@ export function QuotaAccountPanel({
   const [copiedLaunchId, setCopiedLaunchId] = useState<string | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const [refreshingCards, setRefreshingCards] = useState<ReadonlySet<string>>(() => new Set());
+  const { feedback: refreshFeedback, flash: flashRefreshFeedback } = useQuotaRefreshFeedback();
   const [error, setError] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [draft, setDraft] = useState<QuotaCardEditDraft | null>(null);
@@ -235,12 +237,14 @@ export function QuotaAccountPanel({
     });
     setError(null);
     try {
-      onQuota(
-        await invoke<OfficialQuotaDto>("refresh_official_quota_provider_force", {
-          provider: target,
-        }),
-      );
+      const next = await invoke<OfficialQuotaDto>("refresh_official_quota_provider_force", {
+        provider: target,
+      });
+      onQuota(next);
+      const updated = next.rows.find((row) => row.provider === target);
+      flashRefreshFeedback(target, updated && (updated.error || updated.todo) ? "error" : "ok");
     } catch (cause) {
+      flashRefreshFeedback(target, "error");
       setError(humanStatus(cause));
     } finally {
       setRefreshingCards((prev) => {
@@ -408,6 +412,7 @@ export function QuotaAccountPanel({
             busy={busy}
             switchingId={switchingId}
             refreshingCards={refreshingCards}
+            refreshFeedback={refreshFeedback}
             recommendedCardKeys={recommendedCardKeys}
             copiedLaunchId={copiedLaunchId}
             pendingDeleteId={pendingDeleteId}

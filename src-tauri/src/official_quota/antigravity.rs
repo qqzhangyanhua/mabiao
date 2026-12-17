@@ -36,11 +36,11 @@ use crate::vscode_state;
 /// 新版客户端目录叫 `Antigravity`，旧 macOS 包叫 `Antigravity IDE`，两边都可能有登录态。
 pub(crate) const APP_DIRS: [&str; 2] = ["Antigravity", "Antigravity IDE"];
 /// AGY CLI / 2.7+ Hub 用 zalando go-keyring 写下的条目。
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 const KEYCHAIN_SERVICE: &str = "gemini";
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 const KEYCHAIN_ACCOUNT: &str = "antigravity";
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(5);
 const AUTH_STATUS_KEY: &str = "antigravityAuthStatus";
 const OAUTH_TOKEN_KEY: &str = "antigravityUnifiedStateSync.oauthToken";
@@ -97,14 +97,17 @@ fn token_present(value: &Option<String>) -> bool {
 
 enum SummaryError {
     Unauthorized,
+    /// 明确的账号受限/需验证/限流，不再尝试备用域名也不触发 refresh。
+    Terminal(String),
     Other(String),
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 struct CodeAssistMeta {
     plan: Option<String>,
     uses_gcp_tos: bool,
     project: Option<String>,
+    available_credits: Option<f64>,
 }
 
 enum CodeAssistResult {
@@ -157,7 +160,9 @@ fn with_local_token_in<T>(
     if let Some(token) = tokens.access_token.as_deref() {
         match call(token) {
             Ok(value) => return Ok(value),
-            Err(SummaryError::Other(error)) => return Err(error),
+            Err(SummaryError::Terminal(error)) | Err(SummaryError::Other(error)) => {
+                return Err(error)
+            }
             Err(SummaryError::Unauthorized) => {}
         }
     }
@@ -165,19 +170,19 @@ fn with_local_token_in<T>(
         .refresh_token
         .ok_or_else(|| NOT_SIGNED_IN.to_string())?;
     let clients = env.transport.antigravity_oauth_clients()?;
-    let (access_token, _) = exchange_refresh_token_via(
+    let refreshed = exchange_refresh_token_via(
         env.transport.as_ref(),
         &env.rebase_url(TOKEN_URL),
         &refresh_token,
         &clients,
     )?;
-    call(&access_token).map_err(summary_error_message)
+    call(&refreshed.access_token).map_err(summary_error_message)
 }
 
 fn summary_error_message(error: SummaryError) -> String {
     match error {
         SummaryError::Unauthorized => LOGIN_EXPIRED.to_string(),
-        SummaryError::Other(message) => message,
+        SummaryError::Terminal(message) | SummaryError::Other(message) => message,
     }
 }
 
@@ -198,21 +203,22 @@ fn fetch_snapshot_with_token_via(
             CodeAssistResult::Unavailable => CodeAssistMeta::default(),
         }
     };
+    let parsed_now = DateTime::parse_from_rfc3339(now)
+        .map(|value| value.with_timezone(&Utc))
+        .unwrap_or_else(|_| Utc::now());
     let raw = request_summary_at_via(
         transport,
         access_token,
         quota_base,
         meta.uses_gcp_tos,
         meta.project.as_deref(),
+        parsed_now,
     )?;
     let mut windows = parse_quota_summary(&raw).map_err(SummaryError::Other)?;
     let summary_has_gemini = windows
         .iter()
         .any(|window| window.kind.starts_with("gemini"));
     if quota_base.is_none() && !summary_has_gemini {
-        let parsed_now = DateTime::parse_from_rfc3339(now)
-            .map(|value| value.with_timezone(&Utc))
-            .unwrap_or_else(|_| Utc::now());
         if let Some(mut extra) = request_model_quota_via(
             transport,
             access_token,
@@ -225,7 +231,10 @@ fn fetch_snapshot_with_token_via(
         }
     }
     let plan = parse_code_assist_tier(&raw).or(meta.plan);
-    Ok(QuotaSnapshot::new(windows, now).with_plan(plan))
+    let available_credits = parse_code_assist_available_credits(&raw).or(meta.available_credits);
+    Ok(QuotaSnapshot::new(windows, now)
+        .with_plan(plan)
+        .with_available_credits(available_credits))
 }
 
 /// `retrieveUserQuota` 失败不影响已经拿到的 Claude / GPT 窗口。
@@ -247,13 +256,13 @@ fn request_model_quota_via(
     };
     for base in bases {
         let url = format!("{base}{MODEL_QUOTA_PATH}");
-        match request_summary_url_via(transport, access_token, &url, &body) {
+        match request_summary_url_via(transport, access_token, &url, &body, now) {
             // 200 就停。消费级账号打 prod 也会 200，但数字是假的全剩余，不能接着试。
             Ok(raw) => {
                 let windows = parse_model_quota(&raw, now);
                 return (!windows.is_empty()).then_some(windows);
             }
-            Err(SummaryError::Unauthorized) => return None,
+            Err(SummaryError::Unauthorized | SummaryError::Terminal(_)) => return None,
             Err(SummaryError::Other(_)) => {}
         }
     }
@@ -289,6 +298,7 @@ fn parse_code_assist_meta(raw: &str) -> CodeAssistMeta {
         uses_gcp_tos: parse_uses_gcp_tos(root),
         project: json_string(root, "cloudaicompanionProject")
             .or_else(|| json_string(root, "cloudaicompanion_project")),
+        available_credits: parse_available_credits(root),
     }
 }
 
@@ -316,6 +326,93 @@ fn parse_uses_gcp_tos(root: &Value) -> bool {
 
 fn non_null(node: Option<&Value>) -> Option<&Value> {
     node.filter(|value| !value.is_null())
+}
+
+/// 解析 `loadCodeAssist` 中的 Google One AI 可用积分余额（`availableCredits`）。
+///
+/// Proto3 JSON 会省略值为 0 的 `int64 creditAmount`，因此存在带 `creditType` 的条目
+/// （例如 `{"creditType":"GOOGLE_ONE_AI","minimumCreditAmountForUsage":"50"}`）但未带
+/// `creditAmount` 时，余额为 `Some(0.0)`；没有任何 `availableCredits` 条目时返回 `None`。
+pub fn parse_code_assist_available_credits(raw: &str) -> Option<f64> {
+    let value: Value = serde_json::from_str(raw).ok()?;
+    let root = value.get("response").unwrap_or(&value);
+    parse_available_credits(root)
+}
+
+fn parse_available_credits(root: &Value) -> Option<f64> {
+    let containers = [
+        non_null(root.get("paidTier")),
+        non_null(root.get("paid_tier")),
+        non_null(root.get("currentTier")),
+        non_null(root.get("current_tier")),
+        Some(root),
+    ];
+    for container in containers.into_iter().flatten() {
+        let Some(entries) = container
+            .get("availableCredits")
+            .or_else(|| container.get("available_credits"))
+            .and_then(Value::as_array)
+        else {
+            continue;
+        };
+        if let Some(total) = sum_credit_entries(entries) {
+            return Some(total);
+        }
+    }
+    None
+}
+
+fn sum_credit_entries(entries: &[Value]) -> Option<f64> {
+    let mut google_one_total = 0.0;
+    let mut google_one_found = false;
+    let mut any_total = 0.0;
+    let mut any_found = false;
+    for entry in entries {
+        let Some(obj) = entry.as_object() else {
+            continue;
+        };
+        let credit_type = obj
+            .get("creditType")
+            .or_else(|| obj.get("credit_type"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty());
+        let amount = [
+            "creditAmount",
+            "credit_amount",
+            "remainingAmount",
+            "remaining_amount",
+            "amount",
+        ]
+        .into_iter()
+        .find_map(|key| obj.get(key).and_then(parse_non_negative_f64));
+        if credit_type.is_none() && amount.is_none() {
+            continue;
+        }
+        let value = amount.unwrap_or(0.0);
+        any_found = true;
+        any_total += value;
+        if credit_type.is_some_and(|kind| kind.eq_ignore_ascii_case("GOOGLE_ONE_AI")) {
+            google_one_found = true;
+            google_one_total += value;
+        }
+    }
+    if google_one_found {
+        Some(google_one_total)
+    } else if any_found {
+        Some(any_total)
+    } else {
+        None
+    }
+}
+
+fn parse_non_negative_f64(value: &Value) -> Option<f64> {
+    let parsed = match value {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => text.trim().parse::<f64>().ok(),
+        _ => None,
+    }?;
+    (parsed.is_finite() && parsed >= 0.0).then_some(parsed)
 }
 
 pub fn parse_code_assist_tier(raw: &str) -> Option<String> {
@@ -543,18 +640,38 @@ pub(crate) fn load_local_tokens_in(env: &QuotaEnv) -> Result<LocalTokens, String
         .transport
         .antigravity_keychain_blob()
         .and_then(|raw| parse_keyring_blob(&raw));
+    let fallbacks = env.antigravity_fallback_token_paths();
     let dirs = env.antigravity_storage_dirs();
-    resolve_local_tokens(keychain, &dirs)
+    resolve_local_tokens_with_fallbacks(keychain, &fallbacks, &dirs)
 }
 
 /// 钥匙串有登录就用它，否则按目录顺序读 `state.vscdb`。`keychain` 由调用方注入，测试不碰真钥匙串。
+#[cfg(test)]
 pub(crate) fn resolve_local_tokens(
     keychain: Option<LocalTokens>,
+    storage_dirs: &[PathBuf],
+) -> Result<LocalTokens, String> {
+    resolve_local_tokens_with_fallbacks(keychain, &[], storage_dirs)
+}
+
+/// 发现顺序：系统钥匙串 → 本地回退凭据文件（`~/.gemini/...`）→ 桌面端只读 `state.vscdb`。
+pub(crate) fn resolve_local_tokens_with_fallbacks(
+    keychain: Option<LocalTokens>,
+    fallback_paths: &[PathBuf],
     storage_dirs: &[PathBuf],
 ) -> Result<LocalTokens, String> {
     if let Some(tokens) = keychain {
         if tokens.signed_in() {
             return Ok(tokens);
+        }
+    }
+    for path in fallback_paths {
+        if let Ok(raw) = std::fs::read_to_string(path) {
+            if let Some(tokens) = parse_keyring_blob(&raw) {
+                if tokens.signed_in() {
+                    return Ok(tokens);
+                }
+            }
         }
     }
     let mut last_error = None;
@@ -588,7 +705,12 @@ pub fn parse_keyring_blob(raw: &str) -> Option<LocalTokens> {
     }
     let email = json_string(token, "email")
         .or_else(|| json_string(&value, "email"))
-        .or_else(|| json_string(&value, "id_token_email"));
+        .or_else(|| json_string(&value, "id_token_email"))
+        .or_else(|| {
+            json_string(&value, "id_token")
+                .or_else(|| json_string(token, "id_token"))
+                .and_then(|jwt| crate::official_quota::identity::jwt_claim(&jwt, "email"))
+        });
     Some(LocalTokens {
         access_token,
         refresh_token,
@@ -646,6 +768,8 @@ pub(crate) fn encode_keyring_blob(
     root.entry("writer_id".to_string())
         .or_insert_with(|| Value::String("mabiao".to_string()));
     root.remove("email");
+    // 绝不沿用上一个账号遗留在钥匙串里的 id_token。
+    root.remove("id_token");
     if let Some(email) = email.map(str::trim).filter(|value| !value.is_empty()) {
         root.insert(
             "id_token_email".to_string(),
@@ -659,6 +783,103 @@ pub(crate) fn encode_keyring_blob(
         .map_err(|error| format!("序列化 AGY 凭证失败：{error}"))?;
     let encoded = base64::engine::general_purpose::STANDARD.encode(json_bytes);
     Ok(format!("go-keyring-base64:{encoded}"))
+}
+
+/// 同步已存在的 `~/.gemini/jetski-standalone-oauth-token` 或 `~/.gemini/antigravity-cli/antigravity-oauth-token`
+/// 回退文件：按原文件格式（`go-keyring-base64:`、嵌套 `token` JSON 或扁平 OAuth JSON）原样更新，
+/// 同时移除旧账号残留的 `id_token`，防止回退文件把已切走的旧号复活。
+pub(crate) fn encode_fallback_token_file(
+    existing_raw: Option<&str>,
+    access_token: &str,
+    refresh_token: Option<&str>,
+    email: Option<&str>,
+    expires_at: Option<&str>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<Vec<u8>, String> {
+    let trimmed = existing_raw.map(str::trim).unwrap_or("");
+    if trimmed.starts_with("go-keyring-base64:") {
+        let mut encoded = encode_keyring_blob(
+            Some(trimmed),
+            access_token,
+            refresh_token,
+            email,
+            expires_at,
+            now,
+        )?;
+        encoded.push('\n');
+        return Ok(encoded.into_bytes());
+    }
+
+    let expiry_dt = expires_at
+        .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
+        .map(|dt| dt.with_timezone(&chrono::Utc))
+        .unwrap_or_else(|| now + chrono::Duration::seconds(3599));
+    let expires_in = (expiry_dt - now).num_seconds().max(0);
+
+    let mut existing_obj = (!trimmed.is_empty())
+        .then(|| serde_json::from_str::<Value>(trimmed).ok())
+        .flatten()
+        .and_then(|value| match value {
+            Value::Object(map) => Some(map),
+            _ => None,
+        })
+        .unwrap_or_default();
+
+    let mut token = serde_json::Map::new();
+    token.insert(
+        "access_token".to_string(),
+        Value::String(access_token.trim().to_string()),
+    );
+    token.insert(
+        "token_type".to_string(),
+        Value::String("Bearer".to_string()),
+    );
+    if let Some(refresh) = refresh_token
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        token.insert(
+            "refresh_token".to_string(),
+            Value::String(refresh.to_string()),
+        );
+    }
+    token.insert("expiry".to_string(), Value::String(expiry_dt.to_rfc3339()));
+    token.insert("expires_in".to_string(), Value::from(expires_in));
+
+    let payload = if existing_obj
+        .get("token")
+        .is_some_and(|node| node.is_object())
+    {
+        existing_obj.insert("token".to_string(), Value::Object(token));
+        existing_obj.remove("email");
+        existing_obj.remove("id_token");
+        if let Some(email) = email.map(str::trim).filter(|value| !value.is_empty()) {
+            existing_obj.insert(
+                "id_token_email".to_string(),
+                Value::String(email.to_string()),
+            );
+        } else {
+            existing_obj.remove("id_token_email");
+        }
+        Value::Object(existing_obj)
+    } else {
+        existing_obj.remove("id_token");
+        existing_obj.remove("id_token_email");
+        for (key, value) in token {
+            existing_obj.insert(key, value);
+        }
+        if let Some(email) = email.map(str::trim).filter(|value| !value.is_empty()) {
+            existing_obj.insert("email".to_string(), Value::String(email.to_string()));
+        } else {
+            existing_obj.remove("email");
+        }
+        Value::Object(existing_obj)
+    };
+
+    let mut bytes = serde_json::to_vec_pretty(&payload)
+        .map_err(|error| format!("序列化 Antigravity 回退凭据失败：{error}"))?;
+    bytes.push(b'\n');
+    Ok(bytes)
 }
 
 fn parse_keyring_json(raw: &str) -> Option<Value> {
@@ -683,8 +904,68 @@ fn json_string(value: &Value, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// 读取跨平台系统凭据库里的 AGY / `go-keyring` 条目：
+/// - macOS：登录钥匙串 `service="gemini"` / `account="antigravity"`
+/// - Linux：`secret-tool lookup service gemini username antigravity`
+/// - Windows：Windows Credential Manager `TargetName="gemini:antigravity"`
+pub(crate) fn system_keychain_password() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos_keychain_password()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux_secret_tool_password()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows_credman_password()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        None
+    }
+}
+
+/// 显式切换 AGY / 2.7+ 账号时更新当前操作系统的凭据库条目（不暴露令牌到进程参数，也不触碰 `state.vscdb`）。
+pub(crate) fn write_system_keychain_password(blob: &str) -> Result<(), String> {
+    let blob = validate_keyring_blob(blob)?;
+    #[cfg(target_os = "macos")]
+    {
+        write_macos_keychain_password(blob)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        write_linux_secret_tool_password(blob)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        write_windows_credman_password(blob)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        let _ = blob;
+        Err(
+            "当前系统不支持写入 Antigravity 系统凭据；请使用隔离目录账号并点击「启动实例」多开"
+                .to_string(),
+        )
+    }
+}
+
+fn validate_keyring_blob(blob: &str) -> Result<&str, String> {
+    let blob = blob.trim();
+    if !blob.starts_with("go-keyring-base64:")
+        || !blob.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'=' | b':' | b'-')
+        })
+    {
+        return Err("AGY 钥匙串凭证编码格式无效".to_string());
+    }
+    Ok(blob)
+}
+
 #[cfg(target_os = "macos")]
-pub(crate) fn macos_keychain_password() -> Option<String> {
+fn macos_keychain_password() -> Option<String> {
     use std::io::Read;
     use std::process::Stdio;
 
@@ -731,26 +1012,28 @@ pub(crate) fn macos_keychain_password() -> Option<String> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn macos_keychain_password() -> Option<String> {
-    None
+fn wait_with_timeout(
+    child: &mut std::process::Child,
+    timeout: Duration,
+) -> Result<Option<std::process::ExitStatus>, std::io::Error> {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
-/// 显式切换 AGY / 2.7+ 账号时更新 macOS 登录钥匙串的 `service="gemini"` / `account="antigravity"` 条目。
-/// 经 `/usr/bin/security -i` 标准输入传值，不暴露令牌到进程参数，也不触碰 `state.vscdb`。
 #[cfg(target_os = "macos")]
-pub(crate) fn write_macos_keychain_password(blob: &str) -> Result<(), String> {
+fn write_macos_keychain_password(blob: &str) -> Result<(), String> {
     use std::io::Write;
     use std::process::Stdio;
-
-    let blob = blob.trim();
-    if !blob.starts_with("go-keyring-base64:")
-        || !blob.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'=' | b':' | b'-')
-        })
-    {
-        return Err("AGY 钥匙串凭证编码格式无效".to_string());
-    }
 
     let mut child = std::process::Command::new("/usr/bin/security")
         .arg("-i")
@@ -769,22 +1052,278 @@ pub(crate) fn write_macos_keychain_password(blob: &str) -> Result<(), String> {
             .map_err(|error| format!("写入钥匙串命令失败：{error}"))?;
     }
 
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(child.wait());
-    });
-
-    match rx.recv_timeout(KEYCHAIN_TIMEOUT) {
-        Ok(Ok(status)) if status.success() => Ok(()),
-        Ok(Ok(_)) => Err("更新 Antigravity 钥匙串失败，请确认登录钥匙串已解锁".to_string()),
-        Ok(Err(error)) => Err(format!("等待钥匙串工具失败：{error}")),
-        Err(_) => Err("更新 Antigravity 钥匙串超时，请确认登录钥匙串已解锁".to_string()),
+    match wait_with_timeout(&mut child, KEYCHAIN_TIMEOUT) {
+        Ok(Some(status)) if status.success() => Ok(()),
+        Ok(Some(_)) => Err("更新 Antigravity 钥匙串失败，请确认登录钥匙串已解锁".to_string()),
+        Ok(None) => Err("更新 Antigravity 钥匙串超时，请确认登录钥匙串已解锁".to_string()),
+        Err(error) => Err(format!("等待钥匙串工具失败：{error}")),
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn write_macos_keychain_password(_blob: &str) -> Result<(), String> {
-    Err("AGY 钥匙串一键切号目前仅支持 macOS；请使用隔离目录账号并点击「启动实例」多开".to_string())
+#[cfg(target_os = "linux")]
+fn linux_secret_tool_password() -> Option<String> {
+    use std::io::Read;
+    use std::process::Stdio;
+
+    let mut child = std::process::Command::new("secret-tool")
+        .args([
+            "lookup",
+            "service",
+            KEYCHAIN_SERVICE,
+            "username",
+            KEYCHAIN_ACCOUNT,
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+
+    let mut stdout = child.stdout.take();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(out) = stdout.as_mut() {
+            let _ = out.read_to_end(&mut buf);
+        }
+        let _ = tx.send(buf);
+    });
+
+    match rx.recv_timeout(KEYCHAIN_TIMEOUT) {
+        Ok(stdout_bytes) => {
+            let status = child.wait().ok()?;
+            if !status.success() {
+                return None;
+            }
+            String::from_utf8(stdout_bytes)
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        }
+        Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            None
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn write_linux_secret_tool_password(blob: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let mut child = std::process::Command::new("secret-tool")
+        .args([
+            "store",
+            "--label=gemini",
+            "service",
+            KEYCHAIN_SERVICE,
+            "username",
+            KEYCHAIN_ACCOUNT,
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| {
+            format!(
+                "启动 secret-tool 失败（请确认已安装 libsecret-tools 且桌面密钥环可用）：{error}"
+            )
+        })?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(blob.as_bytes())
+            .map_err(|error| format!("写入 secret-tool 失败：{error}"))?;
+    }
+
+    match wait_with_timeout(&mut child, KEYCHAIN_TIMEOUT) {
+        Ok(Some(status)) if status.success() => Ok(()),
+        Ok(Some(_)) => {
+            Err("更新 Linux 密钥环失败，请确认 GNOME Keyring / KWallet 已解锁".to_string())
+        }
+        Ok(None) => Err("更新 Linux 密钥环超时，请确认桌面密钥环已解锁".to_string()),
+        Err(error) => Err(format!("等待 secret-tool 失败：{error}")),
+    }
+}
+
+#[cfg(target_os = "windows")]
+const WINDOWS_CRED_READ_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class MabiaoCred {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct CREDENTIAL {
+        public uint Flags;
+        public uint Type;
+        public string TargetName;
+        public string Comment;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
+        public uint CredentialBlobSize;
+        public IntPtr CredentialBlob;
+        public uint Persist;
+        public uint AttributeCount;
+        public IntPtr Attributes;
+        public string TargetAlias;
+        public string UserName;
+    }
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CredRead(string target, uint type, uint flags, out IntPtr credentialPtr);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern void CredFree(IntPtr buffer);
+    public static string Read(string target) {
+        IntPtr ptr;
+        if (!CredRead(target, 1, 0, out ptr)) return null;
+        try {
+            CREDENTIAL cred = (CREDENTIAL)Marshal.PtrToStructure(ptr, typeof(CREDENTIAL));
+            if (cred.CredentialBlobSize == 0 || cred.CredentialBlob == IntPtr.Zero) return null;
+            byte[] bytes = new byte[cred.CredentialBlobSize];
+            Marshal.Copy(cred.CredentialBlob, bytes, 0, (int)cred.CredentialBlobSize);
+            string utf8 = Encoding.UTF8.GetString(bytes);
+            if (utf8.IndexOf('\0') >= 0) return Encoding.Unicode.GetString(bytes).TrimEnd('\0');
+            return utf8;
+        } finally {
+            CredFree(ptr);
+        }
+    }
+}
+"@
+$val = [MabiaoCred]::Read('gemini:antigravity')
+if ($null -ne $val) { [Console]::Out.Write($val) }
+"#;
+
+#[cfg(target_os = "windows")]
+const WINDOWS_CRED_WRITE_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+$blob = [Console]::In.ReadToEnd().Trim()
+if ([string]::IsNullOrEmpty($blob)) { exit 1 }
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class MabiaoCredWriter {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct CREDENTIAL {
+        public uint Flags;
+        public uint Type;
+        public string TargetName;
+        public string Comment;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
+        public uint CredentialBlobSize;
+        public IntPtr CredentialBlob;
+        public uint Persist;
+        public uint AttributeCount;
+        public IntPtr Attributes;
+        public string TargetAlias;
+        public string UserName;
+    }
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CredWrite(ref CREDENTIAL userCredential, uint flags);
+    public static bool Write(string target, string user, string secret) {
+        byte[] bytes = Encoding.UTF8.GetBytes(secret);
+        IntPtr mem = Marshal.AllocHGlobal(bytes.Length);
+        try {
+            Marshal.Copy(bytes, 0, mem, bytes.Length);
+            CREDENTIAL cred = new CREDENTIAL();
+            cred.Type = 1;
+            cred.TargetName = target;
+            cred.UserName = user;
+            cred.CredentialBlobSize = (uint)bytes.Length;
+            cred.CredentialBlob = mem;
+            cred.Persist = 2;
+            return CredWrite(ref cred, 0);
+        } finally {
+            Marshal.FreeHGlobal(mem);
+        }
+    }
+}
+"@
+if (-not [MabiaoCredWriter]::Write('gemini:antigravity', 'antigravity', $blob)) { exit 1 }
+"#;
+
+#[cfg(target_os = "windows")]
+fn windows_credman_password() -> Option<String> {
+    use std::io::Read;
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+
+    let mut child = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            WINDOWS_CRED_READ_SCRIPT,
+        ])
+        .creation_flags(0x0800_0000)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+
+    let mut stdout = child.stdout.take();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(out) = stdout.as_mut() {
+            let _ = out.read_to_end(&mut buf);
+        }
+        let _ = tx.send(buf);
+    });
+
+    match rx.recv_timeout(KEYCHAIN_TIMEOUT) {
+        Ok(stdout_bytes) => {
+            let status = child.wait().ok()?;
+            if !status.success() {
+                return None;
+            }
+            String::from_utf8(stdout_bytes)
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        }
+        Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            None
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn write_windows_credman_password(blob: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+
+    let mut child = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            WINDOWS_CRED_WRITE_SCRIPT,
+        ])
+        .creation_flags(0x0800_0000)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("启动 Windows 凭据写入工具失败：{error}"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(blob.as_bytes())
+            .map_err(|error| format!("写入 Windows 凭据失败：{error}"))?;
+    }
+
+    match wait_with_timeout(&mut child, KEYCHAIN_TIMEOUT) {
+        Ok(Some(status)) if status.success() => Ok(()),
+        Ok(Some(_)) => Err("更新 Windows 凭据管理器中的 Antigravity 条目失败".to_string()),
+        Ok(None) => Err("更新 Windows 凭据管理器超时".to_string()),
+        Err(error) => Err(format!("等待 Windows 凭据写入工具失败：{error}")),
+    }
 }
 
 /// 探针：本机有没有 Antigravity 的登录态（access token 或 refresh token 任一即可）。
@@ -1099,14 +1638,21 @@ fn which_named(name: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-/// 用给定的令牌地址和客户端换 access token。轮换出来的 refresh token 一并返回。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct GoogleTokens {
+    pub access_token: String,
+    pub refresh_token: Option<String>,
+    pub expires_in: Option<u64>,
+}
+
+/// 用给定的令牌地址和客户端换 access token。轮换出来的 refresh token 与有效期一并返回。
 /// 调用方决定写不写、写到哪里——这条函数本身不落盘。
 pub(crate) fn exchange_refresh_token_via(
     transport: &dyn QuotaTransport,
     token_url: &str,
     refresh_token: &str,
     clients: &[(String, String)],
-) -> Result<(String, Option<String>), String> {
+) -> Result<GoogleTokens, String> {
     if clients.is_empty() {
         return Err(
             "找不到本机 Antigravity 安装目录，无法取得刷新登录所需的客户端信息".to_string(),
@@ -1124,9 +1670,9 @@ pub(crate) fn exchange_refresh_token_via(
             ],
             TIMEOUT,
         );
-        let response = transport
-            .http(&request)
-            .map_err(|_| "无法连接 Google 令牌接口，请检查网络后重试".to_string())?;
+        let response = transport.http(&request).map_err(|error| {
+            crate::net::format_network_error("无法连接 Google 令牌接口，请检查网络后重试", &error)
+        })?;
         match response.status {
             200..=299 => {
                 let body = response
@@ -1151,7 +1697,7 @@ pub(crate) fn exchange_refresh_token_via(
     Err(last)
 }
 
-fn parse_google_tokens(body: &str) -> Option<(String, Option<String>)> {
+fn parse_google_tokens(body: &str) -> Option<GoogleTokens> {
     let value: Value = serde_json::from_str(body).ok()?;
     let access_token = value
         .get("access_token")
@@ -1165,7 +1711,16 @@ fn parse_google_tokens(body: &str) -> Option<(String, Option<String>)> {
         .map(str::trim)
         .filter(|token| !token.is_empty())
         .map(str::to_string);
-    Some((access_token, refresh_token))
+    let expires_in = value.get("expires_in").and_then(|node| match node {
+        Value::Number(number) => number.as_u64(),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    });
+    Some(GoogleTokens {
+        access_token,
+        refresh_token,
+        expires_in,
+    })
 }
 
 fn request_summary_at_via(
@@ -1174,6 +1729,7 @@ fn request_summary_at_via(
     quota_base: Option<&str>,
     uses_gcp_tos: bool,
     project: Option<&str>,
+    now: DateTime<Utc>,
 ) -> Result<String, SummaryError> {
     let body = match project.map(str::trim).filter(|value| !value.is_empty()) {
         Some(project) => serde_json::json!({ "project": project }).to_string(),
@@ -1182,7 +1738,7 @@ fn request_summary_at_via(
     if let Some(base) = quota_base.map(str::trim).filter(|value| !value.is_empty()) {
         let default_url = format!("{DAILY_CLOUDCODE_BASE}{SUMMARY_PATH}");
         let url = super::rebase_quota_url(&default_url, Some(base));
-        return request_summary_url_via(transport, access_token, &url, &body);
+        return request_summary_url_via(transport, access_token, &url, &body, now);
     }
     let bases = if uses_gcp_tos {
         GCP_TOS_BASES
@@ -1192,9 +1748,10 @@ fn request_summary_at_via(
     let mut last = SummaryError::Other("无法连接 Antigravity 限额接口，请检查网络后重试".into());
     for base in bases {
         let url = format!("{base}{SUMMARY_PATH}");
-        match request_summary_url_via(transport, access_token, &url, &body) {
+        match request_summary_url_via(transport, access_token, &url, &body, now) {
             Ok(raw) => return Ok(raw),
             Err(SummaryError::Unauthorized) => return Err(SummaryError::Unauthorized),
+            Err(SummaryError::Terminal(msg)) => return Err(SummaryError::Terminal(msg)),
             Err(error) => last = error,
         }
     }
@@ -1206,23 +1763,121 @@ fn request_summary_url_via(
     access_token: &str,
     url: &str,
     body: &str,
+    now: DateTime<Utc>,
 ) -> Result<String, SummaryError> {
     let request = HttpRequest::post_text(url, body, TIMEOUT)
         .header("Authorization", format!("Bearer {access_token}"))
         .header("User-Agent", USER_AGENT)
         .header("Content-Type", "application/json");
-    let response = transport.http(&request).map_err(|_| {
-        SummaryError::Other("无法连接 Antigravity 限额接口，请检查网络后重试".into())
+    let response = transport.http(&request).map_err(|error| {
+        SummaryError::Other(crate::net::format_network_error(
+            "无法连接 Antigravity 限额接口，请检查网络后重试",
+            &error,
+        ))
     })?;
     match response.status {
         200..=299 => response
             .body_string()
             .map_err(|e| SummaryError::Other(format!("读取 Antigravity 限额响应失败：{e}"))),
-        401 | 403 => Err(SummaryError::Unauthorized),
+        401 => Err(SummaryError::Unauthorized),
+        403 => {
+            let raw = response.body_string_lossy();
+            let (terminal, message) = classify_forbidden_error(&raw);
+            if terminal {
+                Err(SummaryError::Terminal(message))
+            } else {
+                Err(SummaryError::Other(message))
+            }
+        }
+        429 => Err(SummaryError::Terminal(super::backoff::format_rate_limited(
+            "Antigravity 限额接口被限流，稍后会自动重试",
+            response.header("retry-after"),
+            now,
+        ))),
         code => Err(SummaryError::Other(format!(
             "拉取 Antigravity 限额失败：HTTP {code}"
         ))),
     }
+}
+
+/// 区分 403 账号受限/需验证/地区不支持与 401 令牌过期，避免把 403 误当登录失效并白跑 refresh。
+pub(crate) fn classify_forbidden_error(body: &str) -> (bool, String) {
+    let parsed = serde_json::from_str::<Value>(body).ok();
+    let err_node = parsed
+        .as_ref()
+        .and_then(|value| value.get("error"))
+        .or(parsed.as_ref());
+    let message = err_node
+        .and_then(|node| json_string(node, "message"))
+        .unwrap_or_default();
+    let details = err_node
+        .and_then(|node| node.get("details"))
+        .and_then(Value::as_array);
+    let reason = details
+        .and_then(|items| items.iter().find_map(|item| json_string(item, "reason")))
+        .unwrap_or_default();
+    let validation_url = details.and_then(|items| {
+        items.iter().find_map(|item| {
+            let meta = item.get("metadata")?;
+            json_string(meta, "validation_url")
+                .or_else(|| json_string(meta, "validationUrl"))
+                .filter(|url| url.starts_with("https://"))
+        })
+    });
+    let combined = format!("{reason} {message} {body}").to_ascii_uppercase();
+
+    if combined.contains("VALIDATION_REQUIRED")
+        || combined.contains("VERIFY YOUR ACCOUNT")
+        || validation_url.is_some()
+    {
+        let text = match validation_url {
+            Some(url) => format!("Antigravity 账号需要完成验证后才能查看额度：{url}"),
+            None => "Antigravity 账号需要完成验证后才能查看额度，请先在 Antigravity 客户端完成验证"
+                .to_string(),
+        };
+        return (true, text);
+    }
+    if combined.contains("TOS_VIOLATION")
+        || combined.contains("TERMS_OF_SERVICE")
+        || combined.contains("ACCOUNT_DISABLED")
+        || combined.contains("SUSPENDED")
+    {
+        return (
+            true,
+            "Antigravity 账号受限或已停用（服务条款限制），无法拉取额度".to_string(),
+        );
+    }
+    if combined.contains("LOCATION_NOT_SUPPORTED")
+        || combined.contains("REGION_NOT_SUPPORTED")
+        || combined.contains("COUNTRY_NOT_SUPPORTED")
+        || combined.contains("NOT_ELIGIBLE")
+        || combined.contains("INELIGIBLE")
+    {
+        return (
+            true,
+            "当前账号或所在地区不支持 Antigravity 额度服务".to_string(),
+        );
+    }
+    if combined.contains("NO VALID LICENSE")
+        || combined.contains("SUBSCRIPTION_REQUIRED")
+        || combined.contains("LICENSE")
+    {
+        return (
+            false,
+            "Antigravity 账号暂无可用订阅或授权（HTTP 403）".to_string(),
+        );
+    }
+    let clean_msg = message.trim();
+    if !clean_msg.is_empty() && clean_msg.chars().count() <= 120 {
+        return (
+            false,
+            format!("Antigravity 拒绝访问（HTTP 403：{clean_msg}）"),
+        );
+    }
+    (
+        false,
+        "Antigravity 拒绝访问（HTTP 403），请确认账号权限或重新登录".to_string(),
+    )
 }
 
 fn request_code_assist_via(transport: &dyn QuotaTransport, access_token: &str) -> CodeAssistResult {

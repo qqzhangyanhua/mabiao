@@ -111,6 +111,94 @@ pub fn http_client(
     configured_client(&config, timeout, redirects, |key| std::env::var(key).ok())
 }
 
+/// OAuth 令牌交换与用户信息请求客户端：继承自定义根证书、`no_proxy` 与代理校验，禁止跨主机重定向以防泄露令牌。
+pub fn oauth_http_client(timeout: Duration) -> Result<reqwest::blocking::Client, String> {
+    http_client(timeout, false)
+}
+
+/// 抽取 reqwest 传输层错误原因链（不含 URL），供诊断分类使用。
+pub fn reqwest_error_summary(error: reqwest::Error) -> String {
+    use std::error::Error as _;
+    if error.is_timeout() {
+        return "timed out".to_string();
+    }
+    let stripped = error.without_url();
+    let mut parts = vec![stripped.to_string()];
+    let mut current = stripped.source();
+    while let Some(source) = current {
+        parts.push(source.to_string());
+        current = source.source();
+    }
+    parts.join(": ")
+}
+
+/// 把底层网络/配置异常收敛为简短中文诊断后缀，附在既有提示后，避免丢掉根因也不泄露 URL 或令牌。
+pub fn format_network_error(prefix: &str, raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return prefix.to_string();
+    }
+    if is_localized_network_config_error(trimmed) {
+        return format!("{prefix}（{trimmed}）");
+    }
+    if let Some(reason) = classify_transport_reason(trimmed) {
+        return format!("{prefix}（{reason}）");
+    }
+    prefix.to_string()
+}
+
+fn is_localized_network_config_error(raw: &str) -> bool {
+    raw.starts_with("代理地址无效")
+        || raw.starts_with("自定义根证书")
+        || raw.starts_with("无法读取自定义根证书")
+        || raw.starts_with("无法载入自定义根证书")
+        || raw.starts_with("PEM 文件中")
+        || raw.starts_with("解析网络设置失败")
+        || raw.starts_with("读取网络设置失败")
+        || raw.starts_with("初始化网络连接失败")
+}
+
+fn classify_transport_reason(raw: &str) -> Option<&'static str> {
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("timed out") || lower.contains("timeout") {
+        return Some("请求超时");
+    }
+    if lower.contains("proxy") || lower.contains("socks") || lower.contains("407") {
+        return Some("代理连接失败");
+    }
+    if lower.contains("certificate")
+        || lower.contains("tls")
+        || lower.contains("ssl")
+        || lower.contains("handshake")
+        || lower.contains("unknown issuer")
+        || lower.contains("webpki")
+    {
+        return Some("TLS 证书校验失败");
+    }
+    if lower.contains("dns")
+        || lower.contains("lookup")
+        || lower.contains("no such host")
+        || lower.contains("name or service not known")
+        || lower.contains("nodename nor servname")
+    {
+        return Some("域名解析失败");
+    }
+    if lower.contains("connection refused") || lower.contains("actively refused") {
+        return Some("连接被拒绝");
+    }
+    if lower.contains("connection reset")
+        || lower.contains("unexpected eof")
+        || lower.contains("broken pipe")
+        || lower.contains("closed before message")
+    {
+        return Some("连接被中断");
+    }
+    if lower.contains("error sending request") || lower.contains("connect") {
+        return Some("无法建立连接");
+    }
+    None
+}
+
 pub(crate) fn configured_client(
     config: &NetworkConfig,
     timeout: Duration,

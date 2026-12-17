@@ -55,10 +55,11 @@ pub(crate) fn fetch_with_session_token_in(
     token: &str,
 ) -> Result<QuotaSnapshot, String> {
     let url = env.rebase_url(USAGE_SUMMARY_URL);
-    let raw = request_usage_summary_via(env.transport.as_ref(), token, &url)?;
+    let now = env.now();
+    let raw = request_usage_summary_via(env.transport.as_ref(), token, &url, now)?;
     let windows = parse_usage_summary(&raw)?;
     let plan = parse_membership_type(&raw);
-    Ok(QuotaSnapshot::new(windows, env.now().to_rfc3339()).with_plan(plan))
+    Ok(QuotaSnapshot::new(windows, now.to_rfc3339()).with_plan(plan))
 }
 
 /// `GET /api/usage-summary` 顶层的 `membershipType`，如 `pro` / `ultra`。
@@ -187,18 +188,24 @@ fn request_usage_summary_via(
     transport: &dyn QuotaTransport,
     token: &str,
     url: &str,
+    now: chrono::DateTime<chrono::Utc>,
 ) -> Result<String, String> {
     let request = HttpRequest::get(url, TIMEOUT)
         .header("Cookie", format!("WorkosCursorSessionToken={token}"))
         .header("Origin", "https://cursor.com");
-    let response = transport
-        .http(&request)
-        .map_err(|_| cursor_account::network_failure_error())?;
+    let response = transport.http(&request).map_err(|error| {
+        crate::net::format_network_error(&cursor_account::network_failure_error(), &error)
+    })?;
     match response.status {
         200..=299 => response
             .body_string()
             .map_err(|e| format!("读取 Cursor 限额响应失败：{e}")),
         401 | 403 => Err(cursor_account::auth_expired_error()),
+        429 => Err(super::backoff::format_rate_limited(
+            "Cursor 限额接口被限流，稍后会自动重试",
+            response.header("retry-after"),
+            now,
+        )),
         code => Err(format!("拉取 Cursor 限额失败：HTTP {code}")),
     }
 }

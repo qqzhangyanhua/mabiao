@@ -206,10 +206,11 @@ fn is_expired_error(error: &str) -> bool {
     error == "Grok 登录已过期，请重新运行 grok login"
 }
 
-/// 内存里换一套令牌。响应里若有轮换后的 refresh token 也带回来，由调用方决定写哪。
+/// 内存里换一套令牌。响应里若有轮换后的 refresh token 与有效期也带回来，由调用方决定写哪。
 pub(crate) struct RefreshedOidc {
     pub access_token: String,
     pub refresh_token: Option<String>,
+    pub expires_in: Option<u64>,
 }
 
 pub(crate) fn refresh_tokens_via(
@@ -227,9 +228,9 @@ pub(crate) fn refresh_tokens_via(
         TIMEOUT,
     )
     .header("Accept", "application/json");
-    let response = transport
-        .http(&request)
-        .map_err(|_| "无法连接 Grok 登录服务，请检查网络后重试".to_string())?;
+    let response = transport.http(&request).map_err(|error| {
+        crate::net::format_network_error("无法连接 Grok 登录服务，请检查网络后重试", &error)
+    })?;
     match response.status {
         200..=299 => {
             let body = response
@@ -259,7 +260,9 @@ fn discover_token_endpoint_via(
     );
     let response = transport
         .http(&HttpRequest::get(&url, TIMEOUT))
-        .map_err(|_| "无法连接 Grok 登录服务，请检查网络后重试".to_string())?;
+        .map_err(|error| {
+            crate::net::format_network_error("无法连接 Grok 登录服务，请检查网络后重试", &error)
+        })?;
     if !response.is_success() {
         return Err("无法连接 Grok 登录服务，请检查网络后重试".to_string());
     }
@@ -279,9 +282,15 @@ fn parse_refreshed_tokens(raw: &str) -> Result<RefreshedOidc, String> {
     let value = parse_object(raw, "Grok 刷新响应")?;
     let access_token = string_field(&value, "access_token")
         .ok_or_else(|| "Grok 刷新响应里没有 access_token".to_string())?;
+    let expires_in = value.get("expires_in").and_then(|node| match node {
+        Value::Number(number) => number.as_u64(),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    });
     Ok(RefreshedOidc {
         access_token,
         refresh_token: string_field(&value, "refresh_token"),
+        expires_in,
     })
 }
 
@@ -587,14 +596,19 @@ fn request_json_via(
     if let Some(user_id) = user_id.filter(|id| !id.is_empty()) {
         request = request.header("x-userid", user_id);
     }
-    let response = transport
-        .http(&request)
-        .map_err(|_| "无法连接 Grok 限额接口，请检查网络后重试".to_string())?;
+    let response = transport.http(&request).map_err(|error| {
+        crate::net::format_network_error("无法连接 Grok 限额接口，请检查网络后重试", &error)
+    })?;
     match response.status {
         200..=299 => response
             .body_string()
             .map_err(|e| format!("读取 Grok 限额响应失败：{e}")),
         401 | 403 => Err("Grok 登录已过期，请重新运行 grok login".to_string()),
+        429 => Err(super::backoff::format_rate_limited(
+            "Grok 限额接口被限流，稍后会自动重试",
+            response.header("retry-after"),
+            Utc::now(),
+        )),
         code => {
             let body = response.body_string_lossy();
             Err(format!(

@@ -1,5 +1,7 @@
 import { Icon } from "../icons";
 import {
+  formatAvailableCredits,
+  formatLastSwitchedAt,
   OFFICIAL_QUOTA_LOCAL_ESTIMATE_NOTE,
   officialQuotaAgeLabel,
   officialQuotaAmountLabel,
@@ -18,10 +20,12 @@ import {
   supportsIsolatedIdeLaunch,
   supportsOauthAdd,
   switchActionLabel,
+  switchActionTooltip,
 } from "../lib/quotaAccountMeta";
 import { OfficialQuotaPlanMark } from "./OfficialQuotaPanel";
 import { SourceIcon } from "./SourceIcon";
 import { useQuotaDisplayMode } from "./QuotaDisplayMode";
+import type { QuotaRefreshFeedback } from "./type";
 import { Button } from "./ui/Button";
 import { t } from "../i18n/index";
 import { appCopy } from "../lib/appCopy";
@@ -39,6 +43,7 @@ export function QuotaAccountCard({
   nowMs,
   busy,
   refreshing,
+  refreshFeedback,
   switching = false,
   recommended = false,
   copiedLaunch = false,
@@ -66,6 +71,7 @@ export function QuotaAccountCard({
   nowMs: number;
   busy: boolean;
   refreshing: boolean;
+  refreshFeedback?: QuotaRefreshFeedback;
   switching?: boolean;
   recommended?: boolean;
   copiedLaunch?: boolean;
@@ -94,6 +100,22 @@ export function QuotaAccountCard({
   const windowEstimates = windows.map((window) => officialQuotaLocalEstimateLabel(window.local_estimate));
   const hasLocalEstimate = windowEstimates.some((item) => item != null);
   const age = row ? officialQuotaAgeLabel(row.captured_at, nowMs) : null;
+  const switchedAt = formatLastSwitchedAt(card.account?.last_switched_at ?? row?.last_switched_at);
+  const creditsLabel = formatAvailableCredits(row?.available_credits);
+  const refreshClass = refreshing
+    ? "official-quota-refresh is-busy"
+    : refreshFeedback === "ok"
+      ? "official-quota-refresh is-ok"
+      : refreshFeedback === "error"
+        ? "official-quota-refresh is-fail"
+        : "official-quota-refresh";
+  const refreshIcon = refreshing
+    ? "refresh"
+    : refreshFeedback === "ok"
+      ? "check"
+      : refreshFeedback === "error"
+        ? "xCircle"
+        : "refresh";
   const statusLabel = row ? officialQuotaStatusLabel(row) : card.enabled ? t("等待拉取") : t("已停用");
   const freshnessTitle = row
     ? officialQuotaFreshnessTitle(
@@ -171,6 +193,13 @@ export function QuotaAccountCard({
           </button>
         ) : null}
       </div>
+
+      {switchedAt ? (
+        <div className="quota-card-switched-at" title={switchedAt.title}>
+          <Icon name="clock" size={11} />
+          <span>{switchedAt.text}</span>
+        </div>
+      ) : null}
 
       {editing && draft && card.account ? (
         <div className="quota-card-edit">
@@ -342,6 +371,12 @@ export function QuotaAccountCard({
           {!card.enabled ? t("已停用，暂不拉取额度") : t("暂无配额数据")}
         </div>
       )}
+      {creditsLabel ? (
+        <div className="quota-card-credits">
+          <Icon name="sparkles" size={12} />
+          <span>{creditsLabel}</span>
+        </div>
+      ) : null}
       {hasLocalEstimate ? (
         <p className="quota-card-estimate-note">{t(OFFICIAL_QUOTA_LOCAL_ESTIMATE_NOTE)}</p>
       ) : null}
@@ -373,13 +408,7 @@ export function QuotaAccountCard({
               variant={recommended ? "accent" : undefined}
               disabled={busy || switching}
               onClick={onSwitchAccount}
-              title={
-                card.provider === "cursor"
-                  ? t("切换 cursor-agent CLI 登录态（不改动 Cursor 桌面端 state.vscdb）")
-                  : card.provider === "antigravity"
-                    ? t("切换 AGY / Antigravity macOS 钥匙串登录态（不改动桌面端 state.vscdb）")
-                    : t("切换 {v0} 当前本机登录态（自动备份原凭证）", { v0: card.providerLabel })
-              }
+              title={switchActionTooltip(card.provider, card.providerLabel)}
             >
               {switching ? t("切换中…") : switchActionLabel(card.provider)}
             </Button>
@@ -408,13 +437,13 @@ export function QuotaAccountCard({
           {card.refreshTarget ? (
             <Button
               variant="icon"
-              className={refreshing ? "official-quota-refresh is-busy" : "official-quota-refresh"}
+              className={refreshClass}
               disabled={busy || refreshing}
               onClick={onRefreshCard}
               title={t("刷新 {v0} 额度", { v0: card.title })}
               aria-label={t("刷新 {v0} 额度", { v0: card.title })}
             >
-              <Icon name="refresh" size={13} />
+              <Icon name={refreshIcon} size={13} />
             </Button>
           ) : null}
           {card.account ? (

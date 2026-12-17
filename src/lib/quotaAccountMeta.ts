@@ -18,6 +18,7 @@ export type QuotaAccountDto = {
   source: QuotaAccountSource;
   profile_dir?: string | null;
   enabled: boolean;
+  last_switched_at?: string | null;
 };
 
 export type QuotaAccountPanelDto = {
@@ -83,6 +84,18 @@ export function switchActionLabel(provider: string): string {
   if (provider === "cursor") return t("切换 CLI");
   if (provider === "antigravity") return t("切换 AGY");
   return t("设为当前");
+}
+
+export function switchActionTooltip(provider: string, providerLabel?: string): string {
+  if (provider === "cursor") {
+    return t("切换 cursor-agent CLI 登录态（不改动 Cursor 桌面端 state.vscdb）");
+  }
+  if (provider === "antigravity") {
+    return t("切换 AGY / Antigravity 系统凭据与本地回退文件（不改动桌面端 state.vscdb）");
+  }
+  return t("切换 {v0} 当前本机登录态（自动备份原凭证）", {
+    v0: providerLabel ?? officialQuotaProviderLabel(provider),
+  });
 }
 
 function shellQuote(value: string): string {

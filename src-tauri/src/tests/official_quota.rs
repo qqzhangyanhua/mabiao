@@ -181,6 +181,9 @@ fn tightest_window_picks_highest_cursor_dimension() {
             base_provider: None,
             account_label: None,
             is_active_local: false,
+            has_profile_dir: false,
+            last_switched_at: None,
+            available_credits: None,
         }],
         alerts_enabled: true,
         stale_after_minutes: 10,
@@ -327,6 +330,9 @@ fn visible_rows_drops_only_hidden_providers() {
             base_provider: None,
             account_label: None,
             is_active_local: false,
+            has_profile_dir: false,
+            last_switched_at: None,
+            available_credits: None,
         },
         crate::domain::OfficialQuotaRow {
             provider: "devin".into(),
@@ -340,6 +346,9 @@ fn visible_rows_drops_only_hidden_providers() {
             base_provider: None,
             account_label: None,
             is_active_local: false,
+            has_profile_dir: false,
+            last_switched_at: None,
+            available_credits: None,
         },
     ];
     let hidden = vec!["devin".to_string()];

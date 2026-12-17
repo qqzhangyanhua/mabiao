@@ -49,8 +49,8 @@ pub(crate) fn fetch_with_access_token_in(
     auth: &CodexAuth,
 ) -> Result<QuotaSnapshot, String> {
     let url = env.rebase_url(USAGE_URL);
-    let (raw, header_percents) = request_usage_via(env.transport.as_ref(), auth, &url)?;
     let now = env.now();
+    let (raw, header_percents) = request_usage_via(env.transport.as_ref(), auth, &url, now)?;
     let windows = parse_usage(&raw, &header_percents, now.timestamp())?;
     Ok(QuotaSnapshot::new(windows, now.to_rfc3339()).with_plan(parse_plan_type(&raw)))
 }
@@ -184,6 +184,7 @@ fn request_usage_via(
     transport: &dyn QuotaTransport,
     auth: &CodexAuth,
     url: &str,
+    now: chrono::DateTime<chrono::Utc>,
 ) -> Result<(String, Vec<(String, f64)>), String> {
     let mut request = HttpRequest::get(url, TIMEOUT)
         .header("Authorization", format!("Bearer {}", auth.access_token))
@@ -192,9 +193,9 @@ fn request_usage_via(
     if let Some(account_id) = auth.account_id.as_deref() {
         request = request.header("ChatGPT-Account-Id", account_id);
     }
-    let response = transport
-        .http(&request)
-        .map_err(|_| "无法连接 Codex 用量接口，请检查网络后重试".to_string())?;
+    let response = transport.http(&request).map_err(|error| {
+        crate::net::format_network_error("无法连接 Codex 用量接口，请检查网络后重试", &error)
+    })?;
     match response.status {
         200..=299 => {
             let percents = PERCENT_HEADERS
@@ -210,6 +211,11 @@ fn request_usage_via(
             Ok((body, percents))
         }
         401 | 403 => Err("Codex 登录已失效，请重新运行 codex 登录".to_string()),
+        429 => Err(super::backoff::format_rate_limited(
+            "Codex 用量接口被限流，稍后会自动重试",
+            response.header("retry-after"),
+            now,
+        )),
         code => Err(format!("拉取 Codex 用量失败：HTTP {code}")),
     }
 }

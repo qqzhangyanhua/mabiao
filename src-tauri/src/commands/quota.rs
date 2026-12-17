@@ -432,6 +432,16 @@ pub async fn switch_quota_account(
         drop(conn);
         emit_quota_updated(&app, &quota);
         let _ = crate::tray::refresh(&app);
+        // 切号后后台验证并刷新切入账号的实时额度；若自动抓拍了未纳管的原登录态，也顺带补拉一次避免空态。
+        let mut refresh_ids = vec![result.switched_id.clone()];
+        if result.auto_saved_previous {
+            if let Some(prev_id) = result.previous_account_id.clone() {
+                if prev_id != result.switched_id {
+                    refresh_ids.push(prev_id);
+                }
+            }
+        }
+        refresh_saved_accounts_background(app.clone(), refresh_ids);
         Ok(SwitchQuotaAccountDto { result, quota })
     })
     .await
@@ -480,8 +490,8 @@ fn device_session_id<T>(taken: &HashMap<String, T>) -> String {
     format!("{:016x}", bits())
 }
 
-fn copilot_device_agent() -> ureq::Agent {
-    crate::net::agent_with_timeout(Duration::from_secs(20))
+fn oauth_http_client() -> Result<reqwest::blocking::Client, String> {
+    crate::net::oauth_http_client(Duration::from_secs(20))
 }
 
 /// 申请一次性设备码。验证码和验证页给界面，`device_code` 留在内存里。
@@ -489,8 +499,9 @@ fn copilot_device_agent() -> ureq::Agent {
 pub async fn start_copilot_device_login(
 ) -> Result<official_quota::accounts::CopilotDeviceStartDto, String> {
     tauri::async_runtime::spawn_blocking(|| {
+        let client = oauth_http_client()?;
         let login = official_quota::accounts::start_copilot_device_login(
-            &copilot_device_agent(),
+            &client,
             &official_quota::accounts::CopilotDeviceEndpoints::github(),
         )?;
         let mut sessions = copilot_device_sessions()
@@ -527,9 +538,10 @@ pub async fn poll_copilot_device_login(
                 .ok_or_else(|| "这次设备码授权已经结束，请重新获取验证码".to_string())?
         };
         let state = app.state::<AppState>();
+        let client = oauth_http_client()?;
         let polled = official_quota::accounts::poll_copilot_device_login(
             &login,
-            &copilot_device_agent(),
+            &client,
             &state.quota_paths.accounts,
             &state.quota_paths.backoff,
         );
@@ -593,10 +605,6 @@ fn codex_pkce_sessions() -> &'static Mutex<HashMap<String, official_quota::accou
     &SESSIONS
 }
 
-fn codex_pkce_agent() -> ureq::Agent {
-    crate::net::agent_with_timeout(Duration::from_secs(20))
-}
-
 fn codex_pkce_dto(
     session_id: String,
     login: &official_quota::accounts::CodexPkceLogin,
@@ -648,9 +656,10 @@ pub async fn poll_codex_pkce_login(
                 .ok_or_else(|| "这次浏览器授权已经结束，请重新发起".to_string())?
         };
         let state = app.state::<AppState>();
+        let client = oauth_http_client()?;
         let polled = official_quota::accounts::poll_codex_pkce_login(
             &login,
-            &codex_pkce_agent(),
+            &client,
             &state.quota_paths.accounts,
             &state.quota_paths.backoff,
         );
@@ -701,10 +710,11 @@ pub async fn submit_codex_pkce_callback(
                 .ok_or_else(|| "这次浏览器授权已经结束，请重新发起".to_string())?
         };
         let state = app.state::<AppState>();
+        let client = oauth_http_client()?;
         let submitted = official_quota::accounts::submit_codex_pkce_callback(
             &login,
             &callback_url,
-            &codex_pkce_agent(),
+            &client,
             &state.quota_paths.accounts,
             &state.quota_paths.backoff,
         );
@@ -830,9 +840,10 @@ pub async fn poll_antigravity_oauth_login(
                 .ok_or_else(|| "这次 Google 浏览器授权已经结束，请重新发起".to_string())?
         };
         let state = app.state::<AppState>();
+        let client = oauth_http_client()?;
         let polled = official_quota::accounts::poll_antigravity_oauth_login(
             &login,
-            &codex_pkce_agent(),
+            &client,
             &state.quota_paths.accounts,
             &state.quota_paths.backoff,
         );
@@ -882,9 +893,10 @@ pub async fn submit_antigravity_oauth_callback(
                 .ok_or_else(|| "这次 Google 浏览器授权已经结束，请重新发起".to_string())?
         };
         let state = app.state::<AppState>();
+        let client = oauth_http_client()?;
         let submitted = official_quota::accounts::submit_antigravity_oauth_callback(
             &login,
-            &codex_pkce_agent(),
+            &client,
             &callback_url,
             &state.quota_paths.accounts,
             &state.quota_paths.backoff,

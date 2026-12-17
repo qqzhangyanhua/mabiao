@@ -228,7 +228,8 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             plan TEXT,
             prev_windows_json TEXT,
             prev_captured_at TEXT,
-            local_estimates_json TEXT
+            local_estimates_json TEXT,
+            available_credits REAL
         );
 
         CREATE TABLE IF NOT EXISTS work_notes_generated_sessions (
@@ -249,6 +250,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
             ("prev_windows_json", "TEXT"),
             ("prev_captured_at", "TEXT"),
             ("local_estimates_json", "TEXT"),
+            ("available_credits", "REAL"),
         ],
     )?;
     ensure_columns(

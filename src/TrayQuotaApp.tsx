@@ -8,11 +8,14 @@ import { QuotaDisplayModeProvider } from "./components/QuotaDisplayMode";
 import { OfficialQuotaList } from "./components/OfficialQuotaPanel";
 import { Button } from "./components/ui/Button";
 import { useOfficialQuotaUpdates } from "./hooks/useOfficialQuotaUpdates";
+import { useQuotaRefreshFeedback } from "./hooks/useQuotaRefreshFeedback";
 import { useTheme } from "./hooks/useTheme";
 import { Icon } from "./icons";
+import { appCopy } from "./lib/appCopy";
 import { formatDisplayMoney } from "./lib/format";
 import { officialQuotaEmptyCopy } from "./lib/officialQuotaDisplay";
 import { visibleOfficialQuotaRows } from "./lib/overviewLayout";
+import type { SwitchQuotaAccountDto } from "./lib/quotaAccountMeta";
 import { readSectionOpen, writeSectionOpen } from "./lib/sectionCollapse";
 import { measureTrayQuotaWindowHeight, TRAY_QUOTA_WIDTH } from "./lib/trayQuotaLayout";
 import type {
@@ -116,6 +119,12 @@ export default function TrayQuotaApp() {
   const [open, setOpen] = useState(() => readSectionOpen(TRAY_QUOTA_SECTION_ID, true));
   const [arranging, setArranging] = useState(false);
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
+  const [switchingId, setSwitchingId] = useState<string | null>(null);
+  const [launchingId, setLaunchingId] = useState<string | null>(null);
+  const [switchBanner, setSwitchBanner] = useState<SwitchQuotaAccountDto | null>(null);
+  const [launchNotice, setLaunchNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const { feedback: refreshFeedback, flash: flashRefreshFeedback } = useQuotaRefreshFeedback();
   const [spendTick, setSpendTick] = useState(0);
   const markSpendReady = useCallback(() => {
     setSpendTick((tick) => tick + 1);
@@ -137,15 +146,51 @@ export default function TrayQuotaApp() {
   // 点了就是要现在就试一次，所以这里走跳过退避冷却的强制刷新。
   async function refreshProvider(provider: string) {
     setBusyProvider(provider);
+    setActionError(null);
     try {
-      setQuota(
-        await invoke<OfficialQuotaDto>("refresh_official_quota_provider_force", { provider }),
-      );
+      const next = await invoke<OfficialQuotaDto>("refresh_official_quota_provider_force", {
+        provider,
+      });
+      setQuota(next);
       setError(null);
+      const updated = next.rows.find((row) => row.provider === provider);
+      flashRefreshFeedback(provider, updated && (updated.error || updated.todo) ? "error" : "ok");
     } catch (cause) {
+      flashRefreshFeedback(provider, "error");
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusyProvider(null);
+    }
+  }
+
+  async function switchAccount(id: string) {
+    if (switchingId !== null || launchingId !== null) return;
+    setSwitchingId(id);
+    setLaunchNotice(null);
+    setActionError(null);
+    try {
+      const outcome = await invoke<SwitchQuotaAccountDto>("switch_quota_account", { id });
+      setQuota(outcome.quota);
+      setSwitchBanner(outcome);
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setSwitchingId(null);
+    }
+  }
+
+  async function launchInstance(id: string) {
+    if (switchingId !== null || launchingId !== null) return;
+    setLaunchingId(id);
+    setSwitchBanner(null);
+    setActionError(null);
+    try {
+      const message = await invoke<string>("launch_quota_account_instance", { id });
+      setLaunchNotice(message);
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setLaunchingId(null);
     }
   }
 
@@ -217,7 +262,7 @@ export default function TrayQuotaApp() {
     void getCurrentWebviewWindow()
       .setSize(new LogicalSize(TRAY_QUOTA_WIDTH, height))
       .catch(() => undefined);
-  }, [rows, error, arrangeTick, open, spendTick]);
+  }, [rows, error, arrangeTick, open, spendTick, switchBanner, launchNotice, actionError]);
 
   const collapsedSummary = error
     ? t("读取失败")
@@ -272,6 +317,60 @@ export default function TrayQuotaApp() {
         </div>
         {open ? (
           <div ref={bodyRef} className="tray-quota-body">
+            {switchBanner ? (
+              <div className="tray-switch-banner" role="status">
+                <span>{appCopy(switchBanner.note)}</span>
+                <div className="tray-switch-banner-actions">
+                  {switchBanner.previous_account_id ? (
+                    <Button
+                      size="sm"
+                      disabled={switchingId !== null || launchingId !== null}
+                      onClick={() => {
+                        if (switchBanner.previous_account_id) {
+                          void switchAccount(switchBanner.previous_account_id);
+                        }
+                      }}
+                    >
+                      {t("切回上一个")}
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="icon"
+                    className="tray-switch-dismiss"
+                    aria-label={t("关闭提示")}
+                    onClick={() => setSwitchBanner(null)}
+                  >
+                    <Icon name="close" size={11} />
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            {launchNotice ? (
+              <div className="tray-switch-banner" role="status">
+                <span>{appCopy(launchNotice)}</span>
+                <Button
+                  variant="icon"
+                  className="tray-switch-dismiss"
+                  aria-label={t("关闭提示")}
+                  onClick={() => setLaunchNotice(null)}
+                >
+                  <Icon name="close" size={11} />
+                </Button>
+              </div>
+            ) : null}
+            {actionError ? (
+              <div className="tray-switch-banner is-error" role="alert">
+                <span>{appCopy(actionError)}</span>
+                <Button
+                  variant="icon"
+                  className="tray-switch-dismiss"
+                  aria-label={t("关闭提示")}
+                  onClick={() => setActionError(null)}
+                >
+                  <Icon name="close" size={11} />
+                </Button>
+              </div>
+            ) : null}
             {error ? (
               <EmptyState compact icon="clock" title={t("无法读取官方额度")} hint={error} />
             ) : rows.length === 0 ? (
@@ -285,7 +384,12 @@ export default function TrayQuotaApp() {
                   arrangeable
                   showLocalEstimate={false}
                   busyProvider={busyProvider}
+                  switchingAccountId={switchingId}
+                  launchingAccountId={launchingId}
+                  refreshFeedback={refreshFeedback}
                   onRefresh={(provider) => void refreshProvider(provider)}
+                  onSwitchAccount={arranging ? undefined : (id) => void switchAccount(id)}
+                  onLaunchInstance={arranging ? undefined : (id) => void launchInstance(id)}
                   onArrange={() => setArrangeTick((tick) => tick + 1)}
                 />
               </QuotaDisplayModeProvider>

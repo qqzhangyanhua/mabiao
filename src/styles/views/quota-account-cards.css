@@ -148,6 +148,23 @@
   color: var(--text);
 }
 
+.quota-card-switched-at,
+.quota-card-credits {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quota-card-switched-at {
+  color: var(--muted);
+}
+
+.quota-card-credits {
+  color: var(--text-soft);
+}
+
 .quota-card-edit {
   display: grid;
   gap: 8px;

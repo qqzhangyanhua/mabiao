@@ -283,6 +283,37 @@ export function officialQuotaAgeLabel(capturedAt: string | null, now = Date.now(
   return relativeTime(capturedAt, now);
 }
 
+/** 格式化账号最近一次切换时间（对应卡片「切换时间：2026/12/14 10:30」）。 */
+export function formatLastSwitchedAt(
+  iso: string | null | undefined,
+): { text: string; title: string } | null {
+  if (!iso) {
+    return null;
+  }
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const compact = `${parsed.getFullYear()}/${pad(parsed.getMonth() + 1)}/${pad(parsed.getDate())} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+  return {
+    text: t("切换时间：{v0}", { v0: compact }),
+    title: formatClock(iso),
+  };
+}
+
+/** 格式化 Antigravity / Google One AI 可用积分余额（如「可用 AI 积分：0」）。 */
+export function formatAvailableCredits(credits: number | null | undefined): string | null {
+  if (credits == null || !Number.isFinite(credits) || credits < 0) {
+    return null;
+  }
+  const rounded = Math.round(credits * 100) / 100;
+  const numberText = Number.isInteger(rounded)
+    ? rounded.toLocaleString("en-US")
+    : rounded.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  return t("可用 AI 积分：{v0}", { v0: numberText });
+}
+
 export function officialQuotaFreshnessTitle(
   freshness: OfficialQuotaFreshness,
   capturedAt: string | null,
@@ -391,6 +422,30 @@ export type OfficialQuotaNotice =
       canRetryInline: boolean;
     };
 
+/** 是否为退避冷却拦截提示（点「强制重试」可跳过冷却立即请求）。 */
+export function isOfficialQuotaCooldownError(error: string | null | undefined): boolean {
+  if (!error) {
+    return false;
+  }
+  return /后自动重试|retry automatically in/i.test(error);
+}
+
+/** 是否属于可通过重新授权或重新导入凭证恢复的错误/待办。 */
+export function needsOfficialQuotaRecovery(row: {
+  todo: string | null;
+  error: string | null;
+}): boolean {
+  if (row.todo) {
+    return true;
+  }
+  if (!row.error || isOfficialQuotaCooldownError(row.error)) {
+    return false;
+  }
+  return /登录|凭证|过期|失效|加密|验证|重新授权|重新导入|401|expired|unauthorized/i.test(
+    row.error,
+  );
+}
+
 /** 首页与托盘额度行底通知：待办直出，报错按有无缓存窗口收敛为简短说明与可展开原文。 */
 export function officialQuotaNotice(row: {
   todo: string | null;
@@ -402,9 +457,16 @@ export function officialQuotaNotice(row: {
   }
   if (row.error) {
     const hasWindows = row.windows.length > 0;
+    const cooldown = isOfficialQuotaCooldownError(row.error);
     return {
       kind: "error",
-      summary: hasWindows ? t("刷新失败，当前展示上次缓存") : t("取数失败"),
+      summary: cooldown
+        ? hasWindows
+          ? t("冷却中，当前展示上次缓存")
+          : t("冷却中，暂未重新请求")
+        : hasWindows
+          ? t("刷新失败，当前展示上次缓存")
+          : t("取数失败"),
       detail: appCopy(row.error),
       canRetryInline: !hasWindows,
     };

@@ -56,8 +56,8 @@ pub(crate) fn fetch_with_access_token_in(
     token: &str,
 ) -> Result<QuotaSnapshot, String> {
     let url = env.rebase_url(LIMITS_URL);
-    let raw = request_limits_via(env.transport.as_ref(), token, &url)?;
     let now = env.now();
+    let raw = request_limits_via(env.transport.as_ref(), token, &url, now)?;
     let windows = parse_limits(&raw, now)?;
     // 套餐接口失败不影响窗口。隔离目录的桩只接限额，不接套餐。
     let plan = if env.quota_base.is_some() {
@@ -108,9 +108,9 @@ fn request_subscription_schedule_via(
         .header("Authorization", format!("Bearer {token}"))
         .header("Accept", "application/json")
         .header("x-factory-org-id", org_id);
-    let response = transport
-        .http(&request)
-        .map_err(|_| "无法连接 Droid 套餐接口，请检查网络后重试".to_string())?;
+    let response = transport.http(&request).map_err(|error| {
+        crate::net::format_network_error("无法连接 Droid 套餐接口，请检查网络后重试", &error)
+    })?;
     match response.status {
         200..=299 => response
             .body_string()
@@ -465,18 +465,24 @@ fn request_limits_via(
     transport: &dyn QuotaTransport,
     token: &str,
     url: &str,
+    now: DateTime<Utc>,
 ) -> Result<String, String> {
     let request = HttpRequest::get(url, TIMEOUT)
         .header("Authorization", format!("Bearer {token}"))
         .header("Accept", "application/json");
-    let response = transport
-        .http(&request)
-        .map_err(|_| "无法连接 Droid 限额接口，请检查网络后重试".to_string())?;
+    let response = transport.http(&request).map_err(|error| {
+        crate::net::format_network_error("无法连接 Droid 限额接口，请检查网络后重试", &error)
+    })?;
     match response.status {
         200..=299 => response
             .body_string()
             .map_err(|e| format!("读取 Droid 限额响应失败：{e}")),
         401 | 403 => Err("Droid 登录已过期，请重新运行 droid 登录".to_string()),
+        429 => Err(super::backoff::format_rate_limited(
+            "Droid 限额接口被限流，稍后会自动重试",
+            response.header("retry-after"),
+            now,
+        )),
         code => Err(format!("拉取 Droid 限额失败：HTTP {code}")),
     }
 }

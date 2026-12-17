@@ -44,8 +44,9 @@ pub(crate) fn fetch_with_access_token_in(
     token: &str,
 ) -> Result<QuotaSnapshot, String> {
     let url = env.rebase_url(USAGE_URL);
-    let raw = request_usage_via(env.transport.as_ref(), token, &url)?;
-    Ok(QuotaSnapshot::new(parse_usage(&raw)?, env.now().to_rfc3339()).with_plan(parse_plan(&raw)))
+    let now = env.now();
+    let raw = request_usage_via(env.transport.as_ref(), token, &url, now)?;
+    Ok(QuotaSnapshot::new(parse_usage(&raw)?, now.to_rfc3339()).with_plan(parse_plan(&raw)))
 }
 
 pub fn parse_plan(raw: &str) -> Option<String> {
@@ -277,6 +278,7 @@ fn request_usage_via(
     transport: &dyn QuotaTransport,
     token: &str,
     url: &str,
+    now: chrono::DateTime<chrono::Utc>,
 ) -> Result<String, String> {
     let request = HttpRequest::get(url, TIMEOUT)
         .header("Authorization", format!("token {token}"))
@@ -285,14 +287,19 @@ fn request_usage_via(
         .header("Editor-Plugin-Version", "copilot-chat/0.26.7")
         .header("User-Agent", "GitHubCopilotChat/0.26.7")
         .header("X-Github-Api-Version", "2025-04-01");
-    let response = transport
-        .http(&request)
-        .map_err(|_| "无法连接 Copilot 额度接口，请检查网络后重试".to_string())?;
+    let response = transport.http(&request).map_err(|error| {
+        crate::net::format_network_error("无法连接 Copilot 额度接口，请检查网络后重试", &error)
+    })?;
     match response.status {
         200..=299 => response
             .body_string()
             .map_err(|e| format!("读取 Copilot 额度响应失败：{e}")),
         401 | 403 => Err("Copilot 登录已失效，请在编辑器里重新登录".to_string()),
+        429 => Err(super::backoff::format_rate_limited(
+            "Copilot 额度接口被限流，稍后会自动重试",
+            response.header("retry-after"),
+            now,
+        )),
         code => Err(format!("拉取 Copilot 额度失败：HTTP {code}")),
     }
 }

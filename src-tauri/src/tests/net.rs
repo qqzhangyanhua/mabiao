@@ -161,3 +161,28 @@ fn invalid_pem_is_rejected_before_saving_network_configuration() {
         .contains("自定义根证书"));
     assert!(!path.exists());
 }
+
+#[test]
+fn format_network_error_preserves_concise_cause_without_leaking_raw_strings() {
+    let prefix = "无法连接 Codex 用量接口，请检查网络后重试";
+    assert_eq!(
+        net::format_network_error(prefix, "operation timed out"),
+        format!("{prefix}（请求超时）")
+    );
+    assert_eq!(
+        net::format_network_error(prefix, "socks5 proxy connect error"),
+        format!("{prefix}（代理连接失败）")
+    );
+    assert_eq!(
+        net::format_network_error(prefix, "invalid peer certificate: UnknownIssuer"),
+        format!("{prefix}（TLS 证书校验失败）")
+    );
+    assert_eq!(
+        net::format_network_error(prefix, "dns error: failed to lookup address"),
+        format!("{prefix}（域名解析失败）")
+    );
+    assert_eq!(
+        net::format_network_error(prefix, "自定义根证书不是有效的 PEM 证书"),
+        format!("{prefix}（自定义根证书不是有效的 PEM 证书）")
+    );
+}

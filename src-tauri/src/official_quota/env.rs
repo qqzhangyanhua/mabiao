@@ -11,8 +11,8 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 
 use super::{
-    accounts, antigravity, backoff, codex, copilot, custom, devin, droid, CAPTURE_NAME,
-    CONFIG_NAME, NOTIFY_NAME,
+    accounts, antigravity, backoff, claude_usage, codex, copilot, custom, devin, droid,
+    CAPTURE_NAME, CONFIG_NAME, NOTIFY_NAME,
 };
 use crate::domain::{OfficialQuotaProvider, PriceTable, Source};
 use crate::scan_paths::ScanEnv;
@@ -171,9 +171,23 @@ pub trait QuotaTransport: Send + Sync {
 
     fn write_antigravity_keychain_blob(&self, _blob: &str) -> Result<(), String> {
         Err(
-            "AGY 钥匙串一键切号目前仅支持 macOS；请使用隔离目录账号并点击「启动实例」多开"
+            "写入 Antigravity 系统凭据失败；若当前环境无系统钥匙串，请使用隔离目录账号并点击「启动实例」多开"
                 .to_string(),
         )
+    }
+
+    fn claude_keychain_credentials(&self, _service: &str) -> Option<String> {
+        None
+    }
+
+    /// 将 Claude Code 凭证同步写入系统钥匙串：
+    /// `Ok(true)` 表示已写入，`Ok(false)` 表示当前平台无需同步，`Err` 表示写入失败。
+    fn write_claude_keychain_credentials(
+        &self,
+        _service: &str,
+        _payload_json: &str,
+    ) -> Result<bool, String> {
+        Ok(false)
     }
 
     fn cursor_agent_keychain_token(&self) -> Option<String> {
@@ -207,11 +221,23 @@ impl QuotaTransport for LiveQuotaTransport {
     }
 
     fn antigravity_keychain_blob(&self) -> Option<String> {
-        antigravity::macos_keychain_password()
+        antigravity::system_keychain_password()
     }
 
     fn write_antigravity_keychain_blob(&self, blob: &str) -> Result<(), String> {
-        antigravity::write_macos_keychain_password(blob)
+        antigravity::write_system_keychain_password(blob)
+    }
+
+    fn claude_keychain_credentials(&self, service: &str) -> Option<String> {
+        claude_usage::macos_keychain_credentials(service)
+    }
+
+    fn write_claude_keychain_credentials(
+        &self,
+        service: &str,
+        payload_json: &str,
+    ) -> Result<bool, String> {
+        claude_usage::write_macos_keychain_credentials(service, payload_json)
     }
 
     fn cursor_agent_keychain_token(&self) -> Option<String> {
@@ -269,9 +295,7 @@ fn execute_request(
         HttpBody::Bytes(bytes) => call.body(bytes.clone()),
         HttpBody::Form(pairs) => call.form(pairs),
     };
-    let response = call
-        .send()
-        .map_err(|error| error.without_url().to_string())?;
+    let response = call.send().map_err(crate::net::reqwest_error_summary)?;
     let status = response.status().as_u16();
     let headers = response
         .headers()
@@ -282,7 +306,7 @@ fn execute_request(
         .collect();
     let body = response
         .bytes()
-        .map_err(|error| error.without_url().to_string())?
+        .map_err(crate::net::reqwest_error_summary)?
         .to_vec();
     Ok(HttpResponse {
         status,
@@ -469,6 +493,17 @@ impl QuotaEnv {
             .into_iter()
             .filter_map(|app| self.vscode_global_storage_dir(app))
             .collect()
+    }
+
+    /// Antigravity / AGY CLI 本地回退凭据文件（`~/.gemini/...`）。
+    pub fn antigravity_fallback_token_paths(&self) -> Vec<PathBuf> {
+        let gemini = self.scan_env.home().join(".gemini");
+        vec![
+            gemini.join("jetski-standalone-oauth-token"),
+            gemini
+                .join("antigravity-cli")
+                .join("antigravity-oauth-token"),
+        ]
     }
 
     pub fn devin_storage_dirs(&self) -> Vec<PathBuf> {

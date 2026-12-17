@@ -110,7 +110,29 @@ describe("UsageViewController — overview bundle, warming, and loading", () => 
     const snap = controller.getSnapshot();
     expect(snap.overview?.total_tokens).toBe(1_500_000);
     expect(snap.officialQuota?.rows[0]?.plan).toBe("Pro");
+    expect(snap.officialQuotaError).toBeNull();
     expect(snap.loading).toBe(false);
+  });
+
+  it("captures initial getOfficialQuota failure without blocking overview and supports retryOfficialQuotaLoad", async () => {
+    const backend = new StatefulUsageBackendFake();
+    backend.failMethod.getOfficialQuota = new Error("quota db locked");
+
+    const controller = makeController(backend, "overview");
+    await expect(controller.refreshActiveView()).resolves.toBeUndefined();
+
+    const failed = controller.getSnapshot();
+    expect(failed.viewHasData).toBe(true);
+    expect(failed.overview?.total_tokens).toBe(1_500_000);
+    expect(failed.officialQuota).toBeNull();
+    expect(failed.officialQuotaError).toContain("quota db locked");
+
+    backend.failMethod.getOfficialQuota = undefined;
+    await controller.retryOfficialQuotaLoad();
+
+    const recovered = controller.getSnapshot();
+    expect(recovered.officialQuotaError).toBeNull();
+    expect(recovered.officialQuota?.rows[0]?.plan).toBe("Pro");
   });
 
   it("warms trend, model, and project views from overview without re-fetching on navigation", async () => {

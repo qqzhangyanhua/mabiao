@@ -53,6 +53,9 @@ fn custom_row(windows: Vec<OfficialQuotaWindow>) -> OfficialQuotaRow {
         base_provider: None,
         account_label: None,
         is_active_local: false,
+        has_profile_dir: false,
+        last_switched_at: None,
+        available_credits: None,
     }
 }
 
@@ -340,6 +343,9 @@ fn builtin_percent_windows_without_a_reset_time_still_do_not_alert() {
             base_provider: None,
             account_label: None,
             is_active_local: false,
+            has_profile_dir: false,
+            last_switched_at: None,
+            available_credits: None,
         }],
         true,
     );

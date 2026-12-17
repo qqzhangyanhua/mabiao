@@ -164,6 +164,7 @@ export default function App() {
                     overview={data.overview}
                     billingWindows={data.billingWindows}
                     officialQuota={data.officialQuota}
+                    officialQuotaError={data.officialQuotaError}
                     cursorAccountUsage={data.cursorAccountUsage}
                     previous={data.previous}
                     trend={data.trend}
@@ -217,6 +218,7 @@ export default function App() {
                     }}
                     detectedSources={detectedSources}
                     onOfficialQuota={data.setOfficialQuota}
+                    onRetryOfficialQuotaLoad={data.retryOfficialQuotaLoad}
                     onQuotaError={data.reportError}
                   />
                 ) : null}

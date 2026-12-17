@@ -242,7 +242,7 @@ pub(crate) fn opaque_identity(secret: &str) -> QuotaIdentity {
     }
 }
 
-fn jwt_claim(token: &str, claim: &str) -> Option<String> {
+pub(crate) fn jwt_claim(token: &str, claim: &str) -> Option<String> {
     let mut parts = token.split('.');
     let _header = parts.next()?;
     let payload = parts.next()?;

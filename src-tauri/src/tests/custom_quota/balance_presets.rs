@@ -204,6 +204,9 @@ fn pure_balance_presets_report_remaining_money_and_stay_off_the_tray_title() {
             base_provider: None,
             account_label: None,
             is_active_local: false,
+            has_profile_dir: false,
+            last_switched_at: None,
+            available_credits: None,
         });
     }
 
@@ -236,6 +239,9 @@ fn pure_balance_presets_report_remaining_money_and_stay_off_the_tray_title() {
         base_provider: None,
         account_label: None,
         is_active_local: false,
+        has_profile_dir: false,
+        last_switched_at: None,
+        available_credits: None,
     });
     let dto = OfficialQuotaDto {
         rows: balance_rows,

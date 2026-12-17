@@ -3,6 +3,7 @@ import type { QuotaCardItem } from "../lib/quotaAccountCards";
 import { groupQuotaCards } from "../lib/quotaSummary";
 import { QuotaAccountCard, type QuotaCardEditDraft } from "./QuotaAccountCard";
 import { QuotaSummaryBar } from "./QuotaSummaryBar";
+import type { QuotaRefreshFeedback } from "./type";
 import { t } from "../i18n/index";
 
 export function QuotaAccountCardGrid({
@@ -13,6 +14,7 @@ export function QuotaAccountCardGrid({
   busy,
   switchingId,
   refreshingCards,
+  refreshFeedback,
   recommendedCardKeys,
   copiedLaunchId,
   pendingDeleteId,
@@ -38,6 +40,7 @@ export function QuotaAccountCardGrid({
   busy: boolean;
   switchingId: string | null;
   refreshingCards: ReadonlySet<string>;
+  refreshFeedback?: Readonly<Record<string, QuotaRefreshFeedback>>;
   recommendedCardKeys: ReadonlySet<string>;
   copiedLaunchId: string | null;
   pendingDeleteId: string | null;
@@ -83,6 +86,9 @@ export function QuotaAccountCardGrid({
               nowMs={nowMs}
               busy={busy || switchingId !== null}
               refreshing={card.refreshTarget !== null && refreshingCards.has(card.refreshTarget)}
+              refreshFeedback={
+                card.refreshTarget !== null ? refreshFeedback?.[card.refreshTarget] : undefined
+              }
               switching={acct !== null && switchingId === acct.id}
               recommended={recommendedCardKeys.has(card.key)}
               copiedLaunch={copiedLaunchId === card.key}

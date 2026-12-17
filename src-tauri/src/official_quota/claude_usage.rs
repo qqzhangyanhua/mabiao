@@ -55,8 +55,9 @@ pub(crate) fn fetch_with_access_token_in(
     token: &str,
 ) -> Result<(Vec<OfficialQuotaWindow>, String), String> {
     let url = env.rebase_url(USAGE_URL);
-    let raw = request_usage_via(env.transport.as_ref(), token, &url)?;
-    Ok((parse_usage(&raw)?, env.now().to_rfc3339()))
+    let now = env.now();
+    let raw = request_usage_via(env.transport.as_ref(), token, &url, now)?;
+    Ok((parse_usage(&raw)?, now.to_rfc3339()))
 }
 
 pub fn credentials_path() -> PathBuf {
@@ -181,6 +182,7 @@ fn request_usage_via(
     transport: &dyn QuotaTransport,
     token: &str,
     url: &str,
+    now: DateTime<Utc>,
 ) -> Result<String, String> {
     let request = HttpRequest::get(url, TIMEOUT)
         .header("Authorization", format!("Bearer {token}"))
@@ -188,16 +190,209 @@ fn request_usage_via(
         .header("Content-Type", "application/json")
         .header("anthropic-beta", OAUTH_BETA)
         .header("User-Agent", USER_AGENT);
-    let response = transport
-        .http(&request)
-        .map_err(|_| "无法连接 Claude 用量接口，请检查网络后重试".to_string())?;
+    let response = transport.http(&request).map_err(|error| {
+        crate::net::format_network_error("无法连接 Claude 用量接口，请检查网络后重试", &error)
+    })?;
     match response.status {
         200..=299 => response
             .body_string()
             .map_err(|e| format!("读取 Claude 用量响应失败：{e}")),
         401 | 403 => Err("Claude 登录已失效，请打开一次 Claude Code 重新登录".to_string()),
         // Anthropic 对这个端点限流较紧，手动狂刷会更糟，提示里说清楚。
-        429 => Err("Claude 用量接口被限流，稍后会自动恢复，别反复手动刷新".to_string()),
+        429 => Err(super::backoff::format_rate_limited(
+            "Claude 用量接口被限流，稍后会自动恢复，别反复手动刷新",
+            response.header("retry-after"),
+            now,
+        )),
         code => Err(format!("拉取 Claude 用量失败：HTTP {code}")),
     }
+}
+
+const KEYCHAIN_SERVICE_PREFIX: &str = "Claude Code-credentials";
+#[cfg(target_os = "macos")]
+const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// 计算 Claude Code 在 macOS 钥匙串里的 service 名：
+/// 默认 `~/.claude` 用 `"Claude Code-credentials"`，自定义配置目录追加目录路径 SHA-256 前 8 位十六进制。
+pub fn keychain_service_name(credentials_path: &Path, home: &Path) -> String {
+    let default_dir = home.join(".claude");
+    let Some(dir) = credentials_path.parent() else {
+        return KEYCHAIN_SERVICE_PREFIX.to_string();
+    };
+    if dir == default_dir {
+        return KEYCHAIN_SERVICE_PREFIX.to_string();
+    }
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(dir.to_string_lossy().as_bytes());
+    format!(
+        "{KEYCHAIN_SERVICE_PREFIX}-{:02x}{:02x}{:02x}{:02x}",
+        digest[0], digest[1], digest[2], digest[3]
+    )
+}
+
+/// 解析 macOS 钥匙串返回的 Claude Code JSON 负载，同时兼容明文 JSON 与新版 macOS 返回的十六进制编码。
+pub(crate) fn decode_keychain_json_payload(raw: &str) -> Option<Value> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(value) = serde_json::from_str::<Value>(trimmed) {
+        return Some(value);
+    }
+    let bytes = decode_hex(trimmed)?;
+    serde_json::from_slice::<Value>(&bytes).ok()
+}
+
+pub(crate) fn encode_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn decode_hex(text: &str) -> Option<Vec<u8>> {
+    if text.len() < 2 || !text.len().is_multiple_of(2) {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let (pairs, remainder) = bytes.as_chunks::<2>();
+    if !remainder.is_empty() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(pairs.len());
+    for &[hi_byte, lo_byte] in pairs {
+        let hi = hex_nibble(hi_byte)?;
+        let lo = hex_nibble(lo_byte)?;
+        out.push((hi << 4) | lo);
+    }
+    Some(out)
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn macos_keychain_credentials(service: &str) -> Option<String> {
+    use std::io::Read;
+    use std::process::Stdio;
+
+    let mut child = std::process::Command::new("/usr/bin/security")
+        .args(["find-generic-password", "-s", service, "-w"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+
+    let mut stdout = child.stdout.take();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(out) = stdout.as_mut() {
+            let _ = out.read_to_end(&mut buf);
+        }
+        let _ = tx.send(buf);
+    });
+
+    match rx.recv_timeout(KEYCHAIN_TIMEOUT) {
+        Ok(stdout_bytes) => {
+            let status = child.wait().ok()?;
+            if !status.success() {
+                return None;
+            }
+            String::from_utf8(stdout_bytes)
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        }
+        Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            None
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn macos_keychain_credentials(_service: &str) -> Option<String> {
+    None
+}
+
+/// 显式切换 Claude Code 账号时同步更新 macOS 登录钥匙串条目。
+/// 使用 `/usr/bin/security -i` 配合 `-X <hex>` 标准输入写入，不将令牌暴露在进程参数中，也避免 JSON 引号转义问题。
+#[cfg(target_os = "macos")]
+pub(crate) fn write_macos_keychain_credentials(
+    service: &str,
+    payload_json: &str,
+) -> Result<bool, String> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    if service.is_empty()
+        || service
+            .bytes()
+            .any(|b| matches!(b, b'"' | b'\n' | b'\r' | b'\\') || b < 0x20)
+    {
+        return Err("Claude 钥匙串服务名无效".to_string());
+    }
+    let account = std::env::var("USER")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| {
+            !value.is_empty()
+                && !value
+                    .bytes()
+                    .any(|b| matches!(b, b'"' | b'\n' | b'\r' | b'\\') || b < 0x20)
+        })
+        .unwrap_or_else(|| "claude".to_string());
+    let hex_payload = encode_hex(payload_json.as_bytes());
+
+    let mut child = std::process::Command::new("/usr/bin/security")
+        .arg("-i")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("启动钥匙串工具失败：{error}"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let line =
+            format!("add-generic-password -U -a \"{account}\" -s \"{service}\" -X {hex_payload}\n");
+        stdin
+            .write_all(line.as_bytes())
+            .map_err(|error| format!("写入钥匙串命令失败：{error}"))?;
+    }
+
+    let deadline = std::time::Instant::now() + KEYCHAIN_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(true),
+            Ok(Some(_)) => return Err("请确认 macOS 登录钥匙串已解锁".to_string()),
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("更新钥匙串超时".to_string());
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(error) => return Err(format!("等待钥匙串工具失败：{error}")),
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn write_macos_keychain_credentials(
+    _service: &str,
+    _payload_json: &str,
+) -> Result<bool, String> {
+    Ok(false)
 }

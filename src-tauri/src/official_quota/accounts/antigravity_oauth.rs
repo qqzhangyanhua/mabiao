@@ -257,7 +257,7 @@ pub fn start_antigravity_oauth_login(
 
 pub fn poll_antigravity_oauth_login(
     login: &AntigravityOauthLogin,
-    agent: &ureq::Agent,
+    client: &reqwest::blocking::Client,
     paths: &QuotaAccountPaths,
     backoff_path: &std::path::Path,
 ) -> Result<AntigravityOauthPoll, String> {
@@ -286,14 +286,14 @@ pub fn poll_antigravity_oauth_login(
             }
         }
     };
-    let result = exchange_and_store(login, agent, &code, paths, backoff_path);
+    let result = exchange_and_store(login, client, &code, paths, backoff_path);
     finish(login, result.clone());
     result.map(|saved| AntigravityOauthPoll::Authorized { saved })
 }
 
 pub fn submit_antigravity_oauth_callback(
     login: &AntigravityOauthLogin,
-    agent: &ureq::Agent,
+    client: &reqwest::blocking::Client,
     callback_url: &str,
     paths: &QuotaAccountPaths,
     backoff_path: &std::path::Path,
@@ -318,7 +318,7 @@ pub fn submit_antigravity_oauth_callback(
         }
     };
     debug_assert!(claimed);
-    let result = exchange_and_store(login, agent, &code, paths, backoff_path);
+    let result = exchange_and_store(login, client, &code, paths, backoff_path);
     finish(login, result.clone());
     result
 }
@@ -346,7 +346,7 @@ fn finish(login: &AntigravityOauthLogin, result: Result<super::SavedQuotaAccount
 
 fn exchange_and_store(
     login: &AntigravityOauthLogin,
-    agent: &ureq::Agent,
+    client: &reqwest::blocking::Client,
     code: &str,
     paths: &QuotaAccountPaths,
     backoff_path: &std::path::Path,
@@ -354,7 +354,7 @@ fn exchange_and_store(
     if login.cancelled() {
         return Err(CANCELLED.to_string());
     }
-    let body = exchange_code_with_candidates(login, agent, code)?;
+    let body = exchange_code_with_candidates(login, client, code)?;
     if login.cancelled() {
         return Err(CANCELLED.to_string());
     }
@@ -369,7 +369,7 @@ fn exchange_and_store(
         .to_string();
     let email = json_str(&body, "id_token")
         .and_then(email_from_jwt)
-        .or_else(|| fetch_userinfo_email(agent, &login.shared.userinfo_url, &access_token));
+        .or_else(|| fetch_userinfo_email(client, &login.shared.userinfo_url, &access_token));
     let expires_at = json_u64(&body, "expires_in").and_then(expires_at_from_seconds);
 
     if login.cancelled() {
@@ -398,7 +398,7 @@ fn exchange_and_store(
 
 fn exchange_code_with_candidates(
     login: &AntigravityOauthLogin,
-    agent: &ureq::Agent,
+    client: &reqwest::blocking::Client,
     code: &str,
 ) -> Result<Value, String> {
     let mut last_error: Option<String> = None;
@@ -406,26 +406,30 @@ fn exchange_code_with_candidates(
         if login.cancelled() {
             return Err(CANCELLED.to_string());
         }
-        let response = agent
+        let response = client
             .post(&login.shared.token_url)
-            .set("Accept", "application/json")
-            .set("User-Agent", USER_AGENT)
-            .send_form(&[
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .form(&[
                 ("grant_type", "authorization_code"),
                 ("client_id", login.shared.client_id.as_str()),
                 ("client_secret", secret.as_str()),
                 ("code", code),
                 ("redirect_uri", login.shared.redirect_uri.as_str()),
                 ("code_verifier", login.shared.verifier.as_str()),
-            ]);
+            ])
+            .send();
         match response {
             Ok(resp) => {
-                return resp
-                    .into_json()
-                    .map_err(|_| "Google 返回的登录响应无法解析，没有保存额度账号".to_string());
-            }
-            Err(ureq::Error::Status(status, resp)) => {
-                let text = resp.into_string().unwrap_or_default();
+                let status = resp.status().as_u16();
+                let text = resp
+                    .text()
+                    .map_err(|_| "Google 返回的登录响应无法解析，没有保存额度账号".to_string())?;
+                if (200..300).contains(&status) {
+                    return serde_json::from_str(&text).map_err(|_| {
+                        "Google 返回的登录响应无法解析，没有保存额度账号".to_string()
+                    });
+                }
                 let err_code = serde_json::from_str::<Value>(&text)
                     .ok()
                     .and_then(|value| json_str(&value, "error").map(str::to_string));
@@ -443,21 +447,31 @@ fn exchange_code_with_candidates(
                     "Google 授权服务返回异常（HTTP {status}），没有保存额度账号"
                 ));
             }
-            Err(ureq::Error::Transport(_)) => return Err(NETWORK.to_string()),
+            Err(error) => {
+                let summary = crate::net::reqwest_error_summary(error);
+                return Err(crate::net::format_network_error(NETWORK, &summary));
+            }
         }
     }
     Err(last_error.unwrap_or_else(|| NO_LOCAL_CLIENT.to_string()))
 }
 
-fn fetch_userinfo_email(agent: &ureq::Agent, url: &str, access_token: &str) -> Option<String> {
-    let response = agent
+fn fetch_userinfo_email(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    access_token: &str,
+) -> Option<String> {
+    let response = client
         .get(url)
-        .set("Authorization", &format!("Bearer {access_token}"))
-        .set("Accept", "application/json")
-        .set("User-Agent", USER_AGENT)
-        .call()
+        .header("Authorization", format!("Bearer {access_token}"))
+        .header("Accept", "application/json")
+        .header("User-Agent", USER_AGENT)
+        .send()
         .ok()?;
-    let body: Value = response.into_json().ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let body: Value = response.json().ok()?;
     json_str(&body, "email").map(str::to_string)
 }
 

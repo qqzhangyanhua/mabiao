@@ -1,6 +1,6 @@
 //! GitHub Copilot 设备码登录。
 //!
-//! 不监听本地端口，请求走 `net::agent_with_timeout`。client id 用 GitHub CLI
+//! 不监听本地端口，请求走 `net::oauth_http_client`。client id 用 GitHub CLI
 //! 公开的那一个，不内嵌 client secret。轮询间隔以服务端为准；`slow_down` 没给
 //! 新间隔就再加 5 秒。取消、过期、拒绝都不写额度账号。
 
@@ -117,11 +117,11 @@ impl CopilotDeviceLogin {
 }
 
 pub fn start_copilot_device_login(
-    agent: &ureq::Agent,
+    client: &reqwest::blocking::Client,
     endpoints: &CopilotDeviceEndpoints,
 ) -> Result<CopilotDeviceLogin, String> {
     let body = post_form(
-        agent,
+        client,
         &endpoints.device_code_url,
         &[
             ("client_id", GITHUB_DEVICE_CLIENT_ID),
@@ -161,7 +161,7 @@ pub fn start_copilot_device_login(
 
 pub fn poll_copilot_device_login(
     login: &CopilotDeviceLogin,
-    agent: &ureq::Agent,
+    client: &reqwest::blocking::Client,
     paths: &QuotaAccountPaths,
     backoff_path: &std::path::Path,
 ) -> Result<CopilotDevicePoll, String> {
@@ -178,7 +178,7 @@ pub fn poll_copilot_device_login(
     }
     let device_code = login.state.device_code.clone();
     let body = post_form(
-        agent,
+        client,
         &login.state.endpoints.access_token_url,
         &[
             ("client_id", GITHUB_DEVICE_CLIENT_ID),
@@ -219,7 +219,7 @@ pub fn poll_copilot_device_login(
         return Err(CANCELLED.to_string());
     }
     let refresh_token = json_str(&body, "refresh_token").map(str::to_string);
-    let user = github_login(agent, &login.state.endpoints.user_url, token)?;
+    let user = github_login(client, &login.state.endpoints.user_url, token)?;
     if login.cancelled() {
         return Err(CANCELLED.to_string());
     }
@@ -260,19 +260,26 @@ pub fn open_copilot_verification(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn github_login(agent: &ureq::Agent, url: &str, token: &str) -> Result<String, String> {
+fn github_login(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    token: &str,
+) -> Result<String, String> {
     let authorization = format!("Bearer {token}");
-    let (status, text) = match agent
+    let response = client
         .get(url)
-        .set("Accept", "application/json")
-        .set("User-Agent", USER_AGENT)
-        .set("Authorization", &authorization)
-        .call()
-    {
-        Ok(response) => (response.status(), read_response(response)?),
-        Err(ureq::Error::Status(status, response)) => (status, read_response(response)?),
-        Err(_) => return Err(NETWORK.to_string()),
-    };
+        .header("Accept", "application/json")
+        .header("User-Agent", USER_AGENT)
+        .header("Authorization", authorization)
+        .send()
+        .map_err(|error| {
+            let summary = crate::net::reqwest_error_summary(error);
+            crate::net::format_network_error(NETWORK, &summary)
+        })?;
+    let status = response.status().as_u16();
+    let text = response
+        .text()
+        .map_err(|error| format!("读取 GitHub 授权响应失败：{}", error.without_url()))?;
     let value = parse_oauth_body(&text).map_err(|_| {
         if status == 200 {
             IDENTITY_FAILED.to_string()
@@ -304,17 +311,25 @@ fn identity_for_login(token: &str, user: &str) -> Result<QuotaIdentity, String> 
     outcome
 }
 
-fn post_form(agent: &ureq::Agent, url: &str, fields: &[(&str, &str)]) -> Result<Value, String> {
-    let (status, text) = match agent
+fn post_form(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    fields: &[(&str, &str)],
+) -> Result<Value, String> {
+    let response = client
         .post(url)
-        .set("Accept", "application/json")
-        .set("User-Agent", USER_AGENT)
-        .send_form(fields)
-    {
-        Ok(response) => (response.status(), read_response(response)?),
-        Err(ureq::Error::Status(status, response)) => (status, read_response(response)?),
-        Err(_) => return Err(NETWORK.to_string()),
-    };
+        .header("Accept", "application/json")
+        .header("User-Agent", USER_AGENT)
+        .form(fields)
+        .send()
+        .map_err(|error| {
+            let summary = crate::net::reqwest_error_summary(error);
+            crate::net::format_network_error(NETWORK, &summary)
+        })?;
+    let status = response.status().as_u16();
+    let text = response
+        .text()
+        .map_err(|error| format!("读取 GitHub 授权响应失败：{}", error.without_url()))?;
     parse_oauth_body(&text).map_err(|_| {
         if status == 200 {
             "GitHub 授权响应无法识别".to_string()
@@ -322,12 +337,6 @@ fn post_form(agent: &ureq::Agent, url: &str, fields: &[(&str, &str)]) -> Result<
             format!("GitHub 授权失败：HTTP {status}，没有保存额度账号")
         }
     })
-}
-
-fn read_response(response: ureq::Response) -> Result<String, String> {
-    response
-        .into_string()
-        .map_err(|error| format!("读取 GitHub 授权响应失败：{error}"))
 }
 
 fn parse_oauth_body(body: &str) -> Result<Value, ()> {

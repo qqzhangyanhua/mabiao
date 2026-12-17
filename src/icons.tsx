@@ -35,6 +35,7 @@ import {
   Network,
   PanelLeft,
   Pin,
+  Play,
   Plus,
   RefreshCw,
   Search,
@@ -110,6 +111,7 @@ export type IconName =
   | "activity"
   | "cpu"
   | "globe"
+  | "play"
   | "plus";
 
 const ICONS: Record<IconName, LucideIcon> = {
@@ -168,6 +170,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   activity: Activity,
   cpu: Cpu,
   globe: Globe,
+  play: Play,
   plus: Plus,
 };
 

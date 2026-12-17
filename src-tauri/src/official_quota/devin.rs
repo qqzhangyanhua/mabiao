@@ -46,11 +46,9 @@ pub(crate) fn fetch_with_access_token_in(
     api_key: &str,
 ) -> Result<QuotaSnapshot, String> {
     let url = env.rebase_url(&format!("{API_SERVER}/{SERVICE_PATH}"));
-    let raw = request_user_status_via(env.transport.as_ref(), api_key, &url)?;
-    Ok(
-        QuotaSnapshot::new(parse_user_status(&raw)?, env.now().to_rfc3339())
-            .with_plan(parse_plan(&raw)),
-    )
+    let now = env.now();
+    let raw = request_user_status_via(env.transport.as_ref(), api_key, &url, now)?;
+    Ok(QuotaSnapshot::new(parse_user_status(&raw)?, now.to_rfc3339()).with_plan(parse_plan(&raw)))
 }
 
 pub fn parse_plan(raw: &str) -> Option<String> {
@@ -156,6 +154,7 @@ fn request_user_status_via(
     transport: &dyn QuotaTransport,
     api_key: &str,
     url: &str,
+    now: chrono::DateTime<chrono::Utc>,
 ) -> Result<String, String> {
     let body = json!({
         "metadata": {
@@ -170,14 +169,19 @@ fn request_user_status_via(
     let request = HttpRequest::post_text(url, body.to_string(), TIMEOUT)
         .header("Content-Type", "application/json")
         .header("Connect-Protocol-Version", "1");
-    let response = transport
-        .http(&request)
-        .map_err(|_| "无法连接 Devin 额度接口，请检查网络后重试".to_string())?;
+    let response = transport.http(&request).map_err(|error| {
+        crate::net::format_network_error("无法连接 Devin 额度接口，请检查网络后重试", &error)
+    })?;
     match response.status {
         200..=299 => response
             .body_string()
             .map_err(|e| format!("读取 Devin 额度响应失败：{e}")),
         401 | 403 => Err("Devin / Windsurf 登录已失效，请重新打开客户端登录".to_string()),
+        429 => Err(super::backoff::format_rate_limited(
+            "Devin 额度接口被限流，稍后会自动重试",
+            response.header("retry-after"),
+            now,
+        )),
         code => Err(format!("拉取 Devin 额度失败：HTTP {code}")),
     }
 }

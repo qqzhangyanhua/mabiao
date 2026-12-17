@@ -1,4 +1,8 @@
-import { officialQuotaProviderLabel, type OfficialQuotaProviderId } from "./overviewLayout";
+import {
+  acctProviderSlug,
+  officialQuotaProviderLabel,
+  type OfficialQuotaProviderId,
+} from "./overviewLayout";
 import {
   accountSourceLabel,
   builtinQuotaProviderOf,
@@ -342,4 +346,53 @@ export function computeSwitchRecommendations(
     }
   }
   return recommendations;
+}
+
+/**
+ * 概览页只持有 `OfficialQuotaRow[]` 时复用同一套推荐切换阈值与排序逻辑。
+ * 不额外发 IPC，避免概览页与设置页各自维护一份推荐规则。
+ */
+export function computeOverviewSwitchRecommendations(
+  rows: readonly OfficialQuotaRow[],
+): QuotaSwitchRecommendation[] {
+  const cards: QuotaCardItem[] = [];
+  for (const row of rows) {
+    const builtin = builtinQuotaProviderOf(row);
+    if (!builtin) continue;
+    const providerLabel = officialQuotaProviderLabel(builtin);
+    const isManaged = acctProviderSlug(row.provider) !== null;
+    const isBuiltinDefault = row.provider === builtin;
+    if (!isManaged && !isBuiltinDefault) continue;
+    const title =
+      visibleQuotaAccountLabel(row.account_label) ??
+      (isBuiltinDefault ? providerLabel : row.application);
+    const profileDir = isManaged && row.has_profile_dir ? row.provider : null;
+    cards.push({
+      key: row.provider,
+      provider: builtin,
+      providerLabel,
+      title,
+      subtitle: null,
+      sourceLabel: "",
+      isCurrent: isManaged ? Boolean(row.is_active_local) : true,
+      enabled: true,
+      plan: row.plan,
+      profileDir,
+      account: isManaged
+        ? {
+            id: row.provider,
+            provider: builtin,
+            name: title,
+            hint: title,
+            source: row.has_profile_dir ? "profile_dir" : "local_snapshot",
+            profile_dir: profileDir,
+            enabled: true,
+            last_switched_at: row.last_switched_at ?? null,
+          }
+        : null,
+      row,
+      refreshTarget: row.provider,
+    });
+  }
+  return computeSwitchRecommendations(cards);
 }

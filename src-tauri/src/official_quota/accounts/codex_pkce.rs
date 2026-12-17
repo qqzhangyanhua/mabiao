@@ -233,7 +233,7 @@ pub fn start_codex_pkce_login(
 
 pub fn poll_codex_pkce_login(
     login: &CodexPkceLogin,
-    agent: &ureq::Agent,
+    client: &reqwest::blocking::Client,
     paths: &QuotaAccountPaths,
     backoff_path: &std::path::Path,
 ) -> Result<CodexPkcePoll, String> {
@@ -262,7 +262,7 @@ pub fn poll_codex_pkce_login(
             }
         }
     };
-    let result = exchange_and_store(login, agent, &code, paths, backoff_path);
+    let result = exchange_and_store(login, client, &code, paths, backoff_path);
     finish(login, result.clone());
     result.map(|saved| CodexPkcePoll::Authorized { saved })
 }
@@ -270,7 +270,7 @@ pub fn poll_codex_pkce_login(
 pub fn submit_codex_pkce_callback(
     login: &CodexPkceLogin,
     callback_url: &str,
-    agent: &ureq::Agent,
+    client: &reqwest::blocking::Client,
     paths: &QuotaAccountPaths,
     backoff_path: &std::path::Path,
 ) -> Result<super::SavedQuotaAccountDto, String> {
@@ -296,7 +296,7 @@ pub fn submit_codex_pkce_callback(
         }
     }
     login.shutdown();
-    let result = exchange_and_store(login, agent, &code, paths, backoff_path);
+    let result = exchange_and_store(login, client, &code, paths, backoff_path);
     finish(login, result.clone());
     result
 }
@@ -341,7 +341,7 @@ fn finish(login: &CodexPkceLogin, result: Result<super::SavedQuotaAccountDto, St
 
 fn exchange_and_store(
     login: &CodexPkceLogin,
-    agent: &ureq::Agent,
+    client: &reqwest::blocking::Client,
     code: &str,
     paths: &QuotaAccountPaths,
     backoff_path: &std::path::Path,
@@ -350,7 +350,7 @@ fn exchange_and_store(
         return Err(CANCELLED.to_string());
     }
     let body = post_form(
-        agent,
+        client,
         &login.shared.token_url,
         &[
             ("grant_type", "authorization_code"),
@@ -658,17 +658,25 @@ fn random_token() -> Result<String, String> {
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
 }
 
-fn post_form(agent: &ureq::Agent, url: &str, fields: &[(&str, &str)]) -> Result<Value, String> {
-    let (status, text) = match agent
+fn post_form(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    fields: &[(&str, &str)],
+) -> Result<Value, String> {
+    let response = client
         .post(url)
-        .set("Accept", "application/json")
-        .set("User-Agent", USER_AGENT)
-        .send_form(fields)
-    {
-        Ok(response) => (response.status(), read_response(response)?),
-        Err(ureq::Error::Status(status, response)) => (status, read_response(response)?),
-        Err(_) => return Err(NETWORK.to_string()),
-    };
+        .header("Accept", "application/json")
+        .header("User-Agent", USER_AGENT)
+        .form(fields)
+        .send()
+        .map_err(|error| {
+            let summary = crate::net::reqwest_error_summary(error);
+            crate::net::format_network_error(NETWORK, &summary)
+        })?;
+    let status = response.status().as_u16();
+    let text = response
+        .text()
+        .map_err(|error| format!("读取 Codex 授权响应失败：{}", error.without_url()))?;
     serde_json::from_str(text.trim()).map_err(|_| {
         if status == 200 {
             "Codex 授权响应无法识别".to_string()
@@ -676,12 +684,6 @@ fn post_form(agent: &ureq::Agent, url: &str, fields: &[(&str, &str)]) -> Result<
             format!("Codex 授权失败：HTTP {status}，没有保存额度账号")
         }
     })
-}
-
-fn read_response(response: ureq::Response) -> Result<String, String> {
-    response
-        .into_string()
-        .map_err(|error| format!("读取 Codex 授权响应失败：{error}"))
 }
 
 fn json_str<'a>(value: &'a Value, key: &str) -> Option<&'a str> {

@@ -4,11 +4,13 @@ import {
   buildQuotaAccountCards,
   buildQuotaPlatformFacets,
   cardRemainingPercent,
+  computeOverviewSwitchRecommendations,
   computeSwitchRecommendations,
   filterQuotaAccountCards,
   quotaBarTone,
   sortQuotaAccountCards,
 } from "./quotaAccountCards";
+import { formatAvailableCredits, formatLastSwitchedAt } from "./officialQuotaDisplay";
 import { isolatedLaunchCommand, type QuotaAccountDto } from "./quotaAccountMeta";
 
 function win(label: string, usedPercent: number, resetsAt: string | null = null): OfficialQuotaWindow {
@@ -297,5 +299,90 @@ describe("quotaAccountCards", () => {
     expect(isolatedLaunchCommand("codex", "/tmp/codex-alt", true)).toBe(
       "CODEX_HOME=/tmp/codex-alt codex",
     );
+  });
+
+  it("reuses switch recommendations directly from overview OfficialQuotaRow[]", () => {
+    const rows: OfficialQuotaRow[] = [
+      {
+        provider: "acct:codex:1111111111111111",
+        base_provider: "codex",
+        account_label: "主力",
+        application: "Codex · 主力",
+        windows: [win("5 小时", 90)],
+        freshness: "official",
+        captured_at: "2026-11-30T05:00:00Z",
+        error: null,
+        todo: null,
+        plan: "Plus",
+        is_active_local: true,
+      },
+      {
+        provider: "acct:codex:2222222222222222",
+        base_provider: "codex",
+        account_label: "备用",
+        application: "Codex · 备用",
+        windows: [win("5 小时", 10)],
+        freshness: "official",
+        captured_at: "2026-11-30T05:00:00Z",
+        error: null,
+        todo: null,
+        plan: "Plus",
+      },
+      {
+        provider: "devin",
+        application: "Devin",
+        windows: [win("月度", 96)],
+        freshness: "official",
+        captured_at: "2026-11-30T05:00:00Z",
+        error: null,
+        todo: null,
+        plan: null,
+        is_active_local: true,
+      },
+      {
+        provider: "acct:devin:3333333333333333",
+        base_provider: "devin",
+        account_label: "隔离号",
+        application: "Devin · 隔离号",
+        windows: [win("月度", 25)],
+        freshness: "official",
+        captured_at: "2026-11-30T05:00:00Z",
+        error: null,
+        todo: null,
+        plan: null,
+        has_profile_dir: true,
+      },
+    ];
+
+    const recs = computeOverviewSwitchRecommendations(rows);
+    expect(recs).toHaveLength(2);
+    expect(recs[0]).toMatchObject({
+      provider: "codex",
+      currentRemaining: 10,
+      recommendedRemaining: 90,
+      actionKind: "switch",
+    });
+    expect(recs[0]?.recommendedCard.key).toBe("acct:codex:2222222222222222");
+    expect(recs[1]).toMatchObject({
+      provider: "devin",
+      currentRemaining: 4,
+      recommendedRemaining: 75,
+      actionKind: "launch",
+    });
+    expect(recs[1]?.recommendedCard.key).toBe("acct:devin:3333333333333333");
+  });
+
+  it("formats last switched time and available AI credits cleanly", () => {
+    const formatted = formatLastSwitchedAt("2026-12-14T10:30:00Z");
+    expect(formatted).not.toBeNull();
+    expect(formatted?.text).toMatch(/^切换时间：\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/);
+    expect(formatLastSwitchedAt(null)).toBeNull();
+    expect(formatLastSwitchedAt("invalid")).toBeNull();
+
+    expect(formatAvailableCredits(0)).toBe("可用 AI 积分：0");
+    expect(formatAvailableCredits(1250)).toBe("可用 AI 积分：1,250");
+    expect(formatAvailableCredits(12.5)).toBe("可用 AI 积分：12.5");
+    expect(formatAvailableCredits(null)).toBeNull();
+    expect(formatAvailableCredits(-1)).toBeNull();
   });
 });

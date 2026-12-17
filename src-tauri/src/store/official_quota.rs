@@ -13,24 +13,38 @@ pub fn upsert_official_quota(
     error: Option<&str>,
     plan: Option<&str>,
 ) -> Result<(), String> {
+    upsert_official_quota_with_credits(conn, provider, windows, captured_at, error, plan, None)
+}
+
+pub fn upsert_official_quota_with_credits(
+    conn: &Connection,
+    provider: &str,
+    windows: &[OfficialQuotaWindow],
+    captured_at: &str,
+    error: Option<&str>,
+    plan: Option<&str>,
+    available_credits: Option<f64>,
+) -> Result<(), String> {
     let existing = load_official_quota_row(conn, provider)?;
     let (prev_windows_json, prev_captured_at) = next_prev_snapshot(existing.as_ref(), captured_at)?;
     let mut stamped = windows.to_vec();
     finalize_windows(provider, &mut stamped);
     let windows_json =
         serde_json::to_string(&snapshot_windows(&stamped)).map_err(|e| e.to_string())?;
+    let sanitized_credits = available_credits.filter(|value| value.is_finite() && *value >= 0.0);
     conn.execute(
         "INSERT INTO official_quota(
-            provider, windows_json, captured_at, error, plan, prev_windows_json, prev_captured_at
+            provider, windows_json, captured_at, error, plan, prev_windows_json, prev_captured_at, available_credits
          )
-         VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT(provider) DO UPDATE SET
             windows_json = excluded.windows_json,
             captured_at = excluded.captured_at,
             error = excluded.error,
             plan = COALESCE(excluded.plan, official_quota.plan),
             prev_windows_json = excluded.prev_windows_json,
-            prev_captured_at = excluded.prev_captured_at",
+            prev_captured_at = excluded.prev_captured_at,
+            available_credits = COALESCE(excluded.available_credits, official_quota.available_credits)",
         params![
             provider,
             windows_json,
@@ -38,7 +52,8 @@ pub fn upsert_official_quota(
             error,
             plan,
             prev_windows_json,
-            prev_captured_at
+            prev_captured_at,
+            sanitized_credits
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -137,10 +152,12 @@ pub struct StoredOfficialQuota {
     pub prev_windows: Vec<OfficialQuotaWindow>,
     pub prev_captured_at: Option<String>,
     pub local_estimates: BTreeMap<String, StoredQuotaLocalEstimate>,
+    pub available_credits: Option<f64>,
 }
 
 #[derive(Clone, Copy)]
 enum QuotaRowCols {
+    FullWithCredits,
     FullWithEstimates,
     WithPrev,
     WithPlan,
@@ -152,6 +169,7 @@ pub fn load_official_quota_row(
     provider: &str,
 ) -> Result<Option<StoredOfficialQuota>, String> {
     for cols in [
+        QuotaRowCols::FullWithCredits,
         QuotaRowCols::FullWithEstimates,
         QuotaRowCols::WithPrev,
         QuotaRowCols::WithPlan,
@@ -172,6 +190,10 @@ fn query_official_quota_row(
     cols: QuotaRowCols,
 ) -> Result<Option<StoredOfficialQuota>, String> {
     let sql = match cols {
+        QuotaRowCols::FullWithCredits => {
+            "SELECT windows_json, captured_at, error, plan, prev_windows_json, prev_captured_at, local_estimates_json, available_credits
+             FROM official_quota WHERE provider = ?1"
+        }
         QuotaRowCols::FullWithEstimates => {
             "SELECT windows_json, captured_at, error, plan, prev_windows_json, prev_captured_at, local_estimates_json
              FROM official_quota WHERE provider = ?1"
@@ -198,19 +220,25 @@ fn query_official_quota_row(
                     _ => row.get::<_, Option<String>>(3)?,
                 },
                 match cols {
-                    QuotaRowCols::FullWithEstimates | QuotaRowCols::WithPrev => {
-                        row.get::<_, Option<String>>(4)?
+                    QuotaRowCols::FullWithCredits
+                    | QuotaRowCols::FullWithEstimates
+                    | QuotaRowCols::WithPrev => row.get::<_, Option<String>>(4)?,
+                    _ => None,
+                },
+                match cols {
+                    QuotaRowCols::FullWithCredits
+                    | QuotaRowCols::FullWithEstimates
+                    | QuotaRowCols::WithPrev => row.get::<_, Option<String>>(5)?,
+                    _ => None,
+                },
+                match cols {
+                    QuotaRowCols::FullWithCredits | QuotaRowCols::FullWithEstimates => {
+                        row.get::<_, Option<String>>(6)?
                     }
                     _ => None,
                 },
                 match cols {
-                    QuotaRowCols::FullWithEstimates | QuotaRowCols::WithPrev => {
-                        row.get::<_, Option<String>>(5)?
-                    }
-                    _ => None,
-                },
-                match cols {
-                    QuotaRowCols::FullWithEstimates => row.get::<_, Option<String>>(6)?,
+                    QuotaRowCols::FullWithCredits => row.get::<_, Option<f64>>(7)?,
                     _ => None,
                 },
             ))
@@ -225,6 +253,7 @@ fn query_official_quota_row(
         prev_windows_json,
         prev_captured_at,
         local_estimates_json,
+        available_credits,
     )) = row
     else {
         return Ok(None);
@@ -242,6 +271,7 @@ fn query_official_quota_row(
         prev_windows,
         prev_captured_at: prev_captured_at.filter(|value| !value.is_empty()),
         local_estimates,
+        available_credits: available_credits.filter(|value| value.is_finite() && *value >= 0.0),
     }))
 }
 

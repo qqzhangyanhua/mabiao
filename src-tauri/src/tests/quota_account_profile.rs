@@ -1077,3 +1077,283 @@ fn quota_auth_failure_then_rejected_refresh_reports_login_expired() {
         .any(|hit| hit.raw.contains("/backend-api/wham/usage")));
     assert!(hits.iter().any(|hit| hit.raw.contains("/oauth/token")));
 }
+
+#[test]
+fn active_local_live_default_antigravity_auto_refreshes_on_401_without_writing_secrets() {
+    use std::sync::atomic::AtomicUsize;
+
+    use chrono::{TimeZone, Utc};
+
+    use crate::official_quota::{HttpRequest, HttpResponse, QuotaEnv, QuotaPaths, QuotaTransport};
+    use crate::scan_paths::ScanEnv;
+
+    struct ActiveLocalAgTransport {
+        keychain: String,
+        token_hits: AtomicUsize,
+    }
+
+    impl QuotaTransport for ActiveLocalAgTransport {
+        fn http(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+            if request.url.contains("/token") {
+                self.token_hits.fetch_add(1, Ordering::SeqCst);
+                return Ok(HttpResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: br#"{"access_token":"ya29.refreshed-in-memory","expires_in":3600}"#
+                        .to_vec(),
+                });
+            }
+            let auth = request
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+                .map(|(_, v)| v.as_str());
+            if auth == Some("Bearer ya29.expired-keychain") {
+                return Ok(HttpResponse {
+                    status: 401,
+                    headers: Vec::new(),
+                    body: b"expired".to_vec(),
+                });
+            }
+            if request.url.contains("loadCodeAssist") {
+                return Ok(HttpResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: br#"{"paidTier":{"id":"g1-pro-tier"}}"#.to_vec(),
+                });
+            }
+            Ok(HttpResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: br#"{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-5h","window":"5h","remainingFraction":0.6,"resetTime":"2026-11-30T15:00:00Z"}]}]}"#.to_vec(),
+            })
+        }
+
+        fn antigravity_keychain_blob(&self) -> Option<String> {
+            Some(self.keychain.clone())
+        }
+
+        fn antigravity_oauth_clients(&self) -> Result<Vec<(String, String)>, String> {
+            Ok(vec![("stub-client-id".into(), "stub-client-secret".into())])
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let app_data = dir.path().join("app_data");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&app_data).unwrap();
+
+    let transport = Arc::new(ActiveLocalAgTransport {
+        keychain: r#"{"token":{"access_token":"ya29.expired-keychain","refresh_token":"1//local-ag-refresh"},"id_token_email":"active@example.com"}"#.to_string(),
+        token_hits: AtomicUsize::new(0),
+    });
+    let now = Utc.with_ymd_and_hms(2026, 11, 30, 10, 0, 0).unwrap();
+    let env = QuotaEnv::isolated(ScanEnv::new(&home), QuotaPaths::in_dir(&app_data), now)
+        .with_transport(transport.clone());
+
+    let saved = accounts::import_default_in(&env, OfficialQuotaProvider::Antigravity).unwrap();
+    let secrets_before = std::fs::read_to_string(&env.paths.accounts.secrets).unwrap();
+    let resolved = accounts::load_resolved(&env.paths.accounts);
+    let logins = accounts::probe_default_logins_in(&env, &resolved);
+    let targets = official_quota::targets_for_fetch_in(&env, &[], &resolved, &logins);
+    let target = account_target(&targets, &saved.saved_id);
+    assert!(target.live_default);
+    assert!(target.refresh.is_none());
+
+    let snapshot = accounts::fetch_managed_account_in(&env, target).unwrap();
+    assert_eq!(snapshot.plan.as_deref(), Some("Pro"));
+    assert!((snapshot.windows[0].used_percent.unwrap() - 40.0).abs() < 1e-6);
+    assert_eq!(transport.token_hits.load(Ordering::SeqCst), 1);
+    // 绝不改写应用密钥文件。
+    assert_eq!(
+        std::fs::read_to_string(&env.paths.accounts.secrets).unwrap(),
+        secrets_before
+    );
+}
+
+#[test]
+fn separated_refresh_persists_expires_in_and_pre_refreshes_within_safety_window() {
+    use chrono::{TimeZone, Utc};
+
+    use crate::official_quota::{HttpRequest, HttpResponse, QuotaEnv, QuotaPaths, QuotaTransport};
+    use crate::scan_paths::ScanEnv;
+
+    struct ExpiringRefreshTransport {
+        token_hits: std::sync::atomic::AtomicUsize,
+    }
+
+    impl QuotaTransport for ExpiringRefreshTransport {
+        fn http(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+            if request.url.contains("/oauth/token") {
+                self.token_hits.fetch_add(1, Ordering::SeqCst);
+                return Ok(HttpResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: br#"{"access_token":"codex-FRESH-3600","refresh_token":"refresh-ROTATED-3600","expires_in":3600}"#.to_vec(),
+                });
+            }
+            let auth = request
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+                .map(|(_, v)| v.as_str());
+            assert_eq!(auth, Some("Bearer codex-FRESH-3600"));
+            Ok(HttpResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: br#"{"plan_type":"plus","rate_limit":{"primary_window":{"used_percent":20,"limit_window_seconds":18000,"reset_at":1893456000}}}"#.to_vec(),
+            })
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let app_data = dir.path().join("app_data");
+    let source = dir.path().join("source");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&app_data).unwrap();
+    std::fs::create_dir_all(&source).unwrap();
+
+    let now = Utc.with_ymd_and_hms(2026, 11, 30, 10, 0, 0).unwrap();
+    let id = import_codex(&app_data, &source, "codex-NEAR-EXPIRY", "refresh-INITIAL");
+    // 距离过期只剩 30 秒，落在 60 秒提前续期安全窗内。
+    patch_secret(
+        &app_data,
+        &id,
+        serde_json::json!({
+            "refresh_issuer": "https://stub.local",
+            "access_expires_at": (now + chrono::Duration::seconds(30)).to_rfc3339()
+        }),
+    );
+
+    let transport = Arc::new(ExpiringRefreshTransport {
+        token_hits: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let env = QuotaEnv::isolated(ScanEnv::new(&home), QuotaPaths::in_dir(&app_data), now)
+        .with_transport(transport.clone());
+
+    let resolved = accounts::load_resolved(&env.paths.accounts);
+    let target = accounts::prepare_manual_target_in(&env, &resolved[0], &[]).unwrap();
+    let snapshot = accounts::fetch_managed_account_in(&env, &target).unwrap();
+    assert_eq!(snapshot.windows[0].used_percent, Some(20.0));
+    assert_eq!(transport.token_hits.load(Ordering::SeqCst), 1);
+
+    // 刷新响应的 expires_in=3600 必须落盘为新过期时刻，而不是清空。
+    let updated = accounts::load_resolved(&env.paths.accounts);
+    let stored_expiry = updated[0]
+        .secret
+        .as_ref()
+        .and_then(|secret| secret.access_expires_at.as_deref())
+        .expect("access_expires_at should be persisted from expires_in");
+    assert_eq!(
+        stored_expiry,
+        (now + chrono::Duration::seconds(3600)).to_rfc3339()
+    );
+}
+
+#[test]
+fn concurrent_refresh_for_same_account_single_flights_token_exchange() {
+    use std::sync::atomic::AtomicUsize;
+
+    use chrono::{TimeZone, Utc};
+
+    use crate::official_quota::{HttpRequest, HttpResponse, QuotaEnv, QuotaPaths, QuotaTransport};
+    use crate::scan_paths::ScanEnv;
+
+    struct SlowSingleFlightTransport {
+        token_hits: AtomicUsize,
+    }
+
+    impl QuotaTransport for SlowSingleFlightTransport {
+        fn http(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+            if request.url.contains("/oauth/token") {
+                let hit = self.token_hits.fetch_add(1, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(80));
+                if hit > 0 {
+                    return Ok(HttpResponse {
+                        status: 400,
+                        headers: Vec::new(),
+                        body: br#"{"error":"invalid_grant"}"#.to_vec(),
+                    });
+                }
+                return Ok(HttpResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: br#"{"access_token":"codex-SINGLE-FLIGHT","refresh_token":"refresh-ONCE","expires_in":3600}"#.to_vec(),
+                });
+            }
+            let auth = request
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+                .map(|(_, v)| v.as_str());
+            if auth != Some("Bearer codex-SINGLE-FLIGHT") {
+                return Ok(HttpResponse {
+                    status: 401,
+                    headers: Vec::new(),
+                    body: b"expired".to_vec(),
+                });
+            }
+            Ok(HttpResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: br#"{"plan_type":"plus","rate_limit":{"primary_window":{"used_percent":35,"limit_window_seconds":18000,"reset_at":1893456000}}}"#.to_vec(),
+            })
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let app_data = dir.path().join("app_data");
+    let source = dir.path().join("source");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&app_data).unwrap();
+    std::fs::create_dir_all(&source).unwrap();
+
+    let now = Utc.with_ymd_and_hms(2026, 11, 30, 10, 0, 0).unwrap();
+    let id = import_codex(
+        &app_data,
+        &source,
+        "codex-STALE-CONCURRENT",
+        "refresh-ROTATING",
+    );
+    patch_secret(
+        &app_data,
+        &id,
+        serde_json::json!({
+            "refresh_issuer": "https://stub.local",
+            "access_expires_at": "2020-01-01T00:00:00Z"
+        }),
+    );
+
+    let transport = Arc::new(SlowSingleFlightTransport {
+        token_hits: AtomicUsize::new(0),
+    });
+    let env = QuotaEnv::isolated(ScanEnv::new(&home), QuotaPaths::in_dir(&app_data), now)
+        .with_transport(transport.clone());
+
+    let resolved = accounts::load_resolved(&env.paths.accounts);
+    let target = accounts::prepare_manual_target_in(&env, &resolved[0], &[]).unwrap();
+
+    let outcomes: Vec<Result<_, _>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..4)
+            .map(|_| {
+                let env_ref = &env;
+                let target_ref = &target;
+                scope.spawn(move || accounts::fetch_managed_account_in(env_ref, target_ref))
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+
+    assert_eq!(
+        transport.token_hits.load(Ordering::SeqCst),
+        1,
+        "并发刷新同一账号时只应换一次 refresh token"
+    );
+    for outcome in outcomes {
+        let snapshot = outcome.expect("all concurrent callers should reuse the refreshed token");
+        assert_eq!(snapshot.windows[0].used_percent, Some(35.0));
+    }
+}

@@ -186,6 +186,12 @@ export type OfficialQuotaRow = {
   account_label?: string | null;
   /** 这条行是当前本机正在使用的登录态。缺省当 false。 */
   is_active_local?: boolean;
+  /** 该额度账号是否绑定了隔离配置目录（用于概览页展示 IDE 隔离启动入口）。缺省当 false。 */
+  has_profile_dir?: boolean;
+  /** 最近一次切换到该账号的时刻（RFC3339）。 */
+  last_switched_at?: string | null;
+  /** Antigravity / Google One AI 可用积分余额。 */
+  available_credits?: number | null;
 };
 
 export type OfficialQuotaConfig = {

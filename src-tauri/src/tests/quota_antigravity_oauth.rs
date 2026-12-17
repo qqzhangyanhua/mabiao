@@ -138,9 +138,13 @@ fn antigravity_oauth_callback_tries_candidate_secrets_and_stores_private_oauth_a
     let dir = tempfile::tempdir().unwrap();
     let paths = QuotaAccountPaths::in_dir(dir.path());
     let backoff = dir.path().join("backoff.json");
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(5))
-        .build();
+    let agent = crate::net::configured_client(
+        &crate::net::NetworkConfig::default(),
+        Duration::from_secs(5),
+        false,
+        |_| None,
+    )
+    .unwrap();
 
     let login = start_antigravity_oauth_login(
         &AntigravityOauthEndpoints::from_base(&stub.base),
@@ -177,8 +181,8 @@ fn antigravity_oauth_callback_tries_candidate_secrets_and_stores_private_oauth_a
         AUTH_CODE,
         login.state()
     );
-    let callback_resp = agent.get(&callback).call().unwrap();
-    assert_eq!(callback_resp.status(), 200);
+    let callback_resp = agent.get(&callback).send().unwrap();
+    assert_eq!(callback_resp.status().as_u16(), 200);
 
     let polled = poll_antigravity_oauth_login(&login, &agent, &paths, &backoff).unwrap();
     let AntigravityOauthPoll::Authorized { saved } = polled else {
@@ -211,9 +215,13 @@ fn antigravity_oauth_paste_callback_falls_back_to_userinfo_and_rejects_bad_state
     let dir = tempfile::tempdir().unwrap();
     let paths = QuotaAccountPaths::in_dir(dir.path());
     let backoff = dir.path().join("backoff.json");
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(5))
-        .build();
+    let agent = crate::net::configured_client(
+        &crate::net::NetworkConfig::default(),
+        Duration::from_secs(5),
+        false,
+        |_| None,
+    )
+    .unwrap();
 
     let login = start_antigravity_oauth_login(
         &AntigravityOauthEndpoints::from_base(&stub.base),

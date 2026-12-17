@@ -757,3 +757,209 @@ fn antigravity_local_install_yields_oauth_clients_when_present() {
         id.ends_with(".apps.googleusercontent.com") && secret.starts_with("GOCSPX-")
     }));
 }
+
+#[test]
+fn antigravity_403_validation_tos_and_region_do_not_trigger_token_refresh() {
+    let cases = [
+        (
+            r#"{"error":{"code":403,"message":"Account verification required","details":[{"reason":"VALIDATION_REQUIRED","metadata":{"validation_url":"https://accounts.google.com/verify"}}]}}"#,
+            "需要完成验证",
+            Some("https://accounts.google.com/verify"),
+        ),
+        (
+            r#"{"error":{"code":403,"message":"User suspended","details":[{"reason":"TOS_VIOLATION"}]}}"#,
+            "账号受限",
+            None,
+        ),
+        (
+            r#"{"error":{"code":403,"message":"Not available in your country","details":[{"reason":"LOCATION_NOT_SUPPORTED"}]}}"#,
+            "不支持",
+            None,
+        ),
+    ];
+
+    for (body, expected_phrase, expected_url) in cases {
+        let keychain =
+            r#"{"token":{"access_token":"ya29.valid","refresh_token":"1//refresh-unused"}}"#
+                .to_string();
+        let body_owned = body.to_string();
+        let transport = Arc::new(MockAntigravityTransport {
+            keychain: Some(keychain),
+            oauth_clients: vec![("stub-client-id".into(), "stub-client-secret".into())],
+            requests: Mutex::new(Vec::new()),
+            handler: Box::new(move |req| {
+                if req.url.contains("loadCodeAssist") {
+                    return Ok(json_response(200, LIVE_PRO_ACCOUNT_CODE_ASSIST));
+                }
+                if req.url.contains("retrieveUserQuotaSummary") {
+                    return Ok(json_response(403, &body_owned));
+                }
+                Err(format!("unexpected url: {}", req.url))
+            }),
+        });
+        let (_dir, env) = test_env(transport.clone());
+
+        let err = antigravity::fetch_rate_limits_in(&env).unwrap_err();
+        assert!(err.contains(expected_phrase), "err={err}");
+        if let Some(url) = expected_url {
+            assert!(err.contains(url), "err={err}");
+        }
+        assert!(
+            !err.contains("登录已失效"),
+            "403 不应误报为登录已失效：{err}"
+        );
+        let requests = transport.requests.lock().unwrap();
+        assert!(
+            requests.iter().all(|req| req.url != antigravity::TOKEN_URL),
+            "403 不应浪费一次 refresh token 交换"
+        );
+    }
+}
+
+#[test]
+fn antigravity_429_preserves_retry_after_and_network_error_keeps_reason() {
+    let transport_429 = Arc::new(MockAntigravityTransport {
+        keychain: None,
+        oauth_clients: Vec::new(),
+        requests: Mutex::new(Vec::new()),
+        handler: Box::new(|req| {
+            if req.url.contains("loadCodeAssist") {
+                return Ok(json_response(200, LIVE_PRO_ACCOUNT_CODE_ASSIST));
+            }
+            Ok(HttpResponse {
+                status: 429,
+                headers: vec![("retry-after".into(), "180".into())],
+                body: b"{}".to_vec(),
+            })
+        }),
+    });
+    let (_dir1, env1) = test_env(transport_429);
+    let err_429 = antigravity::fetch_with_access_token_in(&env1, "ya29.live").unwrap_err();
+    assert!(err_429.contains("限流"), "err={err_429}");
+    assert!(err_429.contains("建议 3 分钟后重试"), "err={err_429}");
+
+    let transport_timeout = Arc::new(MockAntigravityTransport {
+        keychain: None,
+        oauth_clients: Vec::new(),
+        requests: Mutex::new(Vec::new()),
+        handler: Box::new(|_| Err("operation timed out".to_string())),
+    });
+    let (_dir2, env2) = test_env(transport_timeout);
+    let err_net = antigravity::fetch_with_access_token_in(&env2, "ya29.live").unwrap_err();
+    assert!(
+        err_net.contains("无法连接 Antigravity 限额接口"),
+        "err={err_net}"
+    );
+    assert!(err_net.contains("请求超时"), "err={err_net}");
+}
+
+#[test]
+fn antigravity_parses_and_persists_available_credits_without_affecting_windows() {
+    // Proto3 JSON 省略 0 值 creditAmount：存在 GOOGLE_ONE_AI 条目即解析为 0。
+    assert_eq!(
+        antigravity::parse_code_assist_available_credits(LIVE_PRO_ACCOUNT_CODE_ASSIST),
+        Some(0.0)
+    );
+    assert_eq!(
+        antigravity::parse_code_assist_available_credits(
+            r#"{"paidTier":{"availableCredits":[{"creditType":"GOOGLE_ONE_AI","creditAmount":"1250","minimumCreditAmountForUsage":"50"},{"creditType":"OTHER","creditAmount":"99"}]}}"#
+        ),
+        Some(1250.0)
+    );
+    assert_eq!(
+        antigravity::parse_code_assist_available_credits(
+            r#"{"currentTier":{"availableCredits":[{"creditType":"GOOGLE_ONE_AI","creditAmount":500}]}}"#
+        ),
+        Some(500.0)
+    );
+    assert_eq!(
+        antigravity::parse_code_assist_available_credits(
+            r#"{"currentTier":{"id":"free-tier","name":"Antigravity"}}"#
+        ),
+        None
+    );
+
+    // 端到端拉取并落库：available_credits 透传到 OfficialQuotaRow，不污染 windows。
+    let code_assist_with_credits = r#"{
+        "paidTier": {
+            "id": "g1-pro-tier",
+            "name": "Google AI Pro",
+            "availableCredits": [
+                { "creditType": "GOOGLE_ONE_AI", "creditAmount": "1250", "minimumCreditAmountForUsage": "50" }
+            ]
+        }
+    }"#;
+    let transport = Arc::new(MockAntigravityTransport {
+        keychain: Some(r#"{"token":{"access_token":"ya29.ok"}}"#.into()),
+        oauth_clients: Vec::new(),
+        requests: Mutex::new(Vec::new()),
+        handler: Box::new(move |req| {
+            if req.url.contains("loadCodeAssist") {
+                return Ok(json_response(200, code_assist_with_credits));
+            }
+            if req.url.contains("retrieveUserQuotaSummary") {
+                return Ok(json_response(200, LIVE_SHAPE));
+            }
+            Err(format!("unexpected url: {}", req.url))
+        }),
+    });
+    let (_dir, env) = test_env(transport);
+    let snapshot = antigravity::fetch_rate_limits_in(&env).unwrap();
+    assert_eq!(snapshot.available_credits, Some(1250.0));
+    assert_eq!(snapshot.windows.len(), 3);
+
+    let conn = crate::store::open_memory().unwrap();
+    crate::official_quota::apply_fetch_results(
+        &conn,
+        [(
+            crate::domain::OfficialQuotaProvider::Antigravity,
+            Ok(snapshot.clone()),
+        )],
+    )
+    .unwrap();
+    let stored = crate::store::load_official_quota_row(&conn, "antigravity")
+        .unwrap()
+        .expect("stored antigravity row");
+    assert_eq!(stored.available_credits, Some(1250.0));
+
+    let dto = crate::official_quota::snapshot(&conn, &env);
+    let row = dto
+        .rows
+        .iter()
+        .find(|item| item.provider == "antigravity")
+        .expect("antigravity row");
+    assert_eq!(row.available_credits, Some(1250.0));
+    assert_eq!(row.windows.len(), 3);
+
+    // 后续 loadCodeAssist 偶发不可用（None）时保留上次已知积分；真正消耗到 Some(0.0) 时正确覆盖为 0。
+    crate::official_quota::apply_fetch_results(
+        &conn,
+        [(
+            crate::domain::OfficialQuotaProvider::Antigravity,
+            Ok(snapshot.clone().with_available_credits(None)),
+        )],
+    )
+    .unwrap();
+    assert_eq!(
+        crate::store::load_official_quota_row(&conn, "antigravity")
+            .unwrap()
+            .unwrap()
+            .available_credits,
+        Some(1250.0)
+    );
+    crate::official_quota::apply_fetch_results(
+        &conn,
+        [(
+            crate::domain::OfficialQuotaProvider::Antigravity,
+            Ok(snapshot.with_available_credits(Some(0.0))),
+        )],
+    )
+    .unwrap();
+    assert_eq!(
+        crate::store::load_official_quota_row(&conn, "antigravity")
+            .unwrap()
+            .unwrap()
+            .available_credits,
+        Some(0.0)
+    );
+}

@@ -53,11 +53,11 @@ pub use fetch_row::{
     fetch_account_row, fetch_managed_account, fetch_managed_account_in, AccountTarget,
 };
 pub(crate) use fetch_row::{prepare_auto_target_in, prepare_manual_target_in};
-pub(crate) use storage::store_refreshed_tokens;
 use storage::{
     forget_secret, load_config, load_secrets, new_account_id, random_bits, save_config,
     save_secrets, write_atomic,
 };
+pub(crate) use storage::{load_secret, store_refreshed_tokens};
 
 pub const CONFIG_NAME: &str = "quota_accounts.json";
 pub const SECRET_NAME: &str = "quota_account_secrets.json";
@@ -89,6 +89,9 @@ pub struct QuotaAccountConfig {
     pub profile_dir: Option<String>,
     #[serde(default = "default_enabled")]
     pub enabled: bool,
+    /// 最近一次切换到该账号的时刻（RFC3339）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_switched_at: Option<String>,
 }
 
 fn default_enabled() -> bool {
@@ -254,6 +257,8 @@ pub struct QuotaAccountDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_dir: Option<String>,
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_switched_at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -396,6 +401,7 @@ fn upsert_account(
             source,
             profile_dir: None,
             enabled: true,
+            last_switched_at: None,
         });
         id
     };
@@ -598,6 +604,7 @@ pub fn save_profile_dir(
             source: QuotaAccountSource::ProfileDir,
             profile_dir: Some(directory_text),
             enabled: true,
+            last_switched_at: None,
         });
         id
     };
@@ -731,6 +738,7 @@ fn to_dto(config: &QuotaAccountConfig) -> QuotaAccountDto {
         source: config.source,
         profile_dir: config.profile_dir.clone(),
         enabled: config.enabled,
+        last_switched_at: config.last_switched_at.clone(),
     }
 }
 

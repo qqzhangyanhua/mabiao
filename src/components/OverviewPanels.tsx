@@ -45,6 +45,7 @@ export function OverviewPanels({
   showHeatmap,
   showDetail,
   officialQuota,
+  officialQuotaError = null,
   cursorAccountUsage,
   billing,
   weeklyDays,
@@ -61,6 +62,7 @@ export function OverviewPanels({
   grain,
   theme,
   onOfficialQuota,
+  onRetryOfficialQuotaLoad,
   onQuotaError,
   onOpenQuotaSettings,
   onOpenCursor,
@@ -82,6 +84,7 @@ export function OverviewPanels({
   showHeatmap: boolean;
   showDetail: boolean;
   officialQuota: OfficialQuotaDto | null;
+  officialQuotaError?: string | null;
   cursorAccountUsage: CursorAccountUsageDto | null;
   billing: BillingWindowsDto | null;
   weeklyDays: number;
@@ -98,6 +101,7 @@ export function OverviewPanels({
   grain: Grain;
   theme: ResolvedTheme;
   onOfficialQuota: (value: OfficialQuotaDto) => void;
+  onRetryOfficialQuotaLoad?: () => void | Promise<void>;
   onQuotaError: (error: unknown) => void;
   onOpenQuotaSettings?: (anchor: string) => void;
   onOpenCursor: () => void;
@@ -163,6 +167,8 @@ export function OverviewPanels({
         <OfficialQuotaPanel
           key="official"
           data={officialQuota}
+          loadError={officialQuotaError}
+          onRetryLoad={onRetryOfficialQuotaLoad}
           onQuota={onOfficialQuota}
           onError={onQuotaError}
           onOpenSettings={onOpenQuotaSettings}

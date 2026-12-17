@@ -80,6 +80,7 @@ export const Overview = memo(function Overview({
   overview,
   billingWindows,
   officialQuota,
+  officialQuotaError = null,
   cursorAccountUsage,
   previous,
   trend,
@@ -109,6 +110,7 @@ export const Overview = memo(function Overview({
   onHiddenOfficialProvidersChange,
   detectedSources,
   onOfficialQuota,
+  onRetryOfficialQuotaLoad,
   onQuotaError,
   onOpenUnpricedDiagnosis,
   onOpenScanPaths,
@@ -126,6 +128,7 @@ export const Overview = memo(function Overview({
   overview: OverviewDto | null;
   billingWindows: BillingWindowsDto | null;
   officialQuota: OfficialQuotaDto | null;
+  officialQuotaError?: string | null;
   cursorAccountUsage: CursorAccountUsageDto | null;
   previous: OverviewDto | null;
   trend: SeriesPoint[];
@@ -155,6 +158,7 @@ export const Overview = memo(function Overview({
   onHiddenOfficialProvidersChange: (hiddenProviders: string[]) => void;
   detectedSources: string[];
   onOfficialQuota: (value: OfficialQuotaDto) => void;
+  onRetryOfficialQuotaLoad?: () => void | Promise<void>;
   onQuotaError: (error: unknown) => void;
   onOpenUnpricedDiagnosis?: () => void;
   onOpenScanPaths?: () => void;
@@ -359,6 +363,7 @@ export const Overview = memo(function Overview({
         showHeatmap={showHeatmap}
         showDetail={showDetail}
         officialQuota={visibleOfficialQuota}
+        officialQuotaError={officialQuotaError}
         cursorAccountUsage={cursorAccountUsage}
         billing={visibleBilling}
         weeklyDays={weeklyDays}
@@ -375,6 +380,7 @@ export const Overview = memo(function Overview({
         grain={grain}
         theme={theme}
         onOfficialQuota={onOfficialQuota}
+        onRetryOfficialQuotaLoad={onRetryOfficialQuotaLoad}
         onQuotaError={onQuotaError}
         onOpenQuotaSettings={onOpenSettingsAnchor}
         onOpenCursor={onOpenCursor}

@@ -17,9 +17,15 @@ pub const STATE_NAME: &str = "official_quota_backoff.json";
 /// 被限流时起步就等久一点，翻倍上限也更高——这是唯一「继续试会更糟」的失败。
 const RATE_LIMITED_BASE_MINUTES: i64 = 10;
 const RATE_LIMITED_MAX_MINUTES: i64 = 60;
+/// 凭证失效、被吊销或账号受限不会靠 1 分钟后盲目重试自愈，适当拉长退避（重新授权/切号时会立刻清除）。
+const AUTH_BASE_MINUTES: i64 = 15;
+const AUTH_MAX_MINUTES: i64 = 60;
 /// 其它失败（网络抖动、结构变更）只要不密集重试就行。
 const DEFAULT_BASE_MINUTES: i64 = 1;
 const DEFAULT_MAX_MINUTES: i64 = 15;
+/// 上游 `Retry-After` 下限与上限（秒）。
+const RETRY_AFTER_MIN_SECS: i64 = 30;
+const RETRY_AFTER_MAX_SECS: i64 = RATE_LIMITED_MAX_MINUTES * 60;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BackoffState {
@@ -106,25 +112,42 @@ pub fn clear(path: &Path, id: &str) {
     }
 }
 
-/// 记一次失败并推后下次尝试。退避按连续失败次数翻倍，各自封顶。
+/// 记一次失败并推后下次尝试。退避按连续失败次数翻倍，各自封顶；
+/// 若 429 响应带了上游 `Retry-After` 建议时长，优先尊重该建议（封顶 60 分钟）。
 pub fn record_failure(state: &mut BackoffState, id: &str, error: &str, now: DateTime<Utc>) {
     let failures = state
         .entries
         .get(id)
         .map_or(1, |entry| entry.failures.saturating_add(1));
-    let (base, max) = if is_rate_limited(error) {
-        (RATE_LIMITED_BASE_MINUTES, RATE_LIMITED_MAX_MINUTES)
+    let retry_after = parse_retry_after_hint(error);
+    let wait = if let Some(hint) = retry_after {
+        if failures == 1 {
+            hint
+        } else {
+            let exp_minutes = RATE_LIMITED_BASE_MINUTES
+                .saturating_mul(1i64 << failures.saturating_sub(1).min(6))
+                .min(RATE_LIMITED_MAX_MINUTES);
+            hint.max(Duration::minutes(exp_minutes))
+                .min(Duration::seconds(RETRY_AFTER_MAX_SECS))
+        }
     } else {
-        (DEFAULT_BASE_MINUTES, DEFAULT_MAX_MINUTES)
+        let (base, max) = if is_rate_limited(error) {
+            (RATE_LIMITED_BASE_MINUTES, RATE_LIMITED_MAX_MINUTES)
+        } else if is_auth_or_forbidden_error(error) {
+            (AUTH_BASE_MINUTES, AUTH_MAX_MINUTES)
+        } else {
+            (DEFAULT_BASE_MINUTES, DEFAULT_MAX_MINUTES)
+        };
+        let minutes = base
+            .saturating_mul(1i64 << failures.saturating_sub(1).min(6))
+            .min(max);
+        Duration::minutes(minutes)
     };
-    let minutes = base
-        .saturating_mul(1i64 << failures.saturating_sub(1).min(6))
-        .min(max);
     state.entries.insert(
         id.to_string(),
         Entry {
             failures,
-            retry_at: (now + Duration::minutes(minutes)).to_rfc3339(),
+            retry_at: (now + wait).to_rfc3339(),
         },
     );
 }
@@ -133,4 +156,72 @@ pub fn record_failure(state: &mut BackoffState, id: &str, error: &str, now: Date
 /// HTTP 码兜底认 429。
 pub fn is_rate_limited(error: &str) -> bool {
     error.contains("限流") || error.contains("429")
+}
+
+/// 凭证失效/过期或账号受限（403）这类不会在 1 分钟内自行恢复的错误。
+pub fn is_auth_or_forbidden_error(error: &str) -> bool {
+    error.contains("登录已失效")
+        || error.contains("登录已过期")
+        || error.contains("登录态已过期")
+        || error.contains("需要完成验证")
+        || error.contains("账号受限")
+        || error.contains("拒绝访问")
+        || error.contains("不支持")
+        || error.contains("HTTP 401")
+        || error.contains("HTTP 403")
+}
+
+/// 解析 HTTP `Retry-After` 响应头（支持整数秒或 RFC 2822 日期）。
+pub fn parse_retry_after_seconds(raw: &str, now: DateTime<Utc>) -> Option<i64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(seconds) = trimmed.parse::<i64>() {
+        return (seconds > 0).then_some(seconds.clamp(RETRY_AFTER_MIN_SECS, RETRY_AFTER_MAX_SECS));
+    }
+    let target = DateTime::parse_from_rfc2822(trimmed)
+        .ok()?
+        .with_timezone(&Utc);
+    let delta = (target - now).num_seconds();
+    (delta > 0).then_some(delta.clamp(RETRY_AFTER_MIN_SECS, RETRY_AFTER_MAX_SECS))
+}
+
+/// 为 429 限流报错附上可读的上游 `Retry-After` 提示，便于展示且可供 `record_failure` 解析。
+pub fn format_rate_limited(
+    base_message: &str,
+    retry_after_header: Option<&str>,
+    now: DateTime<Utc>,
+) -> String {
+    let Some(seconds) = retry_after_header.and_then(|raw| parse_retry_after_seconds(raw, now))
+    else {
+        return base_message.to_string();
+    };
+    if seconds >= 60 {
+        let minutes = (seconds + 59) / 60;
+        format!("{base_message}（建议 {minutes} 分钟后重试）")
+    } else {
+        format!("{base_message}（建议 {seconds} 秒后重试）")
+    }
+}
+
+fn parse_retry_after_hint(error: &str) -> Option<Duration> {
+    let (_, rest) = error.split_once("建议 ")?;
+    if let Some((num, _)) = rest.split_once(" 分钟后重试") {
+        let minutes = num.trim().parse::<i64>().ok()?;
+        if minutes > 0 {
+            return Some(Duration::seconds(
+                (minutes * 60).clamp(RETRY_AFTER_MIN_SECS, RETRY_AFTER_MAX_SECS),
+            ));
+        }
+    }
+    if let Some((num, _)) = rest.split_once(" 秒后重试") {
+        let seconds = num.trim().parse::<i64>().ok()?;
+        if seconds > 0 {
+            return Some(Duration::seconds(
+                seconds.clamp(RETRY_AFTER_MIN_SECS, RETRY_AFTER_MAX_SECS),
+            ));
+        }
+    }
+    None
 }

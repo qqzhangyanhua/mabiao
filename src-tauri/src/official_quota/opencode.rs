@@ -43,8 +43,9 @@ pub(crate) fn fetch_with_access_token_in(
     key: &str,
 ) -> Result<(Vec<OfficialQuotaWindow>, String), String> {
     let url = env.rebase_url(USAGE_URL);
-    let raw = request_usage_via(env.transport.as_ref(), key, &url)?;
-    Ok((parse_usage(&raw)?, env.now().to_rfc3339()))
+    let now = env.now();
+    let raw = request_usage_via(env.transport.as_ref(), key, &url, now)?;
+    Ok((parse_usage(&raw)?, now.to_rfc3339()))
 }
 
 pub fn data_dir() -> PathBuf {
@@ -134,13 +135,14 @@ fn request_usage_via(
     transport: &dyn QuotaTransport,
     api_key: &str,
     url: &str,
+    now: chrono::DateTime<chrono::Utc>,
 ) -> Result<String, String> {
     let request = HttpRequest::get(url, TIMEOUT)
         .header("Authorization", format!("Bearer {api_key}"))
         .header("Accept", "application/json");
-    let response = transport
-        .http(&request)
-        .map_err(|_| "无法连接 OpenCode 用量接口，请检查网络后重试".to_string())?;
+    let response = transport.http(&request).map_err(|error| {
+        crate::net::format_network_error("无法连接 OpenCode 用量接口，请检查网络后重试", &error)
+    })?;
     match response.status {
         200..=299 => response
             .body_string()
@@ -152,6 +154,11 @@ fn request_usage_via(
                 None => "OpenCode 登录已失效，请重新运行 opencode 登录".to_string(),
             })
         }
+        429 => Err(super::backoff::format_rate_limited(
+            "OpenCode 用量接口被限流，稍后会自动重试",
+            response.header("retry-after"),
+            now,
+        )),
         code => {
             let body = response.body_string_lossy();
             Err(match error_detail(&body) {

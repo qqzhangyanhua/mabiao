@@ -258,6 +258,15 @@ pub struct OfficialQuotaRow {
     /// 这条行是当前本机正在使用的登录态。缺省为 false，不写进 JSON。
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_active_local: bool,
+    /// 该额度账号是否绑定了隔离配置目录（供概览页展示 IDE 隔离启动入口）。缺省为 false，不写进 JSON。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub has_profile_dir: bool,
+    /// 最近一次切换到该账号的时刻（RFC3339）。缺省为空，不写进 JSON。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_switched_at: Option<String>,
+    /// Antigravity / Google One AI 可用积分余额。缺省为空，不写进 JSON。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available_credits: Option<f64>,
 }
 
 fn is_false(value: &bool) -> bool {

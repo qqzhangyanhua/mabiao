@@ -185,3 +185,43 @@ fn parallel_fetch_survives_one_provider_panicking() {
     assert!(results[0].1.as_ref().unwrap_err().contains("异常退出"));
     assert!(results[1].1.is_ok());
 }
+
+#[test]
+fn retry_after_header_and_auth_failures_use_distinct_backoff_durations() {
+    let now = at("2026-08-22T12:00:00Z");
+    let mut state = BackoffState::default();
+
+    // Retry-After: 1500 秒 = 25 分钟，首次 429 直接遵循上游建议。
+    let msg = backoff::format_rate_limited("Claude 用量接口被限流", Some("1500"), now);
+    assert!(msg.contains("建议 25 分钟后重试"), "msg={msg}");
+    backoff::record_failure(&mut state, "claude", &msg, now);
+    assert_eq!(
+        backoff::cooldown_remaining(&state, "claude", now).unwrap(),
+        Duration::minutes(25)
+    );
+
+    // HTTP-date 格式的 Retry-After（+12 分钟）。
+    let http_date = backoff::parse_retry_after_seconds("Sat, 22 Aug 2026 12:12:00 GMT", now);
+    assert_eq!(http_date, Some(720));
+
+    // 认证失效 / 账号受限比 1 分钟普通网络抖动退避更保守（15 -> 30 -> 60 分钟）。
+    let mut auth_seen = Vec::new();
+    for _ in 0..4 {
+        backoff::record_failure(
+            &mut state,
+            "antigravity",
+            "Antigravity 账号需要完成验证后才能查看额度",
+            now,
+        );
+        auth_seen.push(
+            backoff::cooldown_remaining(&state, "antigravity", now)
+                .unwrap()
+                .num_minutes(),
+        );
+    }
+    assert_eq!(auth_seen, [15, 30, 60, 60]);
+    assert!(backoff::is_auth_or_forbidden_error(
+        "Claude 登录已失效，请重新登录"
+    ));
+    assert!(!backoff::is_rate_limited("Claude 登录已失效，请重新登录"));
+}

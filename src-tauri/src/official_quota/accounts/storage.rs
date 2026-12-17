@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use super::{QuotaAccountFile, SecretFile};
+use super::{AccountSecret, QuotaAccountFile, SecretFile};
 
 /// 续期成功后只改码表自己的凭证文件。同一把锁包住读改写，避免并发刷新互相覆盖。
 pub(crate) fn store_refreshed_tokens(
@@ -12,6 +12,7 @@ pub(crate) fn store_refreshed_tokens(
     id: &str,
     access_token: &str,
     refresh_token: Option<&str>,
+    access_expires_at: Option<&str>,
 ) -> Result<(), String> {
     let access_token = access_token.trim();
     if access_token.is_empty() {
@@ -21,15 +22,30 @@ pub(crate) fn store_refreshed_tokens(
         .map(str::trim)
         .filter(|token| !token.is_empty())
         .map(str::to_string);
+    let expires_at = access_expires_at
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
     with_secret_file(path, |file| {
         let entry = file.secrets.entry(id.to_string()).or_default();
         entry.access_token = access_token.to_string();
-        // 旧的过期时刻描述的是上一张 access token。留着会让下一轮误判成还要续期。
-        entry.access_expires_at = None;
+        // 有新 expires_in 就记新过期时刻；没给时清空旧值，避免下一轮拿旧过期时刻误判。
+        entry.access_expires_at = expires_at;
         if let Some(refresh_token) = rotated {
             entry.refresh_token = Some(refresh_token);
         }
         Ok(())
+    })
+}
+
+/// 在文件锁下重读单条账号密钥，供并发续期单飞检查是否已由其他线程刷新完毕。
+pub(crate) fn load_secret(path: &Path, id: &str) -> Option<AccountSecret> {
+    let _guard = secret_file_lock()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    load_secrets(path).secrets.remove(id).map(|mut secret| {
+        secret.access_token = secret.access_token.trim().to_string();
+        secret
     })
 }
 
@@ -80,6 +96,19 @@ fn load_json<T: Default + serde::de::DeserializeOwned>(path: &Path) -> T {
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default()
+}
+
+pub(super) fn mark_account_switched(
+    path: &Path,
+    id: &str,
+    switched_at: &str,
+) -> Result<(), String> {
+    let mut config = load_config(path);
+    let Some(account) = config.accounts.iter_mut().find(|item| item.id == id) else {
+        return Ok(());
+    };
+    account.last_switched_at = Some(switched_at.to_string());
+    save_config(path, &config)
 }
 
 pub(super) fn save_config(path: &Path, config: &QuotaAccountFile) -> Result<(), String> {

@@ -22,6 +22,7 @@ pub struct QuotaSnapshot {
     pub windows: Vec<OfficialQuotaWindow>,
     pub captured_at: String,
     pub plan: Option<String>,
+    pub available_credits: Option<f64>,
 }
 
 impl QuotaSnapshot {
@@ -30,11 +31,17 @@ impl QuotaSnapshot {
             windows,
             captured_at: captured_at.into(),
             plan: None,
+            available_credits: None,
         }
     }
 
     pub fn with_plan(mut self, plan: Option<String>) -> Self {
         self.plan = plan.filter(|value| !value.is_empty());
+        self
+    }
+
+    pub fn with_available_credits(mut self, credits: Option<f64>) -> Self {
+        self.available_credits = credits.filter(|value| value.is_finite() && *value >= 0.0);
         self
     }
 }
@@ -514,13 +521,14 @@ pub fn apply_fetch_results<T: QuotaTarget>(
 ) -> Result<(), String> {
     for (target, result) in results {
         match result {
-            Ok(snapshot) => store::upsert_official_quota(
+            Ok(snapshot) => store::upsert_official_quota_with_credits(
                 conn,
                 target.quota_id(),
                 &snapshot.windows,
                 &snapshot.captured_at,
                 None,
                 snapshot.plan.as_deref(),
+                snapshot.available_credits,
             )?,
             Err(error) => store::set_official_quota_error(conn, target.quota_id(), &error)?,
         }

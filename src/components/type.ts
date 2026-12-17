@@ -2,6 +2,7 @@ import type { ThemeMode } from "../hooks/useTheme";
 import type { IconName } from "../icons";
 import type { ClaudeRelocateCandidate } from "../lib/claudeRelocate";
 import type { CatalogViewMode } from "../lib/conversationCatalogGrouping";
+import type { OfficialQuotaProviderId } from "../lib/overviewLayout";
 import type { SettingsTabId } from "../lib/type";
 import type {
   CatalogSortKey,
@@ -138,6 +139,8 @@ export type ConversationOpenRequest = {
   source: string;
 };
 
+export type QuotaRefreshFeedback = "ok" | "error";
+
 export type OfficialQuotaListProps = {
   rows: OfficialQuotaRow[];
   staleAfterMinutes?: number;
@@ -149,7 +152,15 @@ export type OfficialQuotaListProps = {
   showLocalEstimate?: boolean;
   busyProvider?: string | null;
   busyProviders?: ReadonlySet<string>;
+  switchingAccountId?: string | null;
+  launchingAccountId?: string | null;
+  recommendedAccountIds?: ReadonlySet<string>;
+  refreshFeedback?: Readonly<Record<string, QuotaRefreshFeedback>>;
   onRefresh?: (provider: string) => void;
+  onForceRefresh?: (provider: string) => void;
+  onRecoverAccount?: (provider: OfficialQuotaProviderId) => void;
+  onSwitchAccount?: (accountId: string) => void;
+  onLaunchInstance?: (accountId: string) => void;
   onOpenSettings?: (provider: string) => void;
   onArrange?: () => void;
 };
