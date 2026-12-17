@@ -1,0 +1,26 @@
+src/lib/cssStructure.test.ts
+  h_4132837b09b7e7 104-115
+src/styles/layout/topbar.css
+  h_4132837b09b7e7 5
+src/styles/views/conversation-chat.css
+  h_4132837b09b7e7 47,167-168,220-221,230-231,242-243,250,255-259,295-296
+src/styles/views/conversation-markdown.css
+  h_4132837b09b7e7 220-221,242
+src/styles/views/conversation-split.css
+  h_4132837b09b7e7 8
+src/styles/views/conversation-timeline.css
+  h_4132837b09b7e7 345,378
+src/styles/views/conversation-workbench.css
+  h_4132837b09b7e7 3-4,14-15,26,113,116-117,218,263-265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "6c0a1480659c3ee017bab6da67931d87b75338bc",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
