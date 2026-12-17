@@ -271,12 +271,18 @@
 }
 
 @container workspace (max-width: 860px) {
-  .breakdown-kpis-secondary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .breakdown-view .kpi-row.breakdown-kpis-secondary .kpi {
+    column-gap: 8px;
+    padding: 9px 10px;
   }
 
-  .breakdown-kpis-secondary .breakdown-unpriced-card {
-    grid-column: 1 / -1;
+  .breakdown-view .kpi-row.breakdown-kpis-secondary .kpi .spark {
+    width: 42px;
+    height: 22px;
+  }
+
+  .breakdown-kpis-secondary .breakdown-unpriced-pill {
+    padding: 3px 8px;
   }
 
   .provider-mid-band.has-both {
@@ -286,7 +292,8 @@
 
 @container workspace (max-width: 760px) {
   .provider-analytics .provider-kpis,
-  .breakdown-kpis-project {
+  .breakdown-kpis-project,
+  .breakdown-kpis-project:has(.breakdown-unpriced-card.is-clickable) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -295,16 +302,14 @@
   }
 }
 
-@container workspace (max-width: 680px) {
-  .breakdown-kpis-primary,
+@container workspace (max-width: 720px) {
   .breakdown-kpis-secondary,
-  .breakdown-kpis-project {
-    grid-template-columns: minmax(0, 1fr);
+  .breakdown-kpis-secondary:has(.breakdown-unpriced-card.is-clickable) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .breakdown-rank-row {
-    grid-template-columns: 24px minmax(110px, 1fr) minmax(70px, 1fr) auto;
-    gap: 8px;
+  .breakdown-kpis-secondary .breakdown-unpriced-card {
+    grid-column: 1 / -1;
   }
 }
 
@@ -320,6 +325,16 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .breakdown-view .rank-list li {
+    gap: 8px;
+    grid-template-columns: 18px minmax(0, 1.1fr) minmax(44px, 1fr) minmax(78px, auto);
+  }
+
+  .breakdown-view .rank-list.has-price-action li,
+  .breakdown-view .rank-list:has(.inline-price-btn) li {
+    grid-template-columns: 18px minmax(0, 1.1fr) minmax(44px, 1fr) minmax(78px, auto) minmax(68px, auto);
+  }
+
   .provider-analytics .provider-kpis {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -332,5 +347,15 @@
   .provider-donut-legend {
     width: 100%;
     max-width: 280px;
+  }
+}
+
+@container workspace (max-width: 520px) {
+  .breakdown-kpis-primary,
+  .breakdown-kpis-secondary,
+  .breakdown-kpis-secondary:has(.breakdown-unpriced-card.is-clickable),
+  .breakdown-kpis-project,
+  .breakdown-kpis-project:has(.breakdown-unpriced-card.is-clickable) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

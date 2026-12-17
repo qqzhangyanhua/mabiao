@@ -449,11 +449,15 @@ describe("按模型耗时分位数、抽屉下钻与拆分表排序检索", () =
     expect(document.querySelectorAll(".breakdown-kpis-secondary .kpi")).toHaveLength(3);
 
     const unpricedBtn = screen.getByRole("button", { name: /单价未配置.*1 项/ });
+    expect(unpricedBtn.querySelector(".breakdown-unpriced-pill-label")?.textContent).toBe(
+      "查看全库诊断",
+    );
     fireEvent.click(unpricedBtn);
     expect(onOpenUnpricedDiagnosis).toHaveBeenCalledTimes(1);
 
     // 未传入 onFilterItem 时，点击 Top 6 中的排行项可直接打开右侧模型详情抽屉
     const rankList = document.querySelector(".rank-list") as HTMLElement;
+    expect(rankList.className).not.toContain("has-price-action");
     const topRankBtn = within(rankList).getByRole("button", { name: "deepseek-v4" });
     fireEvent.click(topRankBtn);
     expect(await screen.findByRole("dialog", { name: "deepseek-v4" })).toBeTruthy();
@@ -484,10 +488,16 @@ describe("按模型耗时分位数、抽屉下钻与拆分表排序检索", () =
       });
     });
 
-    // Clicking Top rank model name triggers lent filter with origin="rank"
+    // Clicking Top rank model name triggers lent filter with origin="rank", and Top 6 exposes inline pricing in its own column
     const rankList = document.querySelector(".rank-list") as HTMLElement;
+    expect(rankList.className).toContain("has-price-action");
     fireEvent.click(within(rankList).getByRole("button", { name: "claude-sonnet-4" }));
     expect(onFilterItem).toHaveBeenCalledWith("claude-sonnet-4", "rank");
+    const rankPriceButtons = within(rankList).getAllByRole("button", { name: "设置单价…" });
+    expect(rankPriceButtons).toHaveLength(3);
+    fireEvent.click(rankPriceButtons[2]);
+    expect(onSetPrice).toHaveBeenCalledWith({ model: "silent-model" });
+    onSetPrice.mockClear();
 
     // Clicking a bar on the breakdown chart triggers lent filter with origin="chart" (reversed order: index 0 = silent-model)
     chartSink.lastClick?.({ dataIndex: 0 });

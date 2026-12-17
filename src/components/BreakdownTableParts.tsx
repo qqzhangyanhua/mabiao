@@ -292,7 +292,7 @@ export function BreakdownUnpricedCard({
       </div>
       {actionLabel && interactive ? (
         <span className="breakdown-unpriced-pill">
-          {actionLabel}
+          <span className="breakdown-unpriced-pill-label">{actionLabel}</span>
           <Icon name="chevron" size={11} className="flip" />
         </span>
       ) : null}

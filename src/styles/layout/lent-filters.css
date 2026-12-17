@@ -246,9 +246,13 @@
 }
 
 .inline-price-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
-  padding: 2px 7px;
-  border: 1px solid var(--line);
+  width: fit-content;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--overlay-1);
   color: var(--muted);
@@ -273,6 +277,15 @@
 .inline-price-btn.is-unpriced:hover {
   border-color: rgba(245, 158, 11, 0.78);
   background: rgba(245, 158, 11, 0.2);
+}
+
+.rank-list.has-price-action li,
+.rank-list:has(.inline-price-btn) li {
+  grid-template-columns: 18px minmax(0, 1.2fr) minmax(56px, 1fr) minmax(64px, auto) minmax(72px, auto);
+}
+
+.rank-list li > .inline-price-btn {
+  justify-self: end;
 }
 
 .provider-model-item {

@@ -34,13 +34,15 @@ export function BreakdownTopRankPanel({
     return null;
   }
   const isModelView = mode === "model";
+  const hasInlinePrice =
+    isModelView && onSetPrice != null && top.some((row) => canInlinePriceModel(row.name));
   return (
-    <div className="panel">
+    <div className="panel breakdown-rank-panel">
       <div className="panel-head">
         <h2>Top {top.length}</h2>
         <span className="muted">{t("按 Token 用量排序")}</span>
       </div>
-      <ol className="rank-list">
+      <ol className={hasInlinePrice ? "rank-list has-price-action" : "rank-list"}>
         {top.map((row, index) => {
           const shownTokens = displayedTokens(row, basis);
           const canFilter =

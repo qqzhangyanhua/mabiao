@@ -75,7 +75,13 @@ export const CursorOverviewPanel = memo(function CursorOverviewPanel({
             />
           </div>
           {models.length > 0 ? (
-            <ol className="rank-list cursor-overview-models">
+            <ol
+              className={
+                onSetPrice && models.some((row) => canInlinePriceModel(row.name))
+                  ? "rank-list cursor-overview-models has-price-action"
+                  : "rank-list cursor-overview-models"
+              }
+            >
               {models.map((row, index) => (
                 <li key={row.name}>
                   <span className="rank">{index + 1}</span>
