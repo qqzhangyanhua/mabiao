@@ -1,0 +1,64 @@
+src/components/ConversationChatTurn.tsx
+  h_4132837b09b7e7 1,10,30-39,44,53,60-62,69-71,75-78,85,90-97,99-100,151,160,172,219,230,249-250,254-269,274-291,304-306,315-319,336,355-366,368,376-378,386-388,399
+src/components/ConversationContextManifest.tsx
+  h_4132837b09b7e7 24,30,86-87,130-146
+src/components/ConversationDetailHead.tsx
+  h_4132837b09b7e7 1,8,10,14-15,19,21,37-42,48,52-73,75,78-81,89-159,162-163,167-168,172-173,180-181,229-238,240-241,245-307,317,319-335,338,340-354,357-410
+src/components/ConversationDetailView.tsx
+  h_4132837b09b7e7 2,4-6,13-18,43-47,50,81-86,120-125,140-141,149,152-157,165,173,200-204,237-240,247-248,251-252,260-270,288-289,305-310,324-329,336-343,352-388,398-401,419-423,445-446,467,479,502-533
+src/components/ConversationEventToolbar.tsx
+  h_4132837b09b7e7 1-3,9,12,19-43,47-48,64-65,79-102,134-147,149-151,153-165,167-273,276-336
+src/components/ConversationSplitList.tsx
+  h_4132837b09b7e7 1,4-5,8,10-16,25-29,38-44,61-67,81-93,98-125,128-167,175-193,196-202,214-215,219,223-225,230-232,236,242-260,284-289
+src/components/ConversationTimeline.tsx
+  h_4132837b09b7e7 30,54,85,587
+src/components/ConversationTimelineRow.tsx
+  h_4132837b09b7e7 4,74,93,150
+src/components/ConversationWorkbench.hook.test.tsx
+  h_4132837b09b7e7 1-348
+src/components/Conversations.tsx
+  h_4132837b09b7e7 2-11,20-30,60,63,134-137,139-149,153-155,162-242,387,400-403,405-443,457-459,467,542-556,558,561-566,586-597,601-620,645-650,670-673,675-677,679,689-692,725-780,787,789-793
+src/components/type.ts
+  h_4132837b09b7e7 5,41-51,191-196
+src/i18n/messages/conversationUx.ts
+  h_4132837b09b7e7 1-98
+src/i18n/messages/index.ts
+  h_4132837b09b7e7 25,27-28
+src/icons.tsx
+  h_4132837b09b7e7 33,37,128-129,195-196
+src/lib/conversationMarkdown.tsx
+  h_4132837b09b7e7 1-10,13-14,18-94,96,101-103
+src/lib/conversationSplitPrefs.test.ts
+  h_4132837b09b7e7 1-78
+src/lib/conversationSplitPrefs.ts
+  h_4132837b09b7e7 1-123
+src/styles.css
+  h_4132837b09b7e7 50,64-65
+src/styles/layout/topbar.css
+  h_4132837b09b7e7 25-27,39-44
+src/styles/views/conversation-chat.css
+  h_4132837b09b7e7 27,29-30,34,39-40,47,49,58,89-125,183,187-214
+src/styles/views/conversation-markdown.css
+  h_4132837b09b7e7 61-110,121-127
+src/styles/views/conversation-split-list.css
+  h_4132837b09b7e7 1-178
+src/styles/views/conversation-split.css
+  h_4132837b09b7e7 1-3,6,12-15,21,32,34,40-77,82,90-91,95,99,102-103,105-107,110-117,119,122,124,127-136,139-140,143-144,147-151,154-161,164-165,167-172,174-176,179-181,184-188,191-192,195-203,206,209-212,215-220,223-230,233-246,259-263,271-275
+src/styles/views/conversation-timeline.css
+  h_4132837b09b7e7 7,15,20-21,26-31,65,67
+src/styles/views/conversation-toolbar.css
+  h_4132837b09b7e7 1-239
+src/styles/views/conversation-workbench.css
+  h_4132837b09b7e7 1-322
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "a0777afd6dc2fa2def50769db5d1f27cd4f16a74",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
