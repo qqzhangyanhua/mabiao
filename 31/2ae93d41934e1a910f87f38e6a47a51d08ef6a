@@ -1,0 +1,28 @@
+src-tauri/src/adapters/agy.rs
+  h_4132837b09b7e7 213-348
+src-tauri/src/terminal/mod.rs
+  h_4132837b09b7e7 71-81,163-187
+src-tauri/src/tests/agy_conversation.rs
+  h_4132837b09b7e7 68-73
+src-tauri/src/tests/terminal.rs
+  h_4132837b09b7e7 1035-1300
+src/components/SessionResumeCommand.hook.test.tsx
+  h_4132837b09b7e7 133-163
+src/components/SessionResumeCommand.tsx
+  h_4132837b09b7e7 133
+src/lib/sessionResume.test.ts
+  h_4132837b09b7e7 74-80
+src/lib/sessionResume.ts
+  h_4132837b09b7e7 49-52,93-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "312ae93d41934e1a910f87f38e6a47a51d08ef6a",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
