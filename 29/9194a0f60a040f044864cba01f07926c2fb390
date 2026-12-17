@@ -1,0 +1,26 @@
+src/components/Breakdown.model.hook.test.tsx
+  h_4132837b09b7e7 452-454,460,491,493,496-500
+src/components/BreakdownTableParts.tsx
+  h_4132837b09b7e7 295
+src/components/BreakdownTopRankPanel.tsx
+  h_4132837b09b7e7 37-38,40,45
+src/components/CursorOverviewPanel.tsx
+  h_4132837b09b7e7 78-84
+src/styles/layout/lent-filters.css
+  h_4132837b09b7e7 249-251,253-255,282-290
+src/styles/layout/responsive.css
+  h_4132837b09b7e7 274-276,279-285,295-296,305,307-308,311-312,328-337,352-361
+src/styles/views/breakdown.css
+  h_4132837b09b7e7 19,23-26,28,32-35,43,47,81,94,107,112-113,117-119,121,124,126,129,176,190-191,199-206,210-214,218,243-245,248-253,256-258,261-262,265,269,273,276-278,281-283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "299194a0f60a040f044864cba01f07926c2fb390",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
