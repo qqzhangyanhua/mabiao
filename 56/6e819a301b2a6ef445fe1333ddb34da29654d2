@@ -1,0 +1,32 @@
+docs/adr/0010-writing-user-owned-files.md
+  h_4132837b09b7e7 33
+docs/adr/0029-quota-accounts.md
+  h_4132837b09b7e7 13
+docs/platforms.md
+  h_4132837b09b7e7 14
+docs/probe/official-quota.md
+  h_4132837b09b7e7 95-97
+src-tauri/src/official_quota/accounts/switch.rs
+  h_4132837b09b7e7 322-338,353-355,366-415,417,423-424,443,459-483,490,492,501-503,524-559
+src-tauri/src/official_quota/antigravity.rs
+  h_4132837b09b7e7 43-81,677-716,759,761,783-801,809-829,871-878,897-899,901-902,912-913,961-965,967-977,992,1015-1017,1026-1048,1058-1062,1065,1069,1073,1077,1083-1086,1090,1094,1098,1102,1123,1131,1189,1193-1197,1221,1226,1262,1266-1269,1277,1306,1349,1354,1399,1403,1408,1410,1447,1452-1458,1460
+src-tauri/src/official_quota/env.rs
+  h_4132837b09b7e7 179-199,245,249-261,365,372-381,398-399,406,425,433-438,552-584,594-608
+src-tauri/src/tests/antigravity_quota.rs
+  h_4132837b09b7e7 685-696
+src-tauri/src/tests/quota_account_switch.rs
+  h_4132837b09b7e7 1292-1685
+src-tauri/src/user_files.rs
+  h_4132837b09b7e7 295
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "566e819a301b2a6ef445fe1333ddb34da29654d2",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
