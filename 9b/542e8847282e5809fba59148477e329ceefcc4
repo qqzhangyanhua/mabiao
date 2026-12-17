@@ -1,0 +1,18 @@
+docs/probe/official-quota.md
+  h_4132837b09b7e7 111
+src-tauri/src/official_quota/antigravity.rs
+  h_4132837b09b7e7 17-20,48-50
+src-tauri/src/tests/antigravity_quota.rs
+  h_4132837b09b7e7 424-435,717-724
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "9b542e8847282e5809fba59148477e329ceefcc4",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
