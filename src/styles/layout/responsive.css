@@ -271,6 +271,26 @@
 }
 
 @container workspace (max-width: 860px) {
+  .provider-table th,
+  .provider-table td {
+    padding: 9px 6px;
+  }
+
+  .provider-table th:first-child,
+  .provider-table td:first-child {
+    padding-left: 10px;
+    min-width: 144px;
+  }
+
+  .provider-table th:last-child,
+  .provider-table td:last-child {
+    padding-right: 10px;
+  }
+
+  .provider-token-cell {
+    min-width: 98px;
+  }
+
   .breakdown-view .kpi-row.breakdown-kpis-secondary .kpi {
     column-gap: 8px;
     padding: 9px 10px;
