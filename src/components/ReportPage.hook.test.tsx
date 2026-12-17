@@ -1798,4 +1798,46 @@ describe("ReportPage", () => {
     expect(statsCaption).not.toContain("claude-sonnet-5");
     expect(statsCaption).not.toContain("$2.50");
   });
+
+  it("supports collapsible Zen inspector mode, Gallery-to-Story card focus, direction-aware Story navigation, and skin-reactive stage ambiance", async () => {
+    const initial = queue.enqueue<ReportDto>("get_report");
+    render(<ReportPage />);
+    await resolveAct(initial, sampleReport());
+
+    const pageRoot = document.querySelector(".report-page");
+    const stage = document.querySelector(".report-page-stage");
+    expect(pageRoot?.getAttribute("data-inspector-open")).toBe("true");
+    expect(stage?.getAttribute("data-stage-skin")).toBe("wrapped-midnight");
+
+    // 1) 收起 / 展开左侧配置栏进入沉浸式展陈模式
+    fireEvent.click(screen.getByRole("button", { name: "收起配置栏" }));
+    expect(pageRoot?.getAttribute("data-inspector-open")).toBe("false");
+    expect(pageRoot?.className).toContain("is-inspector-collapsed");
+    fireEvent.click(screen.getByRole("button", { name: "展开配置栏" }));
+    expect(pageRoot?.getAttribute("data-inspector-open")).toBe("true");
+
+    // 2) 故事流方向感知切换与章节头同步
+    fireEvent.click(screen.getByRole("button", { name: "下一张卡片" }));
+    expect(document.querySelector(".report-story-card-slot")?.className).toContain("is-dir-next");
+    expect(document.querySelector(".report-story-chapter-name")?.textContent).toBe("总览");
+    fireEvent.click(screen.getByRole("button", { name: "上一张卡片" }));
+    expect(document.querySelector(".report-story-card-slot")?.className).toContain("is-dir-prev");
+    expect(document.querySelector(".report-story-chapter-name")?.textContent).toBe("开篇");
+
+    // 3) 皮肤与经典风格联动舞台环境光属性
+    fireEvent.click(screen.getByRole("radio", { name: "画报白纸" }));
+    expect(stage?.getAttribute("data-stage-skin")).toBe("wrapped-editorial");
+    fireEvent.click(screen.getByRole("radio", { name: "经典海报" }));
+    expect(stage?.getAttribute("data-stage-skin")).toBe("classic-dark-analytics");
+    fireEvent.click(screen.getByRole("radio", { name: "浅色磨砂" }));
+    expect(stage?.getAttribute("data-stage-skin")).toBe("classic-light-glass");
+
+    // 4) 卡片墙单卡快捷聚焦至故事流对应卡片
+    fireEvent.click(screen.getByRole("radio", { name: "卡片墙" }));
+    fireEvent.click(screen.getByRole("button", { name: "在故事流查看「生物钟」" }));
+    expect(loadSharePreference().viewMode).toBe("story");
+    expect(document.querySelector("[data-wrapped-card]")?.getAttribute("data-wrapped-card")).toBe(
+      "circadian",
+    );
+  });
 });

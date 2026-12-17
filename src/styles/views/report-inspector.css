@@ -1,0 +1,397 @@
+/* 报告工作台左侧参数检视器：分区卡片、周期控制、分享定制与底部常驻导出坞。 */
+.report-inspector-scroll {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 13px 13px 15px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.report-inspector-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.report-inspector-scroll::-webkit-scrollbar-thumb {
+  border-radius: var(--r-full);
+  background: var(--line-strong);
+}
+
+.report-inspector-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.report-inspector-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--panel-grad-1) 0%, var(--panel-grad-2) 100%);
+  box-shadow: var(--inner-highlight), var(--shadow-xs);
+  flex-shrink: 0;
+}
+
+.report-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.report-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.report-dialog-styles-current {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+/* 周期范围控制 */
+.report-dialog-kind .seg {
+  display: flex;
+  width: 100%;
+}
+
+.report-dialog-kind .seg-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 5px;
+}
+
+.report-dialog-period-nav {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.report-dialog-period-nav .icon-btn {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+}
+
+.report-dialog-period-nav .date-picker {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.report-page-params .date-picker {
+  align-self: stretch;
+}
+
+.report-page-params .date-picker-trigger {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  justify-content: center;
+}
+
+.report-dialog-custom-range,
+.report-signature-field,
+.report-toggle-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.report-dialog-custom-range > span {
+  color: var(--text-faint);
+  font-size: 11px;
+  text-align: center;
+}
+
+.report-current-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--overlay-1);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 560;
+  cursor: pointer;
+}
+
+.report-current-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-faint-2);
+  transition: background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.report-current-toggle:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--overlay-2);
+  color: var(--text);
+}
+
+.report-current-toggle.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.report-current-toggle.is-active .report-current-dot {
+  background: var(--accent-fg);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.report-current-toggle:disabled,
+.report-signature-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.report-dialog-help {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+/* 分享定制：署名输入与自定义开关行 */
+.report-signature-label {
+  font-size: 11px;
+  font-weight: 560;
+  color: var(--text-soft);
+}
+
+.report-signature-input-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.report-signature-prefix {
+  position: absolute;
+  left: 9px;
+  display: inline-flex;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.report-signature-input {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.report-signature-input:focus {
+  outline: none;
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.report-signature-clear {
+  position: absolute;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.report-signature-clear:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--overlay-2);
+}
+
+.report-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--overlay-1);
+}
+
+.report-backdrop-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 540;
+  color: var(--text-soft);
+  cursor: pointer;
+  user-select: none;
+}
+
+.report-backdrop-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.report-toggle-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 30px;
+  height: 17px;
+  padding: 2px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--line-strong);
+  background: var(--overlay-recessed);
+  flex-shrink: 0;
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out);
+}
+
+.report-toggle-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+
+.report-backdrop-toggle input:checked + .report-toggle-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.report-backdrop-toggle input:checked + .report-toggle-track .report-toggle-thumb {
+  transform: translateX(13px);
+}
+
+.report-backdrop-toggle input:focus-visible + .report-toggle-track {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.report-backdrop-toggle input:disabled + .report-toggle-track {
+  opacity: 0.5;
+}
+
+.report-toggle-label {
+  color: var(--text-soft);
+}
+
+.report-backdrop-toggle input:checked ~ .report-toggle-label {
+  color: var(--text);
+}
+
+.report-toggle-tag {
+  padding: 1px 6px;
+  border-radius: var(--r-full);
+  background: var(--overlay-2);
+  color: var(--text-faint);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 底部常驻导出坞 */
+.report-dialog-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 12px 13px 13px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-1) 94%, transparent);
+  box-shadow: 0 -8px 20px -12px var(--shadow-soft);
+}
+
+.report-export-primary {
+  width: 100%;
+  min-height: 36px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.report-export-secondary {
+  display: grid;
+  gap: 6px;
+}
+
+.report-export-secondary.is-single {
+  grid-template-columns: 1fr;
+}
+
+.report-export-secondary.is-two,
+.report-export-secondary.is-three {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.report-export-secondary.is-three > .report-export-sec-btn:last-child {
+  grid-column: 1 / -1;
+}
+
+.report-export-sec-btn {
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  gap: 5px;
+}
+
+.report-dialog-copy-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: var(--r-md);
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.report-dialog-copy-status svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.report-dialog-copy-status.is-ok {
+  border-color: rgba(34, 197, 94, 0.25);
+  background: var(--status-ok-bg);
+  color: var(--green-fg);
+}
+
+.report-dialog-copy-status.is-error {
+  border-color: rgba(239, 68, 68, 0.28);
+  background: var(--status-danger-bg);
+  color: var(--red-fg);
+}

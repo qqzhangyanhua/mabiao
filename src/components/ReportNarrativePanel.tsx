@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "../icons";
 import { t, useI18n } from "../i18n/index";
 import { humanStatus } from "../lib/format";
 import {
@@ -229,6 +230,9 @@ export function ReportNarrativePanel({
         onClick={() => setOpen((prev) => !prev)}
       >
         <span className="report-narrative-toggle-title">
+          <span className="report-narrative-icon" aria-hidden="true">
+            <Icon name="sparkles" size={13} />
+          </span>
           <span>{t("AI 叙事增强")}</span>
           {narrativeEnabled && activeNarrative ? (
             <span className="report-narrative-badge is-active">{t("已叠加")}</span>
@@ -236,8 +240,11 @@ export function ReportNarrativePanel({
             <span className="report-narrative-badge">{t("可选")}</span>
           )}
         </span>
-        <span className="report-narrative-caret" aria-hidden="true">
-          {open ? "▾" : "▸"}
+        <span
+          className={open ? "report-narrative-caret is-open" : "report-narrative-caret"}
+          aria-hidden="true"
+        >
+          <Icon name="chevronDown" size={13} />
         </span>
       </button>
 

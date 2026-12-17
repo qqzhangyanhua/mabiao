@@ -1,4 +1,6 @@
-.report-gallery {
+/* 卡片墙展馆网格与浓缩长图编排栏。 */
+.report-gallery,
+.report-long-view {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -8,13 +10,24 @@
   height: 100%;
 }
 
+.report-gallery-topbar,
+.report-long-toolbar {
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-lg);
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: var(--shadow-xs), var(--inner-highlight);
+  flex-shrink: 0;
+}
+
 .report-gallery-topbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
-  flex-shrink: 0;
+  gap: 8px 14px;
+  padding: 8px 12px;
 }
 
 .report-gallery-aspect,
@@ -25,22 +38,50 @@
   gap: 8px;
 }
 
-.report-gallery-aspect-label,
-.report-gallery-count {
-  font-size: 12px;
+.report-gallery-aspect-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--muted);
 }
 
 .report-gallery-count {
+  padding: 3px 9px;
+  border-radius: var(--r-full);
+  background: var(--overlay-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
 }
 
 .report-gallery-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: 2px 4px 12px;
+  padding: 4px 4px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.report-gallery-scroll::-webkit-scrollbar,
+.report-long-frame::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.report-gallery-scroll::-webkit-scrollbar-thumb,
+.report-long-frame::-webkit-scrollbar-thumb {
+  border-radius: var(--r-full);
+  background: var(--line-strong);
+}
+
+.report-gallery-scroll::-webkit-scrollbar-track,
+.report-long-frame::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .report-gallery-grid {
@@ -50,36 +91,120 @@
 }
 
 .report-gallery-grid.is-aspect-9-16 {
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
 }
 
 .report-gallery-grid.is-aspect-3-4 {
-  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
 }
 
 .report-gallery-grid.is-aspect-1-1 {
-  grid-template-columns: repeat(auto-fill, minmax(276px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(282px, 1fr));
 }
 
 .report-gallery-grid.is-aspect-16-9 {
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(368px, 1fr));
 }
 
 .report-gallery-tile {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
+  gap: 9px;
+  padding: 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg-panel);
+  border-radius: var(--r-xl);
+  background: linear-gradient(180deg, var(--panel-grad-1) 0%, var(--panel-grad-2) 100%);
+  box-shadow: var(--inner-highlight), var(--shadow-xs);
   min-width: 0;
-  transition: opacity 140ms ease, border-color 140ms ease;
+  transition:
+    opacity var(--dur-base) ease,
+    border-color var(--dur-fast) ease,
+    transform var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+}
+
+.report-gallery-tile:hover {
+  border-color: var(--border-hover);
+  box-shadow: var(--inner-highlight), var(--shadow-md);
+  transform: translateY(-2px);
 }
 
 .report-gallery-tile.is-excluded {
-  opacity: 0.52;
+  opacity: 0.56;
   border-style: dashed;
+}
+
+.report-gallery-tile.is-excluded .report-gallery-preview {
+  filter: saturate(0.35);
+}
+
+.report-gallery-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.report-gallery-tile-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+  cursor: pointer;
+}
+
+.report-gallery-tile-step {
+  padding: 1px 5px;
+  border-radius: var(--r-xs);
+  background: var(--overlay-2);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.report-gallery-tile-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report-gallery-inspect-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.report-gallery-inspect-btn:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--overlay-2);
+  color: var(--text);
+}
+
+.report-gallery-inspect-btn:focus-visible,
+.report-long-preset:focus-visible,
+.report-long-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.report-gallery-inspect-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .report-gallery-preview {
@@ -89,6 +214,7 @@
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   overflow: hidden;
   border-radius: 10px;
+  border: 1px solid var(--line);
   background: var(--overlay-recessed);
 }
 
@@ -110,9 +236,58 @@
 
 .report-gallery-preview .report-preview-frame {
   overflow: hidden;
+  padding: 4px;
 }
 
-.report-gallery-tile-foot {
+.report-gallery-preview .report-preview-stage {
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+}
+
+.report-gallery-tile-actions {
+  display: grid;
+  gap: 5px;
+}
+
+.report-gallery-tile-actions.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.report-gallery-tile-actions.is-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.report-gallery-tile-actions .ghost-btn {
+  width: 100%;
+  min-height: 27px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  font-size: 11px;
+  gap: 4px;
+}
+
+.report-gallery-tile-actions .ghost-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report-gallery-sidebar-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+/* 浓缩长图舞台与板块编排栏 */
+.report-long-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 14px;
+}
+
+.report-long-toolbar-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -120,41 +295,67 @@
   gap: 8px;
 }
 
-.report-gallery-tile-title {
+.report-long-toolbar-icon {
+  display: inline-flex;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.report-long-presets,
+.report-long-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.report-long-preset,
+.report-long-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--text);
-  min-width: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--overlay-1);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 560;
   cursor: pointer;
 }
 
-.report-gallery-tile-step {
-  font-size: 11px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
+.report-long-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-faint);
+  background: transparent;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 
-.report-gallery-tile-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.report-long-chip.is-active .report-long-chip-dot {
+  border-color: var(--accent-fg);
+  background: var(--accent-fg);
 }
 
-.report-gallery-tile-actions .ghost-btn {
-  padding: 4px 8px;
-  font-size: 11px;
-  gap: 4px;
+.report-long-preset:hover:not(:disabled),
+.report-long-chip:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--overlay-2);
+  color: var(--text);
 }
 
-.report-gallery-sidebar-hint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
+.report-long-preset.is-active,
+.report-long-chip.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.report-long-preset:disabled,
+.report-long-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .report-long-frame {
@@ -166,12 +367,16 @@
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 4px 4px 20px;
+  padding: 6px 8px 28px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .report-long-stage {
   position: relative;
   flex-shrink: 0;
+  border-radius: var(--r-xl);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow-lg);
 }
 
 .report-long-stage.is-pending {
@@ -185,70 +390,8 @@
   transform-origin: top left;
 }
 
-.report-long-view {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.report-long-toolbar {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex-shrink: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg-panel);
-}
-
-.report-long-toolbar-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.report-long-presets,
-.report-long-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.report-long-preset,
-.report-long-chip {
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.report-long-preset:hover:not(:disabled),
-.report-long-chip:hover:not(:disabled) {
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
-.report-long-preset.is-active,
-.report-long-chip.is-active {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent-fg);
-}
-
-.report-long-preset:disabled,
-.report-long-chip:disabled {
-  opacity: 0.6;
-  cursor: default;
+@media (prefers-reduced-motion: reduce) {
+  .report-gallery-tile:hover {
+    transform: none;
+  }
 }

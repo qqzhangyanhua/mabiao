@@ -2,6 +2,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowUpDown,
+  AtSign,
   BarChart3,
   Bookmark,
   Box,
@@ -18,21 +19,25 @@ import {
   Cpu,
   Download,
   ExternalLink,
+  EyeOff,
   FileCode2,
   FileText,
   Filter,
   FolderKanban,
+  Frame,
   Globe,
   Inbox,
   Info,
   Layers,
   LayoutDashboard,
+  Maximize2,
   MessageSquare,
   MessageSquareText,
   Monitor,
   Moon,
   MoreHorizontal,
   Network,
+  Palette,
   PanelLeft,
   Pin,
   Play,
@@ -41,6 +46,7 @@ import {
   Search,
   Settings,
   Share2,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Sun,
@@ -112,7 +118,13 @@ export type IconName =
   | "cpu"
   | "globe"
   | "play"
-  | "plus";
+  | "plus"
+  | "eyeOff"
+  | "shield"
+  | "palette"
+  | "expand"
+  | "atSign"
+  | "frame";
 
 const ICONS: Record<IconName, LucideIcon> = {
   overview: LayoutDashboard,
@@ -172,6 +184,12 @@ const ICONS: Record<IconName, LucideIcon> = {
   globe: Globe,
   play: Play,
   plus: Plus,
+  eyeOff: EyeOff,
+  shield: ShieldCheck,
+  palette: Palette,
+  expand: Maximize2,
+  atSign: AtSign,
+  frame: Frame,
 };
 
 export function Icon({

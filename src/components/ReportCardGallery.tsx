@@ -37,6 +37,7 @@ export function ReportCardGallery({
   onAspectChange,
   onShareCard,
   onExportCardSvg,
+  onInspectCard,
 }: {
   data: WrappedViewModel;
   skinId: WrappedSkinId;
@@ -51,6 +52,7 @@ export function ReportCardGallery({
   onAspectChange: (next: GalleryAspectRatio) => void;
   onShareCard: (cardId: ReportCardId, node: HTMLElement | null, save: boolean) => void;
   onExportCardSvg?: (cardId: ReportCardId) => void;
+  onInspectCard?: (cardId: ReportCardId) => void;
 }) {
   const internalCardRefs = useRef(new Map<ReportCardId, HTMLElement>());
   const cardRefs = cardNodesRef ?? internalCardRefs;
@@ -71,7 +73,10 @@ export function ReportCardGallery({
     <div className="report-gallery" data-gallery-aspect={aspect}>
       <div className="report-gallery-topbar">
         <div className="report-gallery-aspect">
-          <span className="report-gallery-aspect-label">{t("卡片画幅")}</span>
+          <span className="report-gallery-aspect-label">
+            <Icon name="frame" size={12} />
+            <span>{t("卡片画幅")}</span>
+          </span>
           <Segmented
             ariaLabel={t("卡片画幅")}
             value={aspect}
@@ -135,6 +140,43 @@ export function ReportCardGallery({
                 data-gallery-card={cardId}
                 data-gallery-selected={isSelected ? "true" : "false"}
               >
+                <div className="report-gallery-tile-head">
+                  {onToggle ? (
+                    <label className="report-gallery-tile-title">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        aria-label={t("选择导出「{card}」", { card: label })}
+                        disabled={disabled}
+                        onChange={() => onToggle(cardId)}
+                      />
+                      <span className="report-gallery-tile-step">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span className="report-gallery-tile-name">{label}</span>
+                    </label>
+                  ) : (
+                    <span className="report-gallery-tile-title">
+                      <span className="report-gallery-tile-step">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span className="report-gallery-tile-name">{label}</span>
+                    </span>
+                  )}
+                  {onInspectCard ? (
+                    <button
+                      type="button"
+                      className="report-gallery-inspect-btn"
+                      aria-label={t("在故事流查看「{card}」", { card: label })}
+                      title={t("在故事流中聚焦")}
+                      disabled={disabled}
+                      onClick={() => onInspectCard(cardId)}
+                    >
+                      <Icon name="expand" size={12} />
+                    </button>
+                  ) : null}
+                </div>
+
                 <div className={`report-gallery-preview is-aspect-${aspect.replace(":", "-")}`}>
                   <ReportPreviewFrame>
                     <WrappedCard
@@ -156,55 +198,39 @@ export function ReportCardGallery({
                   </ReportPreviewFrame>
                 </div>
 
-                <div className="report-gallery-tile-foot">
-                  {onToggle ? (
-                    <label className="report-gallery-tile-title">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        aria-label={t("选择导出「{card}」", { card: label })}
-                        disabled={disabled}
-                        onChange={() => onToggle(cardId)}
-                      />
-                      <span className="report-gallery-tile-step">
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <span>{label}</span>
-                    </label>
-                  ) : (
-                    <span className="report-gallery-tile-title">
-                      <span className="report-gallery-tile-step">
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <span>{label}</span>
-                    </span>
-                  )}
-                  <div className="report-gallery-tile-actions">
+                <div
+                  className={
+                    onExportCardSvg
+                      ? "report-gallery-tile-actions is-three"
+                      : "report-gallery-tile-actions is-two"
+                  }
+                >
+                  <Button
+                    aria-label={t("复制「{card}」PNG", { card: label })}
+                    disabled={disabled}
+                    onClick={() => onShareCard(cardId, cardRefs.current.get(cardId) ?? null, false)}
+                  >
+                    <Icon name="copy" size={12} />
+                    <span>{isCopyingThis ? t("正在复制…") : t("复制 PNG")}</span>
+                  </Button>
+                  <Button
+                    aria-label={t("另存「{card}」PNG", { card: label })}
+                    disabled={disabled}
+                    onClick={() => onShareCard(cardId, cardRefs.current.get(cardId) ?? null, true)}
+                  >
+                    <Icon name="download" size={12} />
+                    <span>{isSavingThis ? t("正在保存…") : t("另存 PNG")}</span>
+                  </Button>
+                  {onExportCardSvg ? (
                     <Button
-                      aria-label={t("复制「{card}」PNG", { card: label })}
+                      aria-label={t("导出「{card}」SVG", { card: label })}
                       disabled={disabled}
-                      onClick={() => onShareCard(cardId, cardRefs.current.get(cardId) ?? null, false)}
+                      onClick={() => onExportCardSvg(cardId)}
                     >
-                      <Icon name="copy" size={13} />
-                      {isCopyingThis ? t("正在复制…") : t("复制 PNG")}
+                      <Icon name="instruction" size={12} />
+                      <span>{isExportingSvgThis ? t("正在导出…") : t("导出 SVG")}</span>
                     </Button>
-                    <Button
-                      aria-label={t("另存「{card}」PNG", { card: label })}
-                      disabled={disabled}
-                      onClick={() => onShareCard(cardId, cardRefs.current.get(cardId) ?? null, true)}
-                    >
-                      {isSavingThis ? t("正在保存…") : t("另存 PNG")}
-                    </Button>
-                    {onExportCardSvg ? (
-                      <Button
-                        aria-label={t("导出「{card}」SVG", { card: label })}
-                        disabled={disabled}
-                        onClick={() => onExportCardSvg(cardId)}
-                      >
-                        {isExportingSvgThis ? t("正在导出…") : t("导出 SVG")}
-                      </Button>
-                    ) : null}
-                  </div>
+                  ) : null}
                 </div>
               </section>
             );

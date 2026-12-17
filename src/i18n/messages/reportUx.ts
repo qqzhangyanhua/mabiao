@@ -1,0 +1,36 @@
+/** 报告创意工作台（Report Studio）改版新增 UI 词条。中文值与键相同。 */
+export const reportUxZh = {
+  "周期范围": "周期范围",
+  "视觉外观": "视觉外观",
+  "分享定制": "分享定制",
+  "导出与分享": "导出与分享",
+  "收起配置栏": "收起配置栏",
+  "展开配置栏": "展开配置栏",
+  "防黑边": "防黑边",
+  "在故事流查看「{card}」": "在故事流查看「{card}」",
+  "在故事流中聚焦": "在故事流中聚焦",
+  "上一张：{card}": "上一张：{card}",
+  "下一张：{card}": "下一张：{card}",
+  "翻页": "翻页",
+  "跳至第 1–10 卡": "跳至第 1–10 卡",
+  "点击进度条或快捷键翻页": "点击进度条或快捷键翻页",
+  "实时进行中": "实时进行中",
+} as const;
+
+export const reportUxEn: { [K in keyof typeof reportUxZh]: string } = {
+  "周期范围": "Time period",
+  "视觉外观": "Appearance",
+  "分享定制": "Share options",
+  "导出与分享": "Export & Share",
+  "收起配置栏": "Collapse inspector",
+  "展开配置栏": "Expand inspector",
+  "防黑边": "Anti-crop",
+  "在故事流查看「{card}」": "Inspect “{card}” in Story Deck",
+  "在故事流中聚焦": "Focus in Story Deck",
+  "上一张：{card}": "Previous: {card}",
+  "下一张：{card}": "Next: {card}",
+  "翻页": "Navigate",
+  "跳至第 1–10 卡": "Jump to cards 1–10",
+  "点击进度条或快捷键翻页": "Click scrubber or use shortcuts",
+  "实时进行中": "Live",
+};

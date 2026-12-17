@@ -75,6 +75,7 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
   const [longExcluded, setLongExcluded] = useState<ReportCardId[]>([]);
   const [statsOnly, setStatsOnly] = useState(false);
   const [sourceMode, setSourceMode] = useState(initial?.sourceMode ?? false);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
   const [query, setQuery] = useState<ReportPeriodQuery>(() => initial?.query ?? ({
     kind: "week",
     offset: 0,
@@ -290,6 +291,14 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
     updatePreference({ galleryAspect: nextAspect });
   }
 
+  function inspectGalleryCard(cardId: ReportCardId) {
+    if (copyingRef.current) {
+      return;
+    }
+    setStoryCard(cardId);
+    updatePreference({ viewMode: "story" });
+  }
+
   function handleKindChange(next: ReportPeriodKind) {
     if (next === "custom") {
       const seedKind = query.kind === "custom" ? "week" : query.kind;
@@ -317,112 +326,169 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
     }));
   }
 
+  const stageSkinAttr = usesWrappedSkin
+    ? preference.wrappedSkinId
+    : `classic-${preference.posterStyleId}`;
+  const semanticPct =
+    semanticRunning && semanticProgress && semanticProgress.total > 0
+      ? Math.min(100, Math.round((semanticProgress.done / semanticProgress.total) * 100))
+      : null;
+
   return (
-    <div className="report-page">
-      <aside className="report-page-params">
-        <ReportPeriodControls
-          query={query}
-          effectiveOffset={effectiveOffset}
-          effectiveIncludeCurrent={effectiveIncludeCurrent}
-          help={periodStatus.help}
-          disabled={loading || copying}
-          onKindChange={handleKindChange}
-          onQueryChange={updateQuery}
-        />
-        {usesWrappedSkin ? (
-          <WrappedSkinPicker
-            selectedSkinId={preference.wrappedSkinId}
-            disabled={copying}
-            onSelect={selectWrappedSkin}
+    <div
+      className={inspectorOpen ? "report-page" : "report-page is-inspector-collapsed"}
+      data-inspector-open={inspectorOpen ? "true" : "false"}
+    >
+      <aside className="report-page-params" aria-hidden={!inspectorOpen}>
+        <div className="report-inspector-scroll">
+          <ReportPeriodControls
+            query={query}
+            effectiveOffset={effectiveOffset}
+            effectiveIncludeCurrent={effectiveIncludeCurrent}
+            help={periodStatus.help}
+            disabled={loading || copying}
+            onKindChange={handleKindChange}
+            onQueryChange={updateQuery}
           />
-        ) : (
-          <SharePosterStyles
-            selectedStyleId={preference.posterStyleId}
-            disabled={copying}
-            onSelect={selectPosterStyle}
-          />
-        )}
-        {!loading && !reportError && reportDto?.has_data ? (
-          <ReportNarrativePanel
-            key={currentPeriodKey}
-            period={narrativePeriod}
-            periodKey={currentPeriodKey}
-            semanticFingerprint={semanticDto?.distilled_fingerprint ?? null}
-            semanticRunning={semanticRunning}
-            disabled={copying}
-            activeNarrative={localeMatchedNarrative}
-            narrativeEnabled={narrativeEnabled && localeMatchedNarrative != null}
-            onNarrativeChange={(nextDto, enabled) => {
-              setNarrativeDto(nextDto);
-              setNarrativeEnabled(enabled);
-            }}
-          />
-        ) : null}
-        <div className="report-signature-field">
-          <label className="report-signature-label" htmlFor="report-signature-input">
-            {t("个人署名（可选）")}
-          </label>
-          <div className="report-signature-input-row">
-            <input
-              id="report-signature-input"
-              type="text"
-              className="report-signature-input"
-              value={preference.signature}
-              maxLength={MAX_SHARE_SIGNATURE_LENGTH}
-              placeholder="@yourname"
+          {usesWrappedSkin ? (
+            <WrappedSkinPicker
+              selectedSkinId={preference.wrappedSkinId}
               disabled={copying}
-              onChange={(event) =>
-                updatePreference({ signature: sanitizeShareSignature(event.target.value) })
-              }
+              onSelect={selectWrappedSkin}
             />
-            {preference.signature ? (
-              <button
-                type="button"
-                className="report-signature-clear"
-                aria-label={t("清空署名")}
-                disabled={copying}
-                onClick={() => updatePreference({ signature: "" })}
+          ) : (
+            <SharePosterStyles
+              selectedStyleId={preference.posterStyleId}
+              disabled={copying}
+              onSelect={selectPosterStyle}
+            />
+          )}
+          <section className="report-inspector-section report-customize-card">
+            <div className="report-section-head">
+              <span className="report-section-title">
+                <Icon name="sliders" size={12} />
+                <span>{t("分享定制")}</span>
+              </span>
+            </div>
+            <div className="report-signature-field">
+              <label className="report-signature-label" htmlFor="report-signature-input">
+                {t("个人署名（可选）")}
+              </label>
+              <div className="report-signature-input-row">
+                <span className="report-signature-prefix" aria-hidden="true">
+                  <Icon name="atSign" size={12} />
+                </span>
+                <input
+                  id="report-signature-input"
+                  type="text"
+                  className="report-signature-input"
+                  value={preference.signature}
+                  maxLength={MAX_SHARE_SIGNATURE_LENGTH}
+                  placeholder="@yourname"
+                  disabled={copying}
+                  onChange={(event) =>
+                    updatePreference({ signature: sanitizeShareSignature(event.target.value) })
+                  }
+                />
+                {preference.signature ? (
+                  <button
+                    type="button"
+                    className="report-signature-clear"
+                    aria-label={t("清空署名")}
+                    disabled={copying}
+                    onClick={() => updatePreference({ signature: "" })}
+                  >
+                    ×
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <div className="report-toggle-row">
+              <label
+                className="report-backdrop-toggle"
+                title={t("导出 PNG 时自动加配皮肤同色实底外框与投影，保留圆角且防微信/社媒黑边")}
               >
-                ×
-              </button>
+                <input
+                  type="checkbox"
+                  checked={preference.pngBackdrop}
+                  disabled={copying}
+                  onChange={(event) => updatePreference({ pngBackdrop: event.target.checked })}
+                />
+                <span className="report-toggle-track" aria-hidden="true">
+                  <span className="report-toggle-thumb" />
+                </span>
+                <span className="report-toggle-label">{t("PNG 外框衬底")}</span>
+              </label>
+              <span className="report-toggle-tag" aria-hidden="true">
+                {t("防黑边")}
+              </span>
+            </div>
+            {isGalleryMode ? (
+              <div className="report-toggle-stack">
+                <div className="report-toggle-row">
+                  <label className="report-backdrop-toggle">
+                    <input
+                      type="checkbox"
+                      checked={statsOnly}
+                      disabled={copying}
+                      onChange={(event) => {
+                        setStatsOnly(event.target.checked);
+                        setCopyStatus(null);
+                      }}
+                    />
+                    <span className="report-toggle-track" aria-hidden="true">
+                      <span className="report-toggle-thumb" />
+                    </span>
+                    <span className="report-toggle-label">{t("只分享统计")}</span>
+                  </label>
+                </div>
+                {statsOnly ? (
+                  <p className="report-gallery-sidebar-hint">
+                    {t("仅保留统计卡，隐藏费用、项目和对话内容")}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
-          </div>
+          </section>
+          {!loading && !reportError && reportDto?.has_data ? (
+            <ReportNarrativePanel
+              key={currentPeriodKey}
+              period={narrativePeriod}
+              periodKey={currentPeriodKey}
+              semanticFingerprint={semanticDto?.distilled_fingerprint ?? null}
+              semanticRunning={semanticRunning}
+              disabled={copying}
+              activeNarrative={localeMatchedNarrative}
+              narrativeEnabled={narrativeEnabled && localeMatchedNarrative != null}
+              onNarrativeChange={(nextDto, enabled) => {
+                setNarrativeDto(nextDto);
+                setNarrativeEnabled(enabled);
+              }}
+            />
+          ) : null}
         </div>
-        <label
-          className="report-backdrop-toggle"
-          title={t("导出 PNG 时自动加配皮肤同色实底外框与投影，保留圆角且防微信/社媒黑边")}
-        >
-          <input
-            type="checkbox"
-            checked={preference.pngBackdrop}
-            disabled={copying}
-            onChange={(event) => updatePreference({ pngBackdrop: event.target.checked })}
-          />
-          <span>{t("PNG 外框衬底")}</span>
-        </label>
         <div className="report-dialog-copy">
           {isGalleryMode ? (
             <>
-              <label className="report-gallery-sidebar-hint">
-                <input type="checkbox" checked={statsOnly} disabled={copying}
-                  onChange={(event) => {
-                    setStatsOnly(event.target.checked);
-                    setCopyStatus(null);
-                  }} /> {t("只分享统计")}
-              </label>
-              {statsOnly && <p className="report-gallery-sidebar-hint">
-                {t("仅保留统计卡，隐藏费用、项目和对话内容")}
-              </p>}
               <Button
                 variant="accent"
+                className="report-export-primary"
                 disabled={!canBatchExport}
                 onClick={() => void batchExportGalleryPngs()}
               >
-                {batchButtonLabel}
+                <Icon name="download" size={14} />
+                <span>{batchButtonLabel}</span>
               </Button>
-              <Button disabled={!canCopyCaption} onClick={() => void copyShareCaption(statsOnlyGallery)}>
-                {t("复制配文")}
-              </Button>
+              <div className="report-export-secondary is-single">
+                <Button
+                  className="report-export-sec-btn"
+                  disabled={!canCopyCaption}
+                  onClick={() => void copyShareCaption(statsOnlyGallery)}
+                >
+                  <Icon name="chat" size={13} />
+                  <span>{t("复制配文")}</span>
+                </Button>
+              </div>
               {!loading && !reportError && wrappedData ? (
                 <p className="report-gallery-sidebar-hint">
                   {t("点击右侧任意卡片下方按钮，单独复制、另存 2× PNG 或导出矢量 SVG。")}
@@ -433,23 +499,47 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
             <>
               <Button
                 variant="accent"
+                className="report-export-primary"
                 onClick={() => void shareActiveImage()}
                 disabled={!canCopy}
               >
                 <Icon name="copy" size={14} />
-                {copyButtonLabel}
+                <span>{copyButtonLabel}</span>
               </Button>
-              <Button disabled={!canCopy} onClick={() => void shareActiveImage(true)}>
-                {imageAction === "save" ? t("正在保存…") : t("另存 PNG")}
-              </Button>
-              {isStoryMode || isLongMode || isCompactMode ? (
-                <Button disabled={!canCopy} onClick={() => void exportActiveSvg()}>
-                  {imageAction === "svg" ? t("正在导出…") : t("导出矢量 SVG")}
+              <div
+                className={
+                  isStoryMode || isLongMode || isCompactMode
+                    ? "report-export-secondary is-three"
+                    : "report-export-secondary is-two"
+                }
+              >
+                <Button
+                  className="report-export-sec-btn"
+                  disabled={!canCopy}
+                  onClick={() => void shareActiveImage(true)}
+                >
+                  <Icon name="download" size={13} />
+                  <span>{imageAction === "save" ? t("正在保存…") : t("另存 PNG")}</span>
                 </Button>
-              ) : null}
-              <Button disabled={!canCopyCaption} onClick={() => void copyShareCaption(false)}>
-                {t("复制配文")}
-              </Button>
+                {isStoryMode || isLongMode || isCompactMode ? (
+                  <Button
+                    className="report-export-sec-btn"
+                    disabled={!canCopy}
+                    onClick={() => void exportActiveSvg()}
+                  >
+                    <Icon name="instruction" size={13} />
+                    <span>{imageAction === "svg" ? t("正在导出…") : t("导出矢量 SVG")}</span>
+                  </Button>
+                ) : null}
+                <Button
+                  className="report-export-sec-btn"
+                  disabled={!canCopyCaption}
+                  onClick={() => void copyShareCaption(false)}
+                >
+                  <Icon name="chat" size={13} />
+                  <span>{t("复制配文")}</span>
+                </Button>
+              </div>
             </>
           )}
           {copyStatus ? (
@@ -457,19 +547,41 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
               className={`report-dialog-copy-status is-${copyStatus.tone}`}
               role={copyStatus.tone === "error" ? "alert" : "status"}
             >
-              {copyStatus.text}
+              <Icon
+                name={copyStatus.tone === "error" ? "alertTriangle" : "checkCircle"}
+                size={13}
+              />
+              <span>{copyStatus.text}</span>
             </p>
           ) : null}
         </div>
       </aside>
-      <section className="report-page-stage" aria-live="polite">
+      <section className="report-page-stage" data-stage-skin={stageSkinAttr} aria-live="polite">
         <header className="report-page-header">
           <div className="report-page-header-left">
             <div className="report-page-header-range">
-              <span className="report-dialog-range">{rangeLabel}</span>
+              <button
+                type="button"
+                className={
+                  inspectorOpen
+                    ? "report-inspector-toggle is-active"
+                    : "report-inspector-toggle"
+                }
+                aria-pressed={inspectorOpen}
+                aria-label={inspectorOpen ? t("收起配置栏") : t("展开配置栏")}
+                title={inspectorOpen ? t("收起配置栏") : t("展开配置栏")}
+                onClick={() => setInspectorOpen((prev) => !prev)}
+              >
+                <Icon name="panelLeft" size={15} />
+              </button>
+              <span className="report-range-pill">
+                <Icon name="calendar" size={13} className="report-range-icon" />
+                <span className="report-dialog-range">{rangeLabel}</span>
+              </span>
               {!loading && reportDto?.is_in_progress ? (
                 <span className="report-in-progress-badge">
-                  {inProgressAnnotation(reportDto.end_date)}
+                  <span className="report-live-dot" aria-hidden="true" />
+                  <span>{inProgressAnnotation(reportDto.end_date)}</span>
                 </span>
               ) : null}
             </div>
@@ -487,55 +599,69 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
               disabled={copying}
               onChange={(next) => updatePreference({ viewMode: next })}
             />
-            <button
-              type="button"
-              role="switch"
-              aria-checked={preference.hideCost}
-              className={
-                preference.hideCost
-                  ? "report-privacy-toggle is-active"
-                  : "report-privacy-toggle"
-              }
-              disabled={copying}
-              onClick={() => updatePreference({ hideCost: !preference.hideCost })}
-            >
-              <span className="report-privacy-dot" aria-hidden="true" />
-              <span>{t("隐藏费用")}</span>
-            </button>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={preference.privacyMask}
-              className={
-                preference.privacyMask
-                  ? "report-privacy-toggle is-active"
-                  : "report-privacy-toggle"
-              }
-              disabled={copying}
-              onClick={() => updatePreference({ privacyMask: !preference.privacyMask })}
-            >
-              <span className="report-privacy-dot" aria-hidden="true" />
-              <span>{t("隐私打码")}</span>
-            </button>
+            <span className="report-header-divider" aria-hidden="true" />
+            <div className="report-privacy-group">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={preference.hideCost}
+                className={
+                  preference.hideCost
+                    ? "report-privacy-toggle is-active"
+                    : "report-privacy-toggle"
+                }
+                disabled={copying}
+                onClick={() => updatePreference({ hideCost: !preference.hideCost })}
+              >
+                <Icon name="eyeOff" size={13} />
+                <span>{t("隐藏费用")}</span>
+              </button>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={preference.privacyMask}
+                className={
+                  preference.privacyMask
+                    ? "report-privacy-toggle is-active"
+                    : "report-privacy-toggle"
+                }
+                disabled={copying}
+                onClick={() => updatePreference({ privacyMask: !preference.privacyMask })}
+              >
+                <Icon name="shield" size={13} />
+                <span>{t("隐私打码")}</span>
+              </button>
+            </div>
           </div>
         </header>
         {semanticRunning || semanticHint ? (
           <div className="report-semantic-bar" role="status" data-semantic-bar="true">
             {semanticRunning ? (
-              <span className="report-semantic-progress" data-semantic-progress="true">
-                <Spinner size={12} />
-                <span>
-                  {semanticProgress && semanticProgress.total > 0
-                    ? t("正在分析本机对话语义 ({done}/{total})…", {
-                        done: semanticProgress.done,
-                        total: semanticProgress.total,
-                      })
-                    : t("正在分析本机对话语义…")}
+              <div className="report-semantic-progress-wrap">
+                <span className="report-semantic-progress" data-semantic-progress="true">
+                  <Spinner size={12} />
+                  <span>
+                    {semanticProgress && semanticProgress.total > 0
+                      ? t("正在分析本机对话语义 ({done}/{total})…", {
+                          done: semanticProgress.done,
+                          total: semanticProgress.total,
+                        })
+                      : t("正在分析本机对话语义…")}
+                  </span>
                 </span>
-              </span>
+                {semanticPct !== null ? (
+                  <span className="report-semantic-meter" aria-hidden="true">
+                    <span
+                      className="report-semantic-meter-fill"
+                      style={{ width: `${semanticPct}%` }}
+                    />
+                  </span>
+                ) : null}
+              </div>
             ) : (
               <span className="report-semantic-hint" data-semantic-hint="true">
-                {semanticHint}
+                <Icon name="info" size={13} />
+                <span>{semanticHint}</span>
               </span>
             )}
           </div>
@@ -598,6 +724,7 @@ export function ReportPage({ initial, onOpenDay, onResume }: {
               onAspectChange={selectGalleryAspect}
               onShareCard={shareGalleryCard}
               onExportCardSvg={exportGalleryCardSvg}
+              onInspectCard={inspectGalleryCard}
             />
           ) : null}
           {!loading && !reportError && isLongMode && previewData && longPreviewData ? (

@@ -242,16 +242,35 @@
 }
 
 @media (max-width: 840px) {
-  .report-page {
+  .workspace:has(.report-page) .main {
+    overflow: auto;
+  }
+
+  .report-page,
+  .report-page.is-inspector-collapsed {
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(480px, 1fr);
     height: auto;
     min-height: 0;
   }
 
+  .report-page.is-inspector-collapsed .report-page-params {
+    display: none;
+  }
+
   .report-page-params {
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  .report-story-stage {
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+    gap: 8px;
+  }
+
+  .report-story-nav {
+    width: 34px;
+    height: 34px;
   }
 
   .conversation-context-grid {

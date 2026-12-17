@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import { t } from "../i18n/index";
 import { wrappedCardLabel, type WrappedViewModel } from "../lib/wrappedCopy";
 import { compactLongExcluded, isSameCardExclusion } from "../lib/wrappedLongSections";
@@ -40,6 +41,9 @@ export function ReportLongToolbar({
     <div className="report-long-toolbar" data-long-toolbar="true">
       <div className="report-long-toolbar-row">
         <div className="report-long-presets" role="group" aria-label={t("长图板块预设")}>
+          <span className="report-long-toolbar-icon" aria-hidden="true">
+            <Icon name="layers" size={13} />
+          </span>
           <button
             type="button"
             className={isAllPreset ? "report-long-preset is-active" : "report-long-preset"}
@@ -81,7 +85,8 @@ export function ReportLongToolbar({
               disabled={disabled}
               onClick={() => toggleCard(id)}
             >
-              {wrappedCardLabel(id, data)}
+              <span className="report-long-chip-dot" aria-hidden="true" />
+              <span>{wrappedCardLabel(id, data)}</span>
             </button>
           );
         })}

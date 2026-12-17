@@ -28,7 +28,8 @@
 
 .workspace:has(.conversation-detail-view) .main,
 .workspace:has(.conversation-catalog) .main,
-.workspace:has(.conversation-split-shell) .main {
+.workspace:has(.conversation-split-shell) .main,
+.workspace:has(.report-page) .main {
   overflow: hidden;
 }
 
@@ -38,7 +39,8 @@
 
 .workspace:has(.conversation-detail-view) .main > .loading-overlay-wrap,
 .workspace:has(.conversation-catalog) .main > .loading-overlay-wrap,
-.workspace:has(.conversation-split-shell) .main > .loading-overlay-wrap {
+.workspace:has(.conversation-split-shell) .main > .loading-overlay-wrap,
+.workspace:has(.report-page) .main > .loading-overlay-wrap {
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;

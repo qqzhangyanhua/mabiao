@@ -62,7 +62,13 @@ export function ReportPeriodControls({
   const customBounds = customPickerBounds(query.customFrom, query.customTo);
 
   return (
-    <div className="report-dialog-period" title={help}>
+    <section className="report-inspector-section report-dialog-period" title={help}>
+      <div className="report-section-head">
+        <span className="report-section-title">
+          <Icon name="calendar" size={12} />
+          <span>{t("周期范围")}</span>
+        </span>
+      </div>
       <div className="report-dialog-kind">
         <Segmented
           value={query.kind}
@@ -116,7 +122,7 @@ export function ReportPeriodControls({
         />
       )}
       <p className="report-dialog-help">{help}</p>
-    </div>
+    </section>
   );
 }
 
@@ -191,7 +197,8 @@ function NaturalPeriodControls({
           )
         }
       >
-        {t(CURRENT_TOGGLE_LABEL[kind])}
+        <span className="report-current-dot" aria-hidden="true" />
+        <span>{t(CURRENT_TOGGLE_LABEL[kind])}</span>
       </button>
     </>
   );

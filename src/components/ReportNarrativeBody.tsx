@@ -127,15 +127,29 @@ export function ReportNarrativeStatusSection({
       <div className="report-narrative-actions">
         {running ? (
           <>
-            <div className="report-narrative-progress" data-narrative-progress="true">
-              <Spinner size={12} />
-              <span>
-                {t("正在润色 ({done}/{total})", {
-                  done: progress?.completed_calls ?? 0,
-                  total: progress?.total_calls ?? 3,
+            <div className="report-narrative-progress-box">
+              <div className="report-narrative-progress" data-narrative-progress="true">
+                <Spinner size={12} />
+                <span>
+                  {t("正在润色 ({done}/{total})", {
+                    done: progress?.completed_calls ?? 0,
+                    total: progress?.total_calls ?? 3,
+                  })}
+                  {progress?.current_step ? ` · ${callStepLabel(progress.current_step)}` : ""}
+                </span>
+              </div>
+              <div className="report-narrative-steps" aria-hidden="true">
+                {Array.from({ length: progress?.total_calls ?? 3 }, (_, idx) => {
+                  const doneCount = progress?.completed_calls ?? 0;
+                  const cls =
+                    idx < doneCount
+                      ? "report-narrative-step is-done"
+                      : idx === doneCount
+                        ? "report-narrative-step is-active"
+                        : "report-narrative-step";
+                  return <span key={idx} className={cls} />;
                 })}
-                {progress?.current_step ? ` · ${callStepLabel(progress.current_step)}` : ""}
-              </span>
+              </div>
             </div>
             <Button data-narrative-cancel="true" onClick={onCancel}>
               {t("取消")}

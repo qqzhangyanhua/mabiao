@@ -1,9 +1,20 @@
+/* 报告 AI 叙事增强面板：星光流光手风琴、三段进度条与脱敏 Dry-Run 审查卡片。 */
 .report-narrative-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(240px 90px at 8% 0%, var(--accent-soft), transparent 72%),
+    linear-gradient(180deg, var(--panel-grad-1) 0%, var(--panel-grad-2) 100%);
+  box-shadow: var(--inner-highlight), var(--shadow-xs);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.report-narrative-panel[data-narrative-open="true"] {
+  border-color: var(--accent-border);
 }
 
 .report-narrative-toggle {
@@ -12,9 +23,8 @@
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  padding: 10px 12px;
+  border: 0;
   background: transparent;
   color: var(--text);
   font-size: 12px;
@@ -22,27 +32,44 @@
   cursor: pointer;
 }
 
-.report-narrative-toggle:hover:not(:disabled),
-.report-narrative-toggle.is-open {
-  border-color: var(--line-strong);
-  background: var(--overlay-recessed);
+.report-narrative-toggle:hover:not(:disabled) {
+  background: var(--overlay-1);
+}
+
+.report-narrative-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .report-narrative-toggle:disabled {
-  opacity: 0.6;
-  cursor: default;
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .report-narrative-toggle-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  min-width: 0;
+}
+
+.report-narrative-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-fg);
+  flex-shrink: 0;
 }
 
 .report-narrative-badge {
-  padding: 1px 6px;
-  border-radius: 999px;
+  padding: 1px 7px;
+  border-radius: var(--r-full);
   border: 1px solid var(--line);
+  background: var(--overlay-1);
   color: var(--muted);
   font-size: 10px;
   font-weight: 600;
@@ -55,21 +82,31 @@
 }
 
 .report-narrative-caret {
+  display: inline-grid;
+  place-items: center;
   color: var(--muted);
-  font-size: 11px;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.report-narrative-caret.is-open {
+  transform: rotate(180deg);
+  color: var(--text-soft);
 }
 
 .report-narrative-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 0 12px 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
 }
 
 .report-narrative-desc,
 .report-narrative-note {
   margin: 0;
   font-size: 11px;
-  line-height: 1.45;
+  line-height: 1.48;
   color: var(--muted);
 }
 
@@ -87,7 +124,7 @@
 
 .report-narrative-label {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 560;
   color: var(--text-soft);
 }
 
@@ -109,16 +146,26 @@
 
 .report-narrative-input {
   width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--bg);
+  min-height: 30px;
+  padding: 5px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--input-bg);
   color: var(--text);
   font-size: 12px;
 }
 
+.report-narrative-input:focus {
+  outline: none;
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
 .report-narrative-warn {
   margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--status-warn-bg);
   font-size: 11px;
   line-height: 1.45;
   color: var(--orange-fg);
@@ -126,9 +173,12 @@
 
 .report-narrative-error {
   margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--status-danger-bg);
   font-size: 11px;
   line-height: 1.45;
-  color: var(--red);
+  color: var(--red-fg);
   word-break: break-word;
 }
 
@@ -141,14 +191,45 @@
   color: var(--text-soft);
 }
 
+.report-narrative-progress-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+
+.report-narrative-steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.report-narrative-step {
+  height: 4px;
+  border-radius: var(--r-full);
+  background: var(--line-strong);
+}
+
+.report-narrative-step.is-done {
+  background: var(--accent);
+}
+
+.report-narrative-step.is-active {
+  background: linear-gradient(90deg, var(--accent), var(--cyan-fg));
+}
+
 .report-narrative-estimate {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 10px;
+  padding: 9px 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--overlay-recessed);
+  border-radius: var(--r-md);
+  background: var(--surface-0);
 }
 
 .report-narrative-estimate-row {
@@ -157,11 +238,13 @@
   gap: 6px;
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 
 .report-narrative-estimate-sub {
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   color: var(--muted);
 }
 
@@ -170,7 +253,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--purple-fg);
+  color: var(--accent-fg);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -207,21 +290,21 @@
   margin: 0;
   max-height: 140px;
   overflow: auto;
-  padding: 6px 8px;
+  padding: 7px 9px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
+  border-radius: var(--r-sm);
+  background: var(--input-bg);
   color: var(--text-soft);
   font-family: var(--font-mono);
   font-size: 10px;
-  line-height: 1.4;
+  line-height: 1.45;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .report-narrative-stderr {
-  border-color: rgba(248, 113, 113, 0.35);
-  color: var(--red);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: var(--red-fg);
 }
 
 .report-narrative-actions {
@@ -230,8 +313,13 @@
   gap: 6px;
 }
 
+.report-narrative-actions .ghost-btn {
+  width: 100%;
+}
+
 .report-narrative-usage {
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   color: var(--muted);
 }
 
@@ -251,4 +339,10 @@
   font-size: 11px;
   font-weight: 600;
   color: var(--text-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .report-narrative-caret {
+    transition: none;
+  }
 }
