@@ -8,7 +8,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 ```
 
 镜像是 `ghcr.io/qqzhangyanhua/mabiao-server`。标签是不带 `v` 的版本号，以及 `latest`。
-`MABIAO_VERSION` 决定 compose 拉哪一版，默认 `0.1.7`。`up --build` 仍在本地构建并打上这个名字。
+`MABIAO_VERSION` 决定 compose 拉哪一版，默认 `0.2.0`。`up --build` 仍在本地构建并打上这个名字。
 健康检查跑 `mabiao-server health`：它请求本机 `/healthz`，自己不打开数据库。
 
 `POSTGRES_PASSWORD` 可以含 `@ : / # %`。compose 把它放进环境变量，服务再百分号编码后拼连接串。

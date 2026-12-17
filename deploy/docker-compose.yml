@@ -30,7 +30,7 @@ services:
       retries: 10
 
   server:
-    image: ghcr.io/qqzhangyanhua/mabiao-server:${MABIAO_VERSION:-0.1.7}
+    image: ghcr.io/qqzhangyanhua/mabiao-server:${MABIAO_VERSION:-0.2.0}
     build:
       context: ..
       dockerfile: server/Dockerfile

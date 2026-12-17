@@ -1,12 +1,12 @@
 {
-  "version": "0.1.7",
+  "version": "0.2.0",
   "description": "Local usage statistics for AI coding tools",
   "homepage": "https://github.com/qqzhangyanhua/mabiao",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/qqzhangyanhua/mabiao/releases/download/v0.1.7/Mabiao_0.1.7_x64-setup.exe",
-      "hash": "2dd761cb8cb4a46a52228b3e394a6e7dd9d16c327cb54221951b4bab81636061"
+      "url": "https://github.com/qqzhangyanhua/mabiao/releases/download/v0.2.0/Mabiao_0.2.0_x64-setup.exe",
+      "hash": "85a7aabd023bf95d0d71dff8ff9a94c4477d33af41334bef7221909ad5c2df4d"
     }
   }
 }
