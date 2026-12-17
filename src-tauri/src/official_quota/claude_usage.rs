@@ -243,6 +243,7 @@ pub(crate) fn decode_keychain_json_payload(raw: &str) -> Option<Value> {
     serde_json::from_slice::<Value>(&bytes).ok()
 }
 
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn encode_hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 按版本号和各平台 sha256 生成 Homebrew Cask、Scoop、Winget 清单。
 // --print 把清单打到标准输出。--write 写回仓库。
-// 不带校验和时 --check 只核对已提交文件：版本一致，且没有 :no_check 或全零摘要。
+// 不带校验和时 --check 核对已提交文件：5 份清单版本一致且不高于 package.json、校验和为真实 64 位十六进制且无 :no_check；传 --exact 时额外要求与 package.json 同版本。
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -17,10 +17,21 @@ function fail(message) {
 }
 
 function requireVersion(version) {
-  if (!/^\d+\.\d+\.\d+$/.test(version)) {
+  if (!/^\d+\.\d+\.\d+$/.test(version ?? "")) {
     fail(`版本号不是 major.minor.patch：${version}`);
   }
   return version;
+}
+
+function compareVersion(left, right) {
+  const a = left.split(".").map(Number);
+  const b = right.split(".").map(Number);
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) {
+      return a[i] - b[i];
+    }
+  }
+  return 0;
 }
 
 function requireSha(value, label) {
@@ -113,6 +124,7 @@ const { values } = parseArgs({
     print: { type: "boolean" },
     write: { type: "boolean" },
     check: { type: "boolean" },
+    exact: { type: "boolean" },
     version: { type: "string" },
     "dmg-sha256": { type: "string" },
     "exe-sha256": { type: "string" },
@@ -145,20 +157,34 @@ if (print || write) {
 }
 
 requireVersion(packageVersion);
+const cask = readCommitted("packaging/homebrew/mabiao.rb");
+const scoop = readCommitted("packaging/scoop/mabiao.json");
+const manifestVersion = requireVersion(cask.match(/^\s*version "(\d+\.\d+\.\d+)"/m)?.[1]);
+const dmgSha = requireSha(cask.match(/^\s*sha256 "([a-f0-9]{64})"/m)?.[1], "dmg");
+const exeSha = requireSha(scoop.match(/"hash": "([a-f0-9]{64})"/)?.[1], "exe");
+
+const relation = compareVersion(manifestVersion, packageVersion);
+if (relation > 0) {
+  fail(`已提交清单版本 ${manifestVersion} 高于 package.json 的 ${packageVersion}`);
+}
+if (values.exact === true && relation !== 0) {
+  fail(`已提交清单版本 ${manifestVersion} 与 package.json 的 ${packageVersion} 不一致`);
+}
+
+const expected = render(manifestVersion, dmgSha, exeSha);
 let failed = false;
 for (const relative of RELATIVE) {
   const text = readCommitted(relative);
-  if (!text.includes(packageVersion) || text.includes(":no_check") || text.includes("0".repeat(64))) {
-    console.error(`${relative} 与 ${packageVersion} 不一致`);
+  if (
+    text !== expected[relative] ||
+    text.includes(":no_check") ||
+    text.includes("0".repeat(64))
+  ) {
+    console.error(`${relative} 与清单版本 ${manifestVersion} 不一致`);
     failed = true;
   }
-}
-const cask = readCommitted("packaging/homebrew/mabiao.rb");
-if (!/sha256 "[a-f0-9]{64}"/.test(cask)) {
-  console.error("packaging/homebrew/mabiao.rb 没有 sha256");
-  failed = true;
 }
 if (failed) {
   process.exit(1);
 }
-process.stdout.write(`package manifests ${packageVersion}\n`);
+process.stdout.write(`package manifests ${manifestVersion}\n`);

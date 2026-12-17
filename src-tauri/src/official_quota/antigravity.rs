@@ -36,9 +36,9 @@ use crate::vscode_state;
 /// 新版客户端目录叫 `Antigravity`，旧 macOS 包叫 `Antigravity IDE`，两边都可能有登录态。
 pub(crate) const APP_DIRS: [&str; 2] = ["Antigravity", "Antigravity IDE"];
 /// AGY CLI / 2.7+ Hub 用 zalando go-keyring 写下的条目。
-#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 const KEYCHAIN_SERVICE: &str = "gemini";
-#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 const KEYCHAIN_ACCOUNT: &str = "antigravity";
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(5);

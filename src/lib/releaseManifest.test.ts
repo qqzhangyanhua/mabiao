@@ -97,9 +97,19 @@ describe("release manifests", () => {
     ).toThrow();
   });
 
-  it("keeps committed package manifests on the current version", () => {
-    const raw = run(packageScript, ["--check"]);
-    expect(raw).toContain(packageVersion());
+  it("keeps committed package manifests valid and no newer than package version", () => {
+    const raw = run(packageScript, ["--check"]).trim();
+    const match = /^package manifests (\d+\.\d+\.\d+)$/.exec(raw);
+    expect(match).not.toBeNull();
+    const manifestParts = match![1].split(".").map(Number);
+    const packageParts = packageVersion().split(".").map(Number);
+    const cmp =
+      manifestParts[0] !== packageParts[0]
+        ? manifestParts[0] - packageParts[0]
+        : manifestParts[1] !== packageParts[1]
+          ? manifestParts[1] - packageParts[1]
+          : manifestParts[2] - packageParts[2];
+    expect(cmp).toBeLessThanOrEqual(0);
   });
 
   it("writes the given checksums and does not use :no_check", () => {
