@@ -92,9 +92,9 @@ Cursor 订阅限额是多档并行，不能只取总量：
 
 登录态分三条路径，**AGY / 2.7+ 优先读系统凭据库**：
 
-- macOS 走登录钥匙串（`/usr/bin/security find-generic-password`，service=`gemini`、account=`antigravity`，5 秒超时）；Linux 走 `secret-tool`（需 `libsecret-tools` 与解锁桌面密钥环）；Windows 走 Credential Manager（`gemini:antigravity`）。
-- 值是 `go-keyring-base64:` + JSON：`token.{access_token,refresh_token,expiry}`、`auth_method`（zalando go-keyring）。
-- 其次检查本地回退凭据文件：`~/.gemini/jetski-standalone-oauth-token` 与 `~/.gemini/antigravity-cli/antigravity-oauth-token`（用户显式切号时若文件已存在则经 ADR 0010 同步原子更新，避免旧文件复活已切走账号）。
+- macOS 走登录钥匙串（`/usr/bin/security find-generic-password`，service=`gemini`、account=`antigravity` 或 `agy 1.5.30+` unified 槽位 `antigravity-unified`，5 秒超时）；Linux 走 `secret-tool`（需 `libsecret-tools` 与解锁桌面密钥环）；Windows 走 Credential Manager（`gemini:antigravity` / `gemini:antigravity-unified`）。当 `~/.gemini/antigravity-unified-session` 或 `~/.gemini/antigravity-cli/antigravity-oauth-token-unified-session` 存在且未被 `AGY_UNIFIED_LOGIN` 显式关闭时，优先读写 `unified` 槽位（`antigravity-unified` 钥匙串 → `antigravity-oauth-token-unified` 文件 → `legacy` 回落）。
+- 值是 `go-keyring-base64:`（或旧版十六进制 `go-keyring-encoded:`）+ JSON：`token.{access_token,refresh_token,expiry}`、`auth_method`（unified 槽位另带 `"unified": true`）。显式切号写入系统凭据后执行即时回读校验，已有活跃系统凭据但写入或回读失败时直接报错，不降级为仅改回退文件的假成功。
+- 其次检查本地回退凭据文件：`~/.gemini/jetski-standalone-oauth-token`、`~/.gemini/antigravity-cli/antigravity-oauth-token` 及 unified 槽位的 `~/.gemini/antigravity-cli/antigravity-oauth-token-unified`（用户显式切号时若文件已存在则经 ADR 0010 同步原子更新，避免旧文件复活已切走账号）。
 
 旧 VSCode 壳才读 `state.vscdb`（和 Cursor 同样落在 `dirs::config_dir()` 下，Win 是 `%APPDATA%\Antigravity\User\globalStorage`，旧包还有 `Antigravity IDE/`）的 `ItemTable`：
 

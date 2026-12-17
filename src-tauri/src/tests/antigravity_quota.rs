@@ -682,6 +682,18 @@ fn antigravity_keyring_blob_reads_go_keyring_json() {
             .as_deref(),
         Some("ya29.example")
     );
+    let hex_encoded: String = json
+        .as_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(
+        antigravity::parse_keyring_blob(&format!("go-keyring-encoded:{hex_encoded}"))
+            .unwrap()
+            .access_token
+            .as_deref(),
+        Some("ya29.example")
+    );
     assert_eq!(antigravity::parse_keyring_blob("not-a-token"), None);
 }
 

@@ -38,10 +38,47 @@ pub(crate) const APP_DIRS: [&str; 2] = ["Antigravity", "Antigravity IDE"];
 /// AGY CLI / 2.7+ Hub 用 zalando go-keyring 写下的条目。
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 const KEYCHAIN_SERVICE: &str = "gemini";
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-const KEYCHAIN_ACCOUNT: &str = "antigravity";
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(5);
+#[cfg(target_os = "macos")]
+const MACOS_SECURITY_LINE_LIMIT: usize = 4096;
+#[cfg(target_os = "linux")]
+const LINUX_SECRET_TOOL_LIMIT: usize = 8191;
+#[cfg(target_os = "windows")]
+const WINDOWS_CREDMAN_BLOB_LIMIT: usize = 2560;
+
+/// AGY 1.5.30+ 将系统凭据与 CLI 回退文件分成 `legacy` 与 `unified` 两个槽位：
+/// - `Legacy`: `gemini` / `antigravity` 与 `~/.gemini/antigravity-cli/antigravity-oauth-token`
+/// - `Unified`: `gemini` / `antigravity-unified` 与 `~/.gemini/antigravity-cli/antigravity-oauth-token-unified`
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyringSlot {
+    Legacy,
+    Unified,
+}
+
+impl KeyringSlot {
+    pub const fn account(self) -> &'static str {
+        match self {
+            Self::Legacy => "antigravity",
+            Self::Unified => "antigravity-unified",
+        }
+    }
+
+    pub const fn target_uri(self) -> &'static str {
+        match self {
+            Self::Legacy => "keychain://gemini/antigravity",
+            Self::Unified => "keychain://gemini/antigravity-unified",
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    const fn windows_target(self) -> &'static str {
+        match self {
+            Self::Legacy => "gemini:antigravity",
+            Self::Unified => "gemini:antigravity-unified",
+        }
+    }
+}
 const AUTH_STATUS_KEY: &str = "antigravityAuthStatus";
 const OAUTH_TOKEN_KEY: &str = "antigravityUnifiedStateSync.oauthToken";
 pub(crate) const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
@@ -636,13 +673,47 @@ pub(crate) fn load_local_tokens() -> Result<LocalTokens, String> {
 }
 
 pub(crate) fn load_local_tokens_in(env: &QuotaEnv) -> Result<LocalTokens, String> {
-    let keychain = env
-        .transport
-        .antigravity_keychain_blob()
-        .and_then(|raw| parse_keyring_blob(&raw));
-    let fallbacks = env.antigravity_fallback_token_paths();
     let dirs = env.antigravity_storage_dirs();
-    resolve_local_tokens_with_fallbacks(keychain, &fallbacks, &dirs)
+    match env.antigravity_active_keyring_slot() {
+        KeyringSlot::Legacy => {
+            let keychain = env
+                .transport
+                .antigravity_keychain_blob_for(KeyringSlot::Legacy)
+                .and_then(|raw| parse_keyring_blob(&raw));
+            let fallbacks = env.antigravity_legacy_fallback_token_paths();
+            resolve_local_tokens_with_fallbacks(keychain, &fallbacks, &dirs)
+        }
+        KeyringSlot::Unified => {
+            // Unified 会话激活时：先读 unified 系统凭据，再读 unified CLI 文件（防旧 legacy 钥匙串遮蔽纯文件宿主），
+            // 两者皆空时再依次回落到 legacy 系统凭据、桌面/legacy 回退文件与只读 state.vscdb。
+            if let Some(tokens) = env
+                .transport
+                .antigravity_keychain_blob_for(KeyringSlot::Unified)
+                .and_then(|raw| parse_keyring_blob(&raw))
+            {
+                if tokens.signed_in() {
+                    return Ok(tokens);
+                }
+            }
+            let unified_file = env.antigravity_unified_cli_token_path();
+            if let Some(tokens) = read_fallback_token_file(&unified_file) {
+                if tokens.signed_in() {
+                    return Ok(tokens);
+                }
+            }
+            let legacy_keychain = env
+                .transport
+                .antigravity_keychain_blob_for(KeyringSlot::Legacy)
+                .and_then(|raw| parse_keyring_blob(&raw));
+            let legacy_fallbacks = env.antigravity_legacy_fallback_token_paths();
+            resolve_local_tokens_with_fallbacks(legacy_keychain, &legacy_fallbacks, &dirs)
+        }
+    }
+}
+
+fn read_fallback_token_file(path: &Path) -> Option<LocalTokens> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    parse_keyring_blob(&raw)
 }
 
 /// 钥匙串有登录就用它，否则按目录顺序读 `state.vscdb`。`keychain` 由调用方注入，测试不碰真钥匙串。
@@ -685,18 +756,9 @@ pub(crate) fn resolve_local_tokens_with_fallbacks(
     Err(last_error.unwrap_or_else(|| NOT_SIGNED_IN.to_string()))
 }
 
-/// zalando go-keyring：`go-keyring-base64:` + `{"token":{"access_token","refresh_token"}}`。
+/// zalando go-keyring：`go-keyring-base64:` / `go-keyring-encoded:` / JSON `{"token":{"access_token","refresh_token"}}`。
 pub fn parse_keyring_blob(raw: &str) -> Option<LocalTokens> {
-    let raw = raw.trim();
-    let value: Value = if let Some(payload) = raw.strip_prefix("go-keyring-base64:") {
-        let bytes = decode_base64(payload)?;
-        serde_json::from_slice(&bytes).ok()?
-    } else if raw.starts_with('{') {
-        serde_json::from_str(raw).ok()?
-    } else {
-        let bytes = decode_base64(raw)?;
-        serde_json::from_slice(&bytes).ok()?
-    };
+    let value = parse_keyring_json(raw)?;
     let token = value.get("token").unwrap_or(&value);
     let access_token = json_string(token, "access_token");
     let refresh_token = json_string(token, "refresh_token");
@@ -718,8 +780,47 @@ pub fn parse_keyring_blob(raw: &str) -> Option<LocalTokens> {
     })
 }
 
-/// 按 AGY / 2.7+ 的 `go-keyring-base64:` JSON 格式拼装要写入 macOS 钥匙串的凭证。
+/// 校验钥匙串回读结果是否与本次写入的目标账号一致。
+pub(crate) fn readback_matches(
+    parsed: &LocalTokens,
+    access_token: &str,
+    refresh_token: Option<&str>,
+    email: Option<&str>,
+) -> bool {
+    let expected_access = access_token.trim();
+    let expected_refresh = refresh_token
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let expected_email = email.map(str::trim).filter(|value| !value.is_empty());
+    parsed.access_token.as_deref() == Some(expected_access)
+        && parsed.refresh_token.as_deref() == expected_refresh
+        && parsed.email.as_deref() == expected_email
+}
+
+/// 按 AGY / 2.7+ 的 `go-keyring-base64:` JSON 格式拼装要写入 legacy 槽位钥匙串的凭证。
+#[cfg(test)]
 pub(crate) fn encode_keyring_blob(
+    existing_raw: Option<&str>,
+    access_token: &str,
+    refresh_token: Option<&str>,
+    email: Option<&str>,
+    expires_at: Option<&str>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<String, String> {
+    encode_keyring_blob_for_slot(
+        KeyringSlot::Legacy,
+        existing_raw,
+        access_token,
+        refresh_token,
+        email,
+        expires_at,
+        now,
+    )
+}
+
+/// 按指定槽位（`Legacy` / `Unified`）拼装要写入系统凭据库的 `go-keyring-base64:` 凭证。
+pub(crate) fn encode_keyring_blob_for_slot(
+    slot: KeyringSlot,
     existing_raw: Option<&str>,
     access_token: &str,
     refresh_token: Option<&str>,
@@ -767,6 +868,14 @@ pub(crate) fn encode_keyring_blob(
         .or_insert_with(|| Value::String("oauth-personal".to_string()));
     root.entry("writer_id".to_string())
         .or_insert_with(|| Value::String("mabiao".to_string()));
+    match slot {
+        KeyringSlot::Unified => {
+            root.insert("unified".to_string(), Value::Bool(true));
+        }
+        KeyringSlot::Legacy => {
+            root.remove("unified");
+        }
+    }
     root.remove("email");
     // 绝不沿用上一个账号遗留在钥匙串里的 id_token。
     root.remove("id_token");
@@ -785,10 +894,12 @@ pub(crate) fn encode_keyring_blob(
     Ok(format!("go-keyring-base64:{encoded}"))
 }
 
-/// 同步已存在的 `~/.gemini/jetski-standalone-oauth-token` 或 `~/.gemini/antigravity-cli/antigravity-oauth-token`
-/// 回退文件：按原文件格式（`go-keyring-base64:`、嵌套 `token` JSON 或扁平 OAuth JSON）原样更新，
+/// 同步已存在的 `~/.gemini/jetski-standalone-oauth-token`、`~/.gemini/antigravity-cli/antigravity-oauth-token`
+/// 或 `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` 回退文件：
+/// 按槽位与原文件格式（`go-keyring-base64:`、嵌套 `token` JSON 或扁平 OAuth JSON）原样更新，
 /// 同时移除旧账号残留的 `id_token`，防止回退文件把已切走的旧号复活。
-pub(crate) fn encode_fallback_token_file(
+pub(crate) fn encode_fallback_token_file_for_slot(
+    slot: KeyringSlot,
     existing_raw: Option<&str>,
     access_token: &str,
     refresh_token: Option<&str>,
@@ -798,7 +909,8 @@ pub(crate) fn encode_fallback_token_file(
 ) -> Result<Vec<u8>, String> {
     let trimmed = existing_raw.map(str::trim).unwrap_or("");
     if trimmed.starts_with("go-keyring-base64:") {
-        let mut encoded = encode_keyring_blob(
+        let mut encoded = encode_keyring_blob_for_slot(
+            slot,
             Some(trimmed),
             access_token,
             refresh_token,
@@ -846,11 +958,23 @@ pub(crate) fn encode_fallback_token_file(
     token.insert("expiry".to_string(), Value::String(expiry_dt.to_rfc3339()));
     token.insert("expires_in".to_string(), Value::from(expires_in));
 
-    let payload = if existing_obj
-        .get("token")
-        .is_some_and(|node| node.is_object())
-    {
+    let use_nested = slot == KeyringSlot::Unified
+        || existing_obj
+            .get("token")
+            .is_some_and(|node| node.is_object());
+    let payload = if use_nested {
         existing_obj.insert("token".to_string(), Value::Object(token));
+        existing_obj
+            .entry("auth_method".to_string())
+            .or_insert_with(|| Value::String("oauth-personal".to_string()));
+        match slot {
+            KeyringSlot::Unified => {
+                existing_obj.insert("unified".to_string(), Value::Bool(true));
+            }
+            KeyringSlot::Legacy => {
+                existing_obj.remove("unified");
+            }
+        }
         existing_obj.remove("email");
         existing_obj.remove("id_token");
         if let Some(email) = email.map(str::trim).filter(|value| !value.is_empty()) {
@@ -865,6 +989,7 @@ pub(crate) fn encode_fallback_token_file(
     } else {
         existing_obj.remove("id_token");
         existing_obj.remove("id_token_email");
+        existing_obj.remove("unified");
         for (key, value) in token {
             existing_obj.insert(key, value);
         }
@@ -887,11 +1012,37 @@ fn parse_keyring_json(raw: &str) -> Option<Value> {
     if let Some(encoded) = raw.strip_prefix("go-keyring-base64:") {
         let bytes = decode_base64(encoded)?;
         serde_json::from_slice(&bytes).ok()
+    } else if let Some(encoded) = raw.strip_prefix("go-keyring-encoded:") {
+        let bytes = decode_hex_bytes(encoded)?;
+        serde_json::from_slice(&bytes).ok()
     } else if raw.starts_with('{') {
         serde_json::from_str(raw).ok()
     } else {
         let bytes = decode_base64(raw)?;
         serde_json::from_slice(&bytes).ok()
+    }
+}
+
+fn decode_hex_bytes(encoded: &str) -> Option<Vec<u8>> {
+    let (pairs, remainder) = encoded.as_bytes().as_chunks::<2>();
+    if pairs.is_empty() || !remainder.is_empty() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(pairs.len());
+    for &[hi, lo] in pairs {
+        let hi = hex_nibble(hi)?;
+        let lo = hex_nibble(lo)?;
+        out.push((hi << 4) | lo);
+    }
+    Some(out)
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
     }
 }
 
@@ -904,47 +1055,51 @@ fn json_string(value: &Value, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// 读取跨平台系统凭据库里的 AGY / `go-keyring` 条目：
-/// - macOS：登录钥匙串 `service="gemini"` / `account="antigravity"`
-/// - Linux：`secret-tool lookup service gemini username antigravity`
-/// - Windows：Windows Credential Manager `TargetName="gemini:antigravity"`
-pub(crate) fn system_keychain_password() -> Option<String> {
+/// 读取跨平台系统凭据库里指定槽位的 AGY / `go-keyring` 条目：
+/// - macOS：登录钥匙串 `service="gemini"` / `account="antigravity"` 或 `"antigravity-unified"`
+/// - Linux：`secret-tool lookup service gemini username <account>`
+/// - Windows：Windows Credential Manager `TargetName="gemini:<account>"`
+pub(crate) fn system_keychain_password_for(slot: KeyringSlot) -> Option<String> {
     #[cfg(target_os = "macos")]
     {
-        macos_keychain_password()
+        macos_keychain_password(slot.account())
     }
     #[cfg(target_os = "linux")]
     {
-        linux_secret_tool_password()
+        linux_secret_tool_password(slot.account())
     }
     #[cfg(target_os = "windows")]
     {
-        windows_credman_password()
+        windows_credman_password(slot)
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     {
+        let _ = slot;
         None
     }
 }
 
 /// 显式切换 AGY / 2.7+ 账号时更新当前操作系统的凭据库条目（不暴露令牌到进程参数，也不触碰 `state.vscdb`）。
-pub(crate) fn write_system_keychain_password(blob: &str) -> Result<(), String> {
+pub(crate) fn write_system_keychain_password_for(
+    slot: KeyringSlot,
+    blob: &str,
+) -> Result<(), String> {
     let blob = validate_keyring_blob(blob)?;
     #[cfg(target_os = "macos")]
     {
-        write_macos_keychain_password(blob)
+        write_macos_keychain_password(slot.account(), blob)
     }
     #[cfg(target_os = "linux")]
     {
-        write_linux_secret_tool_password(blob)
+        write_linux_secret_tool_password(slot.account(), blob)
     }
     #[cfg(target_os = "windows")]
     {
-        write_windows_credman_password(blob)
+        write_windows_credman_password(slot, blob)
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     {
-        let _ = blob;
+        let _ = (slot, blob);
         Err(
             "当前系统不支持写入 Antigravity 系统凭据；请使用隔离目录账号并点击「启动实例」多开"
                 .to_string(),
@@ -965,7 +1120,7 @@ fn validate_keyring_blob(blob: &str) -> Result<&str, String> {
 }
 
 #[cfg(target_os = "macos")]
-fn macos_keychain_password() -> Option<String> {
+fn macos_keychain_password(account: &str) -> Option<String> {
     use std::io::Read;
     use std::process::Stdio;
 
@@ -973,7 +1128,7 @@ fn macos_keychain_password() -> Option<String> {
         .args([
             "find-generic-password",
             "-a",
-            KEYCHAIN_ACCOUNT,
+            account,
             "-s",
             KEYCHAIN_SERVICE,
             "-w",
@@ -1031,9 +1186,14 @@ fn wait_with_timeout(
 }
 
 #[cfg(target_os = "macos")]
-fn write_macos_keychain_password(blob: &str) -> Result<(), String> {
+fn write_macos_keychain_password(account: &str, blob: &str) -> Result<(), String> {
     use std::io::Write;
     use std::process::Stdio;
+
+    let line = format!("add-generic-password -U -a {account} -s {KEYCHAIN_SERVICE} -w {blob}\n");
+    if line.len() > MACOS_SECURITY_LINE_LIMIT {
+        return Err("Antigravity 钥匙串凭证超过 macOS 命令行长度上限".to_string());
+    }
 
     let mut child = std::process::Command::new("/usr/bin/security")
         .arg("-i")
@@ -1044,9 +1204,6 @@ fn write_macos_keychain_password(blob: &str) -> Result<(), String> {
         .map_err(|error| format!("启动钥匙串工具失败：{error}"))?;
 
     if let Some(mut stdin) = child.stdin.take() {
-        let line = format!(
-            "add-generic-password -U -a {KEYCHAIN_ACCOUNT} -s {KEYCHAIN_SERVICE} -w {blob}\n"
-        );
         stdin
             .write_all(line.as_bytes())
             .map_err(|error| format!("写入钥匙串命令失败：{error}"))?;
@@ -1061,18 +1218,12 @@ fn write_macos_keychain_password(blob: &str) -> Result<(), String> {
 }
 
 #[cfg(target_os = "linux")]
-fn linux_secret_tool_password() -> Option<String> {
+fn linux_secret_tool_password(account: &str) -> Option<String> {
     use std::io::Read;
     use std::process::Stdio;
 
     let mut child = std::process::Command::new("secret-tool")
-        .args([
-            "lookup",
-            "service",
-            KEYCHAIN_SERVICE,
-            "username",
-            KEYCHAIN_ACCOUNT,
-        ])
+        .args(["lookup", "service", KEYCHAIN_SERVICE, "username", account])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -1108,9 +1259,13 @@ fn linux_secret_tool_password() -> Option<String> {
 }
 
 #[cfg(target_os = "linux")]
-fn write_linux_secret_tool_password(blob: &str) -> Result<(), String> {
+fn write_linux_secret_tool_password(account: &str, blob: &str) -> Result<(), String> {
     use std::io::Write;
     use std::process::Stdio;
+
+    if blob.len() > LINUX_SECRET_TOOL_LIMIT {
+        return Err("Antigravity 凭据超过 Linux 密钥环长度上限".to_string());
+    }
 
     let mut child = std::process::Command::new("secret-tool")
         .args([
@@ -1119,7 +1274,7 @@ fn write_linux_secret_tool_password(blob: &str) -> Result<(), String> {
             "service",
             KEYCHAIN_SERVICE,
             "username",
-            KEYCHAIN_ACCOUNT,
+            account,
         ])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -1148,7 +1303,7 @@ fn write_linux_secret_tool_password(blob: &str) -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
-const WINDOWS_CRED_READ_SCRIPT: &str = r#"
+const WINDOWS_CRED_READ_SCRIPT_TEMPLATE: &str = r#"
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @"
 using System;
@@ -1191,12 +1346,12 @@ public static class MabiaoCred {
     }
 }
 "@
-$val = [MabiaoCred]::Read('gemini:antigravity')
+$val = [MabiaoCred]::Read('__TARGET__')
 if ($null -ne $val) { [Console]::Out.Write($val) }
 "#;
 
 #[cfg(target_os = "windows")]
-const WINDOWS_CRED_WRITE_SCRIPT: &str = r#"
+const WINDOWS_CRED_WRITE_SCRIPT_TEMPLATE: &str = r#"
 $ErrorActionPreference = 'Stop'
 $blob = [Console]::In.ReadToEnd().Trim()
 if ([string]::IsNullOrEmpty($blob)) { exit 1 }
@@ -1241,22 +1396,18 @@ public static class MabiaoCredWriter {
     }
 }
 "@
-if (-not [MabiaoCredWriter]::Write('gemini:antigravity', 'antigravity', $blob)) { exit 1 }
+if (-not [MabiaoCredWriter]::Write('__TARGET__', '__USER__', $blob)) { exit 1 }
 "#;
 
 #[cfg(target_os = "windows")]
-fn windows_credman_password() -> Option<String> {
+fn windows_credman_password(slot: KeyringSlot) -> Option<String> {
     use std::io::Read;
     use std::os::windows::process::CommandExt;
     use std::process::Stdio;
 
+    let script = WINDOWS_CRED_READ_SCRIPT_TEMPLATE.replace("__TARGET__", slot.windows_target());
     let mut child = std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            WINDOWS_CRED_READ_SCRIPT,
-        ])
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .creation_flags(0x0800_0000)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -1293,18 +1444,20 @@ fn windows_credman_password() -> Option<String> {
 }
 
 #[cfg(target_os = "windows")]
-fn write_windows_credman_password(blob: &str) -> Result<(), String> {
+fn write_windows_credman_password(slot: KeyringSlot, blob: &str) -> Result<(), String> {
     use std::io::Write;
     use std::os::windows::process::CommandExt;
     use std::process::Stdio;
 
+    if blob.len() > WINDOWS_CREDMAN_BLOB_LIMIT {
+        return Err("Antigravity 凭据超过 Windows 凭据管理器长度上限".to_string());
+    }
+
+    let script = WINDOWS_CRED_WRITE_SCRIPT_TEMPLATE
+        .replace("__TARGET__", slot.windows_target())
+        .replace("__USER__", slot.account());
     let mut child = std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            WINDOWS_CRED_WRITE_SCRIPT,
-        ])
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .creation_flags(0x0800_0000)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

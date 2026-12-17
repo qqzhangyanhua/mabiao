@@ -1289,3 +1289,397 @@ fn claude_switch_syncs_keychain_preserves_mcp_oauth_and_handles_custom_config_di
     assert!(switched_err.note.contains("macOS 钥匙串同步未完成"));
     assert!(switched_err.note.contains("登录钥匙串已锁定"));
 }
+
+struct SlottedAntigravityTransport {
+    legacy_blob: Mutex<Option<String>>,
+    unified_blob: Mutex<Option<String>>,
+    legacy_writes: Mutex<Vec<String>>,
+    unified_writes: Mutex<Vec<String>>,
+    legacy_write_error: Option<String>,
+    unified_write_error: Option<String>,
+    /// 为 true 时写入返回 Ok(()) 但不更新可读值，模拟钥匙串静音截断/权限拒绝回读或被外部立即覆写。
+    drop_readback_update: bool,
+}
+
+impl SlottedAntigravityTransport {
+    fn new(legacy: Option<String>, unified: Option<String>) -> Arc<Self> {
+        Arc::new(Self {
+            legacy_blob: Mutex::new(legacy),
+            unified_blob: Mutex::new(unified),
+            legacy_writes: Mutex::new(Vec::new()),
+            unified_writes: Mutex::new(Vec::new()),
+            legacy_write_error: None,
+            unified_write_error: None,
+            drop_readback_update: false,
+        })
+    }
+}
+
+impl QuotaTransport for SlottedAntigravityTransport {
+    fn http(&self, _request: &HttpRequest) -> Result<HttpResponse, String> {
+        Err("unexpected network call in slotted antigravity test".to_string())
+    }
+
+    fn antigravity_keychain_blob_for(
+        &self,
+        slot: crate::official_quota::antigravity::KeyringSlot,
+    ) -> Option<String> {
+        match slot {
+            crate::official_quota::antigravity::KeyringSlot::Legacy => {
+                self.legacy_blob.lock().unwrap().clone()
+            }
+            crate::official_quota::antigravity::KeyringSlot::Unified => {
+                self.unified_blob.lock().unwrap().clone()
+            }
+        }
+    }
+
+    fn write_antigravity_keychain_blob_for(
+        &self,
+        slot: crate::official_quota::antigravity::KeyringSlot,
+        blob: &str,
+    ) -> Result<(), String> {
+        match slot {
+            crate::official_quota::antigravity::KeyringSlot::Legacy => {
+                if let Some(error) = &self.legacy_write_error {
+                    return Err(error.clone());
+                }
+                self.legacy_writes.lock().unwrap().push(blob.to_string());
+                if !self.drop_readback_update {
+                    *self.legacy_blob.lock().unwrap() = Some(blob.to_string());
+                }
+                Ok(())
+            }
+            crate::official_quota::antigravity::KeyringSlot::Unified => {
+                if let Some(error) = &self.unified_write_error {
+                    return Err(error.clone());
+                }
+                self.unified_writes.lock().unwrap().push(blob.to_string());
+                if !self.drop_readback_update {
+                    *self.unified_blob.lock().unwrap() = Some(blob.to_string());
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+#[test]
+fn antigravity_switch_rejects_readback_mismatch_and_blocks_downgrade_when_keychain_exists() {
+    use crate::official_quota::antigravity;
+
+    let home = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let now = Utc.with_ymd_and_hms(2026, 12, 17, 9, 0, 0).unwrap();
+
+    let jetski = home.path().join(".gemini/jetski-standalone-oauth-token");
+    std::fs::create_dir_all(jetski.parent().unwrap()).unwrap();
+    let initial_file = json!({
+        "access_token": "ya29.old-file",
+        "refresh_token": "1//old-file-rt",
+        "email": "old@gmail.com"
+    })
+    .to_string();
+    std::fs::write(&jetski, &initial_file).unwrap();
+
+    let old_blob = antigravity::encode_keyring_blob(
+        None,
+        "ya29.old-kc",
+        Some("1//old-kc-rt"),
+        Some("old@gmail.com"),
+        None,
+        now,
+    )
+    .unwrap();
+
+    // 1. 写入返回 Ok，但回读仍返回旧账号（模拟 ACL 错配/同名条目遮蔽/外部覆写）→ 必须报错，不得改回退文件。
+    let stale_readback = Arc::new(SlottedAntigravityTransport {
+        legacy_blob: Mutex::new(Some(old_blob.clone())),
+        unified_blob: Mutex::new(None),
+        legacy_writes: Mutex::new(Vec::new()),
+        unified_writes: Mutex::new(Vec::new()),
+        legacy_write_error: None,
+        unified_write_error: None,
+        drop_readback_update: true,
+    });
+    let env_stale = isolated_env(home.path(), data.path(), now, stale_readback);
+    let saved = import_pasted_at(
+        &env_stale.paths.accounts,
+        OfficialQuotaProvider::Antigravity,
+        r#"{"access_token":"ya29.new-target","refresh_token":"1//new-target-rt","email":"new@gmail.com"}"#,
+        Some("AGY 新号"),
+        &env_stale.paths.backoff,
+        now,
+    )
+    .unwrap();
+
+    let err_stale = switch_account_in(&env_stale, data.path(), &saved.saved.saved_id).unwrap_err();
+    assert!(err_stale.contains("回读校验不一致"), "err={err_stale}");
+    assert_eq!(std::fs::read_to_string(&jetski).unwrap(), initial_file);
+
+    // 2. 写入返回 Ok，但回读返回 None（模拟读钥匙串被拒或超时）→ 必须报错，不得降级为回退文件假成功。
+    let empty_readback = Arc::new(SlottedAntigravityTransport {
+        legacy_blob: Mutex::new(None),
+        unified_blob: Mutex::new(None),
+        legacy_writes: Mutex::new(Vec::new()),
+        unified_writes: Mutex::new(Vec::new()),
+        legacy_write_error: None,
+        unified_write_error: None,
+        drop_readback_update: true,
+    });
+    let env_empty = isolated_env(home.path(), data.path(), now, empty_readback);
+    let err_empty = switch_account_in(&env_empty, data.path(), &saved.saved.saved_id).unwrap_err();
+    assert!(err_empty.contains("无法回读校验"), "err={err_empty}");
+    assert_eq!(std::fs::read_to_string(&jetski).unwrap(), initial_file);
+
+    // 3. 钥匙串已有活跃登录态且写入失败 → 即使存在本地回退文件也不得降级假成功（否则读回仍会优先命中旧钥匙串）。
+    let locked_existing = Arc::new(SlottedAntigravityTransport {
+        legacy_blob: Mutex::new(Some(old_blob)),
+        unified_blob: Mutex::new(None),
+        legacy_writes: Mutex::new(Vec::new()),
+        unified_writes: Mutex::new(Vec::new()),
+        legacy_write_error: Some("登录钥匙串已锁定".to_string()),
+        unified_write_error: None,
+        drop_readback_update: false,
+    });
+    let env_locked = isolated_env(home.path(), data.path(), now, locked_existing);
+    let err_locked =
+        switch_account_in(&env_locked, data.path(), &saved.saved.saved_id).unwrap_err();
+    assert!(err_locked.contains("登录钥匙串已锁定"), "err={err_locked}");
+    assert_eq!(std::fs::read_to_string(&jetski).unwrap(), initial_file);
+}
+
+#[test]
+fn antigravity_unified_slot_discovery_switch_syncs_keychain_and_fallback_files() {
+    use crate::official_quota::antigravity::{self, KeyringSlot};
+
+    let home = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let now = Utc.with_ymd_and_hms(2026, 12, 17, 9, 30, 0).unwrap();
+
+    // 白名单允许精确的 antigravity-oauth-token-unified，拒绝越权路径。
+    let unified_cli = home
+        .path()
+        .join(".gemini/antigravity-cli/antigravity-oauth-token-unified");
+    assert!(user_files::is_allowed_quota_auth_path(&unified_cli));
+    assert!(!user_files::is_allowed_quota_auth_path(
+        &home.path().join(".gemini/antigravity-oauth-token-unified")
+    ));
+
+    let legacy_blob = antigravity::encode_keyring_blob_for_slot(
+        KeyringSlot::Legacy,
+        None,
+        "ya29.legacy-old",
+        Some("1//legacy-old-rt"),
+        Some("legacy@gmail.com"),
+        None,
+        now,
+    )
+    .unwrap();
+    let unified_blob = antigravity::encode_keyring_blob_for_slot(
+        KeyringSlot::Unified,
+        None,
+        "ya29.unified-old",
+        Some("1//unified-old-rt"),
+        Some("unified-old@gmail.com"),
+        None,
+        now,
+    )
+    .unwrap();
+
+    let transport = SlottedAntigravityTransport::new(Some(legacy_blob.clone()), Some(unified_blob));
+    let env = isolated_env(home.path(), data.path(), now, transport.clone());
+
+    // 未开启 unified 标记文件时，即使 unified 钥匙串有旧条目也只读 legacy 槽位。
+    assert_eq!(env.antigravity_active_keyring_slot(), KeyringSlot::Legacy);
+    let legacy_tokens = antigravity::load_local_tokens_in(&env).unwrap();
+    assert_eq!(legacy_tokens.email.as_deref(), Some("legacy@gmail.com"));
+
+    // 写入 ~/.gemini/antigravity-unified-session 后切到 unified 槽位；AGY_UNIFIED_LOGIN=0 可显式关闭。
+    let unified_flag = home.path().join(".gemini/antigravity-unified-session");
+    std::fs::create_dir_all(unified_flag.parent().unwrap()).unwrap();
+    std::fs::write(&unified_flag, b"").unwrap();
+    assert_eq!(env.antigravity_active_keyring_slot(), KeyringSlot::Unified);
+    let unified_tokens = antigravity::load_local_tokens_in(&env).unwrap();
+    assert_eq!(
+        unified_tokens.email.as_deref(),
+        Some("unified-old@gmail.com")
+    );
+    let env_disabled = env.clone().with_antigravity_unified_login_enabled(false);
+    assert_eq!(
+        env_disabled.antigravity_active_keyring_slot(),
+        KeyringSlot::Legacy
+    );
+    assert_eq!(
+        antigravity::load_local_tokens_in(&env_disabled)
+            .unwrap()
+            .email
+            .as_deref(),
+        Some("legacy@gmail.com")
+    );
+
+    // 准备三处已存在的回退文件与只读 state.vscdb 哨兵，在 unified 模式下执行切号。
+    let jetski = home.path().join(".gemini/jetski-standalone-oauth-token");
+    let legacy_cli = home
+        .path()
+        .join(".gemini/antigravity-cli/antigravity-oauth-token");
+    std::fs::create_dir_all(legacy_cli.parent().unwrap()).unwrap();
+    std::fs::write(
+        &unified_cli,
+        json!({"access_token":"ya29.old-ufile","refresh_token":"1//old-ufile"}).to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        &jetski,
+        json!({"access_token":"ya29.old-j","refresh_token":"1//old-j"}).to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        &legacy_cli,
+        json!({"token":{"access_token":"ya29.old-c","refresh_token":"1//old-c"}}).to_string(),
+    )
+    .unwrap();
+    let vscdb_dir = env.antigravity_storage_dirs().into_iter().next().unwrap();
+    std::fs::create_dir_all(&vscdb_dir).unwrap();
+    let vscdb_path = vscdb_dir.join("state.vscdb");
+    std::fs::write(&vscdb_path, b"keep-vscdb-unified").unwrap();
+
+    let saved = import_pasted_at(
+        &env.paths.accounts,
+        OfficialQuotaProvider::Antigravity,
+        r#"{"access_token":"ya29.unified-new","refresh_token":"1//unified-new-rt","email":"unified-new@gmail.com"}"#,
+        Some("AGY Unified 新号"),
+        &env.paths.backoff,
+        now,
+    )
+    .unwrap();
+
+    let switched = switch_account_in(&env, data.path(), &saved.saved.saved_id).unwrap();
+    assert_eq!(
+        switched.target_path,
+        "keychain://gemini/antigravity-unified"
+    );
+    assert!(switched.auto_saved_previous);
+    assert!(
+        switched.note.contains("unified 槽位"),
+        "note={}",
+        switched.note
+    );
+    assert!(
+        switched.note.contains("已同步更新 legacy 钥匙串槽位"),
+        "note={}",
+        switched.note
+    );
+    assert!(
+        switched.note.contains("已同步更新 3 个本地回退凭据文件"),
+        "note={}",
+        switched.note
+    );
+    assert!(switched.note.contains("未改动桌面端 state.vscdb"));
+    assert_eq!(std::fs::read(&vscdb_path).unwrap(), b"keep-vscdb-unified");
+
+    // 校验 unified 与 legacy 两个钥匙串槽位均已更新且 unified 标记正确区分。
+    let written_unified = transport.unified_blob.lock().unwrap().clone().unwrap();
+    let unified_b64 = written_unified.strip_prefix("go-keyring-base64:").unwrap();
+    let unified_json: Value = serde_json::from_slice(
+        &base64::engine::general_purpose::STANDARD
+            .decode(unified_b64)
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        unified_json.get("unified").and_then(Value::as_bool),
+        Some(true)
+    );
+    assert_eq!(
+        unified_json
+            .pointer("/token/access_token")
+            .and_then(Value::as_str),
+        Some("ya29.unified-new")
+    );
+    assert_eq!(
+        unified_json.get("id_token_email").and_then(Value::as_str),
+        Some("unified-new@gmail.com")
+    );
+
+    let written_legacy = transport.legacy_blob.lock().unwrap().clone().unwrap();
+    let legacy_b64 = written_legacy.strip_prefix("go-keyring-base64:").unwrap();
+    let legacy_json: Value = serde_json::from_slice(
+        &base64::engine::general_purpose::STANDARD
+            .decode(legacy_b64)
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(legacy_json.get("unified").is_none());
+    assert_eq!(
+        legacy_json
+            .pointer("/token/access_token")
+            .and_then(Value::as_str),
+        Some("ya29.unified-new")
+    );
+
+    // antigravity-oauth-token-unified 必须写成嵌套 StoredToken + unified: true 格式。
+    let unified_file_json: Value =
+        serde_json::from_str(&std::fs::read_to_string(&unified_cli).unwrap()).unwrap();
+    assert_eq!(
+        unified_file_json.get("unified").and_then(Value::as_bool),
+        Some(true)
+    );
+    assert_eq!(
+        unified_file_json
+            .pointer("/token/access_token")
+            .and_then(Value::as_str),
+        Some("ya29.unified-new")
+    );
+    assert_eq!(
+        antigravity::load_local_tokens_in(&env)
+            .unwrap()
+            .email
+            .as_deref(),
+        Some("unified-new@gmail.com")
+    );
+
+    // 纯文件宿主（antigravity-oauth-token-unified-session + 无 unified 钥匙串，即使有旧 legacy 钥匙串）：
+    // 读取与降级切号优先命中 antigravity-oauth-token-unified，不被旧 legacy 钥匙串遮蔽。
+    std::fs::remove_file(&unified_flag).unwrap();
+    let file_host_flag = home
+        .path()
+        .join(".gemini/antigravity-cli/antigravity-oauth-token-unified-session");
+    std::fs::write(&file_host_flag, b"").unwrap();
+    let file_host_transport = Arc::new(SlottedAntigravityTransport {
+        legacy_blob: Mutex::new(Some(legacy_blob)),
+        unified_blob: Mutex::new(None),
+        legacy_writes: Mutex::new(Vec::new()),
+        unified_writes: Mutex::new(Vec::new()),
+        legacy_write_error: Some("secret-tool 不可用".to_string()),
+        unified_write_error: Some("secret-tool 不可用".to_string()),
+        drop_readback_update: false,
+    });
+    let env_file_host = isolated_env(home.path(), data.path(), now, file_host_transport);
+    assert_eq!(
+        antigravity::load_local_tokens_in(&env_file_host)
+            .unwrap()
+            .email
+            .as_deref(),
+        Some("unified-new@gmail.com")
+    );
+    let saved_file_next = import_pasted_at(
+        &env_file_host.paths.accounts,
+        OfficialQuotaProvider::Antigravity,
+        r#"{"access_token":"ya29.file-host-next","refresh_token":"1//file-host-next-rt","email":"file-next@gmail.com"}"#,
+        Some("AGY 文件宿主号"),
+        &env_file_host.paths.backoff,
+        now,
+    )
+    .unwrap();
+    let file_switched =
+        switch_account_in(&env_file_host, data.path(), &saved_file_next.saved.saved_id).unwrap();
+    assert!(file_switched.note.contains("本地回退凭据文件"));
+    assert_eq!(
+        antigravity::load_local_tokens_in(&env_file_host)
+            .unwrap()
+            .email
+            .as_deref(),
+        Some("file-next@gmail.com")
+    );
+}

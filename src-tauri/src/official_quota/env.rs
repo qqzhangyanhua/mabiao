@@ -176,6 +176,27 @@ pub trait QuotaTransport: Send + Sync {
         )
     }
 
+    fn antigravity_keychain_blob_for(&self, slot: antigravity::KeyringSlot) -> Option<String> {
+        match slot {
+            antigravity::KeyringSlot::Legacy => self.antigravity_keychain_blob(),
+            antigravity::KeyringSlot::Unified => None,
+        }
+    }
+
+    fn write_antigravity_keychain_blob_for(
+        &self,
+        slot: antigravity::KeyringSlot,
+        blob: &str,
+    ) -> Result<(), String> {
+        match slot {
+            antigravity::KeyringSlot::Legacy => self.write_antigravity_keychain_blob(blob),
+            antigravity::KeyringSlot::Unified => Err(
+                "写入 Antigravity 系统凭据失败；若当前环境无系统钥匙串，请使用隔离目录账号并点击「启动实例」多开"
+                    .to_string(),
+            ),
+        }
+    }
+
     fn claude_keychain_credentials(&self, _service: &str) -> Option<String> {
         None
     }
@@ -221,11 +242,23 @@ impl QuotaTransport for LiveQuotaTransport {
     }
 
     fn antigravity_keychain_blob(&self) -> Option<String> {
-        antigravity::system_keychain_password()
+        antigravity::system_keychain_password_for(antigravity::KeyringSlot::Legacy)
     }
 
     fn write_antigravity_keychain_blob(&self, blob: &str) -> Result<(), String> {
-        antigravity::write_system_keychain_password(blob)
+        antigravity::write_system_keychain_password_for(antigravity::KeyringSlot::Legacy, blob)
+    }
+
+    fn antigravity_keychain_blob_for(&self, slot: antigravity::KeyringSlot) -> Option<String> {
+        antigravity::system_keychain_password_for(slot)
+    }
+
+    fn write_antigravity_keychain_blob_for(
+        &self,
+        slot: antigravity::KeyringSlot,
+        blob: &str,
+    ) -> Result<(), String> {
+        antigravity::write_system_keychain_password_for(slot, blob)
     }
 
     fn claude_keychain_credentials(&self, service: &str) -> Option<String> {
@@ -329,10 +362,21 @@ pub struct QuotaEnv {
     pub config_dir: Option<PathBuf>,
     pub droid_home: PathBuf,
     pub copilot_config_home: PathBuf,
+    pub antigravity_unified_login_enabled: bool,
     clock: QuotaClock,
     pub quota_base: Option<String>,
     pub transport: Arc<dyn QuotaTransport>,
     prices: Option<PriceTable>,
+}
+
+fn parse_antigravity_unified_login_env(raw: Option<&str>) -> bool {
+    match raw {
+        None => true,
+        Some(value) => matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "" | "1" | "true" | "on"
+        ),
+    }
 }
 
 impl QuotaEnv {
@@ -351,12 +395,15 @@ impl QuotaEnv {
             .filter(|raw| !raw.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| scan_env.home().join(".config"));
+        let antigravity_unified_login_enabled =
+            parse_antigravity_unified_login_env(std::env::var("AGY_UNIFIED_LOGIN").ok().as_deref());
         Self {
             scan_env,
             paths,
             config_dir: dirs::config_dir(),
             droid_home,
             copilot_config_home,
+            antigravity_unified_login_enabled,
             clock: QuotaClock::System,
             quota_base: None,
             transport: Arc::new(LiveQuotaTransport),
@@ -375,11 +422,18 @@ impl QuotaEnv {
             config_dir: Some(config_dir),
             droid_home,
             copilot_config_home,
+            antigravity_unified_login_enabled: true,
             clock: QuotaClock::Fixed(now),
             quota_base: None,
             transport: Arc::new(IsolatedHttpTransport),
             prices: None,
         }
+    }
+
+    #[cfg(test)]
+    pub fn with_antigravity_unified_login_enabled(mut self, enabled: bool) -> Self {
+        self.antigravity_unified_login_enabled = enabled;
+        self
     }
 
     pub fn with_config_dir(mut self, dir: impl Into<PathBuf>) -> Self {
@@ -495,8 +549,39 @@ impl QuotaEnv {
             .collect()
     }
 
-    /// Antigravity / AGY CLI 本地回退凭据文件（`~/.gemini/...`）。
-    pub fn antigravity_fallback_token_paths(&self) -> Vec<PathBuf> {
+    /// AGY 1.5.30+ 判定当前生效槽位的标记文件（钥匙串宿主与纯文件宿主各一处）。
+    pub fn antigravity_unified_session_flag_paths(&self) -> [PathBuf; 2] {
+        let gemini = self.scan_env.home().join(".gemini");
+        [
+            gemini.join("antigravity-unified-session"),
+            gemini
+                .join("antigravity-cli")
+                .join("antigravity-oauth-token-unified-session"),
+        ]
+    }
+
+    pub fn antigravity_active_keyring_slot(&self) -> antigravity::KeyringSlot {
+        if self.antigravity_unified_login_enabled
+            && self
+                .antigravity_unified_session_flag_paths()
+                .iter()
+                .any(|path| path.is_file())
+        {
+            antigravity::KeyringSlot::Unified
+        } else {
+            antigravity::KeyringSlot::Legacy
+        }
+    }
+
+    pub fn antigravity_unified_cli_token_path(&self) -> PathBuf {
+        self.scan_env
+            .home()
+            .join(".gemini")
+            .join("antigravity-cli")
+            .join("antigravity-oauth-token-unified")
+    }
+
+    pub fn antigravity_legacy_fallback_token_paths(&self) -> Vec<PathBuf> {
         let gemini = self.scan_env.home().join(".gemini");
         vec![
             gemini.join("jetski-standalone-oauth-token"),
@@ -504,6 +589,21 @@ impl QuotaEnv {
                 .join("antigravity-cli")
                 .join("antigravity-oauth-token"),
         ]
+    }
+
+    /// Antigravity / AGY CLI 本地回退凭据文件（`~/.gemini/...`，带对应槽位元数据）。
+    pub fn antigravity_fallback_token_targets(&self) -> Vec<(PathBuf, antigravity::KeyringSlot)> {
+        let mut out = Vec::new();
+        if self.antigravity_active_keyring_slot() == antigravity::KeyringSlot::Unified {
+            out.push((
+                self.antigravity_unified_cli_token_path(),
+                antigravity::KeyringSlot::Unified,
+            ));
+        }
+        for path in self.antigravity_legacy_fallback_token_paths() {
+            out.push((path, antigravity::KeyringSlot::Legacy));
+        }
+        out
     }
 
     pub fn devin_storage_dirs(&self) -> Vec<PathBuf> {

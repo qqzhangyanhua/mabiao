@@ -319,7 +319,23 @@ fn switch_antigravity_keychain(
         return Err("该 Antigravity 账号缺少可用的访问令牌或刷新令牌，请重新授权".to_string());
     }
 
-    let existing_blob = env.transport.antigravity_keychain_blob();
+    let primary_slot = env.antigravity_active_keyring_slot();
+    let existing_primary_blob = env.transport.antigravity_keychain_blob_for(primary_slot);
+    let has_existing_primary_keychain = existing_primary_blob
+        .as_deref()
+        .and_then(antigravity::parse_keyring_blob)
+        .is_some_and(|tokens| tokens.signed_in());
+    let existing_legacy_blob = if primary_slot == antigravity::KeyringSlot::Unified {
+        env.transport
+            .antigravity_keychain_blob_for(antigravity::KeyringSlot::Legacy)
+    } else {
+        None
+    };
+    let has_existing_legacy_keychain = existing_legacy_blob
+        .as_deref()
+        .and_then(antigravity::parse_keyring_blob)
+        .is_some_and(|tokens| tokens.signed_in());
+
     let email = target
         .config
         .hint
@@ -334,8 +350,9 @@ fn switch_antigravity_keychain(
                 .contains('@')
                 .then(|| target.config.fingerprint.trim())
         });
-    let encoded = antigravity::encode_keyring_blob(
-        existing_blob.as_deref(),
+    let encoded_primary = antigravity::encode_keyring_blob_for_slot(
+        primary_slot,
+        existing_primary_blob.as_deref(),
         &access_token,
         refresh_token.as_deref(),
         email,
@@ -346,15 +363,65 @@ fn switch_antigravity_keychain(
     let (previous_account_id, auto_saved_previous) =
         preserve_displaced_login(env, accounts, target, provider);
 
-    let keychain_result = env.transport.write_antigravity_keychain_blob(&encoded);
+    let keychain_outcome = write_and_verify_antigravity_keychain(
+        env.transport.as_ref(),
+        primary_slot,
+        &encoded_primary,
+        &access_token,
+        refresh_token.as_deref(),
+        email,
+    );
+
+    // 写后回读校验失败，或已有活跃系统钥匙串但写入失败时，禁止降级为「仅写回退文件」的假成功：
+    // 否则 agy 与码表仍会优先读回未变更的系统钥匙串旧账号。
+    let unified_cli_file_present = primary_slot == antigravity::KeyringSlot::Unified
+        && env.antigravity_unified_cli_token_path().is_file();
+    let blocked_by_existing_keychain = has_existing_primary_keychain
+        || (primary_slot == antigravity::KeyringSlot::Unified
+            && !unified_cli_file_present
+            && has_existing_legacy_keychain);
+    match &keychain_outcome {
+        AntigravityKeychainWrite::ReadbackMismatch(error) => return Err(error.clone()),
+        AntigravityKeychainWrite::WriteFailed(error) if blocked_by_existing_keychain => {
+            return Err(error.clone());
+        }
+        _ => {}
+    }
+
+    let legacy_keychain_sync = if matches!(keychain_outcome, AntigravityKeychainWrite::Verified)
+        && primary_slot == antigravity::KeyringSlot::Unified
+        && has_existing_legacy_keychain
+    {
+        let encoded_legacy = antigravity::encode_keyring_blob_for_slot(
+            antigravity::KeyringSlot::Legacy,
+            existing_legacy_blob.as_deref(),
+            &access_token,
+            refresh_token.as_deref(),
+            email,
+            expires_at.as_deref(),
+            env.now(),
+        )?;
+        Some(write_and_verify_antigravity_keychain(
+            env.transport.as_ref(),
+            antigravity::KeyringSlot::Legacy,
+            &encoded_legacy,
+            &access_token,
+            refresh_token.as_deref(),
+            email,
+        ))
+    } else {
+        None
+    };
+
     let mut synced_fallbacks = Vec::new();
-    for fallback_path in env.antigravity_fallback_token_paths() {
+    for (fallback_path, fallback_slot) in env.antigravity_fallback_token_targets() {
         if !fallback_path.is_file() {
             continue;
         }
         let existing_raw = std::fs::read_to_string(&fallback_path).ok();
         let expected_mtime = user_files::observe_mtime(&fallback_path)?;
-        let bytes = antigravity::encode_fallback_token_file(
+        let bytes = antigravity::encode_fallback_token_file_for_slot(
+            fallback_slot,
             existing_raw.as_deref(),
             &access_token,
             refresh_token.as_deref(),
@@ -373,7 +440,7 @@ fn switch_antigravity_keychain(
         synced_fallbacks.push(fallback_path);
     }
 
-    if let Err(keychain_error) = &keychain_result {
+    if let AntigravityKeychainWrite::WriteFailed(keychain_error) = &keychain_outcome {
         if synced_fallbacks.is_empty() {
             return Err(keychain_error.clone());
         }
@@ -389,21 +456,40 @@ fn switch_antigravity_keychain(
 
     let panel = list(&env.paths.accounts);
     let mut parts = Vec::new();
-    let target_path = match &keychain_result {
-        Ok(()) => {
-            parts.push(format!(
-                "已将 AGY / Antigravity 钥匙串切换到「{}」（未改动桌面端 state.vscdb）",
-                target.config.name
-            ));
+    let target_path = match &keychain_outcome {
+        AntigravityKeychainWrite::Verified => {
+            if primary_slot == antigravity::KeyringSlot::Unified {
+                parts.push(format!(
+                    "已将 AGY / Antigravity 钥匙串（unified 槽位）切换到「{}」（未改动桌面端 state.vscdb）",
+                    target.config.name
+                ));
+                match legacy_keychain_sync {
+                    Some(AntigravityKeychainWrite::Verified) => {
+                        parts.push("已同步更新 legacy 钥匙串槽位".to_string());
+                    }
+                    Some(
+                        AntigravityKeychainWrite::WriteFailed(error)
+                        | AntigravityKeychainWrite::ReadbackMismatch(error),
+                    ) => {
+                        parts.push(format!("legacy 钥匙串槽位未同步（{error}）"));
+                    }
+                    None => {}
+                }
+            } else {
+                parts.push(format!(
+                    "已将 AGY / Antigravity 钥匙串切换到「{}」（未改动桌面端 state.vscdb）",
+                    target.config.name
+                ));
+            }
             if !synced_fallbacks.is_empty() {
                 parts.push(format!(
                     "已同步更新 {} 个本地回退凭据文件（原文件已按 ADR 0010 备份）",
                     synced_fallbacks.len()
                 ));
             }
-            "keychain://gemini/antigravity".to_string()
+            primary_slot.target_uri().to_string()
         }
-        Err(keychain_error) => {
+        AntigravityKeychainWrite::WriteFailed(keychain_error) => {
             parts.push(format!(
                 "已将 Antigravity 本地回退凭据文件切换到「{}」（未改动桌面端 state.vscdb）",
                 target.config.name
@@ -411,6 +497,9 @@ fn switch_antigravity_keychain(
             parts.push(format!("系统凭据库未更新（{keychain_error}）"));
             parts.push("原凭据文件已按 ADR 0010 备份".to_string());
             synced_fallbacks[0].to_string_lossy().into_owned()
+        }
+        AntigravityKeychainWrite::ReadbackMismatch(_) => {
+            unreachable!("readback mismatch returned early")
         }
     };
     if refreshed_before_switch {
@@ -430,6 +519,42 @@ fn switch_antigravity_keychain(
         note: parts.join("；"),
         panel,
     })
+}
+
+enum AntigravityKeychainWrite {
+    Verified,
+    WriteFailed(String),
+    ReadbackMismatch(String),
+}
+
+fn write_and_verify_antigravity_keychain(
+    transport: &dyn crate::official_quota::QuotaTransport,
+    slot: antigravity::KeyringSlot,
+    encoded: &str,
+    access_token: &str,
+    refresh_token: Option<&str>,
+    email: Option<&str>,
+) -> AntigravityKeychainWrite {
+    if let Err(error) = transport.write_antigravity_keychain_blob_for(slot, encoded) {
+        return AntigravityKeychainWrite::WriteFailed(error);
+    }
+    let Some(raw) = transport.antigravity_keychain_blob_for(slot) else {
+        return AntigravityKeychainWrite::ReadbackMismatch(
+            "Antigravity 系统凭据写入后无法回读校验，请确认登录钥匙串已解锁并允许访问".to_string(),
+        );
+    };
+    let Some(parsed) = antigravity::parse_keyring_blob(&raw) else {
+        return AntigravityKeychainWrite::ReadbackMismatch(
+            "Antigravity 系统凭据写入后回读格式异常，请重新切换或检查钥匙串条目".to_string(),
+        );
+    };
+    if !antigravity::readback_matches(&parsed, access_token, refresh_token, email) {
+        return AntigravityKeychainWrite::ReadbackMismatch(
+            "Antigravity 系统凭据写入后回读校验不一致，请确认钥匙串权限且未被其它客户端同时覆写"
+                .to_string(),
+        );
+    }
+    AntigravityKeychainWrite::Verified
 }
 
 fn target_auth_path(env: &QuotaEnv, provider: OfficialQuotaProvider) -> Result<PathBuf, String> {

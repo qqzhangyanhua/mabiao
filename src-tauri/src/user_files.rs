@@ -292,7 +292,7 @@ pub fn is_allowed_quota_auth_path(path: &Path) -> bool {
                 .and_then(|name| name.to_str())
                 == Some(".gemini")
         }
-        Some("antigravity-oauth-token") => {
+        Some("antigravity-oauth-token" | "antigravity-oauth-token-unified") => {
             let parent = path.parent();
             let grandparent = parent.and_then(Path::parent);
             parent
