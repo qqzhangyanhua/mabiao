@@ -1,0 +1,76 @@
+src-tauri/src/aggregate_report.rs
+  h_4132837b09b7e7 10,65-79,84-85
+src-tauri/src/domain/report.rs
+  h_4132837b09b7e7 130-136,144-145,435-436
+src-tauri/src/query/report_series.rs
+  h_4132837b09b7e7 13-14,625-639,644-645,880-883,889-902,911
+src-tauri/src/report/temporal.rs
+  h_4132837b09b7e7 12-13,18-25,44,46-50,52-58,65,72-79,143,147,149-157,172-173,175,177-178,183,191-198
+src-tauri/src/tests/report.rs
+  h_4132837b09b7e7 1050-1052,1054,1066-1106
+src/lib/reportCopy.test.ts
+  h_4132837b09b7e7 374-390
+src/lib/reportCopy.ts
+  h_4132837b09b7e7 279
+src/lib/wrappedCopy.test.ts
+  h_4132837b09b7e7 272-326
+src/lib/wrappedCopy.ts
+  h_4132837b09b7e7 2,55,57,138,498,503
+src/lib/wrappedHeatmap.ts
+  h_4132837b09b7e7 4,6-11,14-15,110-137,144,151,154-173,175,178-180,189,201,218-219,231-237,241
+src/lib/wrappedTemporalCopy.ts
+  h_4132837b09b7e7 34-47,57,68,94,246-265,274
+src/report/ShareBar.tsx
+  h_4132837b09b7e7 1,8-16,22
+src/report/bauhausPaint.ts
+  h_4132837b09b7e7 1-6,215,220,413-417,420,422
+src/report/castConcreteLayout.ts
+  h_4132837b09b7e7 2,132-134
+src/report/fuseBeadPaint.ts
+  h_4132837b09b7e7 1,288
+src/report/inkWashLayout.ts
+  h_4132837b09b7e7 2,136-140
+src/report/newsprintLayout.ts
+  h_4132837b09b7e7 136-137,141,179
+src/report/newsprintPaint.ts
+  h_4132837b09b7e7 1,222-224,271
+src/report/posterTypes.ts
+  h_4132837b09b7e7 7-11
+src/report/ticketStubLayout.ts
+  h_4132837b09b7e7 2,177-179
+src/report/ticketStubPaint.ts
+  h_4132837b09b7e7 148-150
+src/report/wrapped/RhythmHeatmapPanel.tsx
+  h_4132837b09b7e7 1,3-32,36,41-78,97-100,120,124,143-151,154,180,197-228
+src/report/wrapped/WrappedAnnualReviewCard.hook.test.tsx
+  h_4132837b09b7e7 86,88-91,93-104,106-112,449-546
+src/report/wrapped/WrappedCard.tsx
+  h_4132837b09b7e7 125,163-171,178
+src/report/wrapped/WrappedLongPoster.tsx
+  h_4132837b09b7e7 176-184,191
+src/report/wrapped/WrappedTemporalCards.tsx
+  h_4132837b09b7e7 124-145,147-152
+src/report/wrapped/svg/primitives.ts
+  h_4132837b09b7e7 400-401,403,442,448
+src/report/wrapped/svg/renderCoreCards.ts
+  h_4132837b09b7e7 236-240,242,256-260,264-265,267-268,270-272,274,279-281,283
+src/report/wrapped/svg/rhythmCharts.ts
+  h_4132837b09b7e7 5,125-154
+src/report/wrapped/wrappedAspects.css
+  h_4132837b09b7e7 367-376
+src/report/wrapped/wrappedVisuals.css
+  h_4132837b09b7e7 82
+src/types.ts
+  h_4132837b09b7e7 1686-1690,1696
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "development:1.6.23",
+  "base_commit_sha": "93a9fbef3f1ba5e50df413346d3372c3e30d3dee",
+  "prompts": {},
+  "humans": {
+    "h_4132837b09b7e7": {
+      "author": "张艳华 <939593210@qq.com>"
+    }
+  }
+}
