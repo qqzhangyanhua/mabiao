@@ -364,3 +364,13 @@
   font-size: 12px;
   padding-block: 4px;
 }
+
+.wc-heat-source-btn {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px 1px 4px;
+  border-radius: 999px; border: 1px solid transparent; background: transparent;
+  color: inherit; font: inherit; font-size: 11px; cursor: pointer;
+}
+.wc-heat-source-btn:hover { border-color: var(--wc-line); background: var(--wc-chip-bg); }
+.wc-heat-source-btn.is-selected { border-color: var(--wc-pill-border); background: var(--wc-pill-bg); color: var(--wc-fg); }
+.wc-heat-source-btn.is-dimmed { opacity: 0.42; }
+.wc-day-source-extra { flex-shrink: 0; font-size: 10px; font-weight: 600; color: var(--wc-muted); }

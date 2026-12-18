@@ -1,4 +1,4 @@
-import { shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
+import { formatSourceSharePct, shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
 import { framePosterLayout, posterSourceLabel, sizePosterCanvas } from "./posterFrame";
 import {
   BODY,
@@ -219,6 +219,9 @@ function drawPie(
   const cy = y + PIE_R + 4;
   let angle = -Math.PI / 2;
   for (const [index, source] of data.sources.entries()) {
+    if (source.pct <= 0) {
+      continue;
+    }
     const slice = (source.pct / 100) * Math.PI * 2;
     const start = angle;
     const end = angle + slice;
@@ -265,7 +268,7 @@ function drawPie(
     ctx.fillStyle = INK;
     ctx.fillText(t(source.label), x, legendY);
     ctx.textAlign = "right";
-    ctx.fillText(`${source.pct}%`, x + w - 4, legendY);
+    ctx.fillText(formatSourceSharePct(source.pct), x + w - 4, legendY);
     ctx.textAlign = "left";
     legendY += 16;
   }

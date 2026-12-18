@@ -1,4 +1,4 @@
-import { findPosterStat, shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
+import { findPosterStat, formatSourceSharePct, shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
 import { POSTER_FRAME_HEIGHT, POSTER_FRAME_WIDTH, framePosterLayout, posterSourceLabel } from "./posterFrame";
 import {
   BEAD,
@@ -285,7 +285,7 @@ function drawBottom(
       fillLabel(ctx, t(source.label), left + 46, sy + 6, layout.sourceFont, WHITE);
       fillLabel(
         ctx,
-        `${source.pct}%`,
+        formatSourceSharePct(source.pct),
         left + colW - 18,
         sy + 6,
         Math.min(15, layout.sourceFont + 1),

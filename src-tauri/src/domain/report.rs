@@ -127,6 +127,13 @@ pub enum ReportWeekdayBalanceId {
     Balanced,
 }
 
+/// 节奏热力图单日按来源拆分明细（仅含正消耗，按 `total_tokens` 降序、同值按 `source` 升序）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportRhythmDaySource {
+    pub source: String,
+    pub total_tokens: i64,
+}
+
 /// 节奏热力图单日单元格。`level` 为 0–4（0 为无消耗，1–4 为非零日动态分位数色阶）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportRhythmDay {
@@ -134,6 +141,8 @@ pub struct ReportRhythmDay {
     pub total_tokens: i64,
     pub session_count: i64,
     pub top_source: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<ReportRhythmDaySource>,
     pub level: u8,
 }
 
@@ -423,6 +432,8 @@ pub struct LocalDayActivityRow {
     pub total_tokens: i64,
     pub session_count: i64,
     pub top_source: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<ReportRhythmDaySource>,
 }
 
 /// 深夜最晚时刻（00:00–04:59，05:00 逻辑切日）SQL/内存聚合原始结果。

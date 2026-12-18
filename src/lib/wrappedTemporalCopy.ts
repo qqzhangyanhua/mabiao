@@ -31,6 +31,20 @@ export type WrappedRhythmLayout =
   | "custom_calendar"
   | "custom_heatmap";
 
+export type WrappedDaySourceItem = {
+  slug: string;
+  label: string;
+  tokens: number;
+  tokensLabel: string;
+};
+
+export type WrappedHeatmapSourceItem = {
+  slug: string;
+  label: string;
+  color: string;
+  hasTopDay: boolean;
+};
+
 export type WrappedRhythmBar = {
   future?: boolean;
   key: string;
@@ -40,6 +54,7 @@ export type WrappedRhythmBar = {
   topSourceSlug: string | null;
   topSourceLabel: string | null;
   topSourceColor: string | null;
+  sources?: WrappedDaySourceItem[];
 };
 
 export type WrappedHeatmapCell = {
@@ -50,6 +65,7 @@ export type WrappedHeatmapCell = {
   tokens: number;
   topSourceSlug: string | null;
   topSourceColor: string | null;
+  sources: WrappedDaySourceItem[];
 };
 
 export type WrappedCalendarCell = {
@@ -75,7 +91,7 @@ export type WrappedRhythmViewModel = {
   bars: WrappedRhythmBar[];
   heatmapColumns: WrappedHeatmapCell[][];
   heatmapMonthLabels: { colIndex: number; label: string }[];
-  heatmapSources: { slug: string; label: string; color: string }[];
+  heatmapSources: WrappedHeatmapSourceItem[];
   cursorHeatmapOverlay?: boolean;
   calendarWeeks: WrappedCalendarCell[][];
   weekdayShortLabels: string[];
@@ -227,6 +243,26 @@ export function buildRhythmViewModel(
               ? String(parsed.day)
               : day.date.slice(-2);
         const slug = day.top_source;
+        const daySources: WrappedDaySourceItem[] =
+          day.sources && day.sources.length > 0
+            ? day.sources
+                .filter((item) => item.total_tokens > 0)
+                .map((item) => ({
+                  slug: item.source,
+                  label: sourceLabel(item.source),
+                  tokens: item.total_tokens,
+                  tokensLabel: formatCompact(item.total_tokens),
+                }))
+            : slug && day.total_tokens > 0
+              ? [
+                  {
+                    slug,
+                    label: sourceLabel(slug),
+                    tokens: day.total_tokens,
+                    tokensLabel: formatCompact(day.total_tokens),
+                  },
+                ]
+              : [];
         return {
           key: day.date,
           label,
@@ -235,6 +271,7 @@ export function buildRhythmViewModel(
           topSourceSlug: slug,
           topSourceLabel: slug ? sourceLabel(slug) : null,
           topSourceColor: slug ? sourceAccentColor(slug) : null,
+          sources: daySources,
         };
       });
 

@@ -4,6 +4,11 @@ export type PosterSourceSlice = {
   color: string;
 };
 
+/** 报告来源占比文案：后端仅输出 total_tokens > 0 的来源，整数取整为 0 时展示 `<1%`。 */
+export function formatSourceSharePct(pct: number): string {
+  return pct > 0 ? `${pct}%` : "<1%";
+}
+
 export type PosterDayBar = {
   label: string;
   tokens: number;

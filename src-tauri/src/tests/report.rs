@@ -1047,8 +1047,11 @@ fn cursor_account_overlays_rhythm_heatmap_without_mutating_local_kpis() {
     assert_eq!(rhythm.days[0].total_tokens, 0);
     assert_eq!(rhythm.days[2].total_tokens, 100);
     assert_eq!(rhythm.days[2].top_source.as_deref(), Some("claude"));
+    assert_eq!(rhythm.days[2].sources.len(), 1);
+    assert_eq!(rhythm.days[2].sources[0].source, "claude");
+    assert_eq!(rhythm.days[2].sources[0].total_tokens, 100);
 
-    // 热力图叠加层正确点亮 Cursor 日并标记主力来源
+    // 热力图叠加层正确点亮 Cursor 日并标记主力来源，同时保留当日多来源明细
     let hm = rhythm
         .heatmap_days
         .as_ref()
@@ -1060,6 +1063,47 @@ fn cursor_account_overlays_rhythm_heatmap_without_mutating_local_kpis() {
     assert_eq!(hm[2].date, "2026-08-12");
     assert_eq!(hm[2].total_tokens, 400);
     assert_eq!(hm[2].top_source.as_deref(), Some("cursor"));
+    assert_eq!(
+        hm[2]
+            .sources
+            .iter()
+            .map(|s| (s.source.as_str(), s.total_tokens))
+            .collect::<Vec<_>>(),
+        vec![("cursor", 300), ("claude", 100)]
+    );
+}
+
+#[test]
+fn rhythm_day_sources_keep_secondary_sources_and_sub_one_percent_share_slice() {
+    let records = vec![
+        usage_named(day(2026, 8, 12), 10, Source::Codex, "gpt-5", "x1", 99_600),
+        usage_named(
+            day(2026, 8, 12),
+            11,
+            Source::Claude,
+            "claude-sonnet-5",
+            "c1",
+            400,
+        ),
+        usage_named(day(2026, 8, 12), 12, Source::Grok, "grok-4", "g0", 0),
+    ];
+    let dto = build_with(&records, week(0));
+    assert_eq!(source_shares(&dto), vec![("codex", 100), ("claude", 0)]);
+    let rhythm = dto.wrapped.rhythm.as_ref().expect("rhythm present");
+    let day_12 = rhythm
+        .days
+        .iter()
+        .find(|d| d.date == "2026-08-12")
+        .expect("2026-08-12 present");
+    assert_eq!(day_12.top_source.as_deref(), Some("codex"));
+    assert_eq!(
+        day_12
+            .sources
+            .iter()
+            .map(|s| (s.source.as_str(), s.total_tokens))
+            .collect::<Vec<_>>(),
+        vec![("codex", 99_600), ("claude", 400)]
+    );
 }
 
 #[test]

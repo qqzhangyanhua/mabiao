@@ -2,7 +2,7 @@ import { t } from "../../../i18n/runtime";
 import { SOURCE_LEVEL_OPACITY } from "../../../lib/wrappedHeatmap";
 import type { WrappedRhythmBar, WrappedRhythmViewModel } from "../../../lib/wrappedCopy";
 import type { WrappedSvgPalette } from "./palette";
-import { escapeXml, svgText, truncateText } from "./primitives";
+import { escapeXml, estimateTextWidth, svgText, truncateText } from "./primitives";
 
 export function renderLabeledBarsSvg(opts: {
   x: number;
@@ -122,24 +122,36 @@ export function renderHeatmapSvg(opts: {
 
   let height = Math.ceil(topPad + 7 * step);
   if (opts.rhythm.sourceMode) {
-    const sources = opts.rhythm.heatmapSources;
-    const slot = opts.width / Math.max(1, sources.length);
-    sources.forEach((source, i) => {
-      const x = opts.x + slot * i;
-      const y = opts.y + height + 13;
-      parts.push(
-        `<circle cx="${x + 3}" cy="${y - 3}" r="3" fill="${escapeXml(source.color)}"/>`,
-        svgText({
-          x: x + 10,
-          y,
-          text: truncateText(source.label, slot - 12, 10),
-          fill: opts.palette.fg,
-          size: 10,
-          font: opts.palette.fontBody,
-        }),
-      );
-    });
-    height += 17;
+    const painted = opts.rhythm.heatmapSources.filter((s) => s.hasTopDay);
+    const sources = painted.length > 0 ? painted : opts.rhythm.heatmapSources;
+    if (sources.length > 0) {
+      const rowH = 16;
+      const itemGap = 12;
+      let curX = opts.x;
+      let row = 0;
+      for (const source of sources) {
+        const label = truncateText(source.label, opts.width - 14, 10);
+        const itemW = Math.min(opts.width, 10 + estimateTextWidth(label, 10));
+        if (curX > opts.x && curX + itemW > opts.x + opts.width) {
+          curX = opts.x;
+          row += 1;
+        }
+        const y = opts.y + height + 13 + row * rowH;
+        parts.push(
+          `<circle cx="${(curX + 3).toFixed(1)}" cy="${(y - 3).toFixed(1)}" r="3" fill="${escapeXml(source.color)}"/>`,
+          svgText({
+            x: curX + 10,
+            y,
+            text: label,
+            fill: opts.palette.fg,
+            size: 10,
+            font: opts.palette.fontBody,
+          }),
+        );
+        curX += itemW + itemGap;
+      }
+      height += (row + 1) * rowH + 3;
+    }
   }
   if (opts.rhythm.cursorHeatmapOverlay) {
     const noteY = opts.y + height + 14;

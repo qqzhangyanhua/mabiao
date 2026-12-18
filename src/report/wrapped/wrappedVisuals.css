@@ -79,6 +79,7 @@
 /* Heatmap (GitHub 53x7 SVG) */
 .wc-heatmap-svg {
   display: block;
+  flex-shrink: 0;
   width: 100%;
   height: auto;
 }

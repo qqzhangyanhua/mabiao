@@ -83,17 +83,33 @@ describe("annual report review", () => {
     }
   });
 
-  it("hides zero-percent sources from annual cards and exports", () => {
+  it("keeps sub-1% active sources as <1% across cards, posters, and SVG exports", () => {
     const dto = yearDto(false);
-    dto.sources = [{ name: "claude", pct: 100 }, { name: "codebuddy", pct: 0 }];
+    dto.sources = [
+      { name: "claude", pct: 100 },
+      { name: "codebuddy", pct: 0 },
+    ];
     const data = toWrappedViewModel(dto)!;
-    expect(data.cover.sources.map((source) => source.slug)).toEqual(["claude"]);
-    expect(data.overview.sources.map((source) => source.pct)).toEqual([100]);
-    expect(toPosterViewModel(dto)?.sources.map((source) => source.pct)).toEqual([100]);
+    expect(data.cover.sources.map((source) => [source.slug, source.pctLabel])).toEqual([
+      ["claude", "100%"],
+      ["codebuddy", "<1%"],
+    ]);
+    expect(data.overview.sources.map((source) => [source.slug, source.pctLabel])).toEqual([
+      ["claude", "100%"],
+      ["codebuddy", "<1%"],
+    ]);
+    expect(toPosterViewModel(dto)?.sources.map((source) => [source.label, source.pct])).toEqual([
+      ["Claude Code", 100],
+      ["CodeBuddy", 0],
+    ]);
     render(<WrappedLongPoster data={data} skinId="wrapped-midnight" />);
-    expect(screen.queryByText(/CodeBuddy/)).toBeNull();
-    expect(renderWrappedCardSvg(data, "overview", "wrapped-midnight")).not.toContain("CodeBuddy");
-    expect(renderWrappedLongPosterSvg(data, "wrapped-midnight")).not.toContain("CodeBuddy");
+    expect(screen.getByText("CodeBuddy <1%")).toBeTruthy();
+    const overviewSvg = renderWrappedCardSvg(data, "overview", "wrapped-midnight");
+    const longSvg = renderWrappedLongPosterSvg(data, "wrapped-midnight");
+    expect(overviewSvg).toContain("CodeBuddy");
+    expect(overviewSvg).toContain("&lt;1%");
+    expect(longSvg).toContain("CodeBuddy");
+    expect(longSvg).toContain("&lt;1%");
   });
 
   it("renders annual medals and AI partners without the project activity strip", () => {
@@ -429,5 +445,103 @@ describe("annual report review", () => {
     const svg = renderWrappedCardSvg(data, "rhythm", "wrapped-midnight");
     expect(svg).toContain("Cursor");
     expect(svg).toContain("热力图已叠加 Cursor 账号活跃");
+  });
+
+  it("keeps all >=3% heatmap sources beyond top 5, omits <3% from heatmap legend, and lets users isolate secondary source days", () => {
+    const dto = yearDto(false);
+    dto.sources = [
+      { name: "codex", pct: 32 },
+      { name: "grok", pct: 24 },
+      { name: "agy", pct: 15 },
+      { name: "omp", pct: 10 },
+      { name: "factory", pct: 8 },
+      { name: "claude", pct: 6 },
+      { name: "opencode", pct: 3 },
+      { name: "dsh", pct: 2 },
+      { name: "pi", pct: 0 },
+    ];
+    dto.wrapped.rhythm!.days = [
+      {
+        date: "2024-01-01",
+        total_tokens: 1000,
+        session_count: 1,
+        top_source: "codex",
+        sources: [
+          { source: "codex", total_tokens: 800 },
+          { source: "claude", total_tokens: 200 },
+        ],
+        level: 4,
+      },
+      { date: "2024-01-02", total_tokens: 900, session_count: 1, top_source: "grok", level: 4 },
+      { date: "2024-01-03", total_tokens: 800, session_count: 1, top_source: "agy", level: 3 },
+      { date: "2024-01-04", total_tokens: 700, session_count: 1, top_source: "omp", level: 3 },
+      { date: "2024-01-05", total_tokens: 600, session_count: 1, top_source: "factory", level: 2 },
+      {
+        date: "2024-01-06",
+        total_tokens: 500,
+        session_count: 1,
+        top_source: "claude",
+        sources: [
+          { source: "claude", total_tokens: 450 },
+          { source: "opencode", total_tokens: 40 },
+          { source: "pi", total_tokens: 10 },
+        ],
+        level: 2,
+      },
+      { date: "2024-01-07", total_tokens: 400, session_count: 1, top_source: "dsh", level: 1 },
+    ];
+    const data = toWrappedViewModel(dto)!;
+    expect(data.rhythm?.heatmapSources.map((s) => s.slug)).toEqual([
+      "codex",
+      "grok",
+      "agy",
+      "omp",
+      "factory",
+      "claude",
+      "opencode",
+    ]);
+    expect(data.rhythm?.heatmapSources.find((s) => s.slug === "claude")?.hasTopDay).toBe(true);
+    expect(data.rhythm?.heatmapSources.find((s) => s.slug === "opencode")?.hasTopDay).toBe(false);
+    // <3% 来源仍在总览来源占比里展示，仅不占热力图图例
+    expect(data.overview.sources.map((s) => [s.slug, s.pctLabel])).toContainEqual(["dsh", "2%"]);
+    expect(data.overview.sources.map((s) => [s.slug, s.pctLabel])).toContainEqual(["pi", "<1%"]);
+
+    render(
+      <WrappedCard
+        data={data}
+        cardId="rhythm"
+        skinId="wrapped-midnight"
+        stepIndex={2}
+        totalSteps={6}
+      />,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "按主力来源" }));
+    const claudeBtn = screen.getByRole("button", { name: "Claude Code" });
+    expect(claudeBtn).toBeTruthy();
+    expect(screen.getByRole("button", { name: "OpenCode" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "DeepSeek Harness" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pi" })).toBeNull();
+
+    // 默认 tooltip 含单日按来源拆分明细
+    const titles = [...document.querySelectorAll(".wc-heatmap-svg title")].map(
+      (node) => node.textContent ?? "",
+    );
+    expect(titles.some((text) => text.includes("2024-01-01") && text.includes("Claude Code 200"))).toBe(true);
+
+    // 点击图例中的 Claude Code 后，原本被 Codex 盖住的 2024-01-01 也点亮为 Claude 色
+    fireEvent.click(claudeBtn);
+    expect(claudeBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector('[data-heatmap-source="claude"]')).toBeTruthy();
+    const claudeColor = data.rhythm!.heatmapSources.find((s) => s.slug === "claude")!.color;
+    const filledCells = [...document.querySelectorAll(`.wc-heatmap-svg rect[fill="${claudeColor}"]`)];
+    expect(filledCells).toHaveLength(2);
+
+    // 导出矢量 SVG 同样保留第 6 名之后的 >=3% 来源（不截断为 5 个）且 XML 合法
+    data.rhythm!.sourceMode = true;
+    const svg = renderWrappedCardSvg(data, "rhythm", "wrapped-midnight");
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+    expect(doc.querySelector("parsererror")).toBeNull();
+    expect(svg).toContain("Claude Code");
+    expect(svg).not.toContain("DeepSeek Harness");
   });
 });

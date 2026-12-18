@@ -9,11 +9,19 @@ use crate::billing_window;
 use crate::domain::{
     CursorUsageEvent, GoldenMomentKind, GoldenMomentQuerySummary, LateNightQuerySummary,
     LocalDayActivityRow, ReportChronotypeId, ReportCircadian, ReportLateNight, ReportLateNightKind,
-    ReportPeriodKind, ReportRhythm, ReportRhythmDay, ReportRhythmMonth, ReportStreakSpan,
-    ReportWeekdayBalanceId,
+    ReportPeriodKind, ReportRhythm, ReportRhythmDay, ReportRhythmDaySource, ReportRhythmMonth,
+    ReportStreakSpan, ReportWeekdayBalanceId,
 };
 
 use super::wrapped::{project_alias_for, share_pct};
+
+struct RawRhythmDay {
+    date: String,
+    total_tokens: i64,
+    session_count: i64,
+    top_source: Option<String>,
+    sources: Vec<ReportRhythmDaySource>,
+}
 
 /// 基于本地 00:00 日历日活动明细构造节奏卡数据（含非零日动态分位数色阶 0–4、月度汇总与最长连击）。
 /// 若周期内存在已缓存的 Cursor 账号用量事件，则额外构造 `heatmap_days` 供构建热力图叠加展示，
@@ -33,36 +41,42 @@ pub(super) fn build_rhythm(
     while day <= end_inclusive {
         let date = day.format("%Y-%m-%d").to_string();
         if let Some(found) = lookup.get(date.as_str()) {
-            raw_days.push((
+            raw_days.push(RawRhythmDay {
                 date,
-                found.total_tokens,
-                found.session_count,
-                found.top_source.clone(),
-            ));
+                total_tokens: found.total_tokens,
+                session_count: found.session_count,
+                top_source: found.top_source.clone(),
+                sources: found.sources.clone(),
+            });
         } else {
-            raw_days.push((date, 0, 0, None));
+            raw_days.push(RawRhythmDay {
+                date,
+                total_tokens: 0,
+                session_count: 0,
+                top_source: None,
+                sources: Vec::new(),
+            });
         }
         day += Duration::days(1);
     }
 
     let mut positive: Vec<i64> = raw_days
         .iter()
-        .map(|(_, tokens, _, _)| *tokens)
+        .map(|day| day.total_tokens)
         .filter(|tokens| *tokens > 0)
         .collect();
     positive.sort_unstable();
 
     let days: Vec<ReportRhythmDay> = raw_days
         .into_iter()
-        .map(
-            |(date, total_tokens, session_count, top_source)| ReportRhythmDay {
-                level: quantile_level(total_tokens, &positive),
-                date,
-                total_tokens,
-                session_count,
-                top_source,
-            },
-        )
+        .map(|day| ReportRhythmDay {
+            level: quantile_level(day.total_tokens, &positive),
+            date: day.date,
+            total_tokens: day.total_tokens,
+            session_count: day.session_count,
+            top_source: day.top_source,
+            sources: day.sources,
+        })
         .collect();
 
     let heatmap_days = build_cursor_overlay_heatmap_days(&days, cursor_events);
@@ -126,11 +140,21 @@ fn build_cursor_overlay_heatmap_days(
         return None;
     }
 
-    let mut merged: Vec<(String, i64, i64, Option<String>)> = Vec::with_capacity(local_days.len());
+    let mut merged: Vec<RawRhythmDay> = Vec::with_capacity(local_days.len());
     for day in local_days {
         let cursor_tokens = cursor_by_day.get(&day.date).copied().unwrap_or(0);
         let total_tokens = day.total_tokens + cursor_tokens;
+        let mut sources = day.sources.clone();
         let top_source = if cursor_tokens > 0 {
+            sources.push(ReportRhythmDaySource {
+                source: billing_window::CURSOR_WEEKLY_SOURCE.to_string(),
+                total_tokens: cursor_tokens,
+            });
+            sources.sort_by(|a, b| {
+                b.total_tokens
+                    .cmp(&a.total_tokens)
+                    .then_with(|| a.source.cmp(&b.source))
+            });
             match &day.top_source {
                 None => Some(billing_window::CURSOR_WEEKLY_SOURCE.to_string()),
                 Some(local_top)
@@ -145,17 +169,18 @@ fn build_cursor_overlay_heatmap_days(
         } else {
             day.top_source.clone()
         };
-        merged.push((
-            day.date.clone(),
+        merged.push(RawRhythmDay {
+            date: day.date.clone(),
             total_tokens,
-            day.session_count,
+            session_count: day.session_count,
             top_source,
-        ));
+            sources,
+        });
     }
 
     let mut positive: Vec<i64> = merged
         .iter()
-        .map(|(_, tokens, _, _)| *tokens)
+        .map(|day| day.total_tokens)
         .filter(|tokens| *tokens > 0)
         .collect();
     positive.sort_unstable();
@@ -163,15 +188,14 @@ fn build_cursor_overlay_heatmap_days(
     Some(
         merged
             .into_iter()
-            .map(
-                |(date, total_tokens, session_count, top_source)| ReportRhythmDay {
-                    level: quantile_level(total_tokens, &positive),
-                    date,
-                    total_tokens,
-                    session_count,
-                    top_source,
-                },
-            )
+            .map(|day| ReportRhythmDay {
+                level: quantile_level(day.total_tokens, &positive),
+                date: day.date,
+                total_tokens: day.total_tokens,
+                session_count: day.session_count,
+                top_source: day.top_source,
+                sources: day.sources,
+            })
             .collect(),
     )
 }

@@ -1,14 +1,81 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { t } from "../../i18n/index";
-import { SOURCE_LEVEL_OPACITY } from "../../lib/wrappedHeatmap";
-import type { WrappedRhythmViewModel } from "../../lib/wrappedCopy";
+import { formatCompact } from "../../lib/format";
+import { quantileLevel, SOURCE_LEVEL_OPACITY } from "../../lib/wrappedHeatmap";
+import type { WrappedHeatmapCell, WrappedRhythmViewModel } from "../../lib/wrappedCopy";
+
+function cellTokensForSource(cell: WrappedHeatmapCell, slug: string): number {
+  const matched = cell.sources.find((item) => item.slug === slug);
+  if (matched) {
+    return matched.tokens;
+  }
+  return cell.topSourceSlug === slug ? cell.tokens : 0;
+}
+
+function cellTooltip(
+  cell: WrappedHeatmapCell,
+  activeSource: { slug: string; label: string } | null,
+  filteredTokens: number,
+): string {
+  const date = cell.date ?? "";
+  if (activeSource && filteredTokens > 0) {
+    return `${date} · ${activeSource.label} ${formatCompact(filteredTokens)} Token`;
+  }
+  if (cell.tokens <= 0) {
+    return `${date} · 0 Token`;
+  }
+  if (cell.sources.length > 0) {
+    const breakdown = cell.sources.map((s) => `${s.label} ${s.tokensLabel}`).join(" · ");
+    return `${date} · ${formatCompact(cell.tokens)} Token (${breakdown})`;
+  }
+  return `${date} · ${formatCompact(cell.tokens)} Token`;
+}
 
 export function RhythmHeatmapPanel({ rhythm }: { rhythm: WrappedRhythmViewModel }) {
   const [localMode, setLocalMode] = useState(false);
+  const [selectedSource, setSelectedSource] = useState<string | null>(null);
   const colorMode = (rhythm.sourceMode ?? localMode) ? "source" : "classic";
   const locked = rhythm.sourceMode !== undefined && !rhythm.onSourceModeChange;
   const changeMode = rhythm.onSourceModeChange ?? setLocalMode;
   const cols = rhythm.heatmapColumns;
+  const activeSource = useMemo(() => {
+    if (colorMode !== "source" || !selectedSource) {
+      return null;
+    }
+    return rhythm.heatmapSources.find((item) => item.slug === selectedSource) ?? null;
+  }, [colorMode, rhythm.heatmapSources, selectedSource]);
+
+  const activeSourcePositive = useMemo(() => {
+    if (!activeSource) {
+      return [];
+    }
+    const values: number[] = [];
+    for (const column of cols) {
+      for (const item of column) {
+        if (!item.inRange) {
+          continue;
+        }
+        const tokens = cellTokensForSource(item, activeSource.slug);
+        if (tokens > 0) {
+          values.push(tokens);
+        }
+      }
+    }
+    values.sort((a, b) => a - b);
+    return values;
+  }, [activeSource, cols]);
+
+  const legendSources = useMemo(() => {
+    if (!locked) {
+      return rhythm.heatmapSources;
+    }
+    if (activeSource) {
+      return [activeSource];
+    }
+    const painted = rhythm.heatmapSources.filter((item) => item.hasTopDay);
+    return painted.length > 0 ? painted : rhythm.heatmapSources;
+  }, [activeSource, locked, rhythm.heatmapSources]);
+
   const cell = 6.5;
   const gap = 1.6;
   const step = cell + gap;
@@ -27,7 +94,10 @@ export function RhythmHeatmapPanel({ rhythm }: { rhythm: WrappedRhythmViewModel 
               role="radio"
               aria-checked={colorMode === "classic"}
               className={colorMode === "classic" ? "wc-mode-btn is-active" : "wc-mode-btn"}
-              onClick={() => changeMode(false)}
+              onClick={() => {
+                setSelectedSource(null);
+                changeMode(false);
+              }}
             >
               {t("经典色阶")}
             </button>
@@ -47,9 +117,11 @@ export function RhythmHeatmapPanel({ rhythm }: { rhythm: WrappedRhythmViewModel 
       <svg
         className="wc-heatmap-svg"
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+        style={{ aspectRatio: `${svgWidth} / ${svgHeight}` }}
         role={rhythm.openDay ? "group" : "img"}
         aria-label={t("构建热力图")}
         data-heatmap-mode={colorMode}
+        data-heatmap-source={activeSource?.slug ?? undefined}
       >
         {rhythm.heatmapMonthLabels.map((mark) => (
           <text
@@ -68,11 +140,18 @@ export function RhythmHeatmapPanel({ rhythm }: { rhythm: WrappedRhythmViewModel 
             }
             const x = colIndex * step;
             const y = topPad + rowIndex * step;
-            const source = colorMode === "source" && item.tokens > 0 && item.topSourceColor;
-            const level = Math.min(Math.max(item.level, 0), 4);
+            const filteredTokens = activeSource ? cellTokensForSource(item, activeSource.slug) : 0;
+            const level = activeSource
+              ? quantileLevel(filteredTokens, activeSourcePositive)
+              : Math.min(Math.max(item.level, 0), 4);
+            const source = activeSource
+              ? filteredTokens > 0
+                ? activeSource.color
+                : false
+              : colorMode === "source" && item.tokens > 0 && item.topSourceColor;
             const date = item.date;
             const openDay = rhythm.openDay;
-            const interactive = date && openDay && item.tokens > 0;
+            const interactive = date && openDay && (activeSource ? filteredTokens > 0 : item.tokens > 0);
             return (
               <rect
                 key={item.key}
@@ -98,9 +177,7 @@ export function RhythmHeatmapPanel({ rhythm }: { rhythm: WrappedRhythmViewModel 
                     : undefined
                 }
               >
-                <title>
-                  {date} · {item.tokens} Token
-                </title>
+                <title>{cellTooltip(item, activeSource, filteredTokens)}</title>
               </rect>
             );
           }),
@@ -117,12 +194,38 @@ export function RhythmHeatmapPanel({ rhythm }: { rhythm: WrappedRhythmViewModel 
         </div>
       ) : (
         <ul className="wc-share-legend">
-          {rhythm.heatmapSources.map((source) => (
-            <li key={source.slug}>
-              <span className="wc-dot" style={{ background: source.color }} />
-              <span>{source.label}</span>
-            </li>
-          ))}
+          {legendSources.map((source) => {
+            const isSelected = activeSource?.slug === source.slug;
+            const isDimmed = activeSource != null && !isSelected;
+            return (
+              <li key={source.slug}>
+                {!locked ? (
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    className={
+                      isSelected
+                        ? "wc-heat-source-btn is-selected"
+                        : isDimmed
+                          ? "wc-heat-source-btn is-dimmed"
+                          : "wc-heat-source-btn"
+                    }
+                    onClick={() =>
+                      setSelectedSource((prev) => (prev === source.slug ? null : source.slug))
+                    }
+                  >
+                    <span className="wc-dot" style={{ background: source.color }} />
+                    <span>{source.label}</span>
+                  </button>
+                ) : (
+                  <>
+                    <span className="wc-dot" style={{ background: source.color }} />
+                    <span>{source.label}</span>
+                  </>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {rhythm.cursorHeatmapOverlay ? (

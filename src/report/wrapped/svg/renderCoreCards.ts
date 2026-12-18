@@ -233,10 +233,13 @@ export function renderCoverCardBody(data: WrappedViewModel, box: CardBox): strin
   y += hero.height + 18;
 
   if (cover.sources.length > 0) {
-    const items = cover.sources.slice(0, 6);
-    const cols = box.width > 640 ? 3 : 2;
+    const items = cover.sources;
+    const dense = items.length > 6;
+    const cols = box.width > 640 ? (dense ? 4 : 3) : dense ? 3 : 2;
+    const rowH = dense ? 28 : 34;
+    const chipH = dense ? 23 : 28;
     const rows = Math.ceil(items.length / cols);
-    const panelH = 44 + rows * 34;
+    const panelH = 44 + rows * rowH;
     parts.push(
       svgPanelRect({ x: box.x, y, width: box.width, height: panelH, palette: box.palette }),
       svgText({
@@ -250,30 +253,34 @@ export function renderCoverCardBody(data: WrappedViewModel, box: CardBox): strin
         letterSpacing: 1,
       }),
     );
-    const cellW = (box.width - 32 - (cols - 1) * 10) / cols;
+    const colGap = dense ? 8 : 10;
+    const cellW = (box.width - 32 - (cols - 1) * colGap) / cols;
+    const textSize = dense ? 11 : 12;
+    const pctSize = dense ? 10 : 11;
+    const textOffsetY = dense ? 15.5 : 18;
     items.forEach((source, index) => {
       const col = index % cols;
       const row = Math.floor(index / cols);
-      const sx = box.x + 16 + col * (cellW + 10);
-      const sy = y + 36 + row * 34;
+      const sx = box.x + 16 + col * (cellW + colGap);
+      const sy = y + 36 + row * rowH;
       parts.push(
-        `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${cellW.toFixed(1)}" height="28" rx="14" fill="${box.palette.chipBg}" stroke="${box.palette.line}" stroke-width="1"/>`,
-        `<circle cx="${(sx + 14).toFixed(1)}" cy="${(sy + 14).toFixed(1)}" r="4.5" fill="${escapeXml(source.color)}"/>`,
+        `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${cellW.toFixed(1)}" height="${chipH}" rx="${(chipH / 2).toFixed(1)}" fill="${box.palette.chipBg}" stroke="${box.palette.line}" stroke-width="1"/>`,
+        `<circle cx="${(sx + 12).toFixed(1)}" cy="${(sy + chipH / 2).toFixed(1)}" r="${dense ? 3.5 : 4.5}" fill="${escapeXml(source.color)}"/>`,
         svgText({
-          x: sx + 25,
-          y: sy + 18,
-          text: truncateText(source.label, cellW - 64, 12),
+          x: sx + (dense ? 21 : 25),
+          y: sy + textOffsetY,
+          text: truncateText(source.label, cellW - (dense ? 50 : 64), textSize),
           fill: box.palette.fg,
-          size: 12,
+          size: textSize,
           weight: 600,
           font: box.palette.fontBody,
         }),
         svgText({
-          x: sx + cellW - 12,
-          y: sy + 18,
-          text: `${source.pct}%`,
+          x: sx + cellW - 10,
+          y: sy + textOffsetY,
+          text: source.pctLabel,
           fill: box.palette.muted,
-          size: 11,
+          size: pctSize,
           anchor: "end",
           font: box.palette.fontBody,
         }),

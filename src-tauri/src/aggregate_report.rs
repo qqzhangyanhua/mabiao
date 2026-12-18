@@ -7,7 +7,7 @@ use chrono::{Datelike, Local, Timelike};
 use crate::billing_window;
 use crate::domain::{
     Filter, GoldenMomentQuerySummary, LateNightQuerySummary, LocalDayActivityRow,
-    MarathonSessionQuerySummary, UsageRecord,
+    MarathonSessionQuerySummary, ReportRhythmDaySource, UsageRecord,
 };
 use crate::query::report_series::{
     is_later_candidate, marathon_local_date_and_minutes, previous_calendar_date, GoldenMomentAcc,
@@ -62,24 +62,27 @@ pub(crate) fn local_day_activity(
 
     days.into_iter()
         .map(|(date, acc)| {
-            let mut top_source: Option<(String, i64)> = None;
-            for (source, tokens) in acc.by_source {
-                if tokens <= 0 {
-                    continue;
-                }
-                let take = match &top_source {
-                    None => true,
-                    Some((_, best_tokens)) => tokens > *best_tokens,
-                };
-                if take {
-                    top_source = Some((source, tokens));
-                }
-            }
+            let mut sources: Vec<ReportRhythmDaySource> = acc
+                .by_source
+                .into_iter()
+                .filter(|(_, tokens)| *tokens > 0)
+                .map(|(source, total_tokens)| ReportRhythmDaySource {
+                    source,
+                    total_tokens,
+                })
+                .collect();
+            sources.sort_by(|a, b| {
+                b.total_tokens
+                    .cmp(&a.total_tokens)
+                    .then_with(|| a.source.cmp(&b.source))
+            });
+            let top_source = sources.first().map(|item| item.source.clone());
             LocalDayActivityRow {
                 date,
                 total_tokens: acc.total_tokens,
                 session_count: acc.sessions.len() as i64,
-                top_source: top_source.map(|(source, _)| source),
+                top_source,
+                sources,
             }
         })
         .collect()

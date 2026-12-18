@@ -173,20 +173,22 @@ export function WrappedLongPoster({
               <div className="wc-panel">
                 <h3 className="wc-panel-title">{t("来源占比")}</h3>
                 <div className="wc-share-bar">
-                  {overview.sources.map((source) => (
-                    <span
-                      key={source.slug}
-                      className="wc-share-seg"
-                      style={{ width: `${source.pct}%`, background: source.color }}
-                    />
-                  ))}
+                  {overview.sources
+                    .filter((source) => source.pct > 0)
+                    .map((source) => (
+                      <span
+                        key={source.slug}
+                        className="wc-share-seg"
+                        style={{ width: `${source.pct}%`, background: source.color }}
+                      />
+                    ))}
                 </div>
                 <ul className="wc-share-legend">
                   {overview.sources.map((source) => (
                     <li key={source.slug}>
                       <span className="wc-dot" style={{ background: source.color }} />
                       <span>
-                        {source.label} {source.pct}%
+                        {source.label} {source.pctLabel}
                       </span>
                     </li>
                   ))}

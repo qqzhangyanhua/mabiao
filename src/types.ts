@@ -1683,11 +1683,17 @@ export type ReportWeekdayBalanceId =
   | "weekend_heavier"
   | "balanced";
 
+export type ReportRhythmDaySource = {
+  source: string;
+  total_tokens: number;
+};
+
 export type ReportRhythmDay = {
   date: string;
   total_tokens: number;
   session_count: number;
   top_source: string | null;
+  sources?: ReportRhythmDaySource[];
   level: number;
 };
 

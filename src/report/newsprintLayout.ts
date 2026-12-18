@@ -133,10 +133,12 @@ export function layoutNewsprintPoster(
     }
   }
 
+  const pieBlockH = data.sources.length > 0 ? PIE_R * 2 + 24 + data.sources.length * 16 : 0;
+  const baseChartH = Math.max(CHART_H, pieBlockH);
   if (data.days.length > 0 || data.sources.length > 0) {
     cursor += 16;
     y.charts = cursor;
-    cursor += CHART_H + 36;
+    cursor += baseChartH + 36;
   }
 
   const statW = CONTENT_W / Math.max(data.stats.length, 1);
@@ -174,7 +176,7 @@ export function layoutNewsprintPoster(
   y.footer += afterCharts + afterStats;
   return {
     height: packedHeight < POSTER_FRAME_HEIGHT ? POSTER_FRAME_HEIGHT : packedHeight,
-    chartH: CHART_H + chartExtra,
+    chartH: baseChartH + chartExtra,
     headline,
     headlineLines,
     body,

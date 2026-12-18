@@ -10,8 +10,8 @@ use crate::billing_window;
 use crate::domain::{
     call_latency_metrics, non_cache_tokens, Filter, GoldenMomentKind, GoldenMomentQuerySummary,
     LateNightQuerySummary, LocalDayActivityRow, MarathonSessionQuerySummary,
-    ModelLatencyAccumulator, NamedAmount, OverviewDto, PriceTable, ProjectUsageRow, SessionRow,
-    Source, TokenDisplayBasis,
+    ModelLatencyAccumulator, NamedAmount, OverviewDto, PriceTable, ProjectUsageRow,
+    ReportRhythmDaySource, SessionRow, Source, TokenDisplayBasis,
 };
 use crate::rollup_source::{rollup_source, RollupSource};
 use crate::rollup_split::rollup_plan;
@@ -622,26 +622,27 @@ pub(crate) fn report_full_scan(
                 .values()
                 .map(|set| set.len() as i64)
                 .sum();
-            let mut top_source: Option<(String, i64)> = None;
-            for (source, tokens) in acc.tokens_by_source {
-                if tokens <= 0 {
-                    continue;
-                }
-                let take = match &top_source {
-                    None => true,
-                    Some((best_source, best_tokens)) => {
-                        tokens > *best_tokens || (tokens == *best_tokens && source < *best_source)
-                    }
-                };
-                if take {
-                    top_source = Some((source, tokens));
-                }
-            }
+            let mut sources: Vec<ReportRhythmDaySource> = acc
+                .tokens_by_source
+                .into_iter()
+                .filter(|(_, tokens)| *tokens > 0)
+                .map(|(source, total_tokens)| ReportRhythmDaySource {
+                    source,
+                    total_tokens,
+                })
+                .collect();
+            sources.sort_by(|a, b| {
+                b.total_tokens
+                    .cmp(&a.total_tokens)
+                    .then_with(|| a.source.cmp(&b.source))
+            });
+            let top_source = sources.first().map(|item| item.source.clone());
             LocalDayActivityRow {
                 date: clock.format_date(date).to_owned(),
                 total_tokens: acc.total_tokens,
                 session_count,
-                top_source: top_source.map(|(source, _)| source),
+                top_source,
+                sources,
             }
         })
         .collect();
@@ -876,25 +877,29 @@ pub fn local_day_activity(
         entry.total_tokens += tokens;
         entry.session_count += sessions;
         if tokens > 0 {
-            let take = match &entry.top_source {
-                None => true,
-                Some((best_source, best_tokens)) => {
-                    tokens > *best_tokens || (tokens == *best_tokens && source < *best_source)
-                }
-            };
-            if take {
-                entry.top_source = Some((source, tokens));
-            }
+            entry.sources.push(ReportRhythmDaySource {
+                source,
+                total_tokens: tokens,
+            });
         }
     }
 
     Ok(days
         .into_iter()
-        .map(|(date, acc)| LocalDayActivityRow {
-            date,
-            total_tokens: acc.total_tokens,
-            session_count: acc.session_count,
-            top_source: acc.top_source.map(|(source, _)| source),
+        .map(|(date, mut acc)| {
+            acc.sources.sort_by(|a, b| {
+                b.total_tokens
+                    .cmp(&a.total_tokens)
+                    .then_with(|| a.source.cmp(&b.source))
+            });
+            let top_source = acc.sources.first().map(|item| item.source.clone());
+            LocalDayActivityRow {
+                date,
+                total_tokens: acc.total_tokens,
+                session_count: acc.session_count,
+                top_source,
+                sources: acc.sources,
+            }
         })
         .collect())
 }
@@ -903,7 +908,7 @@ pub fn local_day_activity(
 struct DayAcc {
     total_tokens: i64,
     session_count: i64,
-    top_source: Option<(String, i64)>,
+    sources: Vec<ReportRhythmDaySource>,
 }
 
 /// 按本地星期（0 = 周一 … 6 = 周日）× 本地小时（0–23）汇总 token 矩阵。

@@ -276,7 +276,7 @@ export function toPosterViewModel(
     barsTitle,
     barsAriaLabel,
     sources: dto.sources
-      .filter((slice) => slice.pct > 0)
+      .filter((slice) => slice.pct >= 0)
       .map((slice, index) => ({
         label: sourceLabel(slice.name),
         pct: slice.pct,

@@ -371,6 +371,23 @@ describe("toPosterViewModel", () => {
     ]);
   });
 
+  it("keeps active sub-1% sources in poster slices when integer pct rounds to 0", () => {
+    const poster = toPosterViewModel(
+      dto({
+        has_data: true,
+        totals: { ...emptyTotals, total_tokens: 1000, session_count: 2 },
+        sources: [
+          { name: "agy", pct: 100 },
+          { name: "claude", pct: 0 },
+        ],
+      }),
+    );
+    expect(poster?.sources).toEqual([
+      { label: "Antigravity", pct: 100, color: "#8b6cff" },
+      { label: "Claude Code", pct: 0, color: "#3b82f6" },
+    ]);
+  });
+
   it("labels a single model as 模型 without Top 1", () => {
     const poster = toPosterViewModel(
       dto({

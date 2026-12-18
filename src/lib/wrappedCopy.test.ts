@@ -269,6 +269,61 @@ describe("toWrappedViewModel & privacyMask", () => {
       .find((c) => c.topSourceSlug === "custom_alpha");
     expect(legendAlpha?.color).toBe(cellAlpha?.topSourceColor);
 
+    // 超过 5 个 >=3% 来源时不截断热力图图例，<3% 来源从热力图图例隐藏但保留在来源占比中
+    const manySourcesVm = toWrappedViewModel(
+      sampleWrappedReport({
+        start_date: "2026-01-01",
+        end_date: "2026-01-07",
+        sources: [
+          { name: "codex", pct: 38 },
+          { name: "grok", pct: 25 },
+          { name: "agy", pct: 15 },
+          { name: "omp", pct: 10 },
+          { name: "factory", pct: 6 },
+          { name: "claude", pct: 4 },
+          { name: "opencode", pct: 2 },
+          { name: "dsh", pct: 0 },
+        ],
+        wrapped: {
+          ...dto.wrapped,
+          rhythm: {
+            ...dto.wrapped.rhythm!,
+            days: [
+              { date: "2026-01-01", total_tokens: 400, session_count: 1, top_source: "codex", level: 4 },
+              { date: "2026-01-02", total_tokens: 250, session_count: 1, top_source: "grok", level: 3 },
+              { date: "2026-01-03", total_tokens: 150, session_count: 1, top_source: "agy", level: 3 },
+              { date: "2026-01-04", total_tokens: 100, session_count: 1, top_source: "omp", level: 2 },
+              { date: "2026-01-05", total_tokens: 60, session_count: 1, top_source: "factory", level: 2 },
+              {
+                date: "2026-01-06",
+                total_tokens: 40,
+                session_count: 1,
+                top_source: "claude",
+                sources: [
+                  { source: "claude", total_tokens: 35 },
+                  { source: "opencode", total_tokens: 4 },
+                  { source: "dsh", total_tokens: 1 },
+                ],
+                level: 1,
+              },
+            ],
+            active_days: 6,
+            total_days: 7,
+          },
+        },
+      }),
+    );
+    expect(manySourcesVm?.rhythm?.heatmapSources.map((s) => s.slug)).toEqual([
+      "codex",
+      "grok",
+      "agy",
+      "omp",
+      "factory",
+      "claude",
+    ]);
+    expect(manySourcesVm?.overview.sources.find((s) => s.slug === "opencode")?.pctLabel).toBe("2%");
+    expect(manySourcesVm?.overview.sources.find((s) => s.slug === "dsh")?.pctLabel).toBe("<1%");
+
     // circadian
     expect(zhVm?.circadian?.chronotypeTitle).toBe("夜猫子");
     expect(zhVm?.circadian?.hourly).toHaveLength(24);

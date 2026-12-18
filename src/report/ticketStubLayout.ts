@@ -1,5 +1,5 @@
 import { POSTER_FRAME_HEIGHT, offsetPackedY, splitFrameExtra } from "./posterFrame";
-import { posterNarrativeLines, type PosterViewModel } from "./posterTypes";
+import { formatSourceSharePct, posterNarrativeLines, type PosterViewModel } from "./posterTypes";
 import { t } from "../i18n/index";
 
 export const TICKET_WIDTH = 720;
@@ -174,7 +174,9 @@ export function layoutTicketStubPoster(
   if (data.sources.length > 0) {
     y.sources = cursor;
     cursor += 52;
-    const line = data.sources.map((source) => `${t(source.label)} ${source.pct}%`).join(" · ");
+    const line = data.sources
+      .map((source) => `${t(source.label)} ${formatSourceSharePct(source.pct)}`)
+      .join(" · ");
     for (const text of wrapText(measure, smallFont, line, CONTENT_W)) {
       sourceLines.push({ y: cursor, text });
       cursor += 20;

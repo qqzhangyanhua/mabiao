@@ -145,6 +145,9 @@ function drawDotBar(
   let x = PAD_X;
   ctx.fillStyle = INK;
   for (const source of sources) {
+    if (source.pct <= 0) {
+      continue;
+    }
     const w = Math.max(2, (CONTENT_W * source.pct) / 100);
     for (let px = x; px < x + w - 1; px += 4) {
       ctx.fillRect(px, y, 2, h);

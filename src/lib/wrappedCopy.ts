@@ -1,5 +1,5 @@
 import { t } from "../i18n/runtime";
-import type { PosterCursorAccount } from "../report/posterTypes";
+import { formatSourceSharePct, type PosterCursorAccount } from "../report/posterTypes";
 import type {
   ReportCardId,
   ReportDto,
@@ -52,7 +52,9 @@ export {
   type WrappedCalendarCell,
   type WrappedCircadianHour,
   type WrappedCircadianViewModel,
+  type WrappedDaySourceItem,
   type WrappedHeatmapCell,
+  type WrappedHeatmapSourceItem,
   type WrappedKpiItem,
   type WrappedLateNightViewModel,
   type WrappedRhythmBar,
@@ -133,6 +135,7 @@ export type WrappedSourceItem = {
   slug: string;
   label: string;
   pct: number;
+  pctLabel: string;
   color: string;
 };
 
@@ -492,11 +495,12 @@ export function toWrappedViewModel(
       ? formatUsdAmount(dto.totals.cost)
       : null;
   const sources: WrappedSourceItem[] = dto.sources
-    .filter((slice) => slice.pct > 0)
+    .filter((slice) => slice.pct >= 0)
     .map((slice, index) => ({
       slug: slice.name,
       label: sourceLabel(slice.name),
       pct: slice.pct,
+      pctLabel: formatSourceSharePct(slice.pct),
       color: sourceAccentColor(slice.name, index),
     }));
   const models = resolvedModels(dto.models, dto.wrapped.models, privacyMask);

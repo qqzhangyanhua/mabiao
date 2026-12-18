@@ -121,24 +121,35 @@ export function RhythmDaySourcesPanel({ rhythm }: { rhythm: WrappedRhythmViewMod
     <section className="wc-panel">
       <h2 className="wc-panel-title">{t("每日主力来源")}</h2>
       <div className="wc-day-sources">
-        {rhythm.bars.slice(0, 14).map((bar) => (
-          <div key={bar.key} className="wc-day-source-row">
-            <span className="wc-day-source-day">{bar.label}</span>
-            {bar.topSourceSlug && bar.topSourceLabel ? (
-              <span className="wc-day-source-name">
-                <span
-                  className="wc-source-glyph"
-                  style={{ color: bar.topSourceColor ?? undefined }}
-                >
-                  <SourceGlyph source={bar.topSourceSlug} size={13} />
+        {rhythm.bars.slice(0, 14).map((bar) => {
+          const daySources = bar.sources ?? [];
+          const extraCount = daySources.length > 1 ? daySources.length - 1 : 0;
+          const rowTitle =
+            daySources.length > 0
+              ? `${bar.key} · ${daySources.map((item) => `${item.label} ${item.tokensLabel}`).join(" · ")}`
+              : undefined;
+          return (
+            <div key={bar.key} className="wc-day-source-row" title={rowTitle}>
+              <span className="wc-day-source-day">{bar.label}</span>
+              {bar.topSourceSlug && bar.topSourceLabel ? (
+                <span className="wc-day-source-name">
+                  <span
+                    className="wc-source-glyph"
+                    style={{ color: bar.topSourceColor ?? undefined }}
+                  >
+                    <SourceGlyph source={bar.topSourceSlug} size={13} />
+                  </span>
+                  <span>{bar.topSourceLabel}</span>
+                  {extraCount > 0 ? (
+                    <span className="wc-day-source-extra">+{extraCount}</span>
+                  ) : null}
                 </span>
-                <span>{bar.topSourceLabel}</span>
-              </span>
-            ) : (
-              <span className="wc-day-source-day">—</span>
-            )}
-          </div>
-        ))}
+              ) : (
+                <span className="wc-day-source-day">—</span>
+              )}
+            </div>
+          );
+        })}
       </div>
     </section>
   );

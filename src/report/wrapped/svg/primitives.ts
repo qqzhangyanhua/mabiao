@@ -397,9 +397,10 @@ export function renderShareBarPanel(opts: {
   palette: WrappedSvgPalette;
 }): { markup: string; height: number } {
   const innerW = opts.width - 32;
-  const legendItems = opts.sources.slice(0, 6);
+  const legendItems = opts.sources;
+  const legendRowH = legendItems.length > 6 ? 16 : 18;
   const legendRows = Math.max(1, Math.ceil(legendItems.length / 3));
-  const height = 56 + legendRows * 18;
+  const height = 56 + legendRows * legendRowH;
   const parts: string[] = [
     svgPanelRect({ x: opts.x, y: opts.y, width: opts.width, height, palette: opts.palette }),
     svgText({
@@ -438,13 +439,13 @@ export function renderShareBarPanel(opts: {
     const row = Math.floor(index / 3);
     const col = index % 3;
     const lx = opts.x + 16 + col * colW;
-    const ly = opts.y + 58 + row * 18;
+    const ly = opts.y + 58 + row * legendRowH;
     parts.push(`<circle cx="${(lx + 4).toFixed(1)}" cy="${(ly - 4).toFixed(1)}" r="4" fill="${escapeXml(source.color)}"/>`);
     parts.push(
       svgText({
         x: lx + 13,
         y: ly,
-        text: truncateText(`${source.label} ${source.pct}%`, colW - 18, 11),
+        text: truncateText(`${source.label} ${source.pctLabel}`, colW - 18, 11),
         fill: opts.palette.soft,
         size: 11,
         font: opts.palette.fontBody,

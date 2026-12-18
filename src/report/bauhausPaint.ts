@@ -1,4 +1,9 @@
-import { posterNarrativeLines, shouldShowBarLabel, type PosterViewModel } from "./posterTypes";
+import {
+  formatSourceSharePct,
+  posterNarrativeLines,
+  shouldShowBarLabel,
+  type PosterViewModel,
+} from "./posterTypes";
 import { framePosterLayout, posterSourceLabel, sizePosterCanvas } from "./posterFrame";
 import { t } from "../i18n/index";
 
@@ -207,11 +212,12 @@ export function layoutBauhausPoster(data: PosterViewModel, measure: TextMeasure)
   }
 
   const sourceColW = 132;
+  const sourceCols = 4;
   if (data.sources.length > 0) {
     y.sourcesTitle = cursor;
     cursor += 26;
     y.sources = cursor;
-    cursor += 52;
+    cursor += Math.ceil(data.sources.length / sourceCols) * 52;
   }
 
   const statColW = (CONTENT_RIGHT - PAD_L) / 2;
@@ -404,13 +410,16 @@ function drawBauhausPoster(
     ctx.font = bauhausFont(800, LABEL);
     ctx.fillText(t("来源占比"), PAD_L + 22, layout.y.sourcesTitle);
     for (const [index, source] of data.sources.entries()) {
-      const x = PAD_L + index * layout.sourceColW;
-      fillRect(ctx, x, layout.y.sources + 2, 14, 14, colorAt(SOURCE_SWATCHES, index));
+      const col = index % 4;
+      const row = Math.floor(index / 4);
+      const x = PAD_L + col * layout.sourceColW;
+      const sy = layout.y.sources + row * 52;
+      fillRect(ctx, x, sy + 2, 14, 14, colorAt(SOURCE_SWATCHES, index));
       ctx.fillStyle = INK;
       ctx.font = bauhausFont(700, 13);
-      ctx.fillText(t(source.label), x + 20, layout.y.sources);
+      ctx.fillText(t(source.label), x + 20, sy);
       ctx.font = bauhausFont(800, 18);
-      ctx.fillText(`${source.pct}%`, x + 20, layout.y.sources + 20);
+      ctx.fillText(formatSourceSharePct(source.pct), x + 20, sy + 20);
     }
   }
 

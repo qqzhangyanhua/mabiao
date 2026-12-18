@@ -122,7 +122,7 @@ function CoverCardBody({ data }: { data: WrappedViewModel }) {
                   <SourceGlyph source={source.slug} size={14} />
                 </span>
                 <span>{source.label}</span>
-                <span className="wc-source-pct">{source.pct}%</span>
+                <span className="wc-source-pct">{source.pctLabel}</span>
               </span>
             ))}
           </div>
@@ -160,20 +160,22 @@ function OverviewCardBody({ data }: { data: WrappedViewModel }) {
         <section className="wc-panel">
           <h2 className="wc-panel-title">{t("来源占比")}</h2>
           <div className="wc-share-bar">
-            {overview.sources.map((source) => (
-              <span
-                key={source.slug}
-                className="wc-share-seg"
-                style={{ width: `${source.pct}%`, background: source.color }}
-              />
-            ))}
+            {overview.sources
+              .filter((source) => source.pct > 0)
+              .map((source) => (
+                <span
+                  key={source.slug}
+                  className="wc-share-seg"
+                  style={{ width: `${source.pct}%`, background: source.color }}
+                />
+              ))}
           </div>
           <ul className="wc-share-legend">
             {overview.sources.map((source) => (
               <li key={source.slug}>
                 <span className="wc-dot" style={{ background: source.color }} />
                 <span>
-                  {source.label} {source.pct}%
+                  {source.label} {source.pctLabel}
                 </span>
               </li>
             ))}

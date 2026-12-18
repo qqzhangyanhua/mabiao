@@ -1,11 +1,18 @@
 import { BRAND_BY_SLUG, BRAND_CHART_COLORS } from "../generated/displayIdentity";
 import { activeLocale } from "../i18n/runtime";
 import type { ReportDto, ReportRhythmDay } from "../types";
-import { sourceLabel } from "./format";
+import { formatCompact, sourceLabel } from "./format";
 import { SHARE_COLORS } from "./reportCopy";
-import type { WrappedHeatmapCell, WrappedCalendarCell } from "./wrappedTemporalCopy";
+import type {
+  WrappedCalendarCell,
+  WrappedDaySourceItem,
+  WrappedHeatmapCell,
+  WrappedHeatmapSourceItem,
+} from "./wrappedTemporalCopy";
 
 export const SOURCE_LEVEL_OPACITY = [0, 0.42, 0.62, 0.82, 1] as const;
+/** 构建热力图图例展示门槛（本机来源周期占比百分比，低于该值不占热力图图例位）。 */
+export const HEATMAP_SOURCE_MIN_SHARE_PCT = 3;
 
 const EN_MONTHS = [
   "Jan",
@@ -100,23 +107,76 @@ function expandYearHeatmapDays(days: ReportRhythmDay[], startDate: string): Repo
   return fullYear;
 }
 
+function quantile(sorted: readonly number[], p: number): number {
+  const pos = (sorted.length - 1) * p;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  const frac = pos - lo;
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * frac;
+}
+
+/** 单来源筛选时的 0–4 分位数色阶，与后端 `temporal::quantile_level` 同口径。 */
+export function quantileLevel(tokens: number, sortedPositive: readonly number[]): number {
+  if (tokens <= 0 || sortedPositive.length === 0) {
+    return 0;
+  }
+  if (sortedPositive[0] === sortedPositive[sortedPositive.length - 1]) {
+    return 4;
+  }
+  if (tokens <= quantile(sortedPositive, 0.25)) {
+    return 1;
+  }
+  if (tokens <= quantile(sortedPositive, 0.5)) {
+    return 2;
+  }
+  if (tokens <= quantile(sortedPositive, 0.75)) {
+    return 3;
+  }
+  return 4;
+}
+
 export function buildHeatmapGrid(
   dto: ReportDto,
   days: ReportRhythmDay[],
 ): {
   columns: WrappedHeatmapCell[][];
   monthLabels: { colIndex: number; label: string }[];
-  sources: { slug: string; label: string; color: string }[];
+  sources: WrappedHeatmapSourceItem[];
 } {
   if (days.length === 0) {
     return { columns: [], monthLabels: [], sources: [] };
   }
   const gridDays = dto.period_kind === "year" ? expandYearHeatmapDays(days, dto.start_date) : days;
   const activeSourceSlugs = new Set<string>();
+  const topSourceSlugs = new Set<string>();
   const cells: WrappedHeatmapCell[] = gridDays.map((day) => {
     const slug = day.top_source;
+    const daySources: WrappedDaySourceItem[] =
+      day.sources && day.sources.length > 0
+        ? day.sources
+            .filter((item) => item.total_tokens > 0)
+            .map((item) => ({
+              slug: item.source,
+              label: sourceLabel(item.source),
+              tokens: item.total_tokens,
+              tokensLabel: formatCompact(item.total_tokens),
+            }))
+        : slug && day.total_tokens > 0
+          ? [
+              {
+                slug,
+                label: sourceLabel(slug),
+                tokens: day.total_tokens,
+                tokensLabel: formatCompact(day.total_tokens),
+              },
+            ]
+          : [];
     if (slug && day.total_tokens > 0) {
+      topSourceSlugs.add(slug);
       activeSourceSlugs.add(slug);
+    }
+    for (const item of daySources) {
+      activeSourceSlugs.add(item.slug);
     }
     return {
       key: day.date,
@@ -126,6 +186,7 @@ export function buildHeatmapGrid(
       tokens: day.total_tokens,
       topSourceSlug: slug,
       topSourceColor: slug ? sourceAccentColor(slug) : null,
+      sources: daySources,
     };
   });
 
@@ -137,6 +198,7 @@ export function buildHeatmapGrid(
     tokens: 0,
     topSourceSlug: null,
     topSourceColor: null,
+    sources: [],
   }));
 
   const monthLabels: { colIndex: number; label: string }[] = [];
@@ -153,7 +215,8 @@ export function buildHeatmapGrid(
     }
   });
 
-  // 复用 Rust 已排好序的 dto.sources 顺序，并与热力图单元格共享同一 sourceAccentColor(slug)
+  // 复用 Rust 已排好序的 dto.sources 顺序，并与热力图单元格共享同一 sourceAccentColor(slug)；
+  // 取消 Top 5 硬截断，只展示周期占比 >= HEATMAP_SOURCE_MIN_SHARE_PCT 的来源（叠加的 Cursor 照常保留）。
   const orderedSlugs: string[] = [];
   for (const slice of dto.sources) {
     if (activeSourceSlugs.has(slice.name)) {
@@ -165,14 +228,17 @@ export function buildHeatmapGrid(
       orderedSlugs.push(slug);
     }
   }
-  const topSlugs = orderedSlugs.slice(0, 5);
-  if (activeSourceSlugs.has("cursor") && !topSlugs.includes("cursor")) {
-    topSlugs.push("cursor");
-  }
-  const sources = topSlugs.map((slug) => ({
+  const pctBySlug = new Map(dto.sources.map((slice) => [slice.name, slice.pct]));
+  const qualifiedSlugs = orderedSlugs.filter((slug) => {
+    const pct = pctBySlug.get(slug);
+    return pct === undefined || pct >= HEATMAP_SOURCE_MIN_SHARE_PCT;
+  });
+  const legendSlugs = qualifiedSlugs.length > 0 ? qualifiedSlugs : orderedSlugs;
+  const sources: WrappedHeatmapSourceItem[] = legendSlugs.map((slug) => ({
     slug,
     label: sourceLabel(slug),
     color: sourceAccentColor(slug),
+    hasTopDay: topSourceSlugs.has(slug),
   }));
 
   return { columns, monthLabels, sources };

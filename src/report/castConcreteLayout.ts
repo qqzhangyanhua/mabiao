@@ -1,5 +1,5 @@
 import { POSTER_FRAME_HEIGHT, splitFrameExtra } from "./posterFrame";
-import { posterNarrativeLines, type PosterViewModel } from "./posterTypes";
+import { formatSourceSharePct, posterNarrativeLines, type PosterViewModel } from "./posterTypes";
 
 export const CONCRETE_W = 720;
 export const CONCRETE_SCALE = 2;
@@ -129,7 +129,9 @@ export function layoutCastConcretePoster(
   let sourceLine: string | null = null;
   if (data.sources.length > 0) {
     y.sources = cursor;
-    sourceLine = data.sources.map((source) => `${source.label} ${source.pct}%`).join("   ");
+    sourceLine = data.sources
+      .map((source) => `${source.label} ${formatSourceSharePct(source.pct)}`)
+      .join("   ");
     cursor += 64;
   }
 
