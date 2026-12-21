@@ -1,6 +1,6 @@
 # 构建上下文是仓库根（要带上 crates/ 与桌面端内置的 LiteLLM 快照，统一价目的兜底价表）：
 #   docker build -f server/Dockerfile .
-FROM node:22-bookworm-slim AS web
+FROM node:25-bookworm-slim AS web
 # pnpm 版本由 server/web/package.json 的 packageManager 钉住。
 RUN corepack enable
 WORKDIR /web
